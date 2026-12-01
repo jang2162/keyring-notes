@@ -12,7 +12,7 @@
         "rules/base",
         "rules/base/orca",
         "rules/browser",
-        "rules/komodo",
+        "rules/container-deploy",
         "rules/lefthook",
         "rules/mise",
         "rules/oxc",
