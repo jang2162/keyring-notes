@@ -16,8 +16,8 @@ importers:
         specifier: ^0.3.44
         version: 0.3.44
       guideline-manage:
-        specifier: ^0.26.1
-        version: 0.26.1
+        specifier: ^0.29.0
+        version: 0.29.0
       lefthook:
         specifier: 2.2.1
         version: 2.2.1
@@ -2411,8 +2411,8 @@ packages:
     resolution: {integrity: sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==}
     engines: {node: '>= 0.4'}
 
-  guideline-manage@0.26.1:
-    resolution: {integrity: sha512-mpdz1iuoLnyFoSGLyWnnvzT7D1daw1/GY4KFW6ndGW6JjvFhAhV2SmSyDfTzUU+bw1WJLjBILDWDCZmLAVjOrA==}
+  guideline-manage@0.29.0:
+    resolution: {integrity: sha512-T2dLA9r+K9jevkR2EPCjHRp7rEv4mylUbZAXpG+iEfCx8nKDjX/BRgqXCCEpcU59tssEPZwIW6eBBBjaJPdWTQ==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -5625,7 +5625,7 @@ snapshots:
 
   gopd@1.2.0: {}
 
-  guideline-manage@0.26.1: {}
+  guideline-manage@0.29.0: {}
 
   hachure-fill@0.5.2: {}
 
