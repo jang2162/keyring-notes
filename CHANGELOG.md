@@ -4,6 +4,19 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-10
+
+### Fixed
+
+- Edits made in the mobile app could take a long time to show up on other devices. In the desktop and mobile apps, changes waiting to be sent now go out as soon as you hide the window or switch to another app, instead of 10 seconds later. Returning to the app syncs again unless a sync is still running or finished in the last 15 seconds (before, at most once a minute).
+- Sync no longer runs twice at the same time, which could overwrite the device's sync state.
+- A sync request that never finished, for example after the system paused the app, could stop all later syncs until the app restarted. Requests now give up after 60 seconds without a response (longer for large uploads), and the next sync tries again. Downloads keep going as long as data keeps arriving. The new message is "The server did not respond in time."
+- Turning off automatic sync now also cancels a sync that was waiting to run after a save.
+
+### Changed
+
+- The automatic sync setting now lists when sync runs: on open, after saving, when you leave or return, and every 5 minutes.
+
 ## [0.14.0] - 2026-11-24
 
 ### Added
