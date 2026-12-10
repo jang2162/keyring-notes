@@ -10,6 +10,7 @@ import {
   parseVaultSettings,
   REQUEST_TIMEOUT_MS,
   RequestTimeoutError,
+  RESPONSE_IDLE_TIMEOUT_MS,
   requestTimeout,
   sha256Hex,
   SyncEngine,
@@ -557,20 +558,76 @@ describe("HttpRemote 요청 시간 제한", () => {
     await expect(p).rejects.toBeInstanceOf(RequestTimeoutError);
   });
 
-  it("큰 첨부를 받을 때는 응답의 content-length 만큼 더 기다린다", async () => {
+  /** 머리(content-length) 없이 1초마다 chunk 바이트씩 count 번 오는 본문. stallAt 번째 앞에서 stallMs 동안 멈춘다 */
+  function trickle(chunk: number, count: number, stall?: { at: number; ms: number }) {
+    let sent = 0;
+    return new ReadableStream<Uint8Array>({
+      pull: async (c) => {
+        if (sent === count) return c.close();
+        await new Promise((r) => setTimeout(r, stall && sent === stall.at ? stall.ms : 1_000));
+        sent++;
+        c.enqueue(new Uint8Array(chunk).fill(sent % 256));
+      },
+    });
+  }
+
+  it("받는 본문은 총 시간이 아니라 진행 없음으로 끊는다 — 머리 없이 32KiB/s 로 오는 4MiB 를 끝까지 받는다", async () => {
     vi.useFakeTimers();
-    const size = 8 * 1024 * 1024;
-    const fetchFn = vi.fn(
-      async () => new Response(new ReadableStream({ start: () => undefined }), { status: 200, headers: { "content-length": String(size) } }),
-    );
+    const fetchFn = vi.fn(async () => new Response(trickle(32 * 1024, 128), { status: 200 }));
     const remote = new HttpRemote("https://notes.example", "t", fetchFn as unknown as typeof fetch);
-    const p = remote.readRaw("big.bin");
+    const p = remote.readRaw("big.png");
+    p.catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(130_000);
+    const data = await p;
+    expect(data.byteLength).toBe(4 * 1024 * 1024);
+    expect(data[0]).toBe(1);
+    expect(data[data.byteLength - 1]).toBe(128);
+  });
+
+  it("받는 도중 60초 넘게 바이트가 오지 않으면 끊고, 60초 안에 다시 오면 이어 받는다", async () => {
+    vi.useFakeTimers();
+    const slow = new HttpRemote(
+      "https://notes.example",
+      "t",
+      (async () => new Response(trickle(1024, 4, { at: 2, ms: RESPONSE_IDLE_TIMEOUT_MS - 1_000 }), { status: 200 })) as unknown as typeof fetch,
+    );
+    const ok = slow.readRaw("a.png");
+    ok.catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(RESPONSE_IDLE_TIMEOUT_MS + 5_000);
+    expect((await ok).byteLength).toBe(4 * 1024);
+
+    const stalled = new HttpRemote(
+      "https://notes.example",
+      "t",
+      (async () => new Response(trickle(1024, 4, { at: 2, ms: 10 * 60_000 }), { status: 200 })) as unknown as typeof fetch,
+    );
+    const p = stalled.readRaw("b.png");
     const done = vi.fn();
     p.then(done, done);
-    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+    await vi.advanceTimersByTimeAsync(2_000 + RESPONSE_IDLE_TIMEOUT_MS - 1);
     expect(done).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(requestTimeout(size) - REQUEST_TIMEOUT_MS);
+    await vi.advanceTimersByTimeAsync(1);
     await expect(p).rejects.toBeInstanceOf(RequestTimeoutError);
+  });
+
+  it("본문을 스트림으로 읽지 못하면 첨부 최대 크기를 받을 만큼 총 시간으로 기다린다", async () => {
+    vi.useFakeTimers();
+    const res = { ok: true, status: 200, headers: new Headers(), body: null, arrayBuffer: () => new Promise<ArrayBuffer>(() => undefined) };
+    const remote = new HttpRemote("https://notes.example", "t", (async () => res) as unknown as typeof fetch);
+    const p = remote.readRaw("big.png");
+    const done = vi.fn();
+    p.then(done, done);
+    await vi.advanceTimersByTimeAsync(RESPONSE_IDLE_TIMEOUT_MS * 2);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(requestTimeout(50 * 1024 * 1024));
+    await expect(p).rejects.toBeInstanceOf(RequestTimeoutError);
+  });
+
+  it("끝난 요청은 타이머를 남기지 않는다", async () => {
+    vi.useFakeTimers();
+    const remote = new HttpRemote("https://notes.example", "t", (async () => Response.json({ files: [] })) as unknown as typeof fetch);
+    expect(await remote.manifest()).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("큰 첨부를 올릴 때는 크기만큼 더 기다린다 — 60초에 끊지 않는다", async () => {

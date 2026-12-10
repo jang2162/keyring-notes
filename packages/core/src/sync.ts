@@ -107,13 +107,17 @@ export class RequestTimeoutError extends KeyedError {
   }
 }
 
-/** 요청 하나(응답 본문 읽기까지)를 기다리는 기본 시간 */
+/** 요청을 보내고 응답 머리를 받을 때까지 기다리는 기본 시간 */
 export const REQUEST_TIMEOUT_MS = 60_000;
 /**
- * 보내거나 받는 본문은 이 속도(바이트/초)로도 끝날 만큼 더 기다린다. 첨부는 50MB 까지라(서버 bodyLimit)
- * 고정 60초로는 느린 모바일 회선(약 7Mbps 아래)에서 큰 첨부가 끊긴다. 64KiB/s 면 50MB 에 약 14분이다
+ * 보내는 본문은 이 속도(바이트/초)로도 끝날 만큼 더 기다린다 — 올리는 진행은 fetch 로 볼 수 없어 크기로 잡는다.
+ * 첨부는 50MB 까지라(서버 bodyLimit) 고정 60초로는 느린 모바일 회선(약 7Mbps 아래)에서 큰 첨부가 끊긴다. 64KiB/s 면 50MB 에 약 14분이다
  */
 export const REQUEST_MIN_RATE = 64 * 1024;
+/** 응답 본문은 총 시간 대신 이만큼 바이트가 하나도 오지 않을 때 끊는다 — 느려도 오고 있으면 끝까지 받는다 */
+export const RESPONSE_IDLE_TIMEOUT_MS = 60_000;
+/** 응답 본문을 스트림으로 읽지 못하는 환경에서는 첨부 최대 크기(서버 bodyLimit 50MB)를 받을 만큼 총 시간으로 기다린다 */
+const RESPONSE_FALLBACK_BYTES = 50 * 1024 * 1024;
 
 /** 본문 크기를 넣은 시간 제한 */
 export function requestTimeout(bytes: number): number {
@@ -420,6 +424,17 @@ export class SyncEngine {
   }
 }
 
+function concat(chunks: Uint8Array[]): Uint8Array {
+  if (chunks.length === 1) return chunks[0];
+  const out = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.byteLength;
+  }
+  return out;
+}
+
 /** 기기 토큰으로 서버 REST API를 쓰는 동기화 상대. */
 export class HttpRemote implements RemoteVault {
   readonly baseUrl: string;
@@ -437,29 +452,43 @@ export class HttpRemote implements RemoteVault {
   }
 
   /**
-   * 시간 제한을 건 요청. 응답 본문을 다 읽을 때까지(read) 센다 — 앱이 멈췄다 돌아오는 등으로 끝나지 않는 요청이
-   * 동기화를 붙잡아 그 뒤 동기화를 모두 막지 않게. 제한은 보내는 본문 크기로 정하고, 응답 머리에 content-length 가
-   * 있으면 받는 크기로 다시 잡는다. 앱(tauri-plugin-http)의 fetch 도 signal 을 받아 Rust 쪽 요청을 끊는다
+   * 시간 제한을 건 요청 — 앱이 멈췄다 돌아오는 등으로 끝나지 않는 요청이 동기화를 붙잡아 그 뒤 동기화를 모두 막지 않게.
+   * 응답 머리까지는 보내는 본문 크기로 정한 총 시간(requestTimeout), 응답 본문은 스트림으로 읽으며 바이트가 올 때마다
+   * 다시 거는 「진행 없음」 제한(RESPONSE_IDLE_TIMEOUT_MS)이다. 앱(tauri-plugin-http)의 fetch 도 signal 을 받아
+   * Rust 쪽 요청·본문을 끊고, 응답 본문을 ReadableStream 으로 준다
    */
   private async timed<T>(url: string, init: RequestInit, sent: number, read: (res: Response) => Promise<T>): Promise<T> {
     const ctl = new AbortController();
     let timer = setTimeout(() => ctl.abort(), requestTimeout(sent));
+    const restart = (ms: number) => {
+      clearTimeout(timer);
+      if (!ctl.signal.aborted) timer = setTimeout(() => ctl.abort(), ms);
+    };
     // signal 을 따르지 않는 fetch·본문 읽기도 끊은 때 끝나게 함께 기다린다
     const aborted = new Promise<never>((_, reject) => ctl.signal.addEventListener("abort", () => reject(new RequestTimeoutError())));
     aborted.catch(() => undefined);
     const work = (async () => {
       const res = await this.fetchFn(url, { ...init, signal: ctl.signal });
-      const length = Number(res.headers.get("content-length"));
-      if (length > 0 && !ctl.signal.aborted) {
-        clearTimeout(timer);
-        timer = setTimeout(() => ctl.abort(), requestTimeout(length));
+      const reader = res.body && typeof res.body.getReader === "function" ? res.body.getReader() : null;
+      if (!reader) {
+        restart(requestTimeout(RESPONSE_FALLBACK_BYTES));
+        return read(res);
       }
-      return read(res);
+      restart(RESPONSE_IDLE_TIMEOUT_MS);
+      const chunks: Uint8Array[] = [];
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        restart(RESPONSE_IDLE_TIMEOUT_MS);
+      }
+      // 다 받은 본문으로 응답을 다시 만들어 읽는 쪽(json·arrayBuffer)에 넘긴다
+      return read(new Response(concat(chunks) as Uint8Array<ArrayBuffer>, { status: res.status, statusText: res.statusText, headers: res.headers }));
     })();
     try {
       return await Promise.race([work, aborted]);
     } catch (e) {
-      // 끊은 뒤의 오류는 fetch 마다 모양이 다르다(브라우저 DOMException, tauri 는 글자) — 끊었는지로 가린다
+      // 끊으면 race 가 aborted 쪽으로 먼저 끝난다. 이 줄은 그보다 먼저 work 가 끊김 오류로 끝나는 경우를 위한 방어다
       if (ctl.signal.aborted) throw new RequestTimeoutError();
       throw e;
     } finally {
