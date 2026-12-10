@@ -22,6 +22,8 @@ export interface SyncStatus {
 const KEY = "keyring:sync";
 const AUTO_INTERVAL = 5 * 60_000;
 const AFTER_SAVE_DELAY = 10_000;
+/** 창에 돌아올 때(focus·다시 보임·online) 받기를 건너뛰는 간격 — 직전 동기화가 끝난 지 이만큼 안이면 돌지 않는다 */
+const RETURN_SKIP_WINDOW = 15_000;
 
 function load(): SyncSettings | null {
   try {
@@ -54,13 +56,18 @@ export function defaultDeviceName(): string {
 
 /**
  * 선택 동기화. 연결하지 않아도 앱은 그대로 쓸 수 있고, 연결을 끊어도 기기의 문서는 남는다.
- * 자동 동기화는 앱을 열 때, 저장하고 잠시 뒤, 창에 돌아올 때, 5분마다 돈다(모바일은 앱이 열려 있을 때만).
+ * 자동 동기화는 앱을 열 때, 저장하고 잠시 뒤, 창이 숨겨질 때(보낼 변경이 있으면), 창에 돌아올 때, 5분마다 돈다(모바일은 앱이 열려 있을 때만).
+ * 실행은 한 번에 하나다. 도는 중에 또 부르면 끝난 뒤 한 번만 더 돈다 — 두 실행이 같은 동기화 상태 파일을 번갈아 덮지 않게.
  */
 export class SyncController {
   private status: SyncStatus;
   private listeners = new Set<(s: SyncStatus) => void>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private current: Promise<SyncReport | null> | null = null;
+  private queued: Promise<SyncReport | null> | null = null;
+  /** 직전 실행이 끝난 시각(성공·실패 모두). 0 이면 아직 돈 적이 없다 */
+  private lastEnd = 0;
 
   /**
    * passive: 노트 하나만 띄운 새 창. 동기화를 돌리지 않는다(저장 뒤·자동·수동 모두) — 원래 창 하나가 맡는다.
@@ -77,7 +84,14 @@ export class SyncController {
       vault.onChange((_paths, source) => {
         if (source !== "local" || !this.status.settings?.auto) return;
         if (this.saveTimer) clearTimeout(this.saveTimer);
-        this.saveTimer = setTimeout(() => void this.run(), AFTER_SAVE_DELAY);
+        this.saveTimer = null;
+        // 숨겨진 창은 바로 보낸다 — 웹뷰가 백그라운드에서 타이머를 멈추면 10초 뒤가 다시 열 때까지 미뤄진다.
+        // 숨김 때 Workspace 가 비우는 저장도 숨김 이벤트 뒤에 비동기로 끝나므로 여기로 와서 바로 나간다
+        if (isHidden()) return void this.run();
+        this.saveTimer = setTimeout(() => {
+          this.saveTimer = null;
+          void this.run();
+        }, AFTER_SAVE_DELAY);
       });
     void this.engine()
       ?.state()
@@ -128,8 +142,22 @@ export class SyncController {
     else this.stopAuto();
   }
 
-  async run(): Promise<SyncReport | null> {
-    if (this.opts.passive) return null;
+  /** 도는 중이면 끝난 뒤 한 번 더 돌고(여러 번 불러도 한 번으로 합친다), 그 결과를 돌려준다. */
+  run(): Promise<SyncReport | null> {
+    if (this.opts.passive) return Promise.resolve(null);
+    if (this.current)
+      return (this.queued ??= this.current.then(() => {
+        this.queued = null;
+        return this.run();
+      }));
+    this.current = this.runOnce().finally(() => {
+      this.current = null;
+      this.lastEnd = Date.now();
+    });
+    return this.current;
+  }
+
+  private async runOnce(): Promise<SyncReport | null> {
     const engine = this.engine();
     if (!engine) return null;
     this.set({ running: true });
@@ -149,22 +177,38 @@ export class SyncController {
     this.stopAuto();
     if (this.opts.passive || !this.status.settings?.auto) return;
     this.timer = setInterval(() => void this.run(), AUTO_INTERVAL);
-    window.addEventListener("focus", this.onFocus);
-    window.addEventListener("online", this.onFocus);
+    window.addEventListener("focus", this.onReturn);
+    window.addEventListener("online", this.onReturn);
+    window.addEventListener("pagehide", this.onHide);
+    document.addEventListener("visibilitychange", this.onVisibility);
   }
 
   private stopAuto() {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
-    window.removeEventListener("focus", this.onFocus);
-    window.removeEventListener("online", this.onFocus);
+    window.removeEventListener("focus", this.onReturn);
+    window.removeEventListener("online", this.onReturn);
+    window.removeEventListener("pagehide", this.onHide);
+    document.removeEventListener("visibilitychange", this.onVisibility);
   }
 
-  private lastFocusRun = 0;
-  private onFocus = () => {
-    // 창 전환마다 돌지 않게 1분에 한 번까지
-    if (Date.now() - this.lastFocusRun < 60_000) return;
-    this.lastFocusRun = Date.now();
+  private onVisibility = () => (isHidden() ? this.onHide() : this.onReturn());
+
+  /** 숨겨질 때: 저장 뒤 기다리던 동기화가 있으면 기다리지 않고 바로 보낸다 */
+  private onHide = () => {
+    if (!this.saveTimer) return;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
     void this.run();
   };
+
+  /** 창에 돌아올 때 받는다. 도는 중이거나 직전 실행이 끝난 지 얼마 안 됐으면 건너뛴다(창 전환마다 돌지 않게) */
+  private onReturn = () => {
+    if (this.current || Date.now() - this.lastEnd < RETURN_SKIP_WINDOW) return;
+    void this.run();
+  };
+}
+
+function isHidden(): boolean {
+  return typeof document !== "undefined" && document.visibilityState === "hidden";
 }
