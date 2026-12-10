@@ -2,11 +2,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   conflictCopyPath,
   ConflictError,
+  HttpRemote,
   LocalVault,
   MemoryStore,
   NotFoundError,
   parseFrontmatter,
   parseVaultSettings,
+  REQUEST_TIMEOUT_MS,
+  RequestTimeoutError,
+  requestTimeout,
   sha256Hex,
   SyncEngine,
   withoutEdited,
@@ -504,5 +508,98 @@ describe("conflictCopyPath 확장자", () => {
   });
   it("ext 없으면 .md", () => {
     expect(conflictCopyPath("a/n.md", "c", () => false, at)).toBe("a/n (c 20261109-0905).md");
+  });
+});
+
+describe("HttpRemote 요청 시간 제한", () => {
+  afterEach(() => vi.useRealTimers());
+
+  /** 끝나지 않는 요청. signal 로 끊으면 tauri-plugin-http 처럼 글자로 거절한다(follow=false 면 signal 도 무시) */
+  function hanging(follow = true) {
+    return vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_, reject) => {
+          if (follow) init?.signal?.addEventListener("abort", () => reject("Request cancelled"));
+        }),
+    );
+  }
+
+  it("응답이 없으면 60초 뒤 끊고 RequestTimeoutError 로 끝난다", async () => {
+    vi.useFakeTimers();
+    const fetchFn = hanging();
+    const remote = new HttpRemote("https://notes.example", "t", fetchFn as unknown as typeof fetch);
+    const p = remote.manifest();
+    const done = vi.fn();
+    p.then(done, done);
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 1);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(p).rejects.toBeInstanceOf(RequestTimeoutError);
+    expect(fetchFn.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  });
+
+  it("signal 을 따르지 않는 fetch 도 시간이 되면 끝난다", async () => {
+    vi.useFakeTimers();
+    const remote = new HttpRemote("https://notes.example", "t", hanging(false) as unknown as typeof fetch);
+    const p = remote.read("a.md");
+    p.catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+    await expect(p).rejects.toBeInstanceOf(RequestTimeoutError);
+  });
+
+  it("본문 읽기가 끝나지 않아도 시간이 되면 끝난다", async () => {
+    vi.useFakeTimers();
+    const fetchFn = vi.fn(async () => new Response(new ReadableStream({ start: () => undefined }), { status: 200 }));
+    const remote = new HttpRemote("https://notes.example", "t", fetchFn as unknown as typeof fetch);
+    const p = remote.readRaw("a.png");
+    p.catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+    await expect(p).rejects.toBeInstanceOf(RequestTimeoutError);
+  });
+
+  it("큰 첨부를 받을 때는 응답의 content-length 만큼 더 기다린다", async () => {
+    vi.useFakeTimers();
+    const size = 8 * 1024 * 1024;
+    const fetchFn = vi.fn(
+      async () => new Response(new ReadableStream({ start: () => undefined }), { status: 200, headers: { "content-length": String(size) } }),
+    );
+    const remote = new HttpRemote("https://notes.example", "t", fetchFn as unknown as typeof fetch);
+    const p = remote.readRaw("big.bin");
+    const done = vi.fn();
+    p.then(done, done);
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(requestTimeout(size) - REQUEST_TIMEOUT_MS);
+    await expect(p).rejects.toBeInstanceOf(RequestTimeoutError);
+  });
+
+  it("큰 첨부를 올릴 때는 크기만큼 더 기다린다 — 60초에 끊지 않는다", async () => {
+    vi.useFakeTimers();
+    const data = new Uint8Array(8 * 1024 * 1024);
+    const remote = new HttpRemote("https://notes.example", "t", hanging() as unknown as typeof fetch);
+    const p = remote.putRaw("big.bin", data);
+    const done = vi.fn();
+    p.then(done, done);
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(requestTimeout(data.byteLength) - REQUEST_TIMEOUT_MS);
+    await expect(p).rejects.toBeInstanceOf(RequestTimeoutError);
+  });
+
+  it("시간 초과는 네트워크 실패로 보고 동기화 전체를 멈춘다 — 남은 파일마다 다시 기다리지 않는다", async () => {
+    const { v } = await device();
+    await v.write("a.md", "A", null);
+    await v.write("b.md", "B", null);
+    vi.useFakeTimers();
+    const wait = hanging();
+    const fetchFn = vi.fn((url: string, init?: RequestInit) =>
+      url.endsWith("/api/sync/manifest") ? Promise.resolve(Response.json({ files: [] })) : wait(url, init),
+    );
+    const p = new SyncEngine(v, new HttpRemote("https://notes.example", "t", fetchFn as unknown as typeof fetch)).run();
+    const done = vi.fn();
+    p.then(done, done);
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS * 3);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    await expect(p).rejects.toBeInstanceOf(RequestTimeoutError);
   });
 });

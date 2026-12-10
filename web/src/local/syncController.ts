@@ -145,11 +145,14 @@ export class SyncController {
   /** 도는 중이면 끝난 뒤 한 번 더 돌고(여러 번 불러도 한 번으로 합친다), 그 결과를 돌려준다. */
   run(): Promise<SyncReport | null> {
     if (this.opts.passive) return Promise.resolve(null);
-    if (this.current)
-      return (this.queued ??= this.current.then(() => {
+    if (this.current) {
+      // 앞 실행이 실패로 끝나도(reject) 줄을 비우고 돈다 — 낡은 queued 가 남으면 그 뒤 부른 것이 모두 그 실패만 받는다
+      const next = () => {
         this.queued = null;
         return this.run();
-      }));
+      };
+      return (this.queued ??= this.current.then(next, next));
+    }
     this.current = this.runOnce().finally(() => {
       this.current = null;
       this.lastEnd = Date.now();
@@ -186,6 +189,9 @@ export class SyncController {
   private stopAuto() {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    // 자동을 끄면 저장 뒤 기다리던 동기화도 돌지 않는다
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
     window.removeEventListener("focus", this.onReturn);
     window.removeEventListener("online", this.onReturn);
     window.removeEventListener("pagehide", this.onHide);

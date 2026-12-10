@@ -62,7 +62,7 @@ To turn the startup check off, go to Settings → **About** → **Check for upda
 
 The server issues a token for this device (`kd_…`). You can disconnect each device in Settings → **Devices** on the server.
 
-Sync runs when the app opens, 10 seconds after a save, and every 5 minutes. It also runs when you return to the window, unless a sync finished in the last 15 seconds. When you hide the window or switch away from the mobile app, changes waiting to be sent go out right away. On mobile it runs only while the app is open. If the system pauses the app before the upload finishes, the changes go out the next time you open it.
+Sync runs when the app opens, 10 seconds after a save, and every 5 minutes. It also runs when you return to the window, unless a sync is still running or finished in the last 15 seconds. When you hide the window or switch away from the mobile app, changes waiting to be sent go out right away. On mobile it runs only while the app is open. If the system pauses the app before the upload finishes, the changes go out the next time you open it. A note opened in its own window doesn't sync by itself. The main window's next sync sends its saves.
 
 ### How sync merges changes
 

@@ -97,9 +97,32 @@ export function conflictCopyPath(path: string, label: string, exists: (p: string
 /** 상대 서버가 첨부 교체(PUT /api/attachment)를 모른다 — 이 기능 전의 서버. 동기화 안에서만 쓴다 */
 export class ReplaceUnsupportedError extends Error {}
 
+/**
+ * 요청이 시간 안에 끝나지 않아 끊었다. 네트워크 실패로 보고 그 동기화를 멈춘다 — 서버가 응답하지 않는데
+ * 남은 파일마다 시간 제한을 다시 기다리지 않게. 다음 동기화가 다시 시도한다.
+ */
+export class RequestTimeoutError extends KeyedError {
+  constructor() {
+    super("sync_timeout");
+  }
+}
+
+/** 요청 하나(응답 본문 읽기까지)를 기다리는 기본 시간 */
+export const REQUEST_TIMEOUT_MS = 60_000;
+/**
+ * 보내거나 받는 본문은 이 속도(바이트/초)로도 끝날 만큼 더 기다린다. 첨부는 50MB 까지라(서버 bodyLimit)
+ * 고정 60초로는 느린 모바일 회선(약 7Mbps 아래)에서 큰 첨부가 끊긴다. 64KiB/s 면 50MB 에 약 14분이다
+ */
+export const REQUEST_MIN_RATE = 64 * 1024;
+
+/** 본문 크기를 넣은 시간 제한 */
+export function requestTimeout(bytes: number): number {
+  return REQUEST_TIMEOUT_MS + Math.ceil((bytes / REQUEST_MIN_RATE) * 1000);
+}
+
 /** 연결 자체가 안 됨(오프라인·서버 꺼짐). 이때는 동기화를 멈추고 다음에 다시 한다. */
 function isNetworkFailure(e: unknown): boolean {
-  return e instanceof TypeError || e instanceof UnauthorizedError;
+  return e instanceof TypeError || e instanceof UnauthorizedError || e instanceof RequestTimeoutError;
 }
 
 /**
@@ -413,45 +436,80 @@ export class HttpRemote implements RemoteVault {
     return this.baseUrl;
   }
 
-  private async req(method: string, path: string, body?: unknown): Promise<Response> {
-    const res = await this.fetchFn(this.baseUrl + path, {
+  /**
+   * 시간 제한을 건 요청. 응답 본문을 다 읽을 때까지(read) 센다 — 앱이 멈췄다 돌아오는 등으로 끝나지 않는 요청이
+   * 동기화를 붙잡아 그 뒤 동기화를 모두 막지 않게. 제한은 보내는 본문 크기로 정하고, 응답 머리에 content-length 가
+   * 있으면 받는 크기로 다시 잡는다. 앱(tauri-plugin-http)의 fetch 도 signal 을 받아 Rust 쪽 요청을 끊는다
+   */
+  private async timed<T>(url: string, init: RequestInit, sent: number, read: (res: Response) => Promise<T>): Promise<T> {
+    const ctl = new AbortController();
+    let timer = setTimeout(() => ctl.abort(), requestTimeout(sent));
+    // signal 을 따르지 않는 fetch·본문 읽기도 끊은 때 끝나게 함께 기다린다
+    const aborted = new Promise<never>((_, reject) => ctl.signal.addEventListener("abort", () => reject(new RequestTimeoutError())));
+    aborted.catch(() => undefined);
+    const work = (async () => {
+      const res = await this.fetchFn(url, { ...init, signal: ctl.signal });
+      const length = Number(res.headers.get("content-length"));
+      if (length > 0 && !ctl.signal.aborted) {
+        clearTimeout(timer);
+        timer = setTimeout(() => ctl.abort(), requestTimeout(length));
+      }
+      return read(res);
+    })();
+    try {
+      return await Promise.race([work, aborted]);
+    } catch (e) {
+      // 끊은 뒤의 오류는 fetch 마다 모양이 다르다(브라우저 DOMException, tauri 는 글자) — 끊었는지로 가린다
+      if (ctl.signal.aborted) throw new RequestTimeoutError();
+      throw e;
+    } finally {
+      clearTimeout(timer);
+      work.catch(() => undefined);
+    }
+  }
+
+  private req<T>(method: string, path: string, body: unknown, read: (res: Response) => Promise<T>): Promise<T> {
+    const json = body === undefined ? undefined : JSON.stringify(body);
+    const init: RequestInit = {
       method,
-      headers: { authorization: `Bearer ${this.token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { authorization: `Bearer ${this.token}`, ...(json === undefined ? {} : { "content-type": "application/json" }) },
+      body: json,
+    };
+    return this.timed(this.baseUrl + path, init, json === undefined ? 0 : utf8(json).byteLength, async (res) => {
+      if (res.ok) return read(res);
+      const data = (await res.json().catch(() => ({}))) as RemoteErrorBody;
+      const { code, params } = remoteError(res.status, data);
+      if (res.status === 409) throw new ConflictError(data.currentHash ?? null, data.code ?? undefined, data.params);
+      if (res.status === 401) throw new UnauthorizedError(data.code ?? undefined, data.params);
+      if (res.status === 404) throw new NotFoundError(code, params);
+      throw new KeyedError(code, params);
     });
-    if (res.ok) return res;
-    const data = (await res.json().catch(() => ({}))) as RemoteErrorBody;
-    const { code, params } = remoteError(res.status, data);
-    if (res.status === 409) throw new ConflictError(data.currentHash ?? null, data.code ?? undefined, data.params);
-    if (res.status === 401) throw new UnauthorizedError(data.code ?? undefined, data.params);
-    if (res.status === 404) throw new NotFoundError(code, params);
-    throw new KeyedError(code, params);
   }
 
   async manifest(): Promise<RemoteFile[]> {
-    return ((await (await this.req("GET", "/api/sync/manifest")).json()) as { files: RemoteFile[] }).files;
+    return (await this.req("GET", "/api/sync/manifest", undefined, (r) => r.json() as Promise<{ files: RemoteFile[] }>)).files;
   }
 
-  async read(path: string) {
-    return (await (await this.req("GET", `/api/file?path=${encodeURIComponent(path)}`)).json()) as { content: string; hash: string };
+  read(path: string) {
+    return this.req("GET", `/api/file?path=${encodeURIComponent(path)}`, undefined, (r) => r.json() as Promise<{ content: string; hash: string }>);
   }
 
   async readRaw(path: string): Promise<Uint8Array> {
-    return new Uint8Array(await (await this.req("GET", `/api/raw?path=${encodeURIComponent(path)}`)).arrayBuffer());
+    return new Uint8Array(await this.req("GET", `/api/raw?path=${encodeURIComponent(path)}`, undefined, (r) => r.arrayBuffer()));
   }
 
   async write(path: string, content: string, baseHash: string | null) {
-    const res = (await (await this.req("PUT", "/api/file", { path, content, baseHash })).json()) as { hash?: string };
+    const res = await this.req("PUT", "/api/file", { path, content, baseHash }, (r) => r.json() as Promise<{ hash?: string }>);
     // 검토 대기열 등으로 바로 반영되지 않는 응답에는 hash가 없을 수 있다
     return { hash: res.hash ?? (await sha256Hex(content)) };
   }
 
   async remove(path: string, baseHash: string): Promise<void> {
-    await this.req("DELETE", "/api/file", { path, baseHash });
+    await this.req("DELETE", "/api/file", { path, baseHash }, async () => undefined);
   }
 
   async removeRaw(path: string, baseHash: string): Promise<void> {
-    await this.req("DELETE", "/api/file", { path, baseHash });
+    await this.req("DELETE", "/api/file", { path, baseHash }, async () => undefined);
   }
 
   putRaw(path: string, data: Uint8Array): Promise<{ hash: string }> {
@@ -462,23 +520,25 @@ export class HttpRemote implements RemoteVault {
     return this.sendRaw("PUT", `path=${encodeURIComponent(path)}&baseHash=${encodeURIComponent(baseHash)}`, data);
   }
 
-  private async sendRaw(method: "POST" | "PUT", query: string, data: Uint8Array): Promise<{ hash: string }> {
-    const res = await this.fetchFn(`${this.baseUrl}/api/attachment?${query}`, {
+  private sendRaw(method: "POST" | "PUT", query: string, data: Uint8Array): Promise<{ hash: string }> {
+    const init: RequestInit = {
       method,
       headers: { authorization: `Bearer ${this.token}`, "content-type": "application/octet-stream", "x-keyring-upload": "1" },
       body: data as Uint8Array<ArrayBuffer>,
+    };
+    return this.timed(`${this.baseUrl}/api/attachment?${query}`, init, data.byteLength, async (res) => {
+      const body = (await res.json().catch(() => ({}))) as RemoteErrorBody & { hash?: string };
+      // 교체를 모르는 옛 서버는 라우트가 없어 오류 코드 없는 404·405 를 준다(있는 서버의 「파일 없음」 404 에는 code 가 있다)
+      if (method === "PUT" && (res.status === 405 || (res.status === 404 && !body.code))) throw new ReplaceUnsupportedError();
+      if (res.status === 404) throw new NotFoundError(body.code ?? "file_missing", body.params);
+      if (res.status === 409) throw new ConflictError(body.currentHash ?? null, body.code ?? undefined, body.params);
+      if (res.status === 401) throw new UnauthorizedError(body.code ?? undefined, body.params);
+      if (!res.ok) {
+        const { code, params } = remoteError(res.status, body);
+        throw new KeyedError(code, params);
+      }
+      return { hash: body.hash ?? (await sha256Hex(data)) };
     });
-    const body = (await res.json().catch(() => ({}))) as RemoteErrorBody & { hash?: string };
-    // 교체를 모르는 옛 서버는 라우트가 없어 오류 코드 없는 404·405 를 준다(있는 서버의 「파일 없음」 404 에는 code 가 있다)
-    if (method === "PUT" && (res.status === 405 || (res.status === 404 && !body.code))) throw new ReplaceUnsupportedError();
-    if (res.status === 404) throw new NotFoundError(body.code ?? "file_missing", body.params);
-    if (res.status === 409) throw new ConflictError(body.currentHash ?? null, body.code ?? undefined, body.params);
-    if (res.status === 401) throw new UnauthorizedError(body.code ?? undefined, body.params);
-    if (!res.ok) {
-      const { code, params } = remoteError(res.status, body);
-      throw new KeyedError(code, params);
-    }
-    return { hash: body.hash ?? (await sha256Hex(data)) };
   }
 }
 

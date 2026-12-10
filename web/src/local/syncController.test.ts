@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LocalVault } from "@keyring-notes/core";
+import { REQUEST_TIMEOUT_MS } from "@keyring-notes/core";
+import { t } from "../i18n";
 import { SyncController } from "./syncController";
 
 /** 가짜 엔진. 실행마다 끝낼 손잡이를 남기고, 동시에 몇 개가 돌았는지 센다 */
@@ -8,11 +10,14 @@ const engine = vi.hoisted(() => {
     pending: [] as (() => void)[],
     calls: 0,
     active: 0,
+    /** true 면 가짜 대신 진짜 HttpRemote 의 manifest 를 부른다(시간 제한까지 보려고) */
+    viaRemote: false,
     maxActive: 0,
     reset() {
       e.pending = [];
       e.calls = 0;
       e.active = 0;
+      e.viaRemote = false;
       e.maxActive = 0;
     },
     /** 가장 먼저 시작한 실행을 끝낸다 */
@@ -27,9 +32,14 @@ const engine = vi.hoisted(() => {
 vi.mock("@keyring-notes/core", async (orig) => ({
   ...(await orig<typeof import("@keyring-notes/core")>()),
   SyncEngine: class {
+    constructor(
+      _vault: unknown,
+      private remote: { manifest(): Promise<unknown> },
+    ) {}
     state = async () => ({ lastSync: null });
     run = () => {
       engine.calls++;
+      if (engine.viaRemote) return this.remote.manifest().then(() => ({ finishedAt: new Date().toISOString() }));
       engine.active++;
       engine.maxActive = Math.max(engine.maxActive, engine.active);
       return new Promise((resolve) =>
@@ -232,5 +242,102 @@ describe("SyncController", () => {
     controller(s);
     s.show();
     expect(engine.calls).toBe(1);
+  });
+  it("자동 동기화를 끄면 숨김·다시 보임·focus 리스너를 떼어 돌지 않는다", async () => {
+    const s = setup();
+    const c = controller(s);
+    c.setAuto(false);
+    s.hide();
+    s.show();
+    s.win.dispatch("focus");
+    s.win.dispatch("online");
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(engine.calls).toBe(0);
+  });
+
+  it("저장 뒤 10초 안에 자동을 끄면 기다리던 동기화도 돌지 않는다", async () => {
+    const s = setup();
+    const c = controller(s);
+    s.save();
+    await vi.advanceTimersByTimeAsync(5_000);
+    c.setAuto(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(engine.calls).toBe(0);
+  });
+
+  it("10초 뒤 동기화가 이미 돈 뒤에 숨기면 다시 돌지 않는다", async () => {
+    const s = setup();
+    controller(s);
+    s.save();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(engine.calls).toBe(1);
+    await engine.finish();
+    s.hide();
+    expect(engine.calls).toBe(1);
+  });
+
+  it("줄 서 있던 실행이 도는 중에 또 부르면 다시 줄 선다 — 그 사이의 저장이 빠지지 않는다", async () => {
+    const s = setup();
+    const c = controller(s);
+    void c.run();
+    void c.run(); // 줄 선다
+    await engine.finish(); // 줄 선 것이 돌기 시작한다
+    expect(engine.calls).toBe(2);
+    const later = c.run(); // 그 실행 중에 또
+    await engine.finish();
+    expect(engine.calls).toBe(3);
+    await engine.finish();
+    expect(await later).not.toBeNull();
+    expect(engine.maxActive).toBe(1);
+  });
+
+  it("앞 실행이 실패(reject)로 끝나도 줄 선 실행은 돌고, 그 뒤 줄도 다시 선다", async () => {
+    const s = setup();
+    const c = controller(s);
+    let boom = true;
+    c.subscribe((st) => {
+      if (st.running && boom) {
+        boom = false;
+        throw new Error("구독자 오류");
+      }
+    });
+    const first = c.run();
+    const second = c.run();
+    await expect(first).rejects.toThrow("구독자 오류");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(engine.calls).toBe(1);
+    await engine.finish();
+    expect(await second).not.toBeNull();
+    // 낡은 실패가 남아 있지 않다 — 도는 중에 부르면 새로 줄 선다
+    void c.run();
+    const third = c.run();
+    await engine.finish();
+    await engine.finish();
+    expect(await third).not.toBeNull();
+    expect(engine.calls).toBe(3);
+  });
+
+  it("끝나지 않는 요청은 시간 제한으로 오류가 되어 풀리고, 돌아오면 다시 돈다", async () => {
+    const s = setup();
+    engine.viaRemote = true;
+    // tauri-plugin-http 처럼 signal 로 끊으면 글자로 거절하는 요청
+    const fetchFn = vi.fn(
+      (_url: string, init?: RequestInit) => new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject("Request cancelled"))),
+    );
+    const c = new SyncController(s.vault, fetchFn as unknown as typeof fetch);
+    c.startAuto();
+    s.save();
+    s.hide(); // 숨길 때 바로 보낸다 — 그 요청이 끝나지 않는다
+    expect(engine.calls).toBe(1);
+    expect(c.get().running).toBe(true);
+    s.show();
+    expect(engine.calls).toBe(1); // 도는 중이라 건너뛴다
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+    expect(c.get().running).toBe(false);
+    expect(t("error.sync_timeout")).not.toBe("error.sync_timeout");
+    expect(c.get().lastError).toBe(t("error.sync_timeout"));
+    await vi.advanceTimersByTimeAsync(15_000);
+    s.show();
+    expect(engine.calls).toBe(2);
   });
 });
