@@ -101,9 +101,18 @@ pnpm --filter @keyring-notes/server exec vitest run --no-file-parallelism --test
 
 web 시험은 Node 환경이 기본이다. DOM 이 필요한 시험(`renderMarkdown`, React 클라이언트 렌더)은 그 파일 첫 줄에 `// @vitest-environment jsdom` 을 둔다. Node 환경에서는 `dompurify` 에 `sanitize` 가 없어 `renderMarkdown` 을 부를 수 없다. 전역 설정으로 환경을 바꾸지 않는다 — 나머지 시험이 느려진다.
 
-포맷과 린트는 `pnpm fmt`, `pnpm lint`. lefthook 이 커밋 전에는 stage 된 파일을, push 전에는 저장소 전체를 검사한다(`lefthook.yml`).
+포맷과 린트는 `pnpm fmt`, `pnpm lint`. lefthook 이 커밋 전에는 stage 된 파일을, push 전에는 저장소 전체를 검사한다(`lefthook.yml`). git 체크아웃에서 `pnpm install` 하면 훅이 등록된다 — 등록이 실패하면 설치도 실패한다. 브랜치 체크아웃·merge·pull·rebase 뒤에는 훅이 `mise install` 과 `pnpm install`(지침 생성물 포함)을 돌린다.
 
-`main` 으로의 push 와 pull request 마다 GitHub Actions(`.github/workflows/ci.yml`)가 `pnpm fmt:check` → `pnpm lint` → `pnpm typecheck` → `pnpm test` → `pnpm build` 를 Node 22 와 24 두 벌로 돌린다. 22 는 Docker 이미지의 런타임이고 24 는 개발 런타임(`mise.toml`)이다. 로컬에서 22 로 돌려 보려면 `MISE_NODE_VERSION=22 mise exec -- pnpm test` 를 쓴다(`mise.toml` 은 바꾸지 않는다). macOS 릴리스 워크플로(`release-macos.yml`)는 시험을 돌리지 않는다 — 태그를 찍기 전에 그 커밋의 `ci` 가 통과했는지 본다.
+앱 셸(`app/src-tauri`)의 Rust 는 판을 `mise.toml` 에서 정한다. rustfmt 는 훅이, clippy 와 시험은 CI 가 본다. 로컬에서는 이렇게 돌린다.
+
+```bash
+cd app/src-tauri
+cargo fmt --all --check
+cargo clippy --locked --all-targets --all-features -- -D warnings
+cargo test --locked
+```
+
+`main` 으로의 push 와 pull request 마다 GitHub Actions(`.github/workflows/ci.yml`)가 `pnpm fmt:check` → `pnpm lint` → `pnpm typecheck` → `pnpm test` → `pnpm build` 를 Node 22 와 24 두 벌로 돌리고, 따로 macOS 에서 앱 셸의 rustfmt·clippy·시험을 돌린다. 22 는 Docker 이미지의 런타임이고 24 는 개발 런타임(`mise.toml`)이다. 로컬에서 22 로 돌려 보려면 `MISE_NODE_VERSION=22 mise exec -- pnpm test` 를 쓴다(`mise.toml` 은 바꾸지 않는다). macOS 릴리스 워크플로(`release-macos.yml`)는 시험을 돌리지 않는다 — 태그를 찍기 전에 그 커밋의 `ci` 가 통과했는지 본다.
 
 `pnpm audit` 은 패키지 이름으로만 본다. 다른 패키지의 배포 파일 안에 묶여 실린 사본(서버의 `unpdf` 안의 pdf.js 등)은 잡지 못하므로, 취약점 권고가 나온 라이브러리는 `node_modules` 의 다른 패키지 `dist` 에 묶인 판도 찾아본다.
 

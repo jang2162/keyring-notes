@@ -1,45 +1,90 @@
 # macOS 앱 릴리스. 사람이 할 일(인증서·키·비밀 등록, 버전 올리고 태그)은 docs/guides/release-macos.md
 #
-# v* 태그 푸시: universal 빌드 → Developer ID 서명(hardened runtime) → 앱 공증·스테이플(Tauri 번들러)
-#   → 검사(서명·공증·업데이트 서명) → DMG 공증·스테이플 → 드래프트 릴리스에 전부 올림 → 공개.
-#   어느 단계든 실패하면 공개 단계까지 가지 않는다(릴리스가 없거나 드래프트로 남는다 — 드래프트는 releases/latest 가 아니다).
-# 수동 실행(workflow_dispatch): 서명·공증·릴리스 없이 universal DMG 만 만들어 워크플로 산출물로 올린다. 비밀이 없어도 된다.
+# v* 태그 푸시:
+#   plan    태그 = 다섯 곳의 버전인지, 태그 커밋이 origin/main 위인지 본다
+#   build   universal 빌드 → Developer ID 서명(hardened runtime) → 앱 공증·스테이플(Tauri 번들러)
+#           → 검사(아키텍처·Info.plist·서명·공증·업데이트 서명) → DMG 공증·스테이플 → 파일을 산출물로 넘긴다
+#   publish 받은 파일만 드래프트 릴리스에 올리고 목록을 맞춰 본 뒤 공개한다. 저장소 쓰기 권한은 이 잡에만 있고, 저장소 코드는 돌지 않는다
+#   어느 단계든 실패하면 공개까지 가지 않는다(릴리스가 없거나 드래프트로 남는다 — 드래프트는 releases/latest 가 아니다).
+# 수동 실행(workflow_dispatch)과 릴리스 파일을 바꾼 pull request: 서명·공증·릴리스 없이 universal DMG 만 만들어 워크플로 산출물로 올린다.
+#   비밀이 없어도 된다. 태그를 골라 수동으로 실행해도 공개하지 않는다.
 name: release-macos
 
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release-macos.yml
+      - scripts/ci-rust.sh
+      - scripts/updater-json.mjs
+      - scripts/verify-updater-sig.mjs
+      - scripts/version.mjs
+      - mise.toml
+      - app/package.json
+      - app/src-tauri/Cargo.lock
+      - app/src-tauri/Cargo.toml
+      - app/src-tauri/tauri.conf.json
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: release-macos-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  macos:
-    runs-on: macos-latest
-    timeout-minutes: 120
-    permissions:
-      contents: write
-    env:
-      RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
-      BUNDLE: app/src-tauri/target/universal-apple-darwin/release/bundle
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      version: ${{ steps.plan.outputs.version }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v7
+      # 조상 검사에 이력 전체가 필요하다
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
-      # node·pnpm 버전은 mise.toml 을 따른다(로컬과 같은 버전)
-      - uses: jdx/mise-action@v5
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: 버전 확인(태그와 다섯 곳이 같아야 한다)
+      - name: 버전·태그 확인(태그와 다섯 곳이 같아야 한다)
+        id: plan
+        env:
+          RELEASE: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
         run: |
           if [ "$RELEASE" = true ]; then
-            pnpm -s version:check "$GITHUB_REF_NAME"
+            node scripts/version.mjs check "$GITHUB_REF_NAME"
           else
-            pnpm -s version:check
+            node scripts/version.mjs check
           fi
-          echo "VERSION=$(node -p 'require("./package.json").version')" >> "$GITHUB_ENV"
+          version=$(node -p 'require("./package.json").version')
+          case "$version" in *-*) prerelease=true ;; *) prerelease=false ;; esac
+          { echo "release=$RELEASE"; echo "version=$version"; echo "prerelease=$prerelease"; } >> "$GITHUB_OUTPUT"
+          { echo "- 버전: $version (prerelease: $prerelease)"; echo "- 공개: $RELEASE"; } >> "$GITHUB_STEP_SUMMARY"
+
+      # 리뷰를 거치지 않은 브랜치 커밋에 태그만 달아 서명된 앱이 나가지 않게 한다
+      - name: 태그 커밋이 main 위인지
+        if: steps.plan.outputs.release == 'true'
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::태그 커밋이 main 위에 없다: $GITHUB_SHA"
+            exit 1
+          fi
+
+  build:
+    needs: plan
+    runs-on: macos-latest
+    timeout-minutes: 120
+    env:
+      RELEASE: ${{ needs.plan.outputs.release }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      BUNDLE: app/src-tauri/target/universal-apple-darwin/release/bundle
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # 빌드(20분 남짓) 전에 빠진 것을 이름으로 알린다. 값은 찍지 않는다
       - name: 비밀·공개 키 확인
@@ -66,11 +111,15 @@ jobs:
             exit 1
           fi
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      # node·pnpm·Rust 버전은 mise.toml 을 따른다(로컬과 같은 버전)
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
 
-      - uses: Swatinem/rust-cache@v2
+      - name: Rust 판 확인
+        run: scripts/ci-rust.sh
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: app/src-tauri -> target
 
@@ -112,7 +161,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: pnpm build:mac --config '{"bundle":{"createUpdaterArtifacts":true}}'
 
-      - name: 빌드 (수동 실행 — 서명 없음)
+      - name: 빌드 (서명 없음)
         if: env.RELEASE != 'true'
         working-directory: app
         run: pnpm build:mac
@@ -124,8 +173,22 @@ jobs:
           for f in "$app" "$dmg"; do
             if [ ! -e "$f" ]; then echo "::error::없다: $f"; find "$BUNDLE" -maxdepth 3 | head -50; exit 1; fi
           done
-          lipo -info "$app/Contents/MacOS/keyring-notes"
           { echo "APP_PATH=$app"; echo "DMG_PATH=$dmg"; echo "TAR_PATH=$BUNDLE/macos/Keyring Notes.app.tar.gz"; } >> "$GITHUB_ENV"
+
+      # 한 타깃의 툴체인이 빠지거나 설정이 합쳐지지 않아도 빌드는 성공한다
+      - name: 아키텍처·Info.plist 검사
+        run: |
+          archs=$(lipo -archs "$APP_PATH/Contents/MacOS/keyring-notes")
+          for a in arm64 x86_64; do
+            case " $archs " in *" $a "*) ;; *) echo "::error::universal 이 아니다: $archs"; exit 1 ;; esac
+          done
+          plist() {
+            got=$(plutil -extract "$1" raw "$APP_PATH/Contents/Info.plist")
+            if [ "$got" != "$2" ]; then echo "::error::Info.plist 의 $1 이 다르다: $got (기대 $2)"; exit 1; fi
+          }
+          plist CFBundleShortVersionString "$VERSION"
+          plist CFBundleIdentifier com.develma.keyringnotes
+          plist CFBundleExecutable keyring-notes
 
       - name: 서명·공증 검사(앱)
         if: env.RELEASE == 'true'
@@ -188,26 +251,25 @@ jobs:
             --notes "https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME" \
             --out "$out/latest.json"
           cat "$out/latest.json"
+          (cd "$out" && shasum -a 256 -- *) > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" "$out/"
+          cat "$out/SHA256SUMS"
           echo "RELEASE_DIR=$out" >> "$GITHUB_ENV"
 
-      # 드래프트로 전부 올리고, 올라간 목록을 확인한 뒤에만 공개한다
-      - name: 릴리스 공개
+      # 「Re-run failed jobs」 로 publish 만 다시 돌릴 수 있게 며칠 남긴다
+      - name: 릴리스 파일 넘기기
         if: env.RELEASE == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Keyring Notes $VERSION" --generate-notes "$RELEASE_DIR"/*
-          find "$RELEASE_DIR" -maxdepth 1 -type f -exec basename {} \; | sort > "$RUNNER_TEMP/want.txt"
-          gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | sort > "$RUNNER_TEMP/got.txt"
-          if ! diff -u "$RUNNER_TEMP/want.txt" "$RUNNER_TEMP/got.txt"; then
-            echo "::error::올라간 파일이 다르다 — 드래프트로 남긴다"
-            exit 1
-          fi
-          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: ${{ env.RELEASE_DIR }}
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
 
-      - name: DMG 올리기 (수동 실행)
+      - name: DMG 올리기 (서명 없음)
         if: env.RELEASE != 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: keyring-notes-${{ env.VERSION }}-universal-unsigned
           path: ${{ env.DMG_PATH }}
@@ -216,3 +278,53 @@ jobs:
       - name: 임시 키 파일 지우기
         if: always()
         run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
+
+  publish:
+    needs: [plan, build]
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: release
+          path: release
+
+      - name: 체크섬 확인
+        run: cd release && sha256sum -c SHA256SUMS
+
+      # 앞선 실행이 남긴 드래프트면 이어 올린다. 이미 공개된 릴리스는 손대지 않는다 — 받은 사람과 파일이 달라진다
+      - name: 드래프트에 올리기
+        run: |
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [ "$draft" != true ]; then
+              echo "::error::$TAG 는 이미 공개됐다 — 버전을 올려 새로 낸다"
+              exit 1
+            fi
+            gh release upload "$TAG" --clobber release/*
+          else
+            gh release create "$TAG" --draft --verify-tag --prerelease="$PRERELEASE" --title "Keyring Notes $VERSION" --generate-notes release/*
+          fi
+
+      - name: 올라간 목록을 맞춰 보고 공개
+        run: |
+          find release -maxdepth 1 -type f -exec basename {} \; | sort > want.txt
+          gh release view "$TAG" --json assets --jq '.assets[].name' | sort > got.txt
+          if ! diff -u want.txt got.txt; then
+            echo "::error::올라간 파일이 다르다 — 드래프트로 남긴다"
+            exit 1
+          fi
+          # 설치된 앱과 서버는 releases/latest 를 본다. prerelease 는 그 자리를 가져가지 않는다
+          if [ "$PRERELEASE" = true ]; then
+            gh release edit "$TAG" --draft=false --prerelease --latest=false
+          else
+            gh release edit "$TAG" --draft=false --latest
+          fi

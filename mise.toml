@@ -3,3 +3,6 @@ node = "24"
 # pnpm 은 npm: backend 로 받는다 — 기본 backend(aqua)로는 pnpm 11 이 설치되지 않는다.
 # 버전은 루트 package.json 의 packageManager 와 같아야 한다.
 "npm:pnpm" = "10.33.0"
+# 앱 셸(app/src-tauri). rustfmt·clippy 의 결과는 컴파일러 판을 따라가므로 로컬·훅·CI·릴리스가 이 판 하나를 쓴다.
+# rust-toolchain.toml 은 두지 않는다(원천이 둘이 된다). targets 는 universal 빌드(app 의 build:mac)용이다.
+rust = { version = "1.99.0", components = "rustfmt,clippy", targets = "aarch64-apple-darwin,x86_64-apple-darwin" }

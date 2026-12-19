@@ -20,7 +20,7 @@
     "fmt": "oxfmt .",
     "fmt:check": "oxfmt --check .",
     "lint": "oxlint .",
-    "prepare": "if [ -f guideline.json ]; then guideline apply; fi && (lefthook install || true)"
+    "prepare": "if [ -f guideline.json ]; then guideline apply; fi && if [ -e .git ]; then lefthook install; fi"
   },
   "devDependencies": {
     "@intellectronica/ruler": "^0.3.44",

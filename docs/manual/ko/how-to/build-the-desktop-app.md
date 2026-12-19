@@ -7,7 +7,7 @@ Windows, macOS, Linux, Android, iOS 용 Keyring Notes 앱을 소스에서 빌드
 
 ## 요구 사항
 
-- Rust(stable)
+- Rust(릴리스에 쓰는 버전은 `mise.toml` 에 고정돼 있습니다)
 - Node.js 22.13 이상(`mise.toml` 은 Node 24)과 pnpm
 - 플랫폼별 [Tauri 사전 요구 사항](https://v2.tauri.app/start/prerequisites/). 예: Linux 의 `libwebkit2gtk-4.1-dev`
 - Android: Android SDK 와 NDK. iOS: Xcode 가 있는 macOS

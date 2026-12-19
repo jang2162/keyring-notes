@@ -9,6 +9,7 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 - New logo: a note hanging from a key ring. It replaces the old icon in the browser tab, the installed web app and the desktop and mobile apps, and now also appears on the login screen and on the home screen before you create a workspace. An already installed web app may keep the old icon until the browser updates it or you install it again.
 - The accent color is now the orange of the logo, in both the light and the dark theme: links, buttons, the selected row, the focus ring, checkboxes, text selected in the editor and single-series charts. Error and warning colors moved to crimson and yellow so they stay distinct from it. Colors you picked in your notes, callouts and highlights are unchanged.
 - Themes: a theme that sets `--accent` but not `--active` or `--focus-ring` now gets both from its `--accent`, so the selected row and the focus ring match the theme.
+- Releases now include a `SHA256SUMS` file, so you can check a download.
 
 ## [0.14.1] - 2026-12-10
 

@@ -104,15 +104,21 @@ pnpm version:check            # 다섯 곳이 같은지
 git add package.json app/src-tauri/tauri.conf.json app/src-tauri/Cargo.toml app/src-tauri/Cargo.lock packages/core/src/i18n.ts
 git commit -m "릴리스: <버전>"
 git push
+# 여기서 그 커밋의 ci 가 통과할 때까지 기다린다: gh run list --workflow ci --commit "$(git rev-parse HEAD)"
 git tag v<버전>               # 태그는 v + 버전과 정확히 같아야 한다
 git push origin v<버전>
 ```
 
-태그가 올라가면 Actions 의 **release-macos** 가 돈다(20~40분, 공증 대기 포함). 순서와 각 단계에서 멈추는 조건은 워크플로 파일 맨 위 주석에 있다. 성공하면 릴리스가 **바로 공개**되고 파일 넷이 붙는다: `Keyring-Notes_<버전>_universal.dmg`, `….app.tar.gz`, `….app.tar.gz.sig`, `latest.json`.
+- **태그는 CI 가 통과한 `main` 커밋에만 단다.** 릴리스 워크플로는 시험을 돌리지 않는다. 태그 커밋이 `origin/main` 위에 없으면 첫 잡에서 멈추므로 `main` 을 먼저 push 한다.
+- 버전 꼴은 `X.Y.Z` 와 `X.Y.Z-preview.N` 둘뿐이다(`scripts/version.mjs`). `-preview.N` 은 prerelease 로 공개되고 「Latest」 가 되지 않으므로 설치된 앱과 서버의 업데이트 확인에 나오지 않는다.
+
+태그가 올라가면 Actions 의 **release-macos** 가 돈다(20~40분, 공증 대기 포함). 순서와 각 단계에서 멈추는 조건은 워크플로 파일 맨 위 주석에 있다. 성공하면 릴리스가 **바로 공개**되고 파일 다섯이 붙는다: `Keyring-Notes_<버전>_universal.dmg`, `….app.tar.gz`, `….app.tar.gz.sig`, `latest.json`, `SHA256SUMS`.
+
+잡은 셋이다: `plan`(버전·태그 검사) → `build`(빌드·서명·공증·검사) → `publish`(올리고 공개). 저장소 쓰기 권한은 `publish` 에만 있다. `publish` 만 실패했으면 「Re-run failed jobs」 로 그 잡만 다시 돌린다(빌드한 파일은 7일 동안 남는다).
 
 ## 6. 결과 확인
 
-- 릴리스 페이지에 위 파일 넷이 있고 「Latest」 표시가 붙었는지.
+- 릴리스 페이지에 위 파일 다섯이 있고 「Latest」 표시가 붙었는지.
 - 다른 맥(또는 다른 사용자 계정)에서 DMG 를 브라우저로 받아 열고 앱을 「응용 프로그램」 으로 끌어 실행 — **경고 없이** 열려야 한다. 터미널로도 본다:
   ```bash
   spctl --assess --type open --context context:primary-signature -v ~/Downloads/Keyring-Notes_<버전>_universal.dmg
@@ -122,7 +128,7 @@ git push origin v<버전>
 
 ## 비밀 없이 흐름만 시험하기
 
-Actions → release-macos → **Run workflow**(수동 실행). 서명·공증·릴리스 없이 universal DMG 를 만들어 실행 결과의 Artifacts 에 올린다. 서명이 없으므로 받은 DMG 는 Gatekeeper 가 경고한다 — 빌드가 되는지만 보는 용도다.
+Actions → release-macos → **Run workflow**(수동 실행). 릴리스 워크플로·버전·앱 빌드 설정을 바꾼 pull request 에서는 저절로 돈다(목록은 워크플로의 `pull_request.paths`). 서명·공증·릴리스 없이 universal DMG 를 만들어 실행 결과의 Artifacts 에 올린다. 서명이 없으므로 받은 DMG 는 Gatekeeper 가 경고한다 — 빌드가 되는지만 보는 용도다.
 
 로컬에서도 같은 빌드를 할 수 있다(서명 없음):
 
@@ -139,16 +145,20 @@ pnpm --filter @keyring-notes/app build:mac
 
 | 단계 / 메시지 | 원인과 할 일 |
 | --- | --- |
-| 버전 확인 / `버전이 맞지 않는다` | 태그와 `package.json` 이 다르거나 다섯 곳이 어긋났다. `pnpm version:set <버전>` → 커밋·푸시 → 태그를 지우고 다시 붙인다: `git tag -d v<버전> && git push origin :refs/tags/v<버전> && git tag v<버전> && git push origin v<버전>` |
+| 태그 커밋이 main 위인지 / `태그 커밋이 main 위에 없다` | `main` 을 push 하지 않았거나 다른 브랜치의 커밋에 태그를 달았다. `main` 에 병합·push 한 뒤 태그를 지우고 그 커밋에 다시 단다. |
+| 버전·태그 확인 / `버전이 맞지 않는다` | 태그와 `package.json` 이 다르거나 다섯 곳이 어긋났다. `pnpm version:set <버전>` → 커밋·푸시 → 태그를 지우고 다시 붙인다: `git tag -d v<버전> && git push origin :refs/tags/v<버전> && git tag v<버전> && git push origin v<버전>` |
 | 비밀·공개 키 확인 / `GitHub 비밀이 없다: …` | 적힌 이름의 비밀을 4대로 등록하고 실행 화면에서 「Re-run all jobs」. |
 | 비밀·공개 키 확인 / `pubkey 가 자리 표시 값이다` | 3의 3을 한다(공개 키 커밋). 코드가 바뀌었으므로 태그를 다시 붙인다. |
 | Apple 중간 인증서(Developer ID G2) / 내려받기·`shasum` 실패 | Apple 서버에서 받지 못했거나 Apple 이 인증서를 바꿨다. 「Re-run all jobs」 로 다시 해 보고, 해시가 계속 다르면 <https://www.apple.com/certificateauthority/> 의 G2 인증서 SHA-256 을 확인해 워크플로의 값을 고친다. |
+| Rust 판 확인 / `mise.toml 의 … 이 아니다` | 러너에서 `mise.toml` 의 Rust 판이 깔리지 않았거나 다른 판이 잡혔다. 바로 위 `rustup` 출력을 보고 `scripts/ci-rust.sh` 를 고친다. |
 | 빌드·서명·앱 공증 / `failed to import keychain certificate` 류 | `.p12` base64 나 비밀번호가 틀렸다. 1의 4~5를 다시 하고 두 비밀을 다시 넣는다. |
+| 아키텍처·Info.plist 검사 / `universal 이 아니다` · `Info.plist 의 … 다르다` | 한 타깃의 툴체인이 빠졌거나 `tauri.conf.json` 의 버전·식별자·실행 파일 이름이 바뀌었다. 고쳐 커밋하고 태그를 다시 붙인다. |
 | 서명·공증 검사(앱) / `Developer ID 로 서명되지 않았다` | 인증서가 Developer ID Application 이 아니다(Apple Development 등). 1을 다시 한다. |
 | 서명·공증 검사(앱) / `공증되지 않았다` | 빌드 로그에서 `skipping app notarization` 을 찾는다 — 공증 자격(`APPLE_API_*`)이 빠졌거나 틀렸다. 2의 6으로 맥에서 자격을 확인한다. |
 | 업데이트 묶음 검사 / `키 ID 가 다르다` | `TAURI_SIGNING_PRIVATE_KEY` 와 `tauri.conf.json` 의 `pubkey` 가 짝이 아니다. 보관해 둔 짝을 쓴다. **이미 릴리스한 적이 있으면 공개 키를 바꾸지 않는다**(3의 경고). |
 | DMG 공증·스테이플 / `DMG 공증 결과: Invalid` | 바로 위에 Apple 의 공증 로그(JSON)가 찍힌다. `issues` 의 `message` 를 본다. 맥에서 `xcrun notarytool history …`(2의 6)로 기록도 볼 수 있다. |
-| 릴리스 공개 / `올라간 파일이 다르다` · 업로드 오류 | 릴리스는 **드래프트로 남는다**(공개되지 않음). 릴리스 페이지에서 그 드래프트를 지우고 「Re-run all jobs」. 같은 태그의 릴리스가 있으면 만들기 단계가 실패하므로 지우는 것이 먼저다. |
+| publish / `올라간 파일이 다르다` · 업로드 오류 | 릴리스는 **드래프트로 남는다**(공개되지 않음). 「Re-run failed jobs」 를 누르면 그 드래프트에 이어 올린다. 그래도 파일이 다르면 드래프트에 모르는 파일이 섞인 것이니 릴리스 페이지에서 드래프트를 지우고 다시 돌린다. |
+| publish / `이미 공개됐다` | 그 태그의 릴리스가 이미 나갔다. 공개한 파일은 바꾸지 않는다 — 버전을 올려 새로 낸다. |
 
 공개되기 전에 실패한 실행은 사용자에게 아무 영향이 없다 — 드래프트는 `releases/latest` 가 아니라서 앱과 서버가 보지 않는다.
 
