@@ -77,25 +77,38 @@ describe("resolveTheme", () => {
   });
 });
 
-describe("resolveTheme — --accent 에서 나오는 토큰(--accent-text·--on-accent)", () => {
+describe("resolveTheme — --accent 에서 나오는 토큰(--accent-text·--on-accent·--active·--focus-ring)", () => {
   const withAccent = (mode: "light" | "dark", colors: Record<string, string>): ThemePackage => ({ ...paper, colors: { [mode]: colors } });
 
   it("--accent 만 준 밝은 테마: --accent-text 는 그 --accent, 어두운 강조색 위 글자는 흰색", () => {
     const r = resolveTheme("@me/paper", [withAccent("light", { "--accent": "#1d6fb8" })], env(false));
-    expect(r.tokens).toEqual({ "--accent": "#1d6fb8", "--accent-text": "#1d6fb8", "--on-accent": "#ffffff" });
+    expect(r.tokens).toEqual({
+      "--accent": "#1d6fb8",
+      "--accent-text": "#1d6fb8",
+      "--on-accent": "#ffffff",
+      "--active": "rgb(29 111 184 / 0.12)",
+      "--focus-ring": "#1d6fb8",
+    });
   });
 
   it("밝은 강조색이면 어두운 글자", () => {
     const r = resolveTheme("@me/paper", [withAccent("dark", { "--accent": "#9ecbff" })], env(true));
     expect(r.tokens["--on-accent"]).toBe("#17191c");
+    expect(r.tokens["--active"]).toBe("rgb(158 203 255 / 0.15)");
   });
 
-  it("테마가 준 --accent-text·--on-accent 는 그대로", () => {
-    const own = { "--accent": "#9ecbff", "--accent-text": "#3355aa", "--on-accent": "#ffffff" };
+  it("테마가 준 것은 그대로", () => {
+    const own = {
+      "--accent": "#9ecbff",
+      "--accent-text": "#3355aa",
+      "--on-accent": "#ffffff",
+      "--active": "#223344",
+      "--focus-ring": "#ffffff",
+    };
     expect(resolveTheme("@me/paper", [withAccent("dark", own)], env(true)).tokens).toEqual(own);
   });
 
-  it("--accent 가 없으면 둘 다 채우지 않는다(기본값)", () => {
+  it("--accent 가 없으면 채우지 않는다(기본값)", () => {
     expect(resolveTheme("@me/paper", [withAccent("light", { "--fg": "#111111" })], env(false)).tokens).toEqual({ "--fg": "#111111" });
   });
 
@@ -108,9 +121,9 @@ describe("resolveTheme — --accent 에서 나오는 토큰(--accent-text·--on-
     expect(light.tokens["--on-accent"]).toBe("#17191c");
   });
 
-  it("꼴은 지났지만 읽지 못하는 --accent 면 --on-accent 는 채우지 않는다", () => {
+  it("꼴은 지났지만 읽지 못하는 --accent 면 --on-accent·--active 는 채우지 않는다", () => {
     const r = resolveTheme("@me/paper", [withAccent("light", { "--accent": "rgb(1deg 2 3)" })], env(false));
-    expect(r.tokens).toEqual({ "--accent": "rgb(1deg 2 3)", "--accent-text": "rgb(1deg 2 3)" });
+    expect(r.tokens).toEqual({ "--accent": "rgb(1deg 2 3)", "--accent-text": "rgb(1deg 2 3)", "--focus-ring": "rgb(1deg 2 3)" });
   });
 });
 

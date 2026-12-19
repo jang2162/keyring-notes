@@ -1,4 +1,4 @@
-import { THEME_DEFAULTS, THEME_TOKENS } from "@keyring-notes/core";
+import { composite, contrastRatio, parseCssColor, THEME_DEFAULTS, THEME_TOKENS } from "@keyring-notes/core";
 import { describe, expect, it } from "vitest";
 import stylesCss from "../styles.css?raw";
 
@@ -90,5 +90,43 @@ describe("styles.css 와 THEME_TOKENS", () => {
     expect(light["--focus"]).toBe("0 0 0 2px var(--bg), 0 0 0 4px var(--focus-ring)");
     expect(dark["--focus"]).toBeUndefined();
     expect(mediaDark["--focus"]).toBeUndefined();
+  });
+});
+
+/** 기본 테마의 대비(WCAG 2, 반투명은 바탕 위에 합성). 값을 바꿔도 글자는 4.5:1, 초점·차트·점은 3:1 을 지킨다 */
+describe.each(["light", "dark"] as const)("기본 테마의 대비 — %s", (mode) => {
+  const color = (t: string) => parseCssColor(THEME_DEFAULTS[mode][t]!)!;
+  /** bg 는 아래에서 위로 쌓은 토큰들 */
+  const ratio = (fg: string, ...bg: string[]) =>
+    contrastRatio(
+      color(fg),
+      bg.slice(1).reduce((under, t) => composite(color(t), under), color(bg[0]!)),
+    );
+
+  it.each([
+    ["--accent", "--bg"],
+    ["--accent", "--bg-soft"],
+    ["--accent", "--info-bg"],
+    ["--on-accent", "--accent"],
+    ["--accent-text", "--bg", "--active"],
+    ["--accent-text", "--bg-soft", "--active"],
+    ["--muted", "--bg-soft", "--active"],
+    ["--danger", "--bg"],
+    ["--danger", "--bg-soft"],
+    ["--danger", "--danger-bg"],
+    ["--warn-fg", "--warn-bg"],
+    ["--warn-fg", "--bg-soft"],
+    ["--success", "--success-bg"],
+  ])("글자 %s / %s %s", (fg, ...bg) => {
+    expect(ratio(fg, ...bg.filter(Boolean))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each([
+    ["--focus-ring", "--bg"],
+    ["--focus-ring", "--bg-soft"],
+    ["--series", "--bg"],
+    ["--notice", "--bg-soft"],
+  ])("그래픽 %s / %s", (fg, bg) => {
+    expect(ratio(fg, bg)).toBeGreaterThanOrEqual(3);
   });
 });

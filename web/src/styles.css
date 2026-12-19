@@ -4,17 +4,19 @@
   --fg: #1f2328;
   --muted: #5f6672;
   --border: #e3e6ea;
-  --accent: #3b6fd8;
+  /* 강조색 계열은 로고 색(밝은 #ff9540, 기본 #e2600e, 짙은 #b04305 — assets/logo/)에서 나온다. 기본색은 흰 바탕 위 3.55:1 이라 글자·단추 바탕으로 못 쓴다 —
+     같은 색조에서 4.5:1 을 넘을 때까지 어둡게 한 것이 --accent 다(#fff 5.03, --bg-soft 4.70). 로고 기본색은 3:1 이면 되는 --series 와 --active 의 바탕에 쓴다 */
+  --accent: #be4a07;
   /* 강조색 글자가 강조색 옅은 배경(--active·--info-bg) 위에 올라갈 때 쓴다. --accent 는 흰 바탕 기준이라 옅은 배경 위에서 4.5:1 에 못 미친다(WCAG 2, 반투명은 sRGB 합성):
-     --active 를 --bg 에 겹친 #e7eefa 4.04, --bg-soft 에 겹친 #e0e7f5 3.79, --info-bg 4.27. --accent-text 는 각각 5.45·5.11·5.76 */
-  --accent-text: #2f5bb7;
-  /* --accent 바탕 위 글자·아이콘. 어두움의 --accent(#7aa2f7)는 밝아서 흰 글자가 2.52:1 — 어두움은 어두운 글자(6.99:1) */
+     --active 를 --bg 에 겹치면 4.36, --bg-soft 에 겹치면 4.09. --accent-text(로고의 짙은 쪽)는 4.99·4.67, --info-bg 위 5.21 */
+  --accent-text: #b04305;
+  /* --accent 바탕 위 글자·아이콘. 밝음은 흰 글자 5.03:1. 어두움의 --accent(#ff9540)는 밝아서 흰 글자가 2.19:1 — 어두움은 어두운 글자(8.07:1) */
   --on-accent: #ffffff;
-  --warn-bg: #fff4e5;
-  --warn-fg: #8a4b00;
+  --warn-bg: #fff7d6;
+  --warn-fg: #6b5200;
   --info-bg: #eef4ff;
   /* 차트 계열 색·격자 (dataviz 검증: 밝은 면 #fff, 어두운 면 #17191c 대비 3:1 이상, 명도 대역 통과) */
-  --series: #3b6fd8;
+  --series: #e2600e;
   /* 그래프 토픽 색: dataviz 기본 범주 팔레트 앞 3색(모든 쌍 검증 통과) + 기타 회색 */
   --cat-1: #2a78d6;
   --cat-2: #eb6834;
@@ -22,17 +24,17 @@
   --cat-other: #a3a29d;
   --grid: #eceef1;
   --axis: #c9ced6;
-  /* 상태 색 */
-  --danger: #c0392b;
-  --danger-bg: #fdeceb;
+  /* 상태 색. 강조색(주황, 색조 약 23°)과 갈리게 오류는 자홍 쪽(약 346°), 경고(--warn-*)는 노랑 쪽(약 46°)에 둔다 */
+  --danger: #bf1d43;
+  --danger-bg: #fdebef;
   /* 알림 점(새 버전 등): 오류(--danger)가 아니라 「볼 것이 있다」 라 주황 */
   --notice: #e8590c;
   --success: #1d7438;
   --success-bg: #eaf6ed;
   --hover: rgb(0 0 0 / 0.05);
-  --active: rgb(59 111 216 / 0.12);
+  --active: rgb(226 96 14 / 0.12);
   /* 초점 고리 색. --focus(그림자 꼴)는 테마 토큰이 아니므로 색만 떼어 테마가 바꿀 수 있게 둔다 */
-  --focus-ring: #3b6fd8;
+  --focus-ring: #be4a07;
   /* 노트 안 찾기: 일치·지금 일치 */
   --find-match: rgb(250 204 21 / 0.4);
   --find-current: rgb(249 115 22 / 0.45);
@@ -58,6 +60,8 @@
   font-family: var(--font-sans);
   color: var(--fg);
   color-scheme: light;
+  /* 네이티브 체크박스·라디오 */
+  accent-color: var(--accent);
 }
 /* macOS 앱의 신호등(app/src-tauri/tauri.conf.json 의 trafficLightPosition, soloWindow.ts 의 새 창)이 떠 있다 — 판정은 windowChrome.ts.
    창 맨 위 왼쪽에 닿는 줄은 왼쪽 여백을 max(원래 여백, var(--lights-w)) 로 둔다. 전체 화면이면 신호등이 사라져 원래 여백이 된다 */
@@ -70,31 +74,31 @@
     --fg: #e6e6e6;
     --muted: #9aa0a6;
     --border: #30343a;
-    --accent: #7aa2f7;
-    --accent-text: #7aa2f7;
+    --accent: #ff9540;
+    --accent-text: #ff9540;
     --on-accent: #17191c;
-    --warn-bg: #3a2a12;
-    --warn-fg: #f5c27a;
+    --warn-bg: #332a0c;
+    --warn-fg: #f0d060;
     --info-bg: #1d2a42;
-    --series: #5b8def;
+    --series: #f07c2e;
     --cat-1: #3987e5;
     --cat-2: #d95926;
     --cat-3: #199e70;
     --cat-other: #6b6a66;
     --grid: #26292e;
     --axis: #3a3f46;
-    --danger: #ff8a80;
-    --danger-bg: #3a1c1a;
+    --danger: #ff8299;
+    --danger-bg: #3a1a22;
     --notice: #ff9f43;
     --success: #84d39f;
     --success-bg: #16281c;
     --hover: rgb(255 255 255 / 0.06);
-    --active: rgb(122 162 247 / 0.16);
+    --active: rgb(255 149 64 / 0.15);
     --find-match: rgb(250 204 21 / 0.22);
     --find-current: rgb(249 115 22 / 0.5);
     --shadow: 0 4px 16px rgb(0 0 0 / 0.45);
     --shadow-lg: 0 10px 30px rgb(0 0 0 / 0.55);
-    --focus-ring: #7aa2f7;
+    --focus-ring: #ff9540;
     color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -104,49 +108,51 @@
     --fg: #e6e6e6;
     --muted: #9aa0a6;
     --border: #30343a;
-    --accent: #7aa2f7;
-    --accent-text: #7aa2f7;
+    --accent: #ff9540;
+    --accent-text: #ff9540;
     --on-accent: #17191c;
-    --warn-bg: #3a2a12;
-    --warn-fg: #f5c27a;
+    --warn-bg: #332a0c;
+    --warn-fg: #f0d060;
     --info-bg: #1d2a42;
-    --series: #5b8def;
+    --series: #f07c2e;
     --cat-1: #3987e5;
     --cat-2: #d95926;
     --cat-3: #199e70;
     --cat-other: #6b6a66;
     --grid: #26292e;
     --axis: #3a3f46;
-    --danger: #ff8a80;
-    --danger-bg: #3a1c1a;
+    --danger: #ff8299;
+    --danger-bg: #3a1a22;
     --notice: #ff9f43;
     --success: #84d39f;
     --success-bg: #16281c;
     --hover: rgb(255 255 255 / 0.06);
-    --active: rgb(122 162 247 / 0.16);
+    --active: rgb(255 149 64 / 0.15);
     --find-match: rgb(250 204 21 / 0.22);
     --find-current: rgb(249 115 22 / 0.5);
     --shadow: 0 4px 16px rgb(0 0 0 / 0.45);
     --shadow-lg: 0 10px 30px rgb(0 0 0 / 0.55);
-    --focus-ring: #7aa2f7;
+    --focus-ring: #ff9540;
     color-scheme: dark;
   }
 }
+/* 편집기 선택. CodeMirror 기본값(연보라·회색)을 이긴다. 선택 위 글자(--fg·--muted)가 읽히는 만큼만 진하게 한다 */
+.cm-editor .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 12%, transparent) !important; }
+.cm-editor.cm-focused .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 18%, transparent) !important; }
+.cm-editor .cm-selectionMatch { background: color-mix(in srgb, var(--accent) 12%, transparent) !important; }
 :root[data-theme="dark"] .cm-editor { color-scheme: dark; }
 :root[data-theme="dark"] .cm-activeLine { background: #ffffff08 !important; }
 :root[data-theme="dark"] .cm-gutters { background: var(--bg-soft) !important; border-color: var(--border) !important; color: var(--muted) !important; }
 :root[data-theme="dark"] .cm-cursor { border-left-color: var(--fg) !important; }
-:root[data-theme="dark"] .cm-selectionBackground { background: rgb(122 162 247 / 0.22) !important; }
-:root[data-theme="dark"] .cm-editor.cm-focused .cm-selectionBackground { background: rgb(122 162 247 / 0.38) !important; }
-:root[data-theme="dark"] .cm-selectionMatch { background: rgb(122 162 247 / 0.16) !important; }
+:root[data-theme="dark"] .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 18%, transparent) !important; }
+:root[data-theme="dark"] .cm-editor.cm-focused .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 26%, transparent) !important; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .cm-editor { color-scheme: dark; }
   :root:not([data-theme="light"]) .cm-activeLine { background: #ffffff08 !important; }
   :root:not([data-theme="light"]) .cm-gutters { background: var(--bg-soft) !important; border-color: var(--border) !important; color: var(--muted) !important; }
   :root:not([data-theme="light"]) .cm-cursor { border-left-color: var(--fg) !important; }
-  :root:not([data-theme="light"]) .cm-selectionBackground { background: rgb(122 162 247 / 0.22) !important; }
-  :root:not([data-theme="light"]) .cm-editor.cm-focused .cm-selectionBackground { background: rgb(122 162 247 / 0.38) !important; }
-  :root:not([data-theme="light"]) .cm-selectionMatch { background: rgb(122 162 247 / 0.16) !important; }
+  :root:not([data-theme="light"]) .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 18%, transparent) !important; }
+  :root:not([data-theme="light"]) .cm-editor.cm-focused .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 26%, transparent) !important; }
 }
 
 * { box-sizing: border-box; }
@@ -167,6 +173,10 @@ button:hover:not(:disabled) { border-color: var(--accent); }
 /* 비활성은 opacity 대신 --muted 글자로 — opacity 0.5 는 라이트 3.16:1·다크 4.42:1, --muted 는 바탕(#fff·#f6f7f9) 위 5.78·5.40, 다크 6.67·6.05 */
 button:disabled { color: var(--muted); cursor: default; }
 button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+/* 채운 단추의 올림·누름: 글자색(--fg) 쪽으로 섞어 밝음에서는 짙게, 어두움에서는 밝게 — --on-accent 와의 대비가 늘어난다.
+   :where 라 button.on 과 무게가 같다 — 아래에서 제 바탕을 주는 .on(메뉴·탭·스위치)을 이기지 않는다 */
+button.on:where(:hover:not(:disabled)) { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); }
+button.on:where(:active:not(:disabled)) { background: color-mix(in srgb, var(--accent) 78%, var(--fg)); }
 /* 채운 주 단추(--accent 바탕)는 바탕까지 빼야 비활성으로 읽힌다. 스위치는 아래 흐리기 목록 */
 button.on:not(.switch):disabled { background: var(--bg-soft); color: var(--muted); border-color: var(--border); }
 
@@ -300,6 +310,8 @@ button.on:not(.switch):disabled { background: var(--bg-soft); color: var(--muted
 .login input { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--fg); }
 .login button { padding: 8px; }
 .login button[type="submit"] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.login button[type="submit"]:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); border-color: transparent; }
+.login button[type="submit"]:active:not(:disabled) { background: color-mix(in srgb, var(--accent) 78%, var(--fg)); }
 .login button[type="submit"]:disabled { background: var(--bg-soft); color: var(--muted); border-color: var(--border); opacity: 1; }
 .login-error { color: var(--danger); font-size: var(--fs-md); margin: 0; }
 
@@ -315,7 +327,7 @@ button.on:not(.switch):disabled { background: var(--bg-soft); color: var(--muted
 }
 .tabs { display: flex; gap: 4px; }
 .dropzone { border: 2px dashed var(--border); border-radius: var(--radius-md); padding: 28px 16px; text-align: center; color: var(--muted); font-size: var(--fs-md); cursor: pointer; }
-.dropzone.over { border-color: var(--accent); background: var(--info-bg); }
+.dropzone.over { border-color: var(--accent); background: var(--active); }
 .ingest-form { display: flex; flex-direction: column; gap: 8px; }
 .ingest-form textarea { resize: vertical; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
 .ingest-form > button { align-self: flex-start; }
@@ -364,7 +376,7 @@ button.on:not(.switch):disabled { background: var(--bg-soft); color: var(--muted
 .rules td { padding: 3px 4px; }
 .rules td:first-child input { width: 100%; }
 .agent-actions { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
-.token-notice { border: 1px solid var(--accent); background: var(--info-bg); border-radius: var(--radius-md); padding: 10px 12px; margin: 10px 0; }
+.token-notice { border: 1px solid var(--accent); background: var(--active); border-radius: var(--radius-md); padding: 10px 12px; margin: 10px 0; }
 .token-notice p { margin: 4px 0; }
 .token-row { display: flex; gap: 8px; align-items: center; }
 .token-row code { flex: 1; word-break: break-all; background: var(--bg); padding: 6px 8px; border-radius: var(--radius); font-size: var(--fs-sm); }
@@ -428,7 +440,7 @@ button.on:not(.switch):disabled { background: var(--bg-soft); color: var(--muted
 
 /* 기기 볼트·동기화(7단계) */
 .sync-button.running { border-color: var(--accent); animation: sync-pulse 1.2s ease-in-out infinite; }
-.sync-button.has-error { border-color: #c2410c; color: #c2410c; }
+.sync-button.has-error { border-color: var(--danger); color: var(--danger); }
 @keyframes sync-pulse { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .sync-button.running { animation: none; } }
 .admin-body section + section { margin-top: 18px; }
@@ -583,7 +595,7 @@ button.on:not(.switch):disabled { background: var(--bg-soft); color: var(--muted
 .palette input { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--fg); }
 .palette ul { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; }
 .palette li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border-radius: var(--radius); cursor: pointer; }
-.palette li.on { background: var(--info-bg); }
+.palette li.on { background: var(--active); }
 .palette-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette-detail { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
 .palette-hint { margin: 0; font-size: var(--fs-xs); }
@@ -683,7 +695,7 @@ button.on:not(.switch):disabled { background: var(--bg-soft); color: var(--muted
 .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; }
 .textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
 .textLayer .markedContent { display: contents; }
-.textLayer ::selection { background: rgba(0, 0, 255, 0.25); }
+.textLayer ::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
 .textLayer br::selection { background: transparent; }
 .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
 .textLayer.selecting .endOfContent { top: 0; }
@@ -718,7 +730,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* 아이콘 버튼 */
 .icon-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: none; border-radius: var(--radius); background: transparent; color: var(--muted); flex-shrink: 0; }
 .icon-btn:hover:not(:disabled) { background: var(--hover); color: var(--fg); border: none; }
-.icon-btn.active { color: var(--accent); background: var(--active); }
+.icon-btn.active { color: var(--accent-text); background: var(--active); }
 .icon-btn:disabled { opacity: 0.35; }
 /* 아이콘만 있거나 평소 글자가 이미 --muted 인 단추는 위 --muted 규칙으로는 활성과 같아 보인다 — 흐리게 둔다(비활성은 WCAG 대비 예외) */
 .find-btn:disabled, .title-icon:disabled, .title-date:disabled, .tab-close:disabled, .tree-add:disabled, .attachment-insert:disabled, .prop-icon-btn:disabled, .switch:disabled { opacity: 0.5; }
@@ -776,7 +788,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 
 /* 트리 */
 .tree { flex: 1; overflow: auto; padding: var(--sp-1) var(--sp-1) var(--sp-6); font-size: var(--fs-base); outline: none; }
-.tree:focus-visible { box-shadow: inset 0 0 0 2px rgb(59 111 216 / 0.35); }
+.tree:focus-visible { box-shadow: inset 0 0 0 2px var(--focus-ring); }
 .tree.drop-root { background: var(--active); }
 .tree-row { position: relative; display: flex; align-items: center; gap: 4px; height: 32px; padding-right: var(--sp-2); border-radius: var(--radius); color: var(--fg); cursor: pointer; white-space: nowrap; user-select: none; }
 .tree-row:hover { background: var(--hover); }
@@ -823,7 +835,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .pins-list li { display: flex; align-items: center; height: 32px; border-radius: var(--radius); }
 .pins-list li:hover { background: var(--hover); }
 .pins-list li.active { background: var(--active); }
-.pins-list li.active a { color: var(--accent); font-weight: 500; }
+.pins-list li.active a { color: var(--accent-text); font-weight: 500; }
 .pins-list a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; height: 100%; padding-left: 18px; color: var(--fg); text-decoration: none; white-space: nowrap; font-size: var(--fs-base); }
 .pins-list .tree-icon { width: 18px; height: 18px; }
 .pins-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -1045,8 +1057,8 @@ button.status-item:hover { background: var(--hover); color: var(--fg); border: n
 .menu-label { flex: 1; }
 .menu-keys { margin-left: auto; }
 .menu-sep { height: 1px; margin: 4px 6px; background: var(--border); }
-.menu-item.checked { background: var(--active); color: var(--accent); font-weight: 600; }
-.menu-item.checked .menu-icon { color: var(--accent); }
+.menu-item.checked { background: var(--active); color: var(--accent-text); font-weight: 600; }
+.menu-item.checked .menu-icon { color: var(--accent-text); }
 /* 위험·체크 항목의 클래스 색(0,2,0)은 button:disabled(0,1,1)를 이긴다 — 비활성이면 글자·아이콘을 --muted 로 되돌린다(위 규칙들보다 뒤에 둔다) */
 .menu-item:disabled, .menu-item:disabled .menu-icon { color: var(--muted); }
 .menu-icon { justify-content: center; align-items: center; flex-shrink: 0; }
@@ -1056,7 +1068,8 @@ button.status-item:hover { background: var(--hover); color: var(--fg); border: n
 /* 토스트 */
 .toasts { position: fixed; right: var(--sp-4); bottom: calc(var(--status-h) + var(--sp-3)); z-index: 95; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; max-width: min(440px, calc(100vw - 32px)); }
 .toast { pointer-events: auto; display: flex; align-items: flex-start; gap: 8px; padding: 10px 8px 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg); box-shadow: var(--shadow); font-size: var(--fs-md); line-height: 1.45; animation: toast-in 0.18s ease-out; }
-.toast-icon { flex-shrink: 0; margin-top: 1px; color: var(--accent); }
+/* 안내는 파랑이다 — 강조색(주황)이면 경고로 읽힌다 */
+.toast-icon { flex-shrink: 0; margin-top: 1px; color: var(--co-blue); }
 .toast-success .toast-icon { color: var(--success); }
 .toast-error { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
 .toast-error .toast-icon { color: var(--danger); }
@@ -1098,7 +1111,7 @@ button.status-item:hover { background: var(--hover); color: var(--fg); border: n
 .trash-body { margin: 6px 0 4px 28px; }
 .trash-notes { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
 .trash-notes button { font-size: var(--fs-sm); padding: 2px 8px; }
-.trash-notes button[aria-pressed="true"] { background: var(--active); color: var(--accent); }
+.trash-notes button[aria-pressed="true"] { background: var(--active); color: var(--accent-text); }
 .trash-preview { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; max-height: 50vh; overflow: auto; background: var(--bg-soft); }
 .trash-image { display: block; max-width: 100%; max-height: 50vh; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-soft); }
 .trash-more { margin-top: 10px; }
@@ -1402,14 +1415,14 @@ h1.inline-title.static .doc-icon { font-size: var(--fs-title); width: auto; }
 .find-input::placeholder { color: var(--muted); }
 .find-btn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--muted); flex-shrink: 0; }
 .find-btn:hover:not(:disabled) { background: var(--hover); color: var(--fg); border: none; }
-.find-btn[aria-pressed="true"] { background: var(--active); color: var(--accent); }
+.find-btn[aria-pressed="true"] { background: var(--active); color: var(--accent-text); }
 .find-field .find-btn { width: 22px; height: 22px; }
 .find-expand svg { transition: transform 0.12s; }
 .find-expand[aria-expanded="true"] svg { transform: rotate(90deg); }
 .find-count { min-width: 56px; padding: 0 4px; text-align: center; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .find-bar.no-match .find-count { color: var(--danger); }
 .editor .cm-editor .cm-searchMatch { background: var(--find-match); border-radius: 2px; }
-.editor .cm-editor .cm-searchMatch.cm-searchMatch-selected { background: var(--find-current); }
+.editor .cm-editor .cm-searchMatch.cm-searchMatch-selected { background: var(--find-current); outline: 1px solid var(--accent); }
 
 /* 접기: 에디터 ▸/▾(마우스를 올리면 보임), 접힌 자리 …, 미리보기 단추, 개요 */
 .editor .cm-gutters { margin-left: -22px; }
@@ -1594,7 +1607,7 @@ h1.inline-title.static .doc-icon { font-size: var(--fs-title); width: auto; }
 /* 첨부가 없으면 목록 자리를 비우고 영역을 위로 올린다 */
 .attachments-list:empty { display: none; }
 .attachments-drop.empty { padding: 28px 8px; }
-.attachments-drop.over { border-color: var(--accent); background: var(--info-bg); color: var(--fg); }
+.attachments-drop.over { border-color: var(--accent); background: var(--active); color: var(--fg); }
 
 /* 동작 줄이기: 개별 규칙(위)에서 빠진 짧은 전이·애니메이션까지 한 번에 */
 @media (prefers-reduced-motion: reduce) {

@@ -76,7 +76,7 @@ describe("메뉴 항목의 글자색", () => {
 
   it("위험 항목·지금 고른 항목은 고른 줄이어도 제 색을 지킨다", () => {
     expect(menuItemColor(["menu-item", "danger", "on"], { hover: true })).toBe("var(--danger)");
-    expect(menuItemColor(["menu-item", "checked", "on"], { hover: true })).toBe("var(--accent)");
+    expect(menuItemColor(["menu-item", "checked", "on"], { hover: true })).toBe("var(--accent-text)");
   });
 
   it("고르는 규칙이 전역 button.on 을 실제로 본다(검사 자체가 살아 있는지)", () => {

@@ -82,7 +82,7 @@ The `colors` object of a theme has `light`, `dark` or both. Each maps a color to
 
 - Token names look like `--bg`: two dashes, then lowercase letters, digits and `-`. Size, font and spacing tokens (`--fs-*`, `--font-*`, `--radius-*`, `--*-h`, `--*-w`) are refused. Themes change colors only. The app reads only the tokens in the table below. Other tokens are ignored, and `keyring-market check` warns about them (`unknown_tokens`).
 - Values are `#rgb`, `#rrggbb`, `#rrggbbaa`, or `rgb()`, `rgba()`, `hsl()`, `hsla()`, `oklch()`, `oklab()` with numbers, `%`, `deg`, spaces, `,` and `/` inside. Anything else is refused, including names such as `red`, `var(…)`, `url(…)` and values with `;`, `{`, `}` or `!`.
-- A token the theme leaves out keeps the default value of that mode. There are two exceptions when the theme sets `--accent`. A missing `--accent-text` uses the theme's `--accent`. A missing `--on-accent` is `#ffffff` or `#17191c`, whichever has more contrast with the theme's `--accent`.
+- A token the theme leaves out keeps the default value of that mode. There are exceptions when the theme sets `--accent`. A missing `--accent-text` or `--focus-ring` uses the theme's `--accent`. A missing `--active` uses it at the default opacity of that mode. A missing `--on-accent` is `#ffffff` or `#17191c`, whichever has more contrast with the theme's `--accent`.
 - If a theme has only `light` or only `dark`, the app always draws it in that mode, whatever the system setting is.
 
 #### Theme tokens
@@ -94,21 +94,21 @@ The `colors` object of a theme has `light`, `dark` or both. Each maps a color to
 | `--fg` | Body text | `#1f2328` | `#e6e6e6` |
 | `--muted` | Secondary text | `#5f6672` | `#9aa0a6` |
 | `--border` | Lines and borders | `#e3e6ea` | `#30343a` |
-| `--accent` | Links, buttons, selection | `#3b6fd8` | `#7aa2f7` |
-| `--accent-text` | Accent-colored text on a light accent background (the current row, the selected tab) | `#2f5bb7` | `#7aa2f7` |
+| `--accent` | Links, buttons, selection | `#be4a07` | `#ff9540` |
+| `--accent-text` | Accent-colored text on a light accent background (the current row, the selected tab) | `#b04305` | `#ff9540` |
 | `--on-accent` | Text and icons on an `--accent` background (pressed buttons, the sign-in button) | `#ffffff` | `#17191c` |
 | `--hover` | Hovered rows | `rgb(0 0 0 / 0.05)` | `rgb(255 255 255 / 0.06)` |
-| `--active` | Selected rows | `rgb(59 111 216 / 0.12)` | `rgb(122 162 247 / 0.16)` |
-| `--focus-ring` | Keyboard focus ring | `#3b6fd8` | `#7aa2f7` |
-| `--warn-bg` | Warning background | `#fff4e5` | `#3a2a12` |
-| `--warn-fg` | Warning text | `#8a4b00` | `#f5c27a` |
+| `--active` | Selected rows | `rgb(226 96 14 / 0.12)` | `rgb(255 149 64 / 0.15)` |
+| `--focus-ring` | Keyboard focus ring | `#be4a07` | `#ff9540` |
+| `--warn-bg` | Warning background | `#fff7d6` | `#332a0c` |
+| `--warn-fg` | Warning text | `#6b5200` | `#f0d060` |
 | `--info-bg` | Notice background | `#eef4ff` | `#1d2a42` |
-| `--danger` | Errors and destructive actions | `#c0392b` | `#ff8a80` |
-| `--danger-bg` | Error background | `#fdeceb` | `#3a1c1a` |
+| `--danger` | Errors and destructive actions | `#bf1d43` | `#ff8299` |
+| `--danger-bg` | Error background | `#fdebef` | `#3a1a22` |
 | `--notice` | Notification dot (for example a new version) | `#e8590c` | `#ff9f43` |
 | `--success` | Success text | `#1d7438` | `#84d39f` |
 | `--success-bg` | Success background | `#eaf6ed` | `#16281c` |
-| `--series` | Chart series | `#3b6fd8` | `#5b8def` |
+| `--series` | Chart series | `#e2600e` | `#f07c2e` |
 | `--cat-1` | Graph topic color 1 | `#2a78d6` | `#3987e5` |
 | `--cat-2` | Graph topic color 2 | `#eb6834` | `#d95926` |
 | `--cat-3` | Graph topic color 3 | `#1baf7a` | `#199e70` |

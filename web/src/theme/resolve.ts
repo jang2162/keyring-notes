@@ -44,9 +44,17 @@ function cleanTokens(colors: Record<string, string> | undefined): Record<string,
 /** --on-accent 를 고를 때의 두 후보 — 기본 테마의 밝음·어두움 값 */
 const ON_ACCENT = [THEME_DEFAULTS.light["--on-accent"]!, THEME_DEFAULTS.dark["--on-accent"]!] as const;
 
+/** 기본 테마의 --active 투명도 */
+const ACTIVE_ALPHA = {
+  light: parseCssColor(THEME_DEFAULTS.light["--active"]!)!.a,
+  dark: parseCssColor(THEME_DEFAULTS.dark["--active"]!)!.a,
+};
+
 /**
- * --accent 에서 나오는 두 토큰을 테마가 안 주면 그 테마의 --accent 로 채운다. 두 토큰보다 먼저 나온 테마는 이것을 모르므로,
- * 채우지 않으면 기본 테마의 값이 그 테마의 강조색 위에 얹힌다(어두운 강조색 위에 어두운 글자 등).
+ * --accent 에서 나오는 토큰을 테마가 안 주면 그 테마의 --accent 로 채운다. 강조색만 바꾼 테마는 이것들을 모르므로,
+ * 채우지 않으면 기본 테마의 값이 그 테마의 강조색과 섞인다(어두운 강조색 위에 어두운 글자, 파란 글자 밑에 주황 선택 바탕 등).
+ * - --focus-ring: 그 --accent 그대로.
+ * - --active: 그 --accent 를 기본 테마와 같은 투명도로. --accent 를 읽지 못하면 채우지 않는다(그 모드 기본값).
  * - --accent-text: 그 --accent 그대로(두 토큰이 생기기 전과 같은 화면).
  * - --on-accent: ON_ACCENT 중 --accent 와 대비가 큰 쪽. 반투명 --accent 는 그 모드 바탕(테마 --bg, 반투명이면 기본 바탕 위에 합성) 위에 합성해 잰다.
  *   --accent 를 읽지 못하면 채우지 않는다(그 모드 기본값).
@@ -55,9 +63,12 @@ function fillAccentTokens(tokens: Record<string, string>, mode: ThemeMode): void
   const accent = tokens["--accent"];
   if (accent === undefined) return;
   tokens["--accent-text"] ??= accent;
-  if (tokens["--on-accent"] !== undefined) return;
+  tokens["--focus-ring"] ??= accent;
   const c = parseCssColor(accent);
   if (!c) return;
+  const [red, green, blue] = [c.r, c.g, c.b].map(Math.round);
+  tokens["--active"] ??= `rgb(${red} ${green} ${blue} / ${Number((c.a * ACTIVE_ALPHA[mode]).toFixed(3))})`;
+  if (tokens["--on-accent"] !== undefined) return;
   const base = parseCssColor(DEFAULT_BG[mode])!;
   const own = tokens["--bg"] ? parseCssColor(tokens["--bg"]) : null;
   const bg = own ? (own.a < 1 ? composite(own, base) : own) : base;
