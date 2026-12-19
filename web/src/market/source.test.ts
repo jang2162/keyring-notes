@@ -39,7 +39,7 @@ async function codeOf(p: Promise<unknown>): Promise<string> {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("marketMode·pickSource", () => {
-  it("설계 표의 다섯 줄", () => {
+  it("모드별 표의 다섯 줄", () => {
     expect(marketMode({ local: false, kind: null, sync: false })).toBe("server");
     expect(marketMode({ local: true, kind: "app", sync: false })).toBe("app");
     expect(marketMode({ local: true, kind: "app", sync: true })).toBe("app+sync");

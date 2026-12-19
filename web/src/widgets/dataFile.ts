@@ -1,7 +1,7 @@
 import { conflictCopyPath, sha256Hex } from "@keyring-notes/core";
 
 /**
- * keyring-widget 데이터 파일(state.file) 쓰기 — 설계 「데이터 파일(큰 상태)」, 계획 Task 4 의 규칙.
+ * keyring-widget 데이터 파일(state.file) 쓰기 — docs/guides/widgets.md 「데이터 파일」.
  *
  * 경로마다 writer 하나가 모아 쓰고 비운다. 위젯(핸들)은 writer 의 판(rev — 받아들인 쓰기마다 오른다)이 자기가 마지막으로
  * 읽었거나 받아들여진 판과 같을 때만 쓸 수 있다. 다른 판에서 시작한 쓰기는 원본 경로에 쓰지 않고 충돌 사본으로만 남긴다 —
@@ -276,7 +276,7 @@ class Writer {
 
   discard(owner: string): void {
     if (!this.contributors.has(owner) || !this.hasUnsaved()) return;
-    // 계획 R4: 그 바이트를 만든 다른 노트가 있을 때만 남긴다. 열어만 둔 노트는 치지 않는다 — 그 칸은 stale(보기 전용)이라
+    // 그 바이트를 만든 다른 노트가 있을 때만 남긴다. 열어만 둔 노트는 치지 않는다 — 그 칸은 stale(보기 전용)이라
     // 버린 획을 본 적이 없고, 남기면 사람이 버린 획이 그 노트의 비우기로 저장된다
     if ([...this.contributors].some((o) => o !== owner)) {
       this.contributors.delete(owner);

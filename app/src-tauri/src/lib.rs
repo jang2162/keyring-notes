@@ -6,8 +6,20 @@
 mod close_guard;
 mod market;
 
+/// 개발 실행(devUrl 을 여는 빌드)의 프로세스 이름. 번들이 아닌 실행은 macOS 가 웹뷰 저장소를 식별자가 아니라 이 이름으로 둔다
+/// (`~/Library/WebKit/<이름>`). 배포 앱이나 사람이 쓰던 저장소와 섞이면 시험으로 띄운 앱이 사람의 볼트를 열고 사람의 서버에 동기화한다.
+/// 창마다 `data_store_identifier` 를 주는 길은 쓰지 않는다 — tauri 2.12 는 창 설정에 적은 값을 버린다
+#[cfg(target_os = "macos")]
+const DEV_PROCESS_NAME: &str = "keyring-notes-dev";
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // 웹뷰가 하나라도 생기기 전에 바꿔야 한다
+    #[cfg(target_os = "macos")]
+    if tauri::is_dev() {
+        objc2_foundation::NSProcessInfo::processInfo()
+            .setProcessName(&objc2_foundation::NSString::from_str(DEV_PROCESS_NAME));
+    }
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
@@ -38,7 +50,7 @@ pub fn run() {
 /// - Quit: 기본은 terminate: 인데 tao 가 applicationShouldTerminate 를 두지 않아 창에 닫기 요청 없이 곧바로 끝났다.
 ///   창을 하나씩 닫기 요청한다(close_guard 의 차례 닫기: 지금 창 먼저, 어느 창이든 닫지 않기로 하면 멈춘다).
 ///   마지막 창이 사라지면 Tauri 가 앱을 끝낸다. 새 버전이 있으면 그 전에 업데이트를 묻는다(close_guard::quit).
-///   Dock 의 Quit·로그아웃은 여전히 terminate: 라 묻지 않는다(docs/ops/ux.md 6번 「남은 것」).
+///   Dock 의 Quit·로그아웃은 여전히 terminate: 라 묻지 않는다(docs/guides/ui.md 「저장하지 않은 변경은」).
 #[cfg(target_os = "macos")]
 mod macos_menu {
     use crate::close_guard;

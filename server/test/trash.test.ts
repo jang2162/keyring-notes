@@ -242,7 +242,7 @@ describe("휴지통(서버: Git 이력 기반)", { timeout: 20_000 }, () => {
     await make({ "W.md": "", "W/c.md": "씨" });
     await rm(path.join(vault.root, "W/c.md"));
     await vault.git.raw(["add", "--all", "--", "W/c.md"]);
-    // 구분 글자로 쪼개 읽으면 가짜 레코드의 끝 문단이 트레일러가 되는 메시지(재리뷰 R1)
+    // 구분 글자로 쪼개 읽으면 가짜 레코드의 끝 문단이 트레일러가 되는 메시지
     // commitStaged 는 메시지를 거르지 않고 그대로 넘기고, 작성자를 스스로 넣는다(git 전역 사용자 정보가 없는 환경에서도 커밋된다)
     const rev = await vault.git.commitStaged("제목\n\nx\x1e" + "a\x1f".repeat(5) + "Keyring-Moves: 1\nKeyring-Move: W/c.md\tW/zz.md\x1f", {
       name: "old",

@@ -3,7 +3,7 @@ import { isAppField } from "./childSortUi";
 import { panesOf, type Layout } from "./panes";
 
 /**
- * 비어 있는 새 노트 지우기(docs/ops/ux.md 「비어 있는 새 노트를 닫으면 지운다」). 이 창에서 「새 노트」로 만든 노트를
+ * 비어 있는 새 노트 지우기(docs/guides/ui.md 「비어 있는 새 노트를」). 이 창에서 「새 노트」로 만든 노트를
  * 사람이 손대지 않고 닫으면 지운다. 여기 있는 것은 그 판정만 — 지우기는 Workspace.tsx 의 discardIfBlank.
  */
 

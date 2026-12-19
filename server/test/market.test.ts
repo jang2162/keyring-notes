@@ -155,7 +155,7 @@ describe("받게 하기와 파일", () => {
     expect(body.code).toBe("market_hash_mismatch");
     expect(body.params.path).toBe("frame.js");
     const s = await (await app.request("/api/market/status", { headers: cookie })).json();
-    // status 는 잠금의 패키지별 — 잠금에 없는 id 의 실패는 ensure 응답으로만 간다(리뷰 L1)
+    // status 는 잠금의 패키지별 — 잠금에 없는 id 의 실패는 ensure 응답으로만 간다
     expect(s["@me/clock"]).toBeUndefined();
   });
 

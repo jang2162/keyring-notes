@@ -1,5 +1,5 @@
 /**
- * 인라인 위젯의 처음 불러오는 크기 기준(설계 「인라인/iframe 기준」 첫째 줄 — 압축 약 50KB). vite.config.ts 의 inlineWidgetBudget 이 빌드에서 잰다.
+ * 인라인 위젯의 처음 불러오는 크기 기준(docs/guides/widgets.md 「인라인과 iframe 을 가르는 기준」 — 압축 약 50KB). vite.config.ts 의 inlineWidgetBudget 이 빌드에서 잰다.
  * 넘으면 빌드를 떨어뜨린다: 줄이거나 isolation: "frame" 으로 옮긴다.
  */
 export const INLINE_WIDGET_GZIP_LIMIT = 51200;

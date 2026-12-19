@@ -50,8 +50,11 @@ networks:
    COMPOSE_FILE=docker-compose.yml:compose.override.yaml
    ```
 
-3. `docker compose config` 로 합친 결과를 확인하세요. `keyring` 서비스에 `ports` 가 없고, 네트워크가 `default` 와 프록시의 것 둘이어야 합니다.
+3. `docker compose config --no-interpolate` 로 합친 결과를 확인하세요. `keyring` 서비스에 `ports` 가 없고, 네트워크가 `default` 와 `proxy` 둘이어야 합니다.
 4. 프록시에서 `keyring:8787` 로 넘기고 `Host` 를 바꾸지 말고 전하세요. 서버는 받지 않는 호스트 이름을 421 로 거절합니다. `X-Forwarded-Proto: https` 도 보내세요. 로그인 쿠키의 `Secure` 와 패스키 확인이 이 값을 봅니다.
+
+> [!WARNING]
+> `--no-interpolate` 없이 `docker compose config` 를 돌리면 S3 비밀 키와 암호화 키까지 `.env` 의 값이 모두 나옵니다. 그 출력을 다른 곳에 붙여 넣지 마세요.
 
 ### 구성 B: 이 컴퓨터나 VPN
 
@@ -97,7 +100,7 @@ S3 호환 저장소는 백업을 서버 밖에 두고 큰 첨부를 보관합니
 ## 서버 띄우기
 
 ```bash
-docker compose config            # the merged result of the files you chose
+docker compose config --quiet    # check the files and .env; prints only errors
 docker compose up -d             # build the image from the repository and start it
 docker compose logs keyring      # shows the setup code on the first run
 ```

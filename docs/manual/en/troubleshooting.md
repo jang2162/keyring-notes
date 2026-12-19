@@ -29,7 +29,7 @@ the --mount option requires BuildKit. Refer to https://docs.docker.com/go/buildk
 
 ## A note shows "This note could not be displayed" instead of its preview
 
-**Symptom.** In **Preview** or **Side by side**, the preview of one note is replaced by this message, a **Try again** button, and the text of the note as you wrote it:
+**Symptom.** In **Preview** or **Side by side**, the preview of one note is replaced. You see this message, a **Try again** button, and the text of the note as you wrote it:
 
 ```text
 This note could not be displayed. Its text is shown below as written.

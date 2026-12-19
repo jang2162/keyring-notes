@@ -13,7 +13,7 @@ It is for everyone who writes in Keyring Notes.
 
 ## When someone else changed the note
 
-If the note changed elsewhere (another tab, an agent, app sync) before you save, Keyring Notes merges your changes with theirs against the version you started from. Changes to different parts are combined and saved automatically.
+The note can change elsewhere (another tab, an agent, app sync) before you save. Keyring Notes then merges your changes with theirs against the version you started from. Changes to different parts are combined and saved automatically.
 
 Only when the same line was changed differently are you asked to **Save my changes as a copy** or **Load server version**. Autosave pauses until you choose. The same applies when saves made offline are sent after reconnecting.
 
@@ -23,13 +23,13 @@ Live Preview is on by default. Turn it off from the status bar or in Settings �
 
 - Lines without the cursor hide Markdown markup (`#`, `**`, `~~`, `==`, backticks, `[text](url)`, `[[target|alias]]`) and show only the formatting.
 - Horizontal rules, quotes, bullets and to-dos are drawn. `---` becomes a line, `>` becomes a bar on the left, `-`, `*` and `+` become a dot, and `- [ ]` becomes a checkbox. The dot changes with the nesting level (•, ◦, ▪, then again).
-- Each list level is indented by the same step as in the preview, and a long item wraps to line up with its text, not with the dot.
+- Each list level is indented by the same step as in the preview. A long item wraps to line up with its text, not with the dot.
 - Click a checkbox to check or uncheck the to-do. The cursor stays where it was. In a read-only note the checkbox can't be clicked.
 - Code blocks hide their fence lines and show the language and a **Copy** button. **Copy** copies only the code inside. The code stays as text, so you edit it in place. Move the cursor into the block to see the fences.
 - Code is colored by language, with the same colors in the editor and the preview. Short names such as ` ```py `, ` ```sh `, and ` ```yml ` work too.
 - Embeds, callouts, math, Mermaid diagrams, footnotes, images between words (`![text](url)`) and HTML blocks are drawn as in the preview. Comments `%%…%%` and block IDs `^id` are hidden.
 - Move the cursor to a line, or click a drawn block, to see its source. Tables stay drawn and are edited in place. See [Edit tables](#edit-tables).
-- Leading frontmatter folds into one line, "N properties — see the right panel · Show source". It opens only when you click **Show source**, and folds again when the cursor moves back into the body. While it is folded, selecting upward, jumping to the top of the note and going to a line stop at the start of the body, so text you select this way doesn't include it. Find skips matches inside it, and **Replace** and **Replace all** leave it unchanged, including its `---` lines. Undo can still change it, but it stays folded. `Ctrl/Cmd+A` selects the body only, without the frontmatter. It works the same with Live Preview off. In the preview, including the preview side of **Side by side**, it selects the note body without the title or the side panels, also right after you open a note from the tree or a tab. To select the frontmatter too, click **Show source** first and press `Ctrl/Cmd+A` there.
+- Leading frontmatter folds into one line, "N properties — see the right panel · Show source". It opens only when you click **Show source**, and folds again when the cursor moves back into the body. While it is folded, selecting upward, jumping to the top of the note and going to a line stop at the start of the body. Text you select this way doesn't include it. Find skips matches inside it, and **Replace** and **Replace all** leave it unchanged, including its `---` lines. Undo can still change it, but it stays folded. `Ctrl/Cmd+A` selects the body only, without the frontmatter. It works the same with Live Preview off. In the preview, including the preview side of **Side by side**, it selects the note body without the title or the side panels. This also works right after you open a note from the tree or a tab. To select the frontmatter too, click **Show source** first and press `Ctrl/Cmd+A` there.
 
 `Ctrl/Cmd+E` switches between editing and preview. The supported syntax is listed in [Reference](../reference.md#markdown-syntax).
 
@@ -39,7 +39,7 @@ In **Side by side**, the preview updates when you pause typing. If you add or re
 
 In Live Preview, tables are drawn even when the cursor is in them, and you edit them in place. Tables inside quotes, lists and callouts stay as source.
 
-- Click a cell to edit it. The cell you edit shows its Markdown source, such as `**bold**` or `[[target|alias]]`, with the same `[[` autocomplete and formatting shortcuts as the rest of the note. Other cells stay drawn.
+- Click a cell to edit it. The cell you edit shows its Markdown source, such as `**bold**` or `[[target|alias]]`. It has the same `[[` autocomplete and formatting shortcuts as the rest of the note. Other cells stay drawn.
 - In a cell, type `|` as it is (typing `\|` also works). Either way it's saved as `\|`, and the cell isn't split. A cell can't hold a line break, so `Shift+Enter` inserts `<br>`, and pasted lines are joined with `<br>`.
 - Typing in an empty cell at the end of a short row adds the missing cells to that row.
 - Undo and redo (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`) work across cells and the rest of the note in one history.
@@ -53,7 +53,7 @@ In Live Preview, tables are drawn even when the cursor is in them, and you edit 
 | `↑` `↓` | Cell above or below. Past the first or last row, the line before or after the table |
 | `Esc` | Stop editing and move to the line after the table |
 
-From the line just above or below a table, `↓` or `↑` moves into the table. `→` at the end of the line above moves into the first cell, and `←` at the start of the line below moves into the last cell. Clicking the empty space beside a table opens the nearest cell in that row. While an input method (IME) is composing text, `Tab` and `Enter` only finish the text. Press them again to move.
+From the line just above or below a table, `↓` or `↑` moves into the table. `→` at the end of the line above moves into the first cell. `←` at the start of the line below moves into the last cell. Clicking the empty space beside a table opens the nearest cell in that row. While an input method (IME) is composing text, `Tab` and `Enter` only finish the text. Press them again to move.
 
 Point at a row or column to show its handle, to the left of the row or above the column. On a touch screen, the handles of the cell you edit stay shown.
 
@@ -70,7 +70,7 @@ When the find bar or a search result goes to text in a table, that cell opens wi
 
 Type `[[` to autocomplete note and attachment names. When names repeat, paths tell them apart. Write `[[Note#Heading|alias]]` to link to a heading with your own text, and `![[image.png|300]]` to embed an image 300 pixels wide.
 
-A note embed such as `![[Note]]` shows the note's content only when it is alone in its paragraph. An embed of the note itself, or one nested more than 3 levels deep, is shown as a link, and a missing or inaccessible note is shown as a broken link.
+A note embed such as `![[Note]]` shows the note's content only when it is alone in its paragraph. An embed of the note itself, or one nested more than 3 levels deep, is shown as a link. A missing or inaccessible note is shown as a broken link.
 
 ## Find and replace in a note
 
@@ -83,7 +83,7 @@ Press `Ctrl/Cmd+F` to open the find bar above the editor. It searches as you typ
 
 ## Fold sections
 
-You can fold headings (up to the next heading of the same or higher level), list items with children, callouts, code blocks of 6 or more lines, and tables.
+You can fold headings, list items with children, callouts, code blocks of 6 or more lines, and tables. A heading folds up to the next heading of the same or higher level.
 
 - In the editor, use ▸/▾ left of the line (shown on hover). In the preview, use the button left of the block. In the Outline panel, use the button next to the heading. All three share the same state.
 - Commands: fold or unfold here, fold or unfold all, and show only headings of this level. Change their shortcuts in Settings → **Shortcuts**.
@@ -112,11 +112,11 @@ Template variables are listed in [Reference](../reference.md#template-variables)
 
 ## Edit offline
 
-The web app can be installed to your home screen. The installed app keeps the whole vault on the device and syncs it with the server, so every note opens and search works without a connection. On its first launch it opens **Settings** → **This device & sync** with the server address filled in, and keeps opening there while the vault on the device is empty and not connected. Enter the server password to download the vault. If the app started at a note, closing Settings opens that note. The **Vault on this device** section says whether the browser keeps this storage. If it doesn't, the browser may delete the notes on this device when space runs low, including changes not yet synced.
+The web app can be installed to your home screen. The installed app keeps the whole vault on the device and syncs it with the server. Every note opens and search works without a connection. On its first launch it opens **Settings** → **This device & sync** with the server address filled in. It keeps opening there while the vault on the device is empty and not connected. Enter the server password to download the vault. If the app started at a note, closing Settings opens that note. The **Vault on this device** section says whether the browser keeps this storage. If it doesn't, the browser may delete the notes on this device when space runs low, including changes not yet synced.
 
-The installed app starts this way unless you chose a mode yourself. To keep it in the server mode below, open `https://<server>/?local=0` once in a tab of the same browser; open `https://<server>/?local` to use the device vault in browser tabs too. A note opened in a new window uses the same mode as the window that opened it. If saves made offline in the server mode are still waiting, the installed app starts in the server mode once more so they are sent first.
+The installed app starts this way unless you chose a mode yourself. To keep it in the server mode below, open `https://<server>/?local=0` once in a tab of the same browser. Open `https://<server>/?local` to use the device vault in browser tabs too. A note opened in a new window uses the same mode as the window that opened it. If saves made offline in the server mode are still waiting, the installed app starts in the server mode once more. That way they are sent first.
 
-In the server mode (a browser tab, or after `?local=0`), notes you opened once open without a connection, and saves made offline are kept on the device and sent when you reconnect. Notes changed on the server in the meantime are not overwritten; your version is kept as an offline conflict copy. Search needs the server; without a connection the search panel says so.
+In the server mode (a browser tab, or after `?local=0`), notes you opened once open without a connection. Saves made offline are kept on the device and sent when you reconnect. Notes changed on the server in the meantime are not overwritten; your version is kept as an offline conflict copy. Search needs the server; without a connection the search panel says so.
 
 If the server refuses one of the saves made offline, the other saves are still sent. The refused save stays on the device, and a notice names the note and the reason. Open the note to see the kept text. The status bar keeps counting it until it is sent.
 

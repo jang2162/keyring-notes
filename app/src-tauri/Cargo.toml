@@ -36,6 +36,10 @@ tauri-plugin-updater = "2"
 # 두 번째 단추로 읽혀 「취소」를 첫 단추(기본)로 둘 수 없다
 rfd = { version = "0.16", default-features = false }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# 개발 실행의 프로세스 이름(lib.rs). tauri 가 이미 끌어오는 판
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo", "NSString"] }
+
 [profile.release]
 codegen-units = 1
 lto = true

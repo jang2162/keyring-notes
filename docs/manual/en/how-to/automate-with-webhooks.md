@@ -26,7 +26,7 @@ const ok =
 
 ## Batched change events
 
-`doc.changed` does not fire on every autosave. For each note, it waits until 90 seconds pass after the last save with no further saves, then sends the commits up to then as one batch. A note created and then deleted is not sent. Pending events are sent when the server shuts down.
+`doc.changed` does not fire on every autosave. For each note, it waits until 90 seconds pass without another save. Then it sends the commits up to that point as one batch. A note created and then deleted is not sent. Pending events are sent when the server shuts down.
 
 ## Run a scheduled job
 

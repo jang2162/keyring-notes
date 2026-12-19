@@ -3,7 +3,7 @@ import { cellAt, insertRow, parseTable, splitRow, type TableCell, type TableMode
 import { tableRanges } from "./tableWidget";
 
 /**
- * 표 편집기의 키보드 이동 판정(설계 6.4). 화면 없이 정하는 순수 함수이고, 키맵에 붙이는 것은 cellEditor.ts 다.
+ * 표 편집기의 키보드 이동 판정. 화면 없이 정하는 순수 함수이고, 키맵에 붙이는 것은 cellEditor.ts 다.
  * row: 0 = 머리, 1.. = 본문
  */
 
@@ -80,7 +80,7 @@ function nearest(cells: TableCell[], pos: number): number {
 }
 
 /**
- * 본문 커서가 그린 표 안이면서 어느 셀에도 들지 않는 자리(| 위·뒤, 구분 줄)면 옮길 셀 자리. 셀 안이면 null(설계 6.2).
+ * 본문 커서가 그린 표 안이면서 어느 셀에도 들지 않는 자리(| 위·뒤, 구분 줄)면 옮길 셀 자리. 셀 안이면 null.
  * 같은 행의 가장 가까운 셀로 — 셀 앞이면 셀 처음, 뒤면 셀 끝. 구분 줄은 머리 행의 같은 열 셀 끝.
  * 그래서 앞 줄 끝에서 →(표 처음)는 머리 첫 셀 처음, 뒤 줄 처음에서 ←(표 끝)는 마지막 행 마지막 셀 끝이 된다(↑↓ 와 같은 진입)
  */

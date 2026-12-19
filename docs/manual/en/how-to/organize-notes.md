@@ -38,19 +38,19 @@ The big title field at the top of a note is the file name. Edit it and press Ent
 - Click a note to open it in a new tab, or go to its tab if it is already open. A note used as a folder expands or collapses instead (see [Use a note as a folder](#use-a-note-as-a-folder)).
 - Drag and drop to move. Hovering over a collapsed node expands it.
 - Keyboard: ↑↓ move, ←→ collapse and expand, Enter open (`Ctrl/Cmd+Enter` also opens a note used as a folder), F2 rename, Delete delete.
-- The right-click menu has **New child note**, rename, move to another note, duplicate, open in a new tab or the other pane, copy path or link, change icon, **Sort sub-notes**, **Use as folder**, **Move up** and **Move down**, pin, and delete (with children).
+- The right-click menu has **New child note**, rename, move to another note, duplicate, pin, and delete (with children). You can also open in a new tab or the other pane, copy the path or link, and change the icon. For the order and role of sub-notes it has **Sort sub-notes**, **Use as folder**, **Move up** and **Move down**.
 - The toolbar above the tree has **New note**, **Reveal current note**, **Collapse all** and display options (show or hide the "N files" rows, **Sort notes**).
 - The workspace's attachment folder is hidden from the tree.
 - Notes sort by name unless you choose another order (see [Sort child notes](#sort-child-notes)). Inside the daily folder, the newest comes first (configurable) until you choose an order for it. Its sort menu shows this as **Name** and **Descending**.
 
-Renaming, moving or deleting a node handles `A.md` and everything in `A/` in one go: one commit on the server, one journal entry in the app.
+Renaming, moving or deleting a node handles `A.md` and everything in `A/` in one go. It is one commit on the server and one journal entry in the app.
 
 ## Use a note as a folder
 
 Some notes only hold other notes. Right-click such a note in the tree, or open the note and click **Note menu** (⋯) above it, and choose **Use as folder**. A check mark shows it is on. Choose it again to turn it off.
 
 - Clicking the note's name, or pressing Enter on it, expands or collapses it like the arrow, instead of opening it. This works the same on touch screens.
-- To open the note, choose **Open in this tab** or **Open in a new tab** in its menu, `Ctrl/Cmd`+click it, middle-click it, or press `Ctrl/Cmd+Enter`. On touch screens, tap the arrow button at the right end of its row.
+- To open the note, choose **Open in this tab** or **Open in a new tab** in its menu. You can also `Ctrl/Cmd`+click it, middle-click it, or press `Ctrl/Cmd+Enter`. On touch screens, tap the arrow button at the right end of its row.
 - A note with nothing to expand (no sub-notes, and no "N files" row shown) opens when you click it.
 - The note shows a folder icon. An icon you picked for the note takes its place.
 - Search, the command palette, links and the path above a note still open it.
@@ -124,9 +124,9 @@ When you move or rename a note, links pointing to it are updated in the same com
 - `[[…]]` and path values in the frontmatter `sources` and `source`.
 - Relative Markdown links and images (`[x](../a.md)`), including the moved note's own relative links.
 
-`#heading`, `#^block` and `|alias` are kept. Links that used the full path keep the full path; links that used only the name get the shortest name that still resolves. Code blocks and inline code are left untouched. If the moved note becomes a shallower note with the same name and would capture other links, those links are rewritten to keep their original targets.
+`#heading`, `#^block` and `|alias` are kept. Links that used the full path keep the full path; links that used only the name get the shortest name that still resolves. Code blocks and inline code are left untouched. The moved note can become a shallower note with the same name and would then capture other links. Those links are rewritten to keep their original targets.
 
-When an agent moves a note, only paths the agent can see are used, only notes it can write are updated, and links are written with full paths.
+When an agent moves a note, only paths the agent can see are used, and only notes it can write are updated. Links are written with full paths.
 
 ## Undo a delete or move
 
@@ -144,10 +144,10 @@ Each line is one delete, newest first. It shows the note or node name, where it 
 - A note you move or rename is not in the trash where you made the change, because it still exists at its new path. That is the server for the web screen and agents, and the app for the desktop and mobile app. A deleted note is not listed while another note uses its path.
 - A move made somewhere else can arrive as a delete and a new file. Then the old path shows up in the trash. Restoring it only makes a copy, and nothing is lost. This happens in these cases:
   - On a server: moves and renames made in the app and synced.
-  - In the app: renames received by sync or made in another program (Finder, another editor), when the content changed at the same time or the note is empty.
+  - In the app: renames received by sync or made in another program (Finder, another editor). This applies when the content changed at the same time or the note is empty.
   - On a server: renames made in another program, when more than half of the content changed at the same time.
 - On a server, a node deleted in the app shows up after sync as one line per file. Restore each line on its own.
-- In the app, a deleted note is not listed if a new file with the same content, such as a copy of a template, appeared at the same time. That means in the same sync, or in the same check for changes made in another program. The content is still in the new file.
+- In the app, a deleted note is not listed if a new file with the same content appeared at the same time. An example is a copy of a template. The same time means the same sync, or the same check for changes made in another program. The content is still in the new file.
 - The trash shows the current workspace, or every workspace when **All workspaces** is on. Load older deletes with **Load more**.
 - On a server, attachments deleted with a node come back too, including attachments kept in S3. An attachment deleted on its own is a line of its own. The desktop and mobile app does not keep attachment content in its history. There, the line says how many attachments can't be restored, and only the notes come back. An attachment deleted on its own in the app is not listed.
 - There is no permanent delete. Agents can't use the trash.
@@ -156,7 +156,7 @@ Each line is one delete, newest first. It shows the note or node name, where it 
 
 Click the spot left of the title field (it appears on hover when there is no icon), or choose **Change icon…** in the tree menu. Pick an emoji, search, clear it or paste your own.
 
-The picker lists Unicode emoji up to Emoji 14.0, grouped into smileys and emotion, people and body, animals and nature, food, travel and places, activities, objects, symbols and flags. Your recent emoji come first. Click a category button at the top to jump to that group.
+The picker lists Unicode emoji up to Emoji 14.0. The groups are smileys and emotion, people and body, animals and nature, food, travel and places, activities, objects, symbols and flags. Your recent emoji come first. Click a category button at the top to jump to that group.
 
 Search matches English and Korean names and keywords. Results show without groups, and **Enter** picks the first one. Skin tone variants and newer emoji are not listed. Paste one into the search field and press **Enter** to use it.
 
@@ -173,9 +173,9 @@ The Files panel on the rail also has a drop area for adding files.
 Right-click an attachment in a node's "N files" row in the tree, or in the Files panel on the rail. The Files panel menu has **Open**, **Replace contents…** and **Delete**. Rename and move an attachment from the tree.
 
 - **Replace contents…** swaps in a new file at the same path, so every link and embed keeps working. Pick a file of the same type: a different extension is refused. On a server, the old content stays in history. **Undo** on the notice puts the old content back. Open previews, Live Preview images and PDF viewers in this window show the new content.
-- **Delete** first lists the notes that link to the attachment (wikilinks, Markdown links and embeds), because those links break. On a server, the deleted attachment goes to the trash (attachments kept in S3 too, while S3 is on), where an image shows as a preview and **Restore** brings it back byte for byte.
+- **Delete** first lists the notes that link to the attachment (wikilinks, Markdown links and embeds), because those links break. On a server, the deleted attachment goes to the trash. So do attachments kept in S3, while S3 is on. There an image shows as a preview, and **Restore** brings it back byte for byte.
 - If another window or device changed the attachment after you chose the action, nothing is changed and you are asked to try again.
-- In the desktop and mobile app, both work too, but the app does not keep attachment content in its history. Only **Undo** on the notice brings back the old content. If the app syncs with a server, the change reaches the server at the next sync, and the server keeps the old content in its history and trash.
+- In the desktop and mobile app, both work too, but the app does not keep attachment content in its history. Only **Undo** on the notice brings back the old content. If the app syncs with a server, the change reaches the server at the next sync. The server keeps the old content in its history and trash.
 
 ## Next steps
 

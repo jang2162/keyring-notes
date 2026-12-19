@@ -2709,7 +2709,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     else void backStack.navigate(`${SETTINGS_HASH}/${s}`);
     setSettings(s);
   };
-  /** 마켓 화면을 연다. id 를 주면 둘러보기를 그 패키지로 걸러 보인다(3단계의 「찾을 수 없음」 옆 「설치」 가 이것만 부른다) */
+  /** 마켓 화면을 연다. id 를 주면 둘러보기를 그 패키지로 걸러 보인다(블록의 「찾을 수 없음」 옆 「설치」 가 이것만 부른다) */
   const openMarket = (id?: string) => {
     setMarketFocus(id ?? null);
     openSettings("marketplace");
@@ -2828,7 +2828,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         })(),
     },
     // 워크스페이스 N번째(전환 메뉴 순서 wsNames, 10번째부터는 키 없음)·모든 워크스페이스. macOS 는 Ctrl+숫자(Cmd+숫자는 N번째 탭),
-    // Windows·Linux 는 Ctrl 이 Mod 라 N번째 탭(앱 Ctrl+숫자·웹 Alt+숫자)과 겹쳐 앱·웹 모두 Alt+Shift+숫자(사용자 결정, ux.md 5차 후속)
+    // Windows·Linux 는 Ctrl 이 Mod 라 N번째 탭(앱 Ctrl+숫자·웹 Alt+숫자)과 겹쳐 앱·웹 모두 Alt+Shift+숫자(docs/guides/ui.md 「단축키」)
     ...wsNames.slice(0, 9).map((w, i) => ({
       id: `ws-${i + 1}`,
       group: g.ws,
@@ -2938,7 +2938,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     { id: "mode-edit", group: g.view, label: t("cmd.modeEdit"), run: () => setFocusedMode("edit") },
     { id: "mode-split", group: g.view, label: t("cmd.modeSplit"), run: () => setFocusedMode("split") },
     { id: "mode-preview", group: g.view, label: t("cmd.modePreview"), run: () => setFocusedMode("preview") },
-    // 칸 나누기·옮기기. 키는 docs/superpowers/plans/2026-10-19-pane-splits.md 「단축키(빌더 결정)」 — Mod+K 묶음은 에디터의
+    // 칸 나누기·옮기기. 키는 docs/guides/ui.md 「단축키」 — Mod+K 묶음은 에디터의
     // 링크 넣기(Mod-k)와 겹치고, Mod+Alt+방향키는 뒤로·앞으로와 CodeMirror 커서 추가가 쓴다
     // 나누면 활성 탭을 새 칸에도 연다(Zed 처럼 같은 노트가 두 칸에 보인다)
     { id: "split", group: g.view, label: t("cmd.splitRight"), keys: "Mod+\\", run: () => splitFocused("right") },
@@ -2995,7 +2995,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       // 받은 테마에서는 system 으로(system → light → dark → system)
       run: () => setPrefs((p) => ({ theme: p.theme === "system" ? "light" : p.theme === "light" ? "dark" : "system" })),
     },
-    // 늘 있다 — 받은 테마로 화면을 읽을 수 없어도 명령 팔레트에서 이름으로 찾아 돌아온다(설계 「테마 토큰」)
+    // 늘 있다 — 받은 테마로 화면을 읽을 수 없어도 명령 팔레트에서 이름으로 찾아 돌아온다(docs/guides/marketplace.md 「테마 토큰」)
     { id: "themeReset", group: g.view, label: t("cmd.themeReset"), run: () => setPrefs({ theme: "system" }) },
     { id: "graph", group: g.tool, label: t("tool.graph"), run: () => setGraphOpen(true) },
     { id: "lint", group: g.tool, label: t("tool.lint"), run: () => setLintOpen(true) },

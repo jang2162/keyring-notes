@@ -217,7 +217,7 @@ describe("동기화", () => {
     await expect(v.putFile("노트/attachments/그림.png", new Uint8Array([1]))).rejects.toBeInstanceOf(ConflictError);
   });
 
-  // 2026-11-09 사용자 결정으로 규칙이 바뀌었다: 서버가 그대로면 기기에서 바꾼 첨부도 올린다(아래 「기기에서 바꾸거나 지운 첨부」).
+  // 서버가 그대로면 기기에서 바꾼 첨부도 올린다(아래 「기기에서 바꾸거나 지운 첨부」).
   // 보내지 않는 것은 서버도 바뀐 때뿐이다
   it("기기와 서버가 둘 다 바꾼 첨부는 보내지 않고 알린다", async () => {
     const server = new FakeServer();

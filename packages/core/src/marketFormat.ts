@@ -1,6 +1,6 @@
 /**
  * 마켓플레이스 저장소 형식의 단일 원본: 패키지 id·semver·engines·저장소 주소·패키지 파일 경로.
- * 서버·앱·CLI 가 같이 쓰므로 Node 전용 API 를 쓰지 않는다. 설계 docs/superpowers/specs/2026-11-10-marketplace-design.md 「저장소 형식」.
+ * 서버·앱·CLI 가 같이 쓰므로 Node 전용 API 를 쓰지 않는다. docs/guides/marketplace.md 「저장소 형식」.
  */
 import { CONTRAST_MIN, contrastLabel, isThemeColor, themeContrast } from "./color.js";
 import { PathError } from "./errors.js";
@@ -9,10 +9,10 @@ import { checkPack } from "./i18n.js";
 import { THEME_TOKENS } from "./themeTokens.js";
 import { checkWidgetMessages } from "./widgetMessages.js";
 
-/** 위젯 ref 의 조각 꼴(`parseWidgetRef`)과 같게 둔다 — 3단계가 `@scope/name@N` 을 받을 때 그대로 쓴다. */
+/** 위젯 ref 의 조각 꼴(`parseWidgetRef`)과 같게 둔다 — 위젯 ref 가 `@scope/name@N` 을 받는다. */
 export const PACKAGE_ID_RE = /^@([a-z0-9][a-z0-9-]*)\/([a-z0-9][a-z0-9-]*)$/;
 
-/** 앱 판에 박힌 공식 저장소(정규형 — 끝 /). 사용자 결정, 설계 「설정과 잠금」. */
+/** 앱 판에 박힌 공식 저장소(정규형 — 끝 /). docs/guides/marketplace.md 「설정과 잠금」. */
 export const OFFICIAL_REPO_URL = "https://keyring-notes-marketplace.develma.com/";
 
 /** 크기·시간 상한. 시간은 「요청 하나 = 첫 접속부터 마지막 리다이렉트의 본문 끝까지」 전체에 건다(홉마다면 최악이 리다이렉트 수만큼 늘어난다). */
@@ -227,7 +227,7 @@ export interface IndexFile {
 }
 /**
  * 판마다의 표시 필드(name·description·author·license)는 둘러보기 표시용일 뿐이다 — 설치 판정·적용은 sha256 을 확인한
- * 매니페스트가 원본이고, 둘이 다르면 설치 뒤 화면은 매니페스트를 보인다. 설계 「저장소 형식」.
+ * 매니페스트가 원본이고, 둘이 다르면 설치 뒤 화면은 매니페스트를 보인다. docs/guides/marketplace.md 「저장소 형식」.
  */
 export interface IndexVersion {
   engines: { keyring: string };
@@ -455,7 +455,7 @@ function parseWidget(raw: unknown): NonNullable<PackageManifest["widget"]> {
   const { stateVersion, display, dataFile, defaultState, isolation } = raw;
   if (typeof stateVersion !== "number" || !Number.isSafeInteger(stateVersion) || stateVersion < 1) throw invalid("widget.stateVersion");
   if (display !== "block" && display !== "inline") throw invalid("widget.display");
-  // 받은 위젯은 모두 iframe(위젯 설계 「인라인/iframe 기준」)
+  // 받은 위젯은 모두 iframe(docs/guides/widgets.md 「인라인과 iframe 을 가르는 기준」)
   if (isolation !== undefined && isolation !== "frame") throw invalid("widget.isolation");
   if (defaultState === undefined) throw invalid("widget.defaultState");
   const widget: NonNullable<PackageManifest["widget"]> = { stateVersion, display, defaultState };
@@ -594,7 +594,7 @@ export function checkPackageFiles(
   if (manifest.type === "theme") {
     const { unknownTokens } = checkThemeColors(manifest.colors, THEME_TOKENS);
     if (unknownTokens.length) warnings.push(`unknown_tokens: ${unknownTokens.join(", ")}`);
-    // 대비는 막지 않는다(설계 「테마 토큰」) — 테마가 그리는 모드만 잰다
+    // 대비는 막지 않는다(docs/guides/marketplace.md 「테마 토큰」) — 테마가 그리는 모드만 잰다
     for (const mode of ["light", "dark"] as const) {
       if (!manifest.colors?.[mode]) continue;
       const ratio = themeContrast(manifest.colors, mode);

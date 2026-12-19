@@ -47,12 +47,12 @@ import {
 } from "./tableWidget";
 
 /**
- * 표의 칸 편집기: 본문 선택이 표의 한 칸 안에 있으면 그 칸 자리에 CodeMirror 편집기 하나를 붙인다(설계 6.2·6.3).
+ * 표의 칸 편집기: 본문 선택이 표의 한 칸 안에 있으면 그 칸 자리에 CodeMirror 편집기 하나를 붙인다.
  *
  * - 본문 문서가 유일한 원본이다. 칸에서 친 것은 cellTransactionToMain 으로 본문 트랜잭션이 되어 본문 뷰에 들어가고,
  *   그래서 저장·미러링·실행 취소가 본문 경로 그대로 돈다. 칸 편집기에는 자기 실행 취소 기록이 없다.
  * - 칸을 여는 길은 하나 — 본문 선택이 칸 안에 들어오는 것이다(칸 누르기·실행 취소·찾기·이동 모두).
- * - 고치는 칸은 원문이다(설계 6.3, 사용자): Live Preview 의 기호 숨기기·줄 안 장식을 붙이지 않는다.
+ * - 고치는 칸은 원문이다: Live Preview 의 기호 숨기기·줄 안 장식을 붙이지 않는다.
  * - 한글 조합 중에는 칸 편집기를 떼거나 내용을 맞추지 않고, 조합이 끝난 뒤 본문에 맞춘다.
  */
 
@@ -104,7 +104,7 @@ export function cellPosToRaw(text: string, p: number): number {
 
 /**
  * 칸 편집기 트랜잭션 → 본문 트랜잭션. 바뀐 자리만 바꾸고(칸 전체 바꾸기가 아니다) userEvent·시각을 그대로 옮겨,
- * 칸에서 친 글자도 본문 history() 의 같은 묶음 규칙으로 묶인다(설계 6.3 실행 취소).
+ * 칸에서 친 글자도 본문 history() 의 같은 묶음 규칙으로 묶인다.
  * 칸이 모자란 행의 빈 자리면 행에 칸을 붙이는 변경을 같은 트랜잭션 앞에 둔다
  */
 export function cellTransactionToMain(main: EditorState, ref: CellRef, tr: Transaction): TransactionSpec {
@@ -148,7 +148,7 @@ export function cellTransactionToMain(main: EditorState, ref: CellRef, tr: Trans
 /**
  * 본문이 바뀐 뒤 열린 셀의 ref(행·열)를 다시 구한다: 바뀌기 전 셀 시작을 변경으로 따라가 그 자리의 셀을 찾는다.
  * 조합 중에는 sync 가 멈춰 본문 선택으로 다시 구하지 않으므로, 바깥 변경(미러링·합치기)이 같은 표 앞에 행·열을 넣으면
- * 옛 행·열로 보낸 조합 글이 다른 셀을 덮는다(2차 리뷰 ④). 셀을 못 찾으면(빈 자리 셀, 셀이 지워짐) 표 위치만 옮긴다
+ * 옛 행·열로 보낸 조합 글이 다른 셀을 덮는다. 셀을 못 찾으면(빈 자리 셀, 셀이 지워짐) 표 위치만 옮긴다
  */
 export function remapRef(before: EditorState, after: EditorState, changes: ChangeDesc, ref: CellRef): CellRef {
   const table = changes.mapPos(ref.table);
@@ -175,7 +175,7 @@ export interface ActiveCell {
 
 const plugins = new WeakMap<EditorView, CellPlugin>();
 
-/** 이 본문 뷰에 열린 칸 편집기. 없으면 null(Editor.tsx 의 insertText 가 칸으로 보낼지 정한다 — 설계 6.3.2) */
+/** 이 본문 뷰에 열린 칸 편집기. 없으면 null(Editor.tsx 의 insertText 가 칸으로 보낼지 정한다) */
 export function activeCell(view: EditorView): ActiveCell | null {
   const p = plugins.get(view);
   if (!p?.cell) return null;
@@ -405,7 +405,7 @@ class CellPlugin {
     return end;
   }
 
-  /** 붙여넣은·끌어 놓은 파일: 자리 표시(줄바꿈 없는 글)를 넣고, 올린 뒤 링크를 공백으로 이어 그 자리에 넣는다(설계 6.3.2) */
+  /** 붙여넣은·끌어 놓은 파일: 자리 표시(줄바꿈 없는 글)를 넣고, 올린 뒤 링크를 공백으로 이어 그 자리에 넣는다 */
   private async insertFiles(files: File[]) {
     const placeholder = `<!-- ${t("editor.uploading")} -->`;
     this.insert(placeholder);
@@ -438,7 +438,7 @@ class CellPlugin {
         { key: "Mod-i", preventDefault: true, run: (v) => !ro() && wrapSelection(v, "*") },
         { key: "Mod-k", preventDefault: true, run: (v) => !ro() && insertLink(v) },
         { key: "Mod-Shift-h", preventDefault: true, run: (v) => !ro() && wrapSelection(v, "==") },
-        // 칸 이동(설계 6.4). 자동완성이 열려 있으면 그쪽 키맵(Prec.highest)이 Enter·↑↓·Esc 를 먼저 받는다
+        // 칸 이동. 자동완성이 열려 있으면 그쪽 키맵(Prec.highest)이 Enter·↑↓·Esc 를 먼저 받는다
         ...(["Tab", "Shift-Tab", "Enter", "Shift-Enter", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Escape"] as const).map((key) => ({
           key,
           run: (v: EditorView) => this.nav(key, v),
@@ -510,7 +510,7 @@ function movesWithin(v: EditorView, down: boolean): boolean {
   return !!a && !!b && Math.abs(a.top - b.top) > 1;
 }
 
-/** 본문 커서가 표 바로 위 줄에서 ↓, 바로 아래 줄에서 ↑ 이면 그 표의 첫 칸으로(설계 6.4) */
+/** 본문 커서가 표 바로 위 줄에서 ↓, 바로 아래 줄에서 ↑ 이면 그 표의 첫 칸으로 */
 function enterFromBody(dir: "up" | "down") {
   return (view: EditorView): boolean => {
     const sel = view.state.selection;
@@ -527,9 +527,9 @@ function enterFromBody(dir: "up" | "down") {
 }
 
 /**
- * 본문 커서는 그린 표의 셀 밖에 놓이지 않는다(설계 6.2): ←/→·클릭·실행 취소가 커서를 | 뒤나 구분 줄에 두면
+ * 본문 커서는 그린 표의 셀 밖에 놓이지 않는다: ←/→·클릭·실행 취소가 커서를 | 뒤나 구분 줄에 두면
  * 셀 편집기가 열리지 않고, 거기서 친 글은 그려지지 않는 셀이 되어 화면에서 사라진다. 그런 빈 커서를 가장 가까운 셀로 옮긴다.
- * 셀 안의 선택(찾기·gotoLine — 설계 6.3.1)·범위 선택·빈 자리 셀(setVirtualCell)은 그대로 둔다. 원문으로 편집하는 표는 그린 표가 아니다
+ * 셀 안의 선택(찾기·gotoLine)·범위 선택·빈 자리 셀(setVirtualCell)은 그대로 둔다. 원문으로 편집하는 표는 그린 표가 아니다
  */
 const keepCursorInCells = EditorState.transactionFilter.of((tr) => {
   if (!tr.selection || tr.state.readOnly) return tr;

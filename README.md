@@ -20,7 +20,7 @@
 
 ## Overview
 
-Most notes apps keep your notes in their own format, and give an AI agent either all of them or none. Keyring Notes keeps every note as a plain Markdown file in a Git-backed vault on your own server. You write in the browser or the desktop app, and each agent gets a token that sees only the folders you allow, over MCP or a REST API. The vault uses Obsidian-style Markdown, so other editors open it as it is. It is for people who self-host their notes and want agents to read and maintain part of them safely.
+Most notes apps keep your notes in their own format, and give an AI agent either all of them or none. Keyring Notes keeps every note as a plain Markdown file in a Git-backed vault on your own server. You write in the browser or the desktop app, and each agent connects over MCP or a REST API. An agent's token sees only the folders you allow. The vault uses Obsidian-style Markdown, so other editors open it as it is. It is for people who self-host their notes and want agents to read and maintain part of them safely.
 
 ## Features
 

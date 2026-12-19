@@ -53,7 +53,7 @@ The server rebuilds `wiki/index.md` and `wiki/log.md` whenever anything in the t
 
 They are generated for each reader's permissions, so an agent that cannot see a source does not see its name. A source becomes "processed" once a wiki page cites it in a body link or in `sources`.
 
-If you delete the topic from the tree, or delete its `SCHEMA.md`, the folder is no longer a wiki topic and the index and log go away with it. Undoing the delete brings the topic back, and the index and log are rebuilt.
+If you delete the topic from the tree, or delete its `SCHEMA.md`, the folder is no longer a wiki topic. The index and log go away with it. Undoing the delete brings the topic back, and the index and log are rebuilt.
 
 ## Cite a paragraph
 
@@ -75,7 +75,7 @@ Click a PDF in the tree, or a `[[x.pdf]]` or `[[x.pdf#page=3]]` link, to open it
 
 **Delete** on an annotation removes its line from the companion note. It asks you to confirm first.
 
-The companion note is the collected source note (`raw/x.md` for `raw/assets/x.pdf`), otherwise the note the PDF was opened from, otherwise a new note next to the PDF. Reopening the PDF highlights the annotated spots. Agents read annotations with `read_section`.
+The companion note is the collected source note (`raw/x.md` for `raw/assets/x.pdf`). If there is none, it is the note the PDF was opened from, otherwise a new note next to the PDF. Reopening the PDF highlights the annotated spots. Agents read annotations with `read_section`.
 
 ## Check the wiki's structure
 

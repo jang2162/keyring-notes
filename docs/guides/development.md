@@ -37,7 +37,17 @@ pnpm dev:web         # 웹: http://localhost:5173 (API 는 프록시)
 
 데스크톱 앱 개발 실행은 `pnpm app:dev`. 플랫폼별 준비물은 사용자 문서 `docs/manual/ko/how-to/build-the-desktop-app.md` 에 있다.
 
-`pnpm app:dev` 는 배포 앱과 같은 identifier 를 쓴다. 개발 실행(번들이 아닌 것)의 웹뷰 저장소(localStorage·IndexedDB — 동기화 서버 주소와 기기 토큰 `keyring:sync` 포함)는 `HOME` 을 바꿔도 실제 `~/Library/WebKit/keyring-notes` 에 간다 — macOS Foundation 은 `HOME` 을 따르지 않고, identifier 를 바꿔도 번들이 아니면 프로세스 이름으로 정해진다. 그 저장소에 동기화가 설정돼 있으면 시험으로 띄운 앱이 사람의 서버에 동기화하고 잠금 쓰기(마켓 설치)를 퍼뜨린다. 시험으로 띄우려면 identifier·`HOME`·devUrl 포트를 바꾸는 것에 더해 웹뷰 저장소를 따로 두어야 한다(Tauri `data_store_identifier`, macOS 14 이상). 그 장치가 없으면 띄우지 않는다. 배포 앱은 `~/Library/WebKit/com.develma.keyringnotes` 를 따로 쓴다.
+`pnpm app:dev` 는 배포 앱과 자리를 나눠 쓴다. 섞이면 시험으로 띄운 앱이 사람의 볼트를 열고, 저장소에 남은 동기화 설정(`keyring:sync`)으로 사람의 서버에 동기화한다.
+
+| | 배포 앱 | 개발 실행 | 정하는 자리 |
+| --- | --- | --- | --- |
+| 식별자(앱 데이터 폴더) | `com.develma.keyringnotes` | `com.develma.keyringnotes.dev` | `app/src-tauri/tauri.dev.conf.json` |
+| 웹뷰 저장소(localStorage·IndexedDB) | `~/Library/WebKit/com.develma.keyringnotes` | `~/Library/WebKit/keyring-notes-dev` | `app/src-tauri/src/lib.rs` 의 `DEV_PROCESS_NAME` |
+| 처음 여는 볼트 | `문서/Keyring Notes` | `문서/Keyring Notes Dev` | `web/src/devApp.ts` |
+
+- 번들이 아닌 실행의 웹뷰 저장소는 식별자나 `HOME` 을 바꿔도 갈리지 않는다. macOS 가 프로세스 이름으로 정하므로 시작할 때 그 이름을 바꾼다.
+- `~/Library/WebKit/keyring-notes` 는 이름을 나누기 전의 개발 실행이 쓰던 저장소다. 지금 앱은 읽지 않는다. 거기에 동기화 설정이 남아 있을 수 있으므로 옛 커밋을 `app:dev` 로 띄우지 않는다.
+- 개발 실행에서도 사람의 폴더를 열거나 사람의 서버에 동기화를 켜면 실제로 쓴다. 시험에는 개발용 볼트를 쓴다.
 
 데스크톱 앱(WKWebView)을 실기기로 확인할 때는 identifier 를 바꾼 시험용 번들을 쓴다. 번들은 웹뷰 저장소가 identifier 로 갈린다(`~/Library/WebKit/<identifier>`, `~/Library/Caches/<identifier>`).
 
@@ -85,7 +95,7 @@ $A forward tcp:9333 localabstract:chrome_devtools_remote   # Chrome 이 뜬 뒤.
 다 했다고 말하기 전에 루트에서 돌린다.
 
 ```bash
-pnpm test        # core·server·web 의 vitest
+pnpm test        # scripts 의 node:test, core·server·web 의 vitest
 pnpm typecheck
 pnpm build
 ```
@@ -112,7 +122,7 @@ cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked
 ```
 
-`main` 으로의 push 와 pull request 마다 GitHub Actions(`.github/workflows/ci.yml`)가 `pnpm fmt:check` → `pnpm lint` → `pnpm typecheck` → `pnpm test` → `pnpm build` 를 Node 22 와 24 두 벌로 돌리고, 따로 macOS 에서 앱 셸의 rustfmt·clippy·시험을 돌린다. 22 는 Docker 이미지의 런타임이고 24 는 개발 런타임(`mise.toml`)이다. 로컬에서 22 로 돌려 보려면 `MISE_NODE_VERSION=22 mise exec -- pnpm test` 를 쓴다(`mise.toml` 은 바꾸지 않는다). macOS 릴리스 워크플로(`release-macos.yml`)는 시험을 돌리지 않는다 — 태그를 찍기 전에 그 커밋의 `ci` 가 통과했는지 본다.
+`main` 으로의 push 와 pull request 마다 GitHub Actions(`.github/workflows/ci.yml`)가 `pnpm fmt:check` → `pnpm lint` → `pnpm typecheck` → `pnpm test` → `pnpm build` 를 Node 22 와 24 두 벌로 돌리고, 따로 macOS 에서 앱 셸의 rustfmt·clippy·시험을 돌린다. 22 는 Docker 이미지의 런타임이고 24 는 개발 런타임(`mise.toml`)이다. 로컬에서 22 로 돌려 보려면 `MISE_NODE_VERSION=22 mise exec -- pnpm test` 를 쓴다(`mise.toml` 은 바꾸지 않는다). macOS 릴리스 워크플로(`release-macos.yml`)는 시험을 돌리지 않는다 — 태그한 커밋의 `ci` 결과만 보고, 통과하지 않았으면 멈춘다(`docs/guides/release-macos.md` 「5. 버전 올리고 릴리스하기」).
 
 `pnpm audit` 은 패키지 이름으로만 본다. 다른 패키지의 배포 파일 안에 묶여 실린 사본(서버의 `unpdf` 안의 pdf.js 등)은 잡지 못하므로, 취약점 권고가 나온 라이브러리는 `node_modules` 의 다른 패키지 `dist` 에 묶인 판도 찾아본다.
 
@@ -139,73 +149,6 @@ cargo test --locked
 - 사용자 문서는 `docs/manual/en/`(원본)과 `docs/manual/ko/`(번역)에 둔다. 둘은 파일 이름·구조·섹션 순서가 같다. 화면 동작이나 설정을 바꾸면 두 언어를 함께 고친다.
 - README 는 `README.md`(영어 원본)와 `README.ko.md`(번역)다. 번역본마다 맨 위에 기준 원본과 판을 적는다 — `README.ko.md` 는 `<!-- source: README.md @ vX.Y.Z -->`, `docs/manual/ko/<경로>` 는 `<!-- source: docs/manual/en/<같은 경로> @ vX.Y.Z -->`, `examples/plugins/README.ko.md` 는 `<!-- source: examples/plugins/README.md @ vX.Y.Z -->`. 판은 그 번역을 맞춘 원본이 실린 릴리스 버전이다. 아직 릴리스하지 않은 원본에 맞췄으면 판을 그대로 두고, 릴리스할 때 한꺼번에 올린다(`docs/guides/release-macos.md` 「버전 올리고 릴리스하기」 절). 판을 미리 다음 버전으로 적지 않는다 — 릴리스 버전이 바뀌면 전부 틀린 값이 된다.
 - 영어↔한국어 용어는 `docs/manual/glossary.md` 에 모은다. 한국어 문서의 화면 이름은 `packages/core/src/messages/ko.json` 의 실제 글을 쓴다.
-
-## 위젯 iframe 과 CSP
-
-keyring-widget 중 앱 코드가 아니거나 인라인 기준을 넘는 위젯(내장 Excalidraw, 앞으로의 제3자 위젯)은 `sandbox="allow-scripts"` + `srcdoc` iframe 하나에서 돈다(`allow-same-origin`·`allow-popups`·`allow-forms`·`allow`·`src` 없음). 설계는 `docs/superpowers/specs/2026-11-09-keyring-widget-design.md` 「iframe」·「제약」, 구현 계획은 `docs/superpowers/plans/2026-11-09-keyring-widget-phase2.md`.
-
-**고른 방법과 근거.** srcdoc iframe 은 부모 CSP 를 물려받는다. 그래서 서버 앱 페이지 CSP(`server/src/app.ts` 의 `APP_CSP`)와 데스크톱 앱 CSP(`app/src-tauri/tauri.conf.json` 의 `security.csp`)의 `script-src` 에 부트스트랩 해시와 `blob:` 을 더하고, srcdoc 안 meta CSP 가 `default-src 'none'; script-src <해시> blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:` 로 다시 좁힌다. 부트스트랩(`web/src/widgets/frame/bootstrap.ts`)은 부모가 `postMessage` 로 건넨 코드 글(런타임 → 위젯)을 iframe 안 `blob:` 스크립트로 붙일 뿐이다. iframe 은 URL 로 아무것도 받지 않는다 — 코드·CSS·글꼴 바이트는 부모가 `/widget-frame/` 에서 받아 건넨다. 별도 `frame.html`(`src`) 방식은 버렸다: 샌드박스(불투명 출처) iframe 의 요청은 Chromium·WebKit 모두 서비스 워커를 타지 않아 오프라인 PWA·기기 볼트에서 열리지 않고, 데스크톱 앱은 Tauri 가 HTML 응답마다 앱 CSP 를 붙여 iframe 문서의 자체 CSP 를 쓸 수 없다. 실험 표(srcdoc+인라인·해시·`blob:`·`src`·SW·Excalidraw 글꼴)는 계획 문서 「CSP 실험」.
-
-**부트스트랩을 고칠 때.** 글자 하나라도 바꾸면 `web/src/widgets/frame/bootstrap.test.ts` 가 새 해시를 찍으며 떨어진다. 그 값을 `packages/core/src/widgetFrame.ts` 의 `WIDGET_FRAME_SCRIPT_HASH` 와 `app/src-tauri/tauri.conf.json` 의 `security.csp` 에 넣는다(서버 `APP_CSP` 는 core 상수를 쓴다). 같은 해시가 앱 페이지에도 허용되므로 부트스트랩은 최상위 창에서 돌면 아무것도 하지 않는다.
-
-**묶음 빌드.** `web/frameBuild.ts`(vite 플러그인)가 진입마다 중첩 `build()` 로 IIFE 한 파일을 만들어 `dist/widget-frame/` 에 내고, 주소 표는 `virtual:widget-frames` 다. 중첩 빌드는 늘 배포판이다(`mode: "production"`, JSX `development: false`) — 바깥이 개발 모드여도 React 배포판과 `jsxDEV` 가 어긋나지 않게. 크기 한도는 `web/src/widgetFrames.ts`: 런타임 gzip 20,480 B, 위젯 묶음 gzip 2,097,152 B(넘으면 빌드 실패). 런타임이 커지면 core 본체나 `web/src/i18n.ts` 가 끌려온 것이다 — 런타임 쪽 import 는 `@keyring-notes/core/lookup`·`widgetT.ts`·`protocol.ts`·`session.ts` 의 `widgetKeyAction` 뿐이어야 한다. `dev: true` 진입(개발용 `keyring/dday-frame`)은 개발 서버와 `NODE_ENV=development` 빌드에만 실린다. `/widget-frame/` 의 없는 주소는 서버가 404 로 답하고 서비스 워커는 HTML 응답을 캐시하지 않는다. 묶음은 처음 쓸 때 서비스 워커가 캐시한다(설치 때 받기 목록에는 없다).
-
-**메시지 다리와 차단.** 부모는 만들 때 잡아 둔 그 iframe 의 WindowProxy 에서 온 것만, 출처가 `"null"` 인 것만, 인스턴스 id 가 맞고 `parseFrameMsg` 를 지난 것만 받는다(`web/src/widgets/frame/layout.ts` 의 `routeFrameMessage`). 같은 창인데 출처가 `"null"` 이 아니거나, 두 번째 `load`·`ready` 가 오면(`frameGuard` — 위젯이 자기 iframe 을 다른 주소로 옮김) iframe 을 지우고 「위젯이 다른 페이지로 이동하려 해 멈췄습니다」 를 보이며 그 인스턴스에 더 답하지 않는다. iframe 이 부모로 넘기는 키는 `Esc`(위젯이 처리하지 않은 것)와 `Mod+S` 둘뿐이다.
-
-**알려진 한계.** 위젯이 이미 가진 상태·파일 바이트를 자기 iframe 의 탐색 URL(탐색이 시작되는 순간 주소에 실어)이나 WebRTC(`RTCPeerConnection` 의 STUN)로 밖에 내보내는 것은 CSP·sandbox 로 막을 수 없다. 내장 위젯은 앱 코드라 믿는다. 받은 위젯(마켓 3단계, 계획 `docs/superpowers/plans/2026-11-10-marketplace-phase3.md`)은 늘 이 iframe 에서 돌고, 그 위에 이렇게 지킨다:
-설치(업데이트·동기화 아님) 때 WebRTC 알림을 확인받는다(`MARKET_KINDS[type].installNotice`), 등록 시한 20초(`FRAME_REGISTER_TIMEOUT_MS` — 넘으면 「불러오지 못했습니다」), 위젯에서 오는 상태(`setState`·수정 중 초안·`migrated`)의 `file` 은 늘 블록 값으로 고정(`session.ts` `pinFile`), `migrate` 는 iframe 안에서 돌고 호스트는 마지막 보냄의 `seq` 의 답만 받는다, 잠금의 `@keyring/…` 은 공식 저장소일 때만 쓴다(core `parseMarketplace`). 검토·서명·권한 표시는 없다. 데스크톱 앱(WKWebView)에서는 iframe 에도 `webkit.messageHandlers.ipc` 가 보이지만, 호출 키가 없는 요청은 답도 부수 효과도 없었다(Task 8 확인 — 키는 부모 창의 `__TAURI_INTERNALS__` 에만 있다).
-
-## 마켓 받기와 나가는 요청
-
-마켓플레이스 1단계(설계 `docs/superpowers/specs/2026-11-10-marketplace-design.md`, 계획 `docs/superpowers/plans/2026-11-10-marketplace-phase1.md`)가 서버·앱에서 저장소로 나가는 요청을 어떻게 지키는지 적는다. 형식·검사의 단일 원본은 core `marketFormat.ts`·`marketLock.ts` 다.
-
-**누가 받는가.** 화면은 저장소에 직접 요청하지 않는다(CSP `connect-src 'self'` 그대로). 서버 모드는 서버(`server/src/marketCache.ts`)가 받고 화면은 `/api/market/*` 에서 가져온다. 데스크톱·모바일 앱 기기 볼트는 앱 명령 `market_fetch`(`app/src-tauri/src/market.rs`)로 받는다. 앱 + 동기화는 서버를 먼저 쓰고 길의 문제(닿지 못함·사설 거부·`http:` 거부·시간·리다이렉트·401)일 때만 네이티브로 대신 받는다. 브라우저 기기 볼트에 동기화가 없으면 받지 않는다(`web/src/market/source.ts` `pickSource`).
-
-**이름 풀이를 접속에 고정한다.** 판정한 뒤 접속이 이름을 다시 풀면 둘째 풀이가 사설 주소를 줄 수 있다(DNS 재바인딩). 서버는 `http.request` 의 `lookup` 옵션(`netGuard.ts` `guardedLookup`), Rust 는 reqwest 의 `dns_resolver`(`GuardResolver`)로 접속에 쓰는 풀이 결과 자체를 판정한다. Node 의 함정 셋:
-
-- IP 글자 주소(`https://127.0.0.1/`, `https://[::1]/`)는 `lookup` 을 타지 않는다. 그래서 접속 전에 따로 판정한다(`checkUrl`). IPv6 글자의 `URL.hostname` 은 대괄호를 품어(`"[::1]"`) `net.isIP` 가 0 이 되므로 벗긴 뒤 본다. 10진·16진 IPv4 꼴은 WHATWG URL 이 점 꼴로 바꿔 둔다.
-- `autoSelectFamily` 가 켜져 있으면 `lookup(host, { all: true }, cb)` 꼴로 불린다. 두 꼴 다 받는다.
-- 전역 agent 는 `NODE_USE_ENV_PROXY=1` 이면 프록시를 타고, 그때 `lookup` 이 불리지 않는다. 그래서 요청마다 `agent: false` 다. Rust 는 `no_proxy()`.
-
-리다이렉트는 손으로 따라가며 홉마다 다시 판정한다. 접속한 소켓 주소도 한 번 더 본다(둘째 줄). 시간 상한은 요청 하나 전체(리다이렉트 포함)에 하나다. 크기는 받는 동안 세고 넘으면 끊는다. `accept-encoding: identity` 를 보내고, 압축된 응답은 거부한다(압축 폭탄 면이 없다).
-
-**URL 수집도 같은 지킴을 탄다.** 위키의 URL 수집(`server/src/convert.ts` `fetchUrl`, `ingest.ts` 가 부름)은 `guardedLookup`·`isPrivateAddress`·IP 글자 판정·리다이렉트마다 다시·소켓 주소 둘째 줄·`agent: false` 를 마켓과 같이 쓴다. 시험은 `server/test/clipFetch.test.ts`. 마켓과 다른 것은 URL 수집의 원래 동작이다: `http:` 도 받는다, 2xx 면 받는다, gzip·deflate·br 은 풀고 **풀린 크기**로 상한(기본 20MB)을 잰다, 시간 상한(기본 20초)은 홉마다다, 리다이렉트는 다섯 번까지다. 사설 허용은 `KEYRING_FETCH_ALLOW_PRIVATE` 하나다. 웹 클리퍼(북마클릿)는 브라우저가 가진 HTML 을 보내므로 서버가 그 페이지에 요청하지 않는다.
-
-**주소 판정 표**(서버 `netGuard.ts`·Rust `market.rs` 가 같다. 시험 벡터는 둘 다 `server/test/fixtures/address-vectors.json` 하나를 읽는다 — 한쪽만 고치지 않는다):
-
-- 판정 방법: 주소를 바이트로 파싱해 CIDR 로 본다. 앞뒤 `[`·`]` 와 zone id(`%en0`·`%25en0`)는 벗긴다. 파싱하지 못하면 막는다(fail-closed). IPv4 의 앞자리 0(`01.1.1.1`)도 파싱 실패다.
-- IPv4: `0/8`·`10/8`·`100.64/10`·`127/8`·`169.254/16`·`172.16/12`·`192.0.0/24`·`192.0.2/24`·`192.88.99/24`·`192.168/16`·`198.18/15`·`198.51.100/24`·`203.0.113/24`·`224/4` 이상.
-- IPv6: `::/96` 전체, `fc00::/7`·`fe80::/10`·`fec0::/10`·`ff00::/8`, `64:ff9b:1::/48`, `2001::/32`(Teredo)·`2001:db8::/32`·`2001:2::/48`·`100::/64`.
-- IPv4 를 품은 꼴은 품은 IPv4 로 다시 판정한다: `::ffff:0:0/96`(사상)·`::ffff:0:0:0/96`(SIIT)·`64:ff9b::/96`(NAT64)·`2002::/16`(6to4).
-
-**`http:`·사설 주소는 운영자·그 기기만.** 서버는 `KEYRING_MARKET_ALLOW_HTTP`·`KEYRING_MARKET_ALLOW_PRIVATE`(URL 수집의 `KEYRING_FETCH_ALLOW_PRIVATE` 와 따로), 앱은 이 기기의 `localStorage` `keyring:market:device`. 볼트의 공통 설정에 두지 않는다 — 볼트를 고칠 수 있는 기기·사람이 서버를 내부망으로 보내는 통로가 된다.
-
-**패키지 파일은 실행할 수 없는 꼴로만 낸다.** `/api/market/file` 은 `application/octet-stream` + `content-disposition: attachment` + `content-security-policy: default-src 'none'; sandbox` 다. 앱 페이지 CSP 가 `script-src 'self'` 라, 같은 출처에서 JS 타입으로 내면 HTML 주입 하나로 제3자 `frame.js` 가 앱 권한으로 돈다. 화면은 바이트로 받아 iframe 에 글로 건넨다.
-
-**서버 캐시**(`<KEYRING_DATA>/packages/@scope/name/<version>/` + `.keyring-cache.json`):
-
-- 받기는 `.tmp-*` 에 다 쓰고 sha256·크기·매니페스트를 지난 뒤 메타를 쓴다.
-- 놓는 순서는 ① 판 → `.old-*` ② `.tmp-*` → 판 ③ `.old-*` 삭제다. 비지 않은 폴더 위로의 `rename` 은 `ENOTEMPTY` 라 덮어 놓을 수 없다.
-- 시작 정리는 바이트가 메타 sha 와 맞는 `.tmp` 만 살리고, 판 폴더가 비면 `.old` 를 되돌린다.
-- 캐시를 「있다」 고 보는 모든 길(빠른 길·시작 정리·맞추기)이 바이트를 다시 잰다. 상한 판은 다시 받는다.
-- 잠금에 없는 판은 마지막으로 받은 지 24시간 뒤에 지운다. 기기 볼트 + 동기화 기기가 받게 한 뒤 잠금이 동기화로 오기 전에 지우지 않게 하려는 것이다.
-- 공통 설정이 깨져 읽지 못하면 정리하지 않는다.
-
-**기기 캐시와 적용 자리**(`web/src/market/`):
-
-- 화면 쪽 캐시는 브라우저 IndexedDB(`keyring-market`) 또는 앱 데이터 폴더(`$APPDATA/packages/`)다.
-- 잠금이 바뀔 때마다 맞추고(`state.ts`), 잠금을 읽은 뒤에만 잠금에 없는 판을 바로 지운다.
-- 2·3단계는 `registerPackageKind(type, { apply })` 로 종류별 적용자를 걸고 `readPackageFile` 로 바이트를 읽는다. 읽을 때마다 잠금 sha 로 다시 잰다.
-- 위젯 적용자(`web/src/widgets/marketWidgets.ts`)는 패키지마다 그 순간의 잠금 항목을 붙잡아 `readPackageFileAt` 으로 읽는다 — 잠금이 바뀌었으면 `market_stale` 로 거절해, 그려진 판의 정의에 다른 판의 코드가 붙지 않는다. 서버 모드의 열린 화면은 다른 기기의 잠금 바뀜을 저장·새로고침 때만 다시 읽는다(실시간 전달이 없다).
-- 개발 빌드(`import.meta.env.DEV`)에서만 `globalThis.keyringMarket` 이 있다.
-
-**알려진 한계.**
-
-- identity 요청을 따르지 않고 압축해 보내는 호스팅은 쓸 수 없다(서버·앱 둘 다 거부).
-- HTTP 프록시 뒤에서만 바깥에 나갈 수 있는 서버는 받지 못한다(`agent: false`). URL 수집도 같다.
-- 공식 저장소 주소는 `https://keyring-notes-marketplace.develma.com/`(core `OFFICIAL_REPO_URL`)다. 마켓 서버를 배포하기 전까지는 이 주소가 저장소를 내주지 않는다.
-- 마켓 서버 구성(이미지·compose·Komodo Stack)은 별도 저장소 [keyring-notes-marketplace](https://github.com/jang2162/keyring-notes-marketplace)가 갖는다. 공식 패키지는 저장소에 두지 않고 마켓 서버 폴더에서 관리한다. 패키지 검사·`index.json` 만들기·마켓 내주기 CLI(`keyring-market check|index|serve`, 환경 변수 `MARKET_*`)도 그 저장소가 갖는다 — 쓰는 법은 [Check and index packages](https://github.com/jang2162/keyring-notes-marketplace/blob/main/docs/manual/en/how-to/check-and-index-packages.md). 패키지 형식·검사 코드(core `marketFormat.ts` 등)는 이 저장소에 남고, 그 저장소가 커밋 해시로 받는다 — core 의 형식을 바꾸면 그 저장소의 고정 해시를 올린다.
-- 시험 픽스처 저장소 `server/test/fixtures/market` 은 server·web 시험이 함께 읽는다. 패키지를 고친 뒤 그 `index.json` 은 새 저장소 클론에서 `pnpm --silent keyring-market index <앱 클론>/server/test/fixtures/market` 으로 다시 만든다. 어긋나면 `server/test/marketFixture.test.ts` 가 실패한다.
 
 ## 의존성과 라이선스 고지
 

@@ -4,6 +4,7 @@ import { setLocalBackend } from "../api";
 import { openBrowserStore } from "./browserStore";
 import { createLocalApi } from "./localApi";
 import { defaultDeviceName, SyncController } from "./syncController";
+import { vaultFolderName } from "../devApp";
 import { SOLO } from "../soloWindow";
 import { t } from "../i18n";
 import { offline } from "../offline";
@@ -65,7 +66,7 @@ async function defaultVaultDir(): Promise<string> {
   if (/Android/.test(navigator.userAgent)) return `${await p.appDataDir()}${p.sep()}vault`;
   // 문서 폴더가 정해지지 않은 Linux(XDG 사용자 폴더 없음)에서는 홈 아래에 둔다
   const base = await p.documentDir().catch(() => p.homeDir());
-  return `${base}${p.sep()}Keyring Notes`;
+  return `${base}${p.sep()}${vaultFolderName(import.meta.env.DEV)}`;
 }
 
 export async function startLocal(): Promise<LocalContext> {

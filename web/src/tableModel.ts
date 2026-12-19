@@ -3,7 +3,7 @@ import { diffChange } from "./mirror";
 
 /**
  * 표 편집기의 표 모델: 문서 글 → 표 구조·칸 구간, 칸 편집 → 문서 변경. 화면 없이 순수 함수라 Node 에서 시험한다.
- * 문서가 유일한 원본이고 이 모델은 문서를 읽은 결과일 뿐이다(설계 6.1). 화면은 tableWidget.ts·cellEditor.ts.
+ * 문서가 유일한 원본이고 이 모델은 문서를 읽은 결과일 뿐이다. 화면은 tableWidget.ts·cellEditor.ts.
  *
  * 칸 나누기는 이스케이프되지 않은 `|` 기준이다. GFM 은 인라인 코드 안의 `|` 도 `\|` 로 써야 하므로 따로 다루지 않는다.
  */
@@ -164,7 +164,7 @@ export function rawToTextPos(raw: string, rawPos: number): number {
 /**
  * 칸에 넣을 글: `|` → `\|`, 줄바꿈 → `<br>`(칸에는 줄바꿈을 넣을 수 없다 — GFM 표 관례).
  * `|` 앞에 연속한 `\` 가 홀수 개면 사람이 `\|` 를 직접 친 것이라 이미 이스케이프돼 있다 — `\` 를 더하면 `\\|` 가 되어
- * 칸이 나뉘므로 그대로 둔다(설계 6.3). 어떤 입력으로도 칸이 나뉘지 않는다. 앞부분만 보고 정하므로
+ * 칸이 나뉘므로 그대로 둔다. 어떤 입력으로도 칸이 나뉘지 않는다. 앞부분만 보고 정하므로
  * 앞부분을 이스케이프한 것은 전체를 이스케이프한 것의 앞부분이다(cellPosToRaw 가 기댄다)
  */
 export function escapeCellInput(text: string): string {
@@ -206,7 +206,7 @@ export function cellAt(m: TableModel, pos: number): { row: number; col: number }
 }
 
 // ── 행·열 작업. 모두 본문 트랜잭션 하나에 넣을 ChangeSpec[] 를 돌려준다(원래 문서 좌표). 본문 행 번호 i 는 0부터 ──
-// 파일에 쓰는 범위는 설계 6.5 「파일에 쓰는 범위」 그대로다 — 표 전체를 다시 써 | 사이 공백을 맞추지 않는다
+// 표 전체를 다시 써 | 사이 공백을 맞추지 않는다
 
 /** 줄을 새 글로: 앞뒤 같은 부분을 빼고 달라진 곳만 */
 function lineChange(row: TableRow, next: string): ChangeSpec[] {
@@ -326,7 +326,7 @@ function asNumber(s: string): number | null {
 }
 
 /**
- * 2단계 비교(설계 6.6): 숫자로 읽히는 값은 늘 글보다 앞, 숫자끼리는 숫자로, 글끼리는 localeCompare(numeric·base).
+ * 2단계 비교: 숫자로 읽히는 값은 늘 글보다 앞, 숫자끼리는 숫자로, 글끼리는 localeCompare(numeric·base).
  * 한 단계(둘 다 숫자일 때만 숫자로)로 하면 섞인 열(2, 1,000, 1,5x)에서 순환이 생겨 결과가 입력 순서에 따라 달라진다
  */
 export function compareCells(a: string, b: string): number {

@@ -1,7 +1,7 @@
 # macOS 앱 릴리스. 사람이 할 일(인증서·키·비밀 등록, 버전 올리고 태그)은 docs/guides/release-macos.md
 #
 # v* 태그 푸시:
-#   plan    태그 = 다섯 곳의 버전인지, 태그 커밋이 origin/main 위인지 본다
+#   plan    태그 = 다섯 곳의 버전인지, 태그 커밋이 origin/main 위인지, 그 커밋의 ci 가 통과했는지 본다(도는 중이면 기다린다)
 #   build   universal 빌드 → Developer ID 서명(hardened runtime) → 앱 공증·스테이플(Tauri 번들러)
 #           → 검사(아키텍처·Info.plist·서명·공증·업데이트 서명) → DMG 공증·스테이플 → 파일을 산출물로 넘긴다
 #   publish 받은 파일만 드래프트 릴리스에 올리고 목록을 맞춰 본 뒤 공개한다. 저장소 쓰기 권한은 이 잡에만 있고, 저장소 코드는 돌지 않는다
@@ -20,6 +20,7 @@ on:
       - scripts/updater-json.mjs
       - scripts/verify-updater-sig.mjs
       - scripts/version.mjs
+      - scripts/wait-ci.mjs
       - mise.toml
       - app/package.json
       - app/src-tauri/Cargo.lock
@@ -37,7 +38,11 @@ concurrency:
 jobs:
   plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # ci 를 기다리는 시간(scripts/wait-ci.mjs 의 FINISH_MS)보다 길어야 한다
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # ci 실행 조회
     outputs:
       release: ${{ steps.plan.outputs.release }}
       version: ${{ steps.plan.outputs.version }}
@@ -72,6 +77,13 @@ jobs:
             echo "::error::태그 커밋이 main 위에 없다: $GITHUB_SHA"
             exit 1
           fi
+
+      # 이 워크플로는 시험을 돌리지 않는다 — 시험이 깨진 커밋이 공개되지 않게 ci 의 결과를 본다
+      - name: 태그 커밋의 ci 가 통과했는지
+        if: steps.plan.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/wait-ci.mjs "$GITHUB_SHA"
 
   build:
     needs: plan
@@ -221,12 +233,15 @@ jobs:
         run: |
           codesign --verify --verbose=2 "$DMG_PATH"
           auth=(--key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER")
-          xcrun notarytool submit "$DMG_PATH" "${auth[@]}" --wait --timeout 60m --output-format json > "$RUNNER_TEMP/notary.json"
-          cat "$RUNNER_TEMP/notary.json"
-          status=$(node -p 'require(process.argv[1]).status' "$RUNNER_TEMP/notary.json")
+          # 거절이나 403 은 0 이 아닌 코드로 끝난다. 여기서 멈추면 아래에서 까닭을 찍지 못한다
+          notary="$RUNNER_TEMP/notary.json"
+          xcrun notarytool submit "$DMG_PATH" "${auth[@]}" --wait --timeout 60m --output-format json > "$notary" || true
+          cat "$notary"
+          status=$(plutil -extract status raw -o - "$notary" 2>/dev/null) || status=unknown
           if [ "$status" != Accepted ]; then
-            id=$(node -p 'require(process.argv[1]).id' "$RUNNER_TEMP/notary.json")
-            xcrun notarytool log "$id" "${auth[@]}" || true
+            if id=$(plutil -extract id raw -o - "$notary" 2>/dev/null); then
+              xcrun notarytool log "$id" "${auth[@]}" || true
+            fi
             echo "::error::DMG 공증 결과: $status"
             exit 1
           fi

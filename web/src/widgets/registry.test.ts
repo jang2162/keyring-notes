@@ -79,7 +79,7 @@ describe("레지스트리", () => {
     expect(() => registerWidget({ def: entry({ id: "t/h" }).def, builtIn: false, messages: "x.y", frame })).toThrow();
     // frame 인데 load 만
     expect(() => registerWidget(entry({ id: "t/f", isolation: "frame" }))).toThrow();
-    // 내장 frame 위젯(1단계에서는 throw)
+    // 내장 frame 위젯
     const builtinFrame: WidgetEntry = { def: entry({ id: "t/bf", isolation: "frame" }).def, builtIn: true, messages: "kw.test", frame };
     registerWidget(builtinFrame);
     expect(isFrameEntry(builtinFrame)).toBe(true);

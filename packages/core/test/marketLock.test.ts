@@ -27,7 +27,7 @@ marketplace:
 `;
 
 describe("공통 설정의 marketplace", () => {
-  it("설계의 YAML 예", () => {
+  it("문서의 YAML 예", () => {
     const m = parseVaultSettings(designYaml).marketplace;
     expect(m.repos).toEqual([OFFICIAL_REPO_URL, "https://me.github.io/my-widgets/"]);
     expect(m.packages["@keyring/pomodoro"]).toEqual({

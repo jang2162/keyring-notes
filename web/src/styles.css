@@ -438,7 +438,7 @@ button.on:not(.switch):disabled { background: var(--bg-soft); color: var(--muted
 .search-mode { font-size: var(--fs-sm); padding: 2px 8px; white-space: nowrap; }
 .hit-score { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 
-/* 기기 볼트·동기화(7단계) */
+/* 기기 볼트·동기화 */
 .sync-button.running { border-color: var(--accent); animation: sync-pulse 1.2s ease-in-out infinite; }
 .sync-button.has-error { border-color: var(--danger); color: var(--danger); }
 @keyframes sync-pulse { 50% { opacity: 0.45; } }
@@ -462,7 +462,7 @@ button.on:not(.switch):disabled { background: var(--bg-soft); color: var(--muted
 /* 업데이트 대화상자의 릴리스 글: 길면 창 안에서 내린다 */
 .update-notes pre { white-space: pre-wrap; max-height: 40vh; overflow: auto; margin: 6px 0 0; font-size: var(--fs-md); }
 
-/* ── 여러 마크다운 형식(8단계): 콜아웃·하이라이트·각주·수식·Mermaid·문서 임베드·블록 위치 ── */
+/* ── 여러 마크다운 형식: 콜아웃·하이라이트·각주·수식·Mermaid·문서 임베드·블록 위치 ── */
 :root {
   /* 콜아웃 색 묶음: 제목 글자색(밝은 면에서 4.5:1 이상)과 옅은 바탕 */
   --co-blue: #2f63c4; --co-blue-bg: #eef4ff;
@@ -987,7 +987,7 @@ body.resizing-row { cursor: row-resize; user-select: none; }
 .preview-pane { padding: 0; }
 /* 미리보기 칸은 레이아웃을 가둔다 — 안 가두면 WebKit 이 다른 칸에 한 글자를 넣을 때마다 이 칸의 DOM 을 통째로 다시 배치한다
    (나란히 보기, 338KB 노트에서 글자당 0.3~1.3초. 가두면 약 30ms. Chromium 은 가두나 안 가두나 같다. 재는 법은
-   docs/ops/ux.md 「큰 문서 입력 지연 수정」 의 측정).
+   docs/guides/ui.md 「미리보기 칸의 레이아웃 격리」).
    contain 은 안쪽 position: fixed 의 기준을 창에서 이 칸으로 바꾼다. 그래서 위젯 전체 화면의 대체 경로(.kw-frame-wrap.kw-fixed)가
    켜진 동안은 푼다 — 안 풀면 전체 화면이 칸 안에 갇힌다. :has() 를 모르는 엔진은 풀 길이 없으니 가두지도 않는다.
    칸 안에 position: fixed 로 창을 덮는 것을 새로 더하면 그것도 같은 식으로 풀어야 한다. stylesContain.test.ts 는 contain 규칙이
@@ -1144,7 +1144,7 @@ button.status-item:hover { background: var(--hover); color: var(--fg); border: n
 .setting-control select, .setting-control input { font: inherit; font-size: var(--fs-md); padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--fg); }
 .setting-control input { width: 220px; }
 /* 꺼짐 트랙은 바탕(--bg·--bg-soft)과 흰 손잡이 모두 3:1 이상이어야 한다(비텍스트 대비). --border 는 라이트 1.25:1 이라 --muted 를 바탕에 섞은 색을 쓴다 —
-   수치는 docs/ops/ux.md 「UI 감사 — 대비·포커스·클릭 영역」. color-mix 가 없는 엔진은 앞 줄의 --muted */
+   수치와 재는 법은 docs/guides/ui.md 「스위치」. color-mix 가 없는 엔진은 앞 줄의 --muted */
 .switch { position: relative; width: 36px; height: 20px; padding: 0; border-radius: 999px; border: none; background: var(--muted); background: color-mix(in srgb, var(--muted) 75%, var(--bg)); transition: background 0.15s; }
 .switch:hover:not(:disabled) { border: none; }
 .switch.on { background: var(--accent); }
@@ -1496,7 +1496,7 @@ h1.inline-title.static .doc-icon { font-size: var(--fs-title); width: auto; }
 }
 @media (pointer: coarse) and (max-width: 800px) { .markdown-body > :is(ul, ol) > li > .pv-fold::before { left: 0; right: -8px; } }
 
-/* ── 사용성 3·4차: 툴팁·워크스페이스·노드·설정 범위 ── */
+/* ── 툴팁·워크스페이스·노드·설정 범위 ── */
 .tooltip { position: fixed; z-index: 1000; pointer-events: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; max-width: min(320px, calc(100vw - 8px)); padding: 4px 8px; border-radius: var(--radius); background: var(--fg); color: var(--bg); font-size: var(--fs-sm); line-height: 1.4; box-shadow: var(--shadow); }
 .tooltip .tip-keys { background: transparent; color: inherit; opacity: 0.75; border-color: color-mix(in srgb, var(--bg) 40%, transparent); }
 .tooltip .tip-why { flex-basis: 100%; opacity: 0.8; font-size: var(--fs-xs); }

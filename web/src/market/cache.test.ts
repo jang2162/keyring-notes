@@ -10,7 +10,7 @@ const files = (s: string) =>
     ["frame.js", new TextEncoder().encode(s)],
   ]);
 
-/** 세 구현(memory·IndexedDB·앱 데이터 폴더)이 지킬 계약. IDB·Tauri 는 Node 에서 돌지 않아 화면 확인(검문 3)으로 본다 */
+/** 세 구현(memory·IndexedDB·앱 데이터 폴더)이 지킬 계약. IDB·Tauri 는 Node 에서 돌지 않아 화면으로 확인한다 */
 export function cacheContract(make: () => PackageCache) {
   it("put 뒤 list·get, remove 뒤 없음, 같은 판 put 두 번은 덮어쓴다", async () => {
     const c = make();

@@ -15,8 +15,8 @@ import { cellText, parseTable, type TableModel } from "./tableModel";
 import { Menu, type MenuEntry } from "./ui";
 
 /**
- * Live Preview 의 표 편집기: 문서 최상위 GFM 표를 늘 그린다(커서가 표 안이어도 — 설계 6.2).
- * 표의 내용은 본문 문서에만 있고 이 위젯은 그 구간을 보여 주는 창이다(설계 6.1). 칸 편집은 cellEditor.ts.
+ * Live Preview 의 표 편집기: 문서 최상위 GFM 표를 늘 그린다(커서가 표 안이어도).
+ * 표의 내용은 본문 문서에만 있고 이 위젯은 그 구간을 보여 주는 창이다. 칸 편집은 cellEditor.ts.
  * 「원문으로 편집」 을 고른 표는 커서가 그 표 밖으로 나갈 때까지 원문 줄로 둔다.
  */
 
@@ -72,7 +72,7 @@ const rawField = StateField.define<number[]>({
 
 /**
  * 칸이 모자란 행의 빈 자리 칸을 연다. 문서에 그 칸이 없어 본문 선택을 칸 안에 둘 수 없으므로,
- * 선택을 그 행 끝에 두고 이 표시로 「그 자리의 빈 칸」 임을 기억한다. 칸에 글을 치면 그때 행에 칸을 붙인다(설계 6.3)
+ * 선택을 그 행 끝에 두고 이 표시로 「그 자리의 빈 칸」 임을 기억한다. 칸에 글을 치면 그때 행에 칸을 붙인다
  */
 export const setVirtualCell = StateEffect.define<CellRef>({ map: (v, m) => ({ ...v, table: m.mapPos(v.table) }) });
 
@@ -119,7 +119,7 @@ export function tableAtDOM(view: EditorView, wrap: HTMLElement): TableModel | nu
 }
 
 /**
- * 표 위젯 DOM 이 사라질 때 할 정리: 열린 손잡이·⋯ 메뉴 내리기, 끌기 중 window 처리기 떼기(2차 리뷰 ⑨).
+ * 표 위젯 DOM 이 사라질 때 할 정리: 열린 손잡이·⋯ 메뉴 내리기, 끌기 중 window 처리기 떼기.
  * Live Preview 끄기·문서 바꾸기·편집기 다시 만들기로 위젯이 없어져도 document.body 의 메뉴는 남아,
  * 거기서 고르면 떨어져 나간 뷰에 dispatch 한다. CodeMirror 는 DOM 을 다시 쓰는 갱신(updateDOM)에서는 destroy 를 부르지 않는다
  */
@@ -316,7 +316,7 @@ const besideTable = EditorView.domEventHandlers({
   },
 });
 
-// ── 행·열 손잡이(설계 6.5): 누르면 메뉴, 끌면 옮기기. 마우스를 올린 행·열에 하나씩 둔다(칸마다 두지 않는다 — 수백 칸 표) ──
+// ── 행·열 손잡이: 누르면 메뉴, 끌면 옮기기. 마우스를 올린 행·열에 하나씩 둔다(칸마다 두지 않는다 — 수백 칸 표) ──
 
 function handleButton(cls: string, label: string): HTMLButtonElement {
   const b = document.createElement("button");

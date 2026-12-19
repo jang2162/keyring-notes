@@ -25,12 +25,12 @@ import { errorText } from "./toast";
 import { marketplaceSettings, updateVaultSetting, useVaultSettings } from "./vaultSettings";
 
 /**
- * 설정 → 마켓플레이스. 설계 docs/superpowers/specs/2026-11-10-marketplace-design.md 「설치·제거·업데이트 화면」.
- * 종류는 MARKET_KINDS 로만 가른다(이 파일에 종류별 갈래를 두지 않는다 — 3단계가 위젯 줄만 바꾸면 된다).
+ * 설정 → 마켓플레이스. docs/guides/marketplace.md 「화면」.
+ * 종류는 MARKET_KINDS 로만 가른다(이 파일에 종류별 갈래를 두지 않는다).
  * 모든 조작은 단추·입력·확인란이다(끌기 없음 — 키보드·화면 읽기 프로그램).
  */
 
-/** 3단계 진입점: openMarket(id) 가 이 값을 두고 마켓 묶음을 연다 — 둘러보기를 그 id 로 걸러 보인다 */
+/** 블록의 「설치」 단추가 부르는 자리: openMarket(id) 가 이 값을 두고 마켓 묶음을 연다 — 둘러보기를 그 id 로 걸러 보인다 */
 let focusId: string | null = null;
 export function setMarketFocus(id: string | null) {
   focusId = id;

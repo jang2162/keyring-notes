@@ -71,7 +71,7 @@ The daily folder shows an icon in the tree (📅 by default, set in Settings →
 
 ## Move existing notes to a new format
 
-The command **Move existing daily notes to the new format** (also a button in the settings) reads the date at the start of note names in the daily folder (`YYYY-MM-DD`, `YYYY.MM.DD`, `YYYYMMDD` and similar). It shows the list of moves into the current format and, when you confirm, moves them all in one commit. The title after the date is kept and links are updated. Files whose date cannot be read are skipped and listed.
+The command **Move existing daily notes to the new format** is also a button in the settings. It reads the date at the start of note names in the daily folder (`YYYY-MM-DD`, `YYYY.MM.DD`, `YYYYMMDD` and similar). It shows the list of moves into the current format and, when you confirm, moves them all in one commit. The title after the date is kept and links are updated. Files whose date cannot be read are skipped and listed.
 
 ## Next steps
 

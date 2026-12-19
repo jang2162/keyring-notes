@@ -99,7 +99,7 @@ async function start(el: HTMLElement, first: WidgetContext, api: WidgetApi, onCt
         <Excalidraw
           initialData={{
             elements: restored.elements,
-            // 새 글의 기본 글꼴은 Virgil — Excalifont·Liberation 은 라이선스가 확인되지 않아 싣지 않는다(vite.config.ts 의 fontsSkip, 사용자 결정)
+            // 새 글의 기본 글꼴은 Virgil — Excalifont·Liberation 은 라이선스가 확인되지 않아 싣지 않는다(vite.config.ts 의 fontsSkip)
             appState: { ...restored.appState, currentItemFontFamily: FONT_FAMILY.Virgil },
             files: restored.files,
             scrollToContent: true,

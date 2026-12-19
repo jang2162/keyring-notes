@@ -104,17 +104,28 @@ pnpm version:check            # 다섯 곳이 같은지
 git add package.json app/src-tauri/tauri.conf.json app/src-tauri/Cargo.toml app/src-tauri/Cargo.lock packages/core/src/i18n.ts
 git commit -m "릴리스: <버전>"
 git push
-# 여기서 그 커밋의 ci 가 통과할 때까지 기다린다: gh run list --workflow ci --commit "$(git rev-parse HEAD)"
+```
+
+**여기서 그 커밋의 `ci` 가 통과할 때까지 기다린다.** push 하고 몇 초 뒤에 돌린다. 실패하면 0 이 아닌 코드로 끝나고, 실행이 아직 없으면 `gh run watch` 가 ID 를 묻거나 오류를 낸다 — 다시 돌린다.
+
+```bash
+gh run watch --exit-status "$(gh run list --workflow ci.yml --commit "$(git rev-parse HEAD)" --json databaseId --jq '.[0].databaseId')"
+```
+
+통과를 본 뒤에 태그를 단다.
+
+```bash
 git tag v<버전>               # 태그는 v + 버전과 정확히 같아야 한다
 git push origin v<버전>
 ```
 
-- **태그는 CI 가 통과한 `main` 커밋에만 단다.** 릴리스 워크플로는 시험을 돌리지 않는다. 태그 커밋이 `origin/main` 위에 없으면 첫 잡에서 멈추므로 `main` 을 먼저 push 한다.
+- **태그는 CI 가 통과한 `main` 커밋에만 단다.** 릴리스 워크플로는 시험을 돌리지 않고, 첫 잡이 그 커밋의 `ci` 결과만 본다(`scripts/wait-ci.mjs`). 도는 중이면 기다리고, 실패했거나 실행이 없으면 멈춘다. 이것은 안전망이다 — 실패한 커밋에 단 태그는 지우고 다시 달아야 하므로 기다렸다 다는 편이 빠르다.
+- 태그 커밋이 `origin/main` 위에 없으면 첫 잡에서 멈추므로 `main` 을 먼저 push 한다.
 - 버전 꼴은 `X.Y.Z` 와 `X.Y.Z-preview.N` 둘뿐이다(`scripts/version.mjs`). `-preview.N` 은 prerelease 로 공개되고 「Latest」 가 되지 않으므로 설치된 앱과 서버의 업데이트 확인에 나오지 않는다.
 
 태그가 올라가면 Actions 의 **release-macos** 가 돈다(20~40분, 공증 대기 포함). 순서와 각 단계에서 멈추는 조건은 워크플로 파일 맨 위 주석에 있다. 성공하면 릴리스가 **바로 공개**되고 파일 다섯이 붙는다: `Keyring-Notes_<버전>_universal.dmg`, `….app.tar.gz`, `….app.tar.gz.sig`, `latest.json`, `SHA256SUMS`.
 
-잡은 셋이다: `plan`(버전·태그 검사) → `build`(빌드·서명·공증·검사) → `publish`(올리고 공개). 저장소 쓰기 권한은 `publish` 에만 있다. `publish` 만 실패했으면 「Re-run failed jobs」 로 그 잡만 다시 돌린다(빌드한 파일은 7일 동안 남는다).
+잡은 셋이다: `plan`(버전·태그·ci 검사) → `build`(빌드·서명·공증·검사) → `publish`(올리고 공개). 저장소 쓰기 권한은 `publish` 에만 있다. `publish` 만 실패했으면 「Re-run failed jobs」 로 그 잡만 다시 돌린다(빌드한 파일은 7일 동안 남는다).
 
 ## 6. 결과 확인
 
@@ -147,6 +158,8 @@ pnpm --filter @keyring-notes/app build:mac
 | --- | --- |
 | 태그 커밋이 main 위인지 / `태그 커밋이 main 위에 없다` | `main` 을 push 하지 않았거나 다른 브랜치의 커밋에 태그를 달았다. `main` 에 병합·push 한 뒤 태그를 지우고 그 커밋에 다시 단다. |
 | 버전·태그 확인 / `버전이 맞지 않는다` | 태그와 `package.json` 이 다르거나 다섯 곳이 어긋났다. `pnpm version:set <버전>` → 커밋·푸시 → 태그를 지우고 다시 붙인다: `git tag -d v<버전> && git push origin :refs/tags/v<버전> && git tag v<버전> && git push origin v<버전>` |
+| 태그 커밋의 ci 가 통과했는지 / `ci 가 통과하지 못했다` | 그 실행을 열어 본다. 코드 문제면 고쳐 `main` 에 push 하고 ci 통과를 본 뒤 태그를 지우고 새 커밋에 다시 단다. 러너·네트워크 탓이면 ci 를 다시 돌려 통과시킨 뒤 릴리스 실행에서 「Re-run failed jobs」. |
+| 태그 커밋의 ci 가 통과했는지 / `ci 실행이 없다` | 여러 커밋을 한 번에 push 하면 ci 는 맨 끝 커밋에서만 돈다. 태그를 지우고 ci 가 돈 커밋에 다시 단다. |
 | 비밀·공개 키 확인 / `GitHub 비밀이 없다: …` | 적힌 이름의 비밀을 4대로 등록하고 실행 화면에서 「Re-run all jobs」. |
 | 비밀·공개 키 확인 / `pubkey 가 자리 표시 값이다` | 3의 3을 한다(공개 키 커밋). 코드가 바뀌었으므로 태그를 다시 붙인다. |
 | Apple 중간 인증서(Developer ID G2) / 내려받기·`shasum` 실패 | Apple 서버에서 받지 못했거나 Apple 이 인증서를 바꿨다. 「Re-run all jobs」 로 다시 해 보고, 해시가 계속 다르면 <https://www.apple.com/certificateauthority/> 의 G2 인증서 SHA-256 을 확인해 워크플로의 값을 고친다. |
@@ -155,8 +168,9 @@ pnpm --filter @keyring-notes/app build:mac
 | 아키텍처·Info.plist 검사 / `universal 이 아니다` · `Info.plist 의 … 다르다` | 한 타깃의 툴체인이 빠졌거나 `tauri.conf.json` 의 버전·식별자·실행 파일 이름이 바뀌었다. 고쳐 커밋하고 태그를 다시 붙인다. |
 | 서명·공증 검사(앱) / `Developer ID 로 서명되지 않았다` | 인증서가 Developer ID Application 이 아니다(Apple Development 등). 1을 다시 한다. |
 | 서명·공증 검사(앱) / `공증되지 않았다` | 빌드 로그에서 `skipping app notarization` 을 찾는다 — 공증 자격(`APPLE_API_*`)이 빠졌거나 틀렸다. 2의 6으로 맥에서 자격을 확인한다. |
+| 빌드·서명·앱 공증, DMG 공증·스테이플 / `HTTP status code: 403 … A required agreement is missing or has expired` | 코드 문제가 아니다. Apple 이 새 계약을 냈다. Account Holder 가 <https://developer.apple.com/account> 와 App Store Connect 「비즈니스」 에서 대기 중인 계약에 동의하고, 몇 분 뒤 「Re-run all jobs」. 태그는 그대로 둔다. |
 | 업데이트 묶음 검사 / `키 ID 가 다르다` | `TAURI_SIGNING_PRIVATE_KEY` 와 `tauri.conf.json` 의 `pubkey` 가 짝이 아니다. 보관해 둔 짝을 쓴다. **이미 릴리스한 적이 있으면 공개 키를 바꾸지 않는다**(3의 경고). |
-| DMG 공증·스테이플 / `DMG 공증 결과: Invalid` | 바로 위에 Apple 의 공증 로그(JSON)가 찍힌다. `issues` 의 `message` 를 본다. 맥에서 `xcrun notarytool history …`(2의 6)로 기록도 볼 수 있다. |
+| DMG 공증·스테이플 / `DMG 공증 결과: Invalid` · `unknown` | 바로 위에 Apple 의 공증 로그(JSON)가 찍힌다. `issues` 의 `message` 를 본다. 맥에서 `xcrun notarytool history …`(2의 6)로 기록도 볼 수 있다. `unknown` 은 Apple 이 제출을 받지 못한 것이다 — 바로 위 `notarytool` 의 오류를 본다. |
 | publish / `올라간 파일이 다르다` · 업로드 오류 | 릴리스는 **드래프트로 남는다**(공개되지 않음). 「Re-run failed jobs」 를 누르면 그 드래프트에 이어 올린다. 그래도 파일이 다르면 드래프트에 모르는 파일이 섞인 것이니 릴리스 페이지에서 드래프트를 지우고 다시 돌린다. |
 | publish / `이미 공개됐다` | 그 태그의 릴리스가 이미 나갔다. 공개한 파일은 바꾸지 않는다 — 버전을 올려 새로 낸다. |
 

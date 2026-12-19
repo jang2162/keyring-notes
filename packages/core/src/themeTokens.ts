@@ -1,5 +1,5 @@
 /**
- * 테마 패키지가 바꿀 수 있는 색 토큰 목록과 기본 테마 값 — 설계 「테마 토큰」.
+ * 테마 패키지가 바꿀 수 있는 색 토큰 목록과 기본 테마 값 — docs/guides/marketplace.md 「테마 토큰」.
  * 값은 web/src/styles.css 의 `:root`·`:root[data-theme="dark"]` 와 같아야 한다. web/src/theme/tokens.test.ts 가 둘을 맞춰 보고,
  * styles.css 에 색 변수를 더하고 여기를 잊으면 그 시험이 떨어진다.
  * 넣지 않는 것: 그림자 꼴(`--shadow*`·`--focus` — 색 부분은 `--focus-ring`), 크기·간격·글꼴, 규칙 안 국소 변수.

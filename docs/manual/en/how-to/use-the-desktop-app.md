@@ -24,7 +24,7 @@ The app keeps its own metadata in `.keyring-app/` inside the vault. It is a dot 
 
 ## Click a window in the background
 
-On macOS, clicking a Keyring Notes window while another app is in front brings the window forward and also acts on what you clicked. A button works and a field takes the cursor on that first click. Buttons that delete in one click, such as deleting a PDF annotation or a property, or **Reset this device** in Settings, ask you to confirm first.
+On macOS, clicking a Keyring Notes window while another app is in front brings the window forward and also acts on what you clicked. A button works and a field takes the cursor on that first click. Buttons that delete in one click ask you to confirm first. Examples are deleting a PDF annotation or a property, and **Reset this device** in Settings.
 
 ## Close windows and quit
 
@@ -70,9 +70,9 @@ Sync runs when the app opens, 10 seconds after a save, and every 5 minutes. It a
 - If both sides changed different parts, a three-way merge saves the combined result on both sides. It shows in history as an automatic merge and can be undone.
 - If both sides changed the same line, or adjacent lines, nothing is overwritten. The original path keeps the server version, and this device's content is kept on both sides as `<name> (sync conflict copy <date-time>).md`. No conflict markers are inserted into notes.
 - If one side deleted a note and the other edited it, the edit wins.
-- Markdown syncs both ways. Attachments are downloaded from the server. New attachments created on the device are uploaded. An attachment deleted on the device is deleted on the server only if the server still has the baseline version; otherwise the server's copy is downloaded again. An attachment changed on the device (replaced with **Replace contents…**, or edited in another program) is sent the same way: it replaces the server's copy at the same path only if the server still has the baseline version. If both sides changed it, neither copy is overwritten, and the sync report says it was skipped. A server from before attachment replacement can't take the change either; the report says so, and the next sync after the server is updated sends it.
-- If you move a folder with attachments in the app, the next sync uploads the attachments at the new place and deletes them from the old place on the server.
-- The shared settings file (`keyring-settings.md`) syncs key by key. If both sides changed the same key, the server's value wins, and for display settings the app offers to keep this device's value as a device-only override.
+- Markdown syncs both ways. Attachments are downloaded from the server. New attachments created on the device are uploaded. An attachment deleted on the device is deleted on the server only if the server still has the baseline version. Otherwise the server's copy is downloaded again. An attachment changed on the device is sent the same way, whether you used **Replace contents…** or edited it in another program. It replaces the server's copy at the same path only if the server still has the baseline version. If both sides changed it, neither copy is overwritten, and the sync report says it was skipped. A server from before attachment replacement can't take the change either. The report says so, and the next sync after the server is updated sends it.
+- If you move a folder with attachments in the app, the next sync uploads the attachments at the new place. It then deletes them from the old place on the server.
+- The shared settings file (`keyring-settings.md`) syncs key by key. If both sides changed the same key, the server's value wins. For display settings the app offers to keep this device's value as a device-only override.
 - Each side builds its own wiki index and log.
 - Commits the app writes to the server are authored as `owner (<device name>)`. Device tokens cannot use the admin console.
 

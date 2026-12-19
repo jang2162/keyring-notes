@@ -142,7 +142,7 @@ describe("registerWidgetKind", () => {
       ["parse", { "@me/counter@1.0.0/keyring-package.json": "{" }, "market_manifest_invalid"],
     ];
     for (const [label, over, code] of variants) {
-      // 받은 바이트가 index 의 sha 와 다르면 1단계가 받지 않으므로, 잠금의 sha 를 그 바이트로 맞춘다
+      // 받은 바이트가 index 의 sha 와 다르면 받는 쪽이 거절하므로, 잠금의 sha 를 그 바이트로 맞춘다
       const entry = lockOf("@me/counter", "1.0.0");
       const bytes = enc(over["@me/counter@1.0.0/keyring-package.json"]!);
       const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -151,12 +151,12 @@ describe("registerWidgetKind", () => {
       await settle(t.state);
       expect(t.lists.at(-1) ?? [], label).toEqual([]);
       const m = t.missing("@me/counter");
-      // 매니페스트를 읽지 못한 판은 1단계가 이미 오류로 둔다 — 어느 쪽이든 「받지 못함」 과 그 코드
+      // 매니페스트를 읽지 못한 판은 받는 쪽이 이미 오류로 둔다 — 어느 쪽이든 「받지 못함」 과 그 코드
       expect(m, label).toMatchObject({ kind: "failed", error: { code } });
     }
   });
 
-  it("캐시가 상하면(market_hash_mismatch) 1단계가 error 로 바꾸고 failed", async () => {
+  it("캐시가 상하면(market_hash_mismatch) 캐시가 error 로 바꾸고 failed", async () => {
     const t = setup({ "@me/counter": lockOf("@me/counter", "1.0.0") });
     const real = t.state.readPackageTextAt.bind(t.state);
     const m = {

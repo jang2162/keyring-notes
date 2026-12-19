@@ -245,7 +245,7 @@ When the app rewrites a block, it writes the keys in the order `widget`, `displa
 
 If the block's version is newer than the widget, the source is shown with "This widget needs a newer version". An older version is upgraded when shown, and the file is updated the next time you apply a change.
 
-A widget that keeps its data in a file, such as the Excalidraw sketch, has only `state.file` in its state: the file's path from the vault root, such as `"Work/_attachments/sketch-3f9a.excalidraw.json"`. The path must already be in normal form (no `..`, no leading `/`, no hidden folders, no empty parts, no backslashes) and end with the widget's extension. Otherwise the widget shows "The widget's data file path is invalid" and doesn't read or write any file. The path counts as an attachment link: moving or renaming the file updates it, and the file's delete dialog lists the note.
+A widget that keeps its data in a file, such as the Excalidraw sketch, has only `state.file` in its state. The value is the file's path from the vault root, such as `"Work/_attachments/sketch-3f9a.excalidraw.json"`. The path must end with the widget's extension and already be in normal form. That means no `..`, no leading `/`, no hidden folders, no empty parts and no backslashes. Otherwise the widget shows "The widget's data file path is invalid" and doesn't read or write any file. The path counts as an attachment link: moving or renaming the file updates it, and the file's delete dialog lists the note.
 
 ## Webhook events
 
@@ -368,9 +368,9 @@ marketplace:
 `marketplace` holds the marketplace repositories and the lock:
 
 - `repos` is in priority order. When it is missing, the official repository is used. An empty list means no repositories.
-- `packages` is the lock: every device and the server use exactly this version and these files. The server downloads what the lock lists, even when you edit the file by hand or the change arrives through sync, and removes what the lock no longer lists after 24 hours.
+- `packages` is the lock: every device and the server use exactly this version and these files. The server downloads what the lock lists, even when you edit the file by hand or the change arrives through sync. It removes what the lock no longer lists after 24 hours.
 - An entry stays tied to its `repo`, even when that repository is no longer in `repos`.
-- An entry with a bad id, version, address, file name or checksum is skipped: nothing is downloaded, written or deleted for it, and `GET /api/market/status` shows it as `market_lock_invalid`. Other entries keep working.
+- An entry with a bad id, version, address, file name or checksum is skipped. Nothing is downloaded, written or deleted for it, and `GET /api/market/status` shows it as `market_lock_invalid`. Other entries keep working.
 - When two devices change the same entry, the higher version wins as a whole entry. When one device removes it and another updates it, the update wins.
 
 ## Backup file format

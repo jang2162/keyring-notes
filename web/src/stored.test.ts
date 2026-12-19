@@ -16,7 +16,7 @@ describe("이 기기 저장값 읽기", () => {
   });
 
   it("예전 형식(탭 배열)처럼 모양이 다르면 기본값으로 시작한다", () => {
-    // 3차 전에는 keyring:tabs가 경로 배열이었다
+    // 옛 keyring:tabs 는 경로 배열이다
     expect(readStored('["a.md","b.md"]', {}, tabs)).toEqual({});
     expect(readStored('{"업무":"a.md"}', {}, tabs)).toEqual({});
     expect(readStored('{"업무":[1,2]}', {}, tabs)).toEqual({});

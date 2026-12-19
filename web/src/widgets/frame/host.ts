@@ -6,7 +6,7 @@ import { FRAME_REGISTER_TIMEOUT_MS } from "./layout";
 import { KW, type FrameMsg, type HostMsg, type ReplyError } from "./protocol";
 
 /**
- * iframe 연결의 부모 쪽(DOM 없음). 메시지 → 1단계 WidgetSession·데이터 파일 핸들. 출처·창 검사는 mountFrame 이 하고
+ * iframe 연결의 부모 쪽(DOM 없음). 메시지 → WidgetSession·데이터 파일 핸들. 출처·창 검사는 mountFrame 이 하고
  * 여기에는 parseFrameMsg 를 지난 것만 온다.
  */
 export interface FrameHostOptions {

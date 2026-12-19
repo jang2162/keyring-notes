@@ -1,7 +1,7 @@
 //! 마켓 네이티브 받기(서버 없는 앱 기기 볼트, 서버가 실패했을 때 대신 받기). 규칙은 서버 server/src/marketFetch.ts 와 같다:
 //! https 만(http 는 이 기기 설정으로만)·사설 주소 거부(접속에 쓰는 이름 풀이로)·리다이렉트마다 다시·프록시 없음·identity 만·
 //! 크기는 받는 동안 센다·시간은 요청 전체에. 주소 판정 표와 시험 벡터는 서버와 같은 것을 쓴다
-//! (server/test/fixtures/address-vectors.json, 표는 docs/guides/development.md 「마켓 받기와 나가는 요청」).
+//! (server/test/fixtures/address-vectors.json, 표는 docs/guides/marketplace.md 「마켓 받기와 나가는 요청」).
 //!
 //! JS 의 tauri-plugin-http(fetch)로 받지 않는 이유: 화면 쪽에서는 실제 접속 주소를 볼 수 없어 사설 IP 판정을 할 수 없다.
 //! 앱 자체 명령이라 capabilities 없이 모든 창에서 불린다(Tauri 2 기본, build.rs 에 앱 매니페스트 없음).

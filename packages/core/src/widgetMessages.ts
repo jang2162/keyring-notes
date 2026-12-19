@@ -1,6 +1,6 @@
 /**
  * 받은 위젯의 글(messages/<언어>.json) 검사. 키는 앞머리 없는 위젯의 것이라 앱 글 묶음과 섞이지 않는다.
- * 앱은 이 글을 HTML 로 해석하지 않는다 — 값은 글자로만 받는다(마켓 3단계 계획 「받은 위젯 글」).
+ * 앱은 이 글을 HTML 로 해석하지 않는다 — 값은 글자로만 받는다.
  */
 
 export const WIDGET_MESSAGE_LIMITS = { keys: 1000, value: 2000 } as const;
