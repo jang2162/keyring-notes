@@ -42,8 +42,10 @@ Komodo 에는 override 파일을 쓰는 화면이 없습니다. Periphery 가 St
 1. 파일을 쓰고 서버에서 결과를 확인하세요.
 
    ```bash
-   docker compose -f docker-compose.yml -f compose.override.yaml config
+   docker compose -f docker-compose.yml -f compose.override.yaml config --no-interpolate
    ```
+
+   `--no-interpolate` 를 빼지 마세요. 빼면 비밀 값까지 나옵니다. 그 출력을 다른 곳에 붙여 넣지 마세요.
 
 2. Komodo 에서 **Deploy** 를 누르세요.
 

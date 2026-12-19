@@ -49,8 +49,11 @@ Then:
    COMPOSE_FILE=docker-compose.yml:compose.override.yaml
    ```
 
-3. Check the merged result with `docker compose config`. The `keyring` service must have no `ports` and two networks, `default` and the proxy's.
+3. Check the merged result with `docker compose config --no-interpolate`. The `keyring` service must have no `ports` and two networks, `default` and `proxy`.
 4. In your proxy, forward to `keyring:8787` and pass `Host` through unchanged. The server rejects host names it does not accept with 421. Also send `X-Forwarded-Proto: https`, because the login cookie's `Secure` flag and passkey checks depend on it.
+
+> [!WARNING]
+> Without `--no-interpolate`, `docker compose config` prints every value from `.env`, including the S3 secret key and the encryption key. Do not paste that output anywhere.
 
 ### Setup B: this machine or a VPN
 
@@ -96,7 +99,7 @@ With the `s3` profile on, if the key ID, secret or bucket name is empty, the `se
 ## Start the server
 
 ```bash
-docker compose config            # the merged result of the files you chose
+docker compose config --quiet    # check the files and .env; prints only errors
 docker compose up -d             # build the image from the repository and start it
 docker compose logs keyring      # shows the setup code on the first run
 ```

@@ -41,8 +41,10 @@ The content is the same as in [Setup A](deploy-with-docker.md#setup-a-behind-a-r
 1. Write the file, then check the result on the server:
 
    ```bash
-   docker compose -f docker-compose.yml -f compose.override.yaml config
+   docker compose -f docker-compose.yml -f compose.override.yaml config --no-interpolate
    ```
+
+   Keep `--no-interpolate`. Without it the command prints secret values too. Do not paste that output anywhere.
 
 2. Click **Deploy** in Komodo.
 
