@@ -107,6 +107,19 @@ web 시험은 Node 환경이 기본이다. DOM 이 필요한 시험(`renderMarkd
 
 `pnpm audit` 은 패키지 이름으로만 본다. 다른 패키지의 배포 파일 안에 묶여 실린 사본(서버의 `unpdf` 안의 pdf.js 등)은 잡지 못하므로, 취약점 권고가 나온 라이브러리는 `node_modules` 의 다른 패키지 `dist` 에 묶인 판도 찾아본다.
 
+## 로고와 아이콘
+
+로고 원본은 `assets/logo/` 의 SVG 다. 웹(`web/public/` 의 아이콘), 앱(`app/src-tauri/icons/`), README(`docs/manual/images/logo.png`)의 아이콘은 모두 `pnpm --filter @keyring-notes/app icons`(`app/scripts/icons.mjs`)가 만드는 생성물이라 손으로 고치지 않는다. 원본이나 스크립트를 고쳤으면 다시 돌려 함께 커밋한다.
+
+| 원본 | 만드는 것 |
+| --- | --- |
+| `app-icon.svg` | 웹 `icon.svg`·`icon-*.png`, Windows `.ico` 의 48px 이상, Linux PNG, README 로고 |
+| `app-icon-macos.svg` | macOS `.icns` 의 64px 이상(둘레에 여백이 있다) |
+| `app-icon-square.svg` | `apple-touch-icon.png`, `icon-maskable-*.png`, iOS·Android(모서리를 OS 가 깎는다) |
+| `favicon.svg` | 웹 파비콘, `.ico`·`.icns` 의 32px 이하 칸, `32x32.png` |
+
+화면 안의 마크는 `web/src/Logo.tsx` 의 `LogoMark` 다. 이름이 글자로 옆에 있는 자리에 장식으로 쓴다. 아이콘을 더하거나 이름을 바꾸면 `web/index.html`, `web/public/manifest.webmanifest`, `web/public/sw.js` 의 `STATIC` 을 함께 고친다(`web/src/Logo.test.tsx` 가 본다).
+
 ## 버전과 릴리스
 
 제품 버전의 원천은 루트 `package.json` 이고, 서버와 앱이 같은 버전과 릴리스를 쓴다. 버전 올리기와 macOS 앱 릴리스 절차는 `docs/guides/release-macos.md` 에 있다. 사용자에게 보이는 변경은 릴리스마다 `CHANGELOG.md`(영어)에 적는다.

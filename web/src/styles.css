@@ -288,7 +288,13 @@ button.on:not(.switch):disabled { background: var(--bg-soft); color: var(--muted
 
 .login { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: var(--bg-soft); }
 .login form { display: flex; flex-direction: column; gap: 10px; width: min(320px, calc(100% - 32px)); padding: 24px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg); }
-.login h1 { font-size: var(--fs-xl); margin: 0 0 6px; }
+.login h1 { display: flex; align-items: center; gap: 8px; font-size: var(--fs-xl); margin: 0 0 6px; }
+/* 로고 마크: 밝은 배경은 그라데이션(Logo.tsx), 어두운 배경은 로고 규격의 한 색. 강조색·받은 테마를 따르지 않는다 */
+.logo-mark { flex: none; }
+:root[data-theme="dark"] .logo-mark stop { stop-color: #ff9540; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .logo-mark stop { stop-color: #ff9540; }
+}
 .login-field { display: flex; flex-direction: column; gap: 4px; }
 .login-field label { font-size: var(--fs-md); color: var(--muted); }
 .login input { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--fg); }

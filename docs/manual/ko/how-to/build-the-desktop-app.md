@@ -30,7 +30,7 @@ pnpm install --frozen-lockfile
 | Android | `pnpm -F @keyring-notes/app android:init && pnpm -F @keyring-notes/app android:build` |
 | iOS | `pnpm -F @keyring-notes/app ios:init && pnpm -F @keyring-notes/app ios:build` |
 
-앱 아이콘을 다시 만들려면 `pnpm -F @keyring-notes/app icons` 를 실행하세요.
+`assets/logo/` 의 로고 파일로 웹과 앱 아이콘을 다시 만들려면 `pnpm -F @keyring-notes/app icons` 를 실행하세요.
 
 > [!NOTE]
 > macOS 에서 `pnpm app:build` 는 Finder AppleScript 단계로 DMG 창을 꾸밉니다. Finder 자동화가 막힌 셸에서는 이 단계가 `Failed running AppleScript` 로 실패합니다. `build:mac` 은 이 단계를 건너뜁니다.

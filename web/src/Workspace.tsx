@@ -118,6 +118,7 @@ import { useSyncStatus } from "./Sync";
 import { attachmentDeleteText, extOf, sameKind } from "./attachmentManage";
 import { chooseDialog, confirmDialog, promptDialog } from "./dialog";
 import { mentionTarget, References, UnlinkedMentions } from "./Links";
+import { LogoMark } from "./Logo";
 import { DEFAULT_PREFS, setPrefs, usePrefs, type Prefs } from "./prefs";
 import { dismissToast, errorText, toast, toastError, Toasts } from "./toast";
 import { flushDocs, logoutLoss, unsavedInNode } from "./saveFlow";
@@ -4726,7 +4727,7 @@ function Home({
             </>
           ) : (
             <>
-              <House size={22} aria-hidden /> Keyring Notes
+              <LogoMark size={24} /> Keyring Notes
             </>
           )}
         </h1>

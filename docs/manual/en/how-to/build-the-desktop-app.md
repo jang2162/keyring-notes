@@ -29,7 +29,7 @@ Then run the command for what you need.
 | Android | `pnpm -F @keyring-notes/app android:init && pnpm -F @keyring-notes/app android:build` |
 | iOS | `pnpm -F @keyring-notes/app ios:init && pnpm -F @keyring-notes/app ios:build` |
 
-To regenerate the app icons, run `pnpm -F @keyring-notes/app icons`.
+To regenerate the web and app icons from the logo files in `assets/logo/`, run `pnpm -F @keyring-notes/app icons`.
 
 > [!NOTE]
 > `pnpm app:build` on macOS decorates the DMG window through a Finder AppleScript step. In a shell where Finder automation is blocked, that step fails with `Failed running AppleScript`. `build:mac` skips it.

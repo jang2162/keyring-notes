@@ -4,6 +4,10 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ## [Unreleased]
 
+### Changed
+
+- New logo: a note hanging from a key ring. It replaces the old icon in the browser tab, the installed web app and the desktop and mobile apps, and now also appears on the login screen and on the home screen before you create a workspace. An already installed web app may keep the old icon until the browser updates it or you install it again.
+
 ## [0.14.1] - 2026-12-10
 
 ### Fixed

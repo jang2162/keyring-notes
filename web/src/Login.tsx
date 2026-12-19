@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { api, passkeyLogin, passkeySupported } from "./api";
 import { t } from "./i18n";
+import { LogoMark } from "./Logo";
 import { errorText } from "./toast";
 
 export function Login({ passwordSet, passkey, onDone }: { passwordSet: boolean; passkey?: boolean; onDone: () => void }) {
@@ -43,7 +44,9 @@ export function Login({ passwordSet, passkey, onDone }: { passwordSet: boolean; 
   return (
     <div className="login">
       <form onSubmit={submit}>
-        <h1>Keyring Notes</h1>
+        <h1>
+          <LogoMark size={28} /> Keyring Notes
+        </h1>
         {passwordSet ? (
           <div className="login-field">
             <label htmlFor="login-password">{t("login.password")}</label>

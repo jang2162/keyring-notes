@@ -4,7 +4,17 @@
 // 바로 앞 빌드 하나는 남긴다 — 새로 고치기 전의 옛 화면이 아직 안 불러온 조각을 받게.
 const BUILD = "__KEYRING_BUILD__";
 const CACHE = `keyring-shell-${BUILD}`;
-const STATIC = ["/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png"];
+const STATIC = [
+  "/manifest.webmanifest",
+  "/favicon.svg",
+  "/favicon-32.png",
+  "/apple-touch-icon.png",
+  "/icon.svg",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/icon-maskable-192.png",
+  "/icon-maskable-512.png",
+];
 // 처음 화면에는 없지만 나중에 불러오는 자산(수식·다이어그램 조각, 글꼴). 빌드 때 채워진다.
 const LAZY = "__KEYRING_LAZY__";
 

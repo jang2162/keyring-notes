@@ -1,5 +1,9 @@
 <p align="center"><b>English</b> | <a href="README.ko.md">한국어</a></p>
 
+<p align="center">
+  <img src="docs/manual/images/logo.png" width="120" alt="Keyring Notes logo">
+</p>
+
 <h1 align="center">Keyring Notes</h1>
 
 <p align="center">Self-hosted Markdown notes for people who work with AI agents: plain files in Git, shared through per-folder permissions.</p>

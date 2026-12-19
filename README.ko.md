@@ -1,6 +1,10 @@
 <!-- source: README.md @ v0.14.1 -->
 <p align="center"><a href="README.md">English</a> | <b>한국어</b></p>
 
+<p align="center">
+  <img src="docs/manual/images/logo.png" width="120" alt="Keyring Notes 로고">
+</p>
+
 <h1 align="center">Keyring Notes</h1>
 
 <p align="center">AI 에이전트와 함께 일하는 사람을 위한 셀프호스팅 마크다운 노트: Git 에 담긴 평범한 파일을 폴더별 권한으로 나눠 줍니다.</p>

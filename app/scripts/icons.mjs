@@ -1,0 +1,140 @@
+// assets/logo 의 SVG 에서 웹·앱·README 아이콘을 모두 다시 만든다: pnpm --filter @keyring-notes/app icons
+// `tauri icon` 은 원본을 하나만 받는데 자리마다 원본이 다르다(macOS 는 여백, 작은 칸은 작은 크기 전용 마크, iOS·Android 는 모서리까지 찬 판).
+// 그래서 원본마다 임시 폴더에 돌리고 필요한 것만 가져온다.
+import { execFile } from "node:child_process";
+import { copyFile, cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+
+const app = path.resolve(import.meta.dirname, "..");
+const root = path.resolve(app, "..");
+const logo = path.join(root, "assets/logo");
+const web = path.join(root, "web/public");
+const icons = path.join(app, "src-tauri/icons");
+const run = promisify(execFile);
+
+const tmp = await mkdtemp(path.join(tmpdir(), "keyring-icons-"));
+const out = (...p) => path.join(tmp, ...p);
+const tauriIcon = (input, dir, ...args) => run("pnpm", ["exec", "tauri", "icon", input, "-o", out(dir), ...args], { cwd: app });
+
+/** 원본에서 조각을 떼어 낸다. 원본의 꼴이 바뀌어 못 찾으면 빈 그림을 만들지 않고 멈춘다 */
+function pick(svg, re, what) {
+  const m = svg.match(re);
+  if (!m) throw new Error(`${what} 을 찾지 못했다`);
+  return m[0];
+}
+
+/** .icns: 4바이트 이름 + 4바이트 길이(머리 8바이트 포함)로 이어진 칸들 */
+function icnsChunks(buf) {
+  const chunks = [];
+  for (let i = 8; i < buf.length; i += buf.readUInt32BE(i + 4)) {
+    chunks.push({ type: buf.toString("latin1", i, i + 4), data: buf.subarray(i, i + buf.readUInt32BE(i + 4)) });
+  }
+  return chunks;
+}
+
+/** 32px 칸(il32·l8mk = 32, ic11 = 16@2x)은 px32, 16px 칸(is32·s8mk)은 px16 의 것으로 바꾼 .icns */
+function mergeIcns(large, px32, px16) {
+  const take = (buf, types) => icnsChunks(buf).flatMap((c) => (types.includes(c.type) ? [[c.type, c.data]] : []));
+  const small = new Map([...take(px32, ["il32", "l8mk", "ic11"]), ...take(px16, ["is32", "s8mk"])]);
+  // tauri 는 칸을 돌릴 때마다 다른 순서로 쓴다. 이름 순으로 두어 원본이 같으면 파일도 같게 한다
+  const chunks = icnsChunks(large).sort((a, b) => (a.type < b.type ? -1 : 1));
+  const body = Buffer.concat(chunks.map((c) => small.get(c.type) ?? c.data));
+  const head = Buffer.from("icns\0\0\0\0", "latin1");
+  head.writeUInt32BE(body.length + 8, 4);
+  return Buffer.concat([head, body]);
+}
+
+/** .ico 의 칸들. 폭 0 은 256 이다 */
+function icoEntries(buf) {
+  return Array.from({ length: buf.readUInt16LE(4) }, (_, i) => {
+    const entry = buf.subarray(6 + i * 16, 22 + i * 16);
+    const at = entry.readUInt32LE(12);
+    return { size: entry[0] || 256, entry, data: buf.subarray(at, at + entry.readUInt32LE(8)) };
+  });
+}
+
+/** 32px 이하 칸만 small 의 것으로 바꾼 .ico */
+function mergeIco(large, small) {
+  const from = new Map(icoEntries(small).map((e) => [e.size, e]));
+  const entries = icoEntries(large).map((e) => (e.size <= 32 ? from.get(e.size) : e));
+  let at = 6 + entries.length * 16;
+  const heads = entries.map((e) => {
+    const head = Buffer.from(e.entry);
+    head.writeUInt32LE(at, 12);
+    at += e.data.length;
+    return head;
+  });
+  return Buffer.concat([large.subarray(0, 6), ...heads, ...entries.map((e) => e.data)]);
+}
+
+try {
+  const src = (name) => path.join(logo, `${name}.svg`);
+  const [macos, square, favicon] = await Promise.all(["app-icon-macos", "app-icon-square", "favicon"].map((n) => readFile(src(n), "utf8")));
+
+  // macOS 의 작은 칸: 작은 크기 전용 마크를 app-icon-macos.svg 와 같은 여백 안에 둔다 — 여백이 없으면 Finder 목록에서 옆 앱보다 크게 보인다.
+  // 16px(레티나가 아닌 화면)만은 여백 없이 favicon.svg 를 그대로 쓴다 — 여백을 두면 판이 13px 로 줄어 고리 구멍이 메워진다
+  const place = pick(macos, /<g transform="translate\(100 100\)[^>]*>/, "app-icon-macos.svg 의 여백");
+  const inner = (svg) => svg.replace(/^<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
+  await writeFile(out("small-macos.svg"), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">${place}${inner(favicon)}</g></svg>`);
+
+  // Android 적응형 아이콘: 108 칸 중 가운데 72 만 보이므로 판과 마크를 떼어 96 격자가 그 72 에 오게 둘레를 24 씩 넓힌다.
+  // 그라데이션은 넓힌 판에 맞춰 늘어나지 않게 96 격자의 좌표로 고정한다
+  const gradient = pick(
+    square,
+    /<linearGradient id="bg" x1="0" y1="-0.8" x2="0.5" y2="1.8">.*?<\/linearGradient>/,
+    "app-icon-square.svg 의 그라데이션",
+  ).replace('x1="0" y1="-0.8" x2="0.5" y2="1.8"', 'gradientUnits="userSpaceOnUse" x1="0" y1="-76.8" x2="48" y2="172.8"');
+  const mark = pick(square, /<g transform=.*<\/g>/, "app-icon-square.svg 의 마크");
+  const adaptive = (body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-24 -24 144 144">${body}</svg>`;
+  await writeFile(out("android-bg.svg"), adaptive(`<defs>${gradient}</defs><rect x="-24" y="-24" width="144" height="144" fill="url(#bg)"/>`));
+  await writeFile(out("android-fg.svg"), adaptive(mark));
+  await copyFile(src("app-icon-square"), out("square.svg"));
+  await writeFile(
+    out("mobile.json"),
+    JSON.stringify({ default: "square.svg", android_bg: "android-bg.svg", android_fg: "android-fg.svg", android_fg_scale: 100 }),
+  );
+
+  await Promise.all([
+    tauriIcon(src("app-icon"), "base"),
+    tauriIcon(src("app-icon-macos"), "macos"),
+    tauriIcon(src("favicon"), "small"),
+    tauriIcon(out("small-macos.svg"), "small-macos"),
+    tauriIcon(out("mobile.json"), "mobile"),
+    tauriIcon(src("app-icon-square"), "mobile-legacy"),
+    tauriIcon(src("app-icon"), "web", "-p", "192", "-p", "512"),
+    tauriIcon(src("app-icon-square"), "web-square", "-p", "180", "-p", "192", "-p", "512"),
+    tauriIcon(src("favicon"), "web-small", "-p", "32"),
+    tauriIcon(src("app-icon"), "readme", "-p", "240"),
+  ]);
+
+  await rm(out("base/android"), { recursive: true });
+  await rm(out("base/ios"), { recursive: true });
+  await rm(icons, { recursive: true });
+  await cp(out("base"), icons, { recursive: true });
+  for (const dir of ["android", "ios"]) await cp(out("mobile", dir), path.join(icons, dir), { recursive: true });
+  // 적응형 아이콘을 모르는 옛 Android 의 ic_launcher(_round).png: tauri 는 앞그림을 따로 주면 이 둘에서 앞그림을 확대해 고리가 잘린다
+  for (const density of ["mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"]) {
+    for (const name of ["ic_launcher.png", "ic_launcher_round.png"]) {
+      const file = path.join("android", `mipmap-${density}`, name);
+      await copyFile(out("mobile-legacy", file), path.join(icons, file));
+    }
+  }
+  for (const name of ["32x32.png", "Square30x30Logo.png"]) await copyFile(out("small", name), path.join(icons, name));
+  const built = (name, ...dirs) => Promise.all(dirs.map((dir) => readFile(out(dir, name))));
+  await writeFile(path.join(icons, "icon.icns"), mergeIcns(...(await built("icon.icns", "macos", "small-macos", "small"))));
+  await writeFile(path.join(icons, "icon.ico"), mergeIco(...(await built("icon.ico", "base", "small"))));
+
+  await copyFile(src("favicon"), path.join(web, "favicon.svg"));
+  await copyFile(src("app-icon"), path.join(web, "icon.svg"));
+  await copyFile(out("web-small/32x32.png"), path.join(web, "favicon-32.png"));
+  for (const n of [192, 512]) {
+    await copyFile(out(`web/${n}x${n}.png`), path.join(web, `icon-${n}.png`));
+    await copyFile(out(`web-square/${n}x${n}.png`), path.join(web, `icon-maskable-${n}.png`));
+  }
+  await copyFile(out("web-square/180x180.png"), path.join(web, "apple-touch-icon.png"));
+  await copyFile(out("readme/240x240.png"), path.join(root, "docs/manual/images/logo.png"));
+} finally {
+  await rm(tmp, { recursive: true });
+}
