@@ -57,7 +57,7 @@ import { localContext } from "./local/boot";
 import { updateVaultSetting, useVaultSettings, vaultLang } from "./vaultSettings";
 import { IconPicker } from "./IconPicker";
 import { LicensesDialog } from "./Licenses";
-import { errorText, toast, toastError } from "./toast";
+import { toast, toastError } from "./toast";
 import { getPack, languages, PSEUDO, putPack, removePack, systemLanguage, t, useLang } from "./i18n";
 import { confirmDialog, promptDialog } from "./dialog";
 import { tipProps } from "./Tooltip";
@@ -67,7 +67,7 @@ import { MarketSettings } from "./MarketSettings";
 import type { InstalledPackage } from "./market/state";
 import { useAppliedTheme, useThemePackages } from "./theme/apply";
 import { themeModes } from "./theme/resolve";
-import { available, checkForUpdate, showUpdate, updatesSupported, useAvailableUpdate } from "./update";
+import { available, checkForUpdate, showUpdate, updateErrorText, updatesSupported, useAvailableUpdate } from "./update";
 
 export type SettingsSection = "general" | "language" | "marketplace" | "editor" | "files" | "workspaces" | "keys" | "device" | "about" | ServerSection;
 
@@ -707,7 +707,7 @@ function AboutSettings({ query }: { query: string }) {
       if (u) showUpdate(u);
       else toast(t("update.latest", { version: APP_VERSION }), { kind: "success" });
     } catch (e) {
-      toast(t("update.checkFailed", { message: errorText(e) }), { kind: "error" });
+      toast(t("update.checkFailed", { message: updateErrorText(e) }), { kind: "error" });
     } finally {
       setBusy(false);
     }

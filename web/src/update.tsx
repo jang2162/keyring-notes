@@ -5,7 +5,7 @@ import { Modal } from "./Modal";
 import { t, useLang } from "./i18n";
 import { getPrefs } from "./prefs";
 import { errorText, toast } from "./toast";
-import { availableUpdate, installAndQuit, installAndRestart, InstallBusyError, installBusy, quitAskHandler, startupCheck } from "./updateCheck";
+import { availableUpdate, installAndQuit, installAndRestart, InstallBusyError, installBusy, quitAskHandler, startupCheck, updateErrorKey } from "./updateCheck";
 import { ackQuitAsk, listenQuitAsks, quitAskDone } from "./closeWindow";
 import { SOLO } from "./soloWindow";
 
@@ -14,9 +14,10 @@ import { SOLO } from "./soloWindow";
  * 받기·설치는 사람이 대화상자에서 고른 뒤에만 한다. 실행 때 찾으면 대화상자를 띄우지 않고 「새 버전이 있다」 상태만 둔다 —
  * 레일의 설정 단추와 설정의 「정보」에 주황 점을 찍고, 메뉴의 Quit 이 끄기 전에 묻는다(QuitUpdateDialog). 모바일은 업데이터가 없고(스토어), 웹·서버는 서버 관리 화면이 따로 본다.
  * 릴리스 쪽 절차: docs/guides/release-macos.md
+ * 개발 서버로 띄운 앱(pnpm app:dev)에는 업데이트가 없다 — 앱도 디버그 빌드에는 업데이터를 달지 않는다(app/src-tauri/src/lib.rs).
  * 노트 하나만 띄운 새 창(SOLO)은 확인하지 않는다 — 원래 창이 확인하고, 새 창에는 업데이터 권한도 없다(capabilities 의 desktop)
  */
-export const updatesSupported = () => isTauri() && !/Android|iPhone|iPad/.test(navigator.userAgent) && !SOLO;
+export const updatesSupported = () => isTauri() && !/Android|iPhone|iPad/.test(navigator.userAgent) && !SOLO && !import.meta.env.DEV;
 
 /** 업데이터는 기본으로 시간 제한이 없다(tauri-plugin-updater) — 응답이 없는 망에서 확인이 끝나지 않게 둔다 */
 const CHECK_TIMEOUT_MS = 15_000;
@@ -27,6 +28,15 @@ const STARTUP_DELAY_MS = 5_000;
 export async function checkForUpdate(): Promise<Update | null> {
   const { check } = await import("@tauri-apps/plugin-updater");
   return check({ timeout: CHECK_TIMEOUT_MS });
+}
+
+/** 업데이트 오류를 할 일이 보이는 글로. 까닭을 모르면 원문을 보인다 */
+export function updateErrorText(e: unknown): string {
+  const raw = errorText(e);
+  const key = updateErrorKey(raw);
+  if (!key) return raw;
+  console.warn("update:", raw);
+  return t(key);
 }
 
 let found: Update | null = null;
@@ -107,7 +117,7 @@ type Phase =
   | { phase: "error"; message: string };
 
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
-const installError = (e: unknown) => (e instanceof InstallBusyError ? t("update.busy") : errorText(e));
+const installError = (e: unknown) => (e instanceof InstallBusyError ? t("update.busy") : updateErrorText(e));
 
 function UpdateDialog({ update, onClose }: { update: Update; onClose: () => void }) {
   useLang();

@@ -11,6 +11,11 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 - Themes: a theme that sets `--accent` but not `--active` or `--focus-ring` now gets both from its `--accent`, so the selected row and the focus ring match the theme.
 - Releases now include a `SHA256SUMS` file, so you can check a download.
 
+### Fixed
+
+- Desktop app: a failed update now says why and what to do, for example to move the app to the Applications folder, instead of showing the raw error.
+- Agents that are given only the server address now find the usage guide: the root page points to `/llms.txt`, and requests that prefer Markdown or plain text over HTML get the guide directly.
+
 ## [0.14.1] - 2026-12-10
 
 ### Fixed

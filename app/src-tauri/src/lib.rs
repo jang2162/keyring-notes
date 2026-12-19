@@ -13,11 +13,12 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_http::init());
     // persisted-scope 는 fs 플러그인 다음에 등록해야 한다.
-    // 업데이터는 확인만 하고 설치는 화면에서 사람이 고른 뒤에 한다(web/src/update.tsx)
     #[cfg(desktop)]
-    let builder = builder
-        .plugin(tauri_plugin_persisted_scope::init())
-        .plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = builder.plugin(tauri_plugin_persisted_scope::init());
+    // 업데이터는 확인만 하고 설치는 화면에서 사람이 고른 뒤에 한다(web/src/update.tsx).
+    // 디버그 빌드에는 달지 않는다: 번들이 아닌 실행에서 설치하면 플러그인이 실행 파일이 든 폴더(target/debug)를 새 앱으로 바꾼다
+    #[cfg(all(desktop, not(debug_assertions)))]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     #[cfg(desktop)]
     let builder = close_guard::install(builder);
     // 모바일에는 close_guard 가 없다 — 앱 명령의 invoke_handler 를 여기서 하나만 건다(데스크톱은 close_guard 의 목록)

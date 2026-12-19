@@ -23,9 +23,23 @@ export async function startupCheck<U>(opts: {
 }
 
 /**
- * 받기 시간 제한. 확인 때 준 시간 제한(update.tsx 의 CHECK_TIMEOUT_MS, 15초)을 플러그인이 받기 요청에도 그대로 쓰는데, 그 제한은
- * 본문을 다 받을 때까지 센다(tauri-plugin-updater 2.14 의 reqwest ClientBuilder::timeout) — 느린 망에서는 앱 번들을 다 받기 전에 끊긴다.
- * downloadAndInstall 의 options.timeout(ms)이 그 값을 덮어쓴다. 30분: 앱 번들(수십 MB)을 256 kbps 에서도 받는 시간(50 MB ≈ 26분)이고,
+ * 업데이터 오류의 까닭 → 보일 글의 키. 플러그인은 오류를 종류 없이 영어 글로만 넘기므로(tauri-plugin-updater 2.14 의 error.rs 와
+ * 그것이 감싼 minisign-verify·reqwest·std::io) 글로 가른다. 모르는 글이면 null — 판이 올라 글이 바뀌어도 원문이 보일 뿐이다
+ */
+export function updateErrorKey(raw: string) {
+  // 서명을 먼저 본다: 가장 무거운 까닭이고, 글 안에 다른 낱말이 섞여 있어도 가려지지 않아야 한다
+  if (/signature|signed for version|minisign/i.test(raw)) return "update.errorSignature";
+  // DMG 안이나 「다운로드」 에서 격리된 채 연 앱은 읽기 전용 자리에서 돈다
+  if (/read-only file system/i.test(raw)) return "update.errorReadOnly";
+  if (/valid release JSON/i.test(raw)) return "update.errorMissing";
+  if (/found in the response `platforms`/i.test(raw)) return "update.errorTarget";
+  if (/error sending request|response body|operation timed out|download request failed/i.test(raw)) return "update.errorNetwork";
+  return null;
+}
+
+/**
+ * 받기 시간 제한. 확인 때 준 시간 제한(update.tsx 의 CHECK_TIMEOUT_MS)은 받기에 이어지지 않아(tauri-plugin-updater 는 2.7 부터 찾은
+ * 업데이트의 timeout 을 비워 돌려준다) 따로 주지 않으면 제한이 없다. 이 값은 본문을 다 받을 때까지의 전체 시간이다. 30분: 앱 번들(수십 MB)을 256 kbps 에서도 받는 시간(50 MB ≈ 26분)이고,
  * 응답이 아예 없는 망에서도 언젠가는 끝나 「그냥 종료」·「취소」를 다시 고르게 한다
  */
 export const DOWNLOAD_TIMEOUT_MS = 30 * 60_000;

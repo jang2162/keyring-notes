@@ -8,6 +8,7 @@ import {
   installBusy,
   quitAskHandler,
   startupCheck,
+  updateErrorKey,
 } from "./updateCheck";
 
 // 다시 시작·끄기는 창마다 묻는 길(restartAfterClosing·quitAfterClosing)로만 한다
@@ -224,5 +225,29 @@ describe("Quit 물음 요청(quit-ask) 처리", () => {
     expect(s.ask).not.toHaveBeenCalled();
     expect(s.done).not.toHaveBeenCalled();
     expect(s.onBusy).not.toHaveBeenCalled();
+  });
+});
+
+describe("업데이트 오류의 까닭", () => {
+  // 왼쪽은 플러그인 2.14 와 그 의존성이 실제로 넘기는 글이다
+  it.each([
+    ["The signature verification failed", "update.errorSignature"],
+    [
+      "The update was signed for version 0.14.0 but the update endpoint announced version 0.15.0. The endpoint response may have been tampered with to force installing a different release.",
+      "update.errorSignature",
+    ],
+    ["The update signature does not specify the version it was signed for, which `requireSignedVersion` requires.", "update.errorSignature"],
+    ["Read-only file system (os error 30)", "update.errorReadOnly"],
+    ["Could not fetch a valid release JSON from the remote", "update.errorMissing"],
+    ["the platform `darwin-aarch64` was not found in the response `platforms` object", "update.errorTarget"],
+    ['None of the fallback platforms `["darwin-aarch64-app", "darwin-aarch64"]` were found in the response `platforms` object', "update.errorTarget"],
+    ["error sending request for url (https://github.com/x/latest.json)", "update.errorNetwork"],
+    ["`Download request failed with status: 503 Service Unavailable`", "update.errorNetwork"],
+  ])("%s → %s", (raw, key) => {
+    expect(updateErrorKey(raw)).toBe(key);
+  });
+
+  it("모르는 오류는 null — 화면이 원문을 보인다", () => {
+    expect(updateErrorKey("failed to create temporary directory")).toBeNull();
   });
 });
