@@ -119,7 +119,7 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 - 바꾸는 요청은 모두 `Content-Type: application/json` 이어야 합니다. 파일 올리기는 대신 원본 바이트와 헤더 `x-keyring-upload: 1` 을 보냅니다.
 - CORS 응답은 `Authorization` 헤더가 있는 요청, 기기 등록, `/api/health` 에만 보냅니다.
 
-`GET /llms.txt` 는 인증이 필요 없습니다. LLM 에이전트용 짧은 정적 안내를 마크다운으로 줍니다: 연결 방법, 권한 단계, 주요 작업, `baseHash` 충돌 규칙. 볼트나 설정 내용은 담지 않습니다. `KEYRING_PUBLIC_URL` 을 정했으면 링크가 절대 주소, 아니면 상대 경로입니다.
+`GET /llms.txt` 는 인증이 필요 없습니다. LLM 에이전트용 짧은 정적 안내를 마크다운으로 줍니다: 연결 방법, 권한 단계, 주요 작업, `baseHash` 충돌 규칙. 볼트나 설정 내용은 담지 않습니다. `KEYRING_PUBLIC_URL` 을 정했으면 링크가 절대 주소, 아니면 상대 경로입니다. 루트 주소(`/`)가 이 안내를 가리키고, 요청이 `text/html` 보다 `text/markdown` 이나 `text/plain` 을 먼저 원하면 안내 본문을 바로 줍니다.
 
 ### 엔드포인트
 

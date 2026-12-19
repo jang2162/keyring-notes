@@ -118,7 +118,7 @@ For writes, pass the last read `hash` as `base_hash` (`null` for a new note). If
 - Every mutating request must be `Content-Type: application/json`. File uploads send raw bytes with the header `x-keyring-upload: 1` instead.
 - CORS responses are sent only for requests with an `Authorization` header, device registration and `/api/health`.
 
-`GET /llms.txt` needs no authentication. It returns a short static guide for LLM agents in Markdown: how to connect, the permission levels, the main tasks and the `baseHash` conflict rule. It contains nothing from your vault or config. Links are absolute when `KEYRING_PUBLIC_URL` is set, relative otherwise.
+`GET /llms.txt` needs no authentication. It returns a short static guide for LLM agents in Markdown: how to connect, the permission levels, the main tasks and the `baseHash` conflict rule. It contains nothing from your vault or config. Links are absolute when `KEYRING_PUBLIC_URL` is set, relative otherwise. The root address (`/`) points to it, and returns the guide itself when a request prefers `text/markdown` or `text/plain` over `text/html`.
 
 ### Endpoints
 

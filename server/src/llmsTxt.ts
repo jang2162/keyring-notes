@@ -5,6 +5,37 @@
  */
 const DOCS = "https://github.com/jang2162/keyring-notes#readme";
 
+/**
+ * 앱의 index.html 에 /llms.txt 를 가리키는 표시를 넣는다. 본문의 문장은 <noscript> 에 둔다 — 화면은 스크립트가 그리므로 사람에게는
+ * 보이지 않고, 스크립트를 돌리지 않는 에이전트의 웹 읽기 도구에는 본문의 유일한 글이 된다. 데스크톱 앱도 같은 index.html 을 쓰므로 파일이 아니라 서버가 넣는다
+ */
+export function withLlmsPointer(html: string): string {
+  return html
+    .replace("</head>", '  <link rel="alternate" type="text/markdown" href="/llms.txt" />\n  </head>')
+    .replace(
+      /<body[^>]*>/,
+      (body) =>
+        `${body}\n    <noscript><p>Keyring Notes needs JavaScript. If you are an agent, read <a href="/llms.txt">/llms.txt</a> to use this server over MCP or REST.</p></noscript>`,
+    );
+}
+
+/**
+ * Accept 가 HTML 보다 글(text/markdown·text/plain)을 먼저 원하는가. q 가 같으면 먼저 적힌 쪽이다 — 에이전트의 웹 읽기 도구는 마크다운을,
+ * 브라우저는 text/html 을 맨 앞에 둔다. 없거나 와일드카드뿐이면 false(HTML)
+ */
+export function prefersText(accept: string | undefined): boolean {
+  let best: { text: boolean; q: number } | null = null;
+  for (const part of (accept ?? "").split(",")) {
+    const [type, ...params] = part.split(";").map((s) => s.trim().toLowerCase());
+    const text = type === "text/markdown" || type === "text/plain";
+    if (!text && type !== "text/html") continue;
+    const given = params.find((p) => p.startsWith("q="));
+    const q = given === undefined ? 1 : Number(given.slice(2)) || 0;
+    if (q > (best?.q ?? 0)) best = { text, q };
+  }
+  return best?.text ?? false;
+}
+
 /** base: KEYRING_PUBLIC_URL(끝 슬래시 없음). 없으면 상대 경로로 적는다. */
 export function llmsTxt(base = ""): string {
   return `# Keyring Notes

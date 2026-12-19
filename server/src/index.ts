@@ -157,7 +157,7 @@ const app = createApp({
   market,
 });
 
-mountWebApp(app, webDist);
+mountWebApp(app, webDist, publicUrl);
 
 const server = serve({ fetch: app.fetch, hostname: host, port }, (info) => {
   console.log(`keyring-notes: http://${info.address}:${info.port}  (vault: ${vaultDir}, config: ${configFile})`);

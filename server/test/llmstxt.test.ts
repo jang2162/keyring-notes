@@ -114,6 +114,42 @@ describe("앱 화면(web dist) 응답", () => {
     expect((await app.request("/api/nope")).status).toBe(404);
   });
 
+  describe("루트가 /llms.txt 를 가리킨다", () => {
+    const BROWSER = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
+    const root = async (accept?: string) => {
+      await writeFile(
+        path.join(web.dir, "index.html"),
+        '<!doctype html><html><head><title>K</title></head><body class="x"><div id="root"></div></body></html>',
+      );
+      const app = new Hono();
+      mountWebApp(app, web.dir, "https://notes.example.com");
+      return app.request("/", accept === undefined ? {} : { headers: { accept } });
+    };
+
+    it.each([undefined, "*/*", BROWSER, "text/html, text/markdown", "text/markdown;q=0.5, text/html", "text/markdown;q=0"])(
+      "Accept 가 %s 이면 안내를 넣은 HTML",
+      async (accept) => {
+        const res = await root(accept);
+        expect(res.headers.get("content-type")).toContain("text/html");
+        expect(res.headers.get("vary")).toBe("Accept");
+        expect(res.headers.get("link")).toBe('</llms.txt>; rel="alternate"; type="text/markdown"');
+        const body = await res.text();
+        expect(body).toContain('<link rel="alternate" type="text/markdown" href="/llms.txt" />');
+        expect(body).toMatch(/<body class="x">\s*<noscript>.*<a href="\/llms\.txt">/);
+        expect(body).toContain('<div id="root"></div>');
+      },
+    );
+
+    it.each(["text/markdown, text/html, */*", "text/plain", "text/html;q=0.8, text/markdown"])("Accept 가 %s 이면 llms.txt 본문", async (accept) => {
+      const res = await root(accept);
+      expect(res.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+      expect(res.headers.get("vary")).toBe("Accept");
+      const body = await res.text();
+      expect(body.startsWith("# Keyring Notes\n")).toBe(true);
+      expect(body).toContain("https://notes.example.com/mcp");
+    });
+  });
+
   it("없는 /widget-frame 파일은 404, 있는 것은 그대로(iframe 묶음 — SW 가 HTML 을 묶음으로 캐시하지 않게)", async () => {
     await mkdir(path.join(web.dir, "widget-frame"));
     await writeFile(path.join(web.dir, "widget-frame", "runtime-a.js"), "1;");
