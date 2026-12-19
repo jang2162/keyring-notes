@@ -14,6 +14,7 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 ### Fixed
 
 - Desktop app: a failed update now says why and what to do, for example to move the app to the Applications folder, instead of showing the raw error.
+- The server no longer fails to start when it cannot create or read the marketplace package folder (`KEYRING_PACKAGES_DIR`). Notes work as usual, only marketplace packages are unavailable, and the log says why.
 - Agents that are given only the server address now find the usage guide: the root page points to `/llms.txt`, and requests that prefer Markdown or plain text over HTML get the guide directly.
 
 ## [0.14.1] - 2026-12-10

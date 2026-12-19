@@ -97,6 +97,9 @@ export class MarketCache {
     this.now = opts.now ?? Date.now;
     this.rename = opts.rename ?? fsRename;
     this.ready = this.recover();
+    // 아직 아무도 기다리지 않을 때 실패하면 처리되지 않은 거부로 프로세스가 끝난다 — 캐시 폴더 문제로 노트 서버까지 죽지 않게 한다.
+    // 오류는 ready 를 기다리는 쪽(ensure·reconcile·read)이 받는다
+    this.ready.catch(() => undefined);
   }
 
   // ── 경로 ──

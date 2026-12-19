@@ -1262,7 +1262,7 @@ OFF 에서 창이 활성인 채로 같은 자리를 누르면 검색 패널이 �
 - Windows·Linux 앱은 띄워 보지 않았다(설정 값을 무시한다는 Tauri 문서에 기댄다).
 - 서버가 주는 목록 중 빼지 않은 것: 위젯, 그래프, 할 일 모음, 「연결」 의 「출처」(이 노트가 인용한 노트)와 「연결되지 않은 언급」. 이미 내용·링크·할 일이 있는 `<워크스페이스>.md` 면 이 목록들에 그 노트가 보이고, 누르면 알림만 뜬다.
 - 오른쪽 패널 머리(43px)가 첫 줄 탭 줄(38px)과 높이가 달라 경계선이 5px 어긋난다. 이 변경 전부터 있던 차이인데, 첫 줄을 한 줄로 묶으면서 더 눈에 띈다. 고치지 않았다.
-- 스크린샷 `docs/manual/images/projects-kanban-board.png`·`docs/manual/images/ko/projects-kanban-board.png`(README 와 「Use widgets」 문서가 쓴다)는 레일 맨 위 워크스페이스 단추·트리 머리 이름 줄·브레드크럼의 워크스페이스 칸이 있는 옛 배치다. 바꾸지 않았다.
+- 스크린샷 `docs/manual/images/projects-kanban-board.png`·`docs/manual/images/ko/projects-kanban-board.png`(README 와 「Use widgets」 문서가 쓴다)는 레일 맨 위 워크스페이스 단추·트리 머리 이름 줄·브레드크럼의 워크스페이스 칸이 있는 옛 배치였다. 새 로고 색을 들일 때(2026-12-19) 지금 화면으로 다시 찍었다.
 
 ## 하위 노트 정렬 (2026-10-30)
 

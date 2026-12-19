@@ -291,6 +291,29 @@ describe("reconcile", () => {
   });
 });
 
+describe("캐시 폴더를 쓸 수 없을 때", () => {
+  it("시작 정리의 실패가 처리되지 않은 거부로 새지 않는다(서버가 죽는다) — 캐시를 쓰는 요청만 실패한다", async () => {
+    await writeFile(root, "폴더 자리에 파일이 있다");
+    const leaked: unknown[] = [];
+    const onLeak = (e: unknown) => void leaked.push(e);
+    // vitest 의 처리기를 잠시 떼어 낸다 — 두면 이 시험이 아니라 실행 전체의 오류로 잡힌다
+    const others = process.listeners("unhandledRejection");
+    process.removeAllListeners("unhandledRejection");
+    process.on("unhandledRejection", onLeak);
+    try {
+      const c = cache();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(leaked).toEqual([]);
+      await expect(c.reconcile({ repos: [], packages: {}, problems: [] })).rejects.toMatchObject({ code: "EEXIST" });
+      // 패키지 목록(index)은 폴더를 쓰지 않으므로 된다
+      expect((await c.index(REPO)).error).toBeUndefined();
+    } finally {
+      process.off("unhandledRejection", onLeak);
+      for (const l of others) process.on("unhandledRejection", l);
+    }
+  });
+});
+
 describe("index", () => {
   it("5분 안에는 한 번만 받고, 실패는 30초 동안 같은 오류", async () => {
     let now = 0;
