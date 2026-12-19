@@ -309,7 +309,7 @@ keyring-market check my-repo/packages/me/clock/1.0.0
 keyring-market index my-repo --name "My widgets"
 ```
 
-- `keyring-market check <folder>` checks the manifest, the required and allowed files, theme colors, language keys, widget message keys and the syntax of `frame.js`. It does not run `frame.js`. It exits with code `1` on an error and prints warnings, such as missing language keys, unknown theme tokens, low contrast, dropped widget message keys or a large `frame.js`, without failing.
+- `keyring-market check <folder>` checks the manifest, the required and allowed files, theme colors, language keys, widget message keys and the syntax of `frame.js`. It does not run `frame.js`. It exits with code `1` on an error. Warnings are printed without failing, such as missing language keys, unknown theme tokens, low contrast, dropped widget message keys or a large `frame.js`.
 - `keyring-market index <folder>` checks every package under `packages/`, measures each file, copies the display fields from each manifest and writes `index.json`. It keeps the `name` of an existing `index.json`, then uses `--name`, then the folder name. Running it again on unchanged files leaves `index.json` untouched.
 
 You can also write `index.json` yourself or with another tool. Follow the format above exactly.

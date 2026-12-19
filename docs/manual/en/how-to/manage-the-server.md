@@ -18,7 +18,7 @@ The admin console is the **Server** group in Settings, or the **Server administr
 | **Updates** | See the current and latest version, and how to update |
 | **Security** | Change the password, register and delete passkeys, read the remote access guide |
 
-On screens that show a token or webhook secret only once, or with an unsaved permission table or webhook form, you are asked before closing Settings or switching groups.
+Some screens ask before you close Settings or switch groups. These are the ones that show a token or webhook secret only once, and those with an unsaved permission table or webhook form.
 
 ## Change the password
 

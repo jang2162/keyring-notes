@@ -25,13 +25,13 @@ Search settings with the box at the top left, in the current language or in Engl
 
 ## Settings that follow you
 
-Settings marked **All devices** are stored in the vault's shared settings file and used by every device, web and app: theme, display language, editor font and size, line numbers, Live Preview, readable width, autosave, show icons, files in the tree, daily display, sorting, properties above the document, backlinks at the end of the document, side bar labels and shortcuts.
+Settings marked **All devices** are stored in the vault's shared settings file and used by every device, web and app. They cover appearance: theme, display language, show icons, side bar labels, files in the tree, sorting and daily display. They cover the editor: font and size, line numbers, Live Preview, readable width, autosave and shortcuts. They also cover properties above the document and backlinks at the end of the document.
 
 - Turn on **Different on this device only** for an item to keep its value on this device only. It then stops following the shared value, which is shown dimmed next to it.
 - The value used is: this device's override, then the shared value, then the default.
 - Changes from other tabs or sync apply right away.
 
-These stay on this device only: panel widths and open state, the left view and right tab, folded sections, open tabs, tree expansion, the last note, recent emoji and unofficial language packs.
+These stay on this device only: panel widths and open state, the left view and right tab, folded sections, open tabs and tree expansion. The last note, recent emoji and unofficial language packs stay on this device too.
 
 ## Theme
 
@@ -62,7 +62,7 @@ The official languages are English (the base) and Korean.
 2. Translate the values.
 3. Add it with **Import language pack**.
 
-On import you see a check report: unknown keys, the number of missing keys, messages whose `{name}` placeholders differ, non-string values, and values that look like HTML. Problem messages are dropped, and missing keys fall back to the base language. Values are always shown as plain text, and a pack can be up to 1 MB.
+On import you see a check report. It lists unknown keys, the number of missing keys, messages whose `{name}` placeholders differ, non-string values, and values that look like HTML. Problem messages are dropped, and missing keys fall back to the base language. Values are always shown as plain text, and a pack can be up to 1 MB.
 
 Language packs stay on this device. You can also download only the missing keys, import an update (merge), export and delete. If another device chose a language whose pack is not on this device, the base language is shown with a notice.
 

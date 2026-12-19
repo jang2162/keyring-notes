@@ -12,18 +12,18 @@ It is for everyone who works with several notes at once.
 - **Tabs and the note** in the middle, and the **right panel** with Outline, Links, Properties and History.
 - **Status bar** at the bottom: save state, offline, changes waiting to be sent, waiting reviews and character count.
 
-Icon-only buttons show their name and shortcut on hover, or the reason when they are unavailable. Drag a panel's edge to resize it (double-click for the default width), or collapse it. Collapsing the left panel keeps the rail, and the workspace switcher moves to the start of the path above the note. On narrow screens both panels become drawers, and a bottom bar takes over from the tabs, the rail and the status bar (see [Narrow screens](#narrow-screens)). If docking both panels would leave the middle narrower than 440px, the right panel floats over the note instead and closes when you click outside it.
+Icon-only buttons show their name and shortcut on hover, or the reason when they are unavailable. Drag a panel's edge to resize it (double-click for the default width), or collapse it. Collapsing the left panel keeps the rail, and the workspace switcher moves to the start of the path above the note. On narrow screens both panels become drawers, and a bottom bar takes over from the tabs, the rail and the status bar (see [Narrow screens](#narrow-screens)). If docking both panels would leave the middle narrower than 440px, the right panel floats over the note instead. It closes when you click outside it.
 
 ## Narrow screens
 
-On narrow screens (800px or less), such as a phone, a bar at the bottom replaces the row of tabs, the rail and the status bar. The note's header (path and **⋯**) is at the top. A long path scrolls sideways, and its left edge fades while the start is hidden. The bar has five buttons:
+Narrow screens are 800px wide or less, such as a phone. There a bar at the bottom replaces the row of tabs, the rail and the status bar. The note's header (path and **⋯**) is at the top. A long path scrolls sideways, and its left edge fades while the start is hidden. The bar has five buttons:
 
 - **Notes** and **Search** open the left drawer in that view. Press the same button again to close the drawer.
 - **New note** creates a note next to the note you are reading. Press and hold it to open today's note. When daily notes are off in the workspace, holding it creates a new note, just like a short press.
 - **Tabs** shows how many tabs are open and opens the list of open tabs. It is unavailable while no note is open, and its count then has a dashed outline.
 - **More** opens a sheet at the bottom of the screen with the rest of the rail: Today's note, Tags, Files, Graph view, Import, Review, Structure check, Sync (app), Settings and Log out (server).
 
-What the status bar would warn you about appears on **More**. A number counts changes waiting to be sent and waiting reviews. A dot means you are offline, a save failed or conflicts, a note has unsaved changes while autosave is off, sync failed, or a desktop app update is available. The top of the **More** list says what it is, and some lines act when you press them, for example **Send 1 now** or **Unsaved**, which saves the note. The bar hides while the on-screen keyboard is open.
+What the status bar would warn you about appears on **More**. A number counts changes waiting to be sent and waiting reviews. A dot means one of these: you are offline, a save failed or conflicts, sync failed, or a desktop app update is available. With autosave off, it also means a note has unsaved changes. The top of the **More** list says what it is. Some lines act when you press them, for example **Send 1 now** or **Unsaved**, which saves the note. The bar hides while the on-screen keyboard is open.
 
 The path above the note stays on one line. When it is too long, swipe it sideways to see the parent notes. It starts scrolled to the current note.
 
@@ -53,7 +53,7 @@ On a touch screen, such as a phone or a tablet, a few things work differently. W
 Split the middle area left/right or top/bottom, and split the new panes again as often as you like. Each pane has its own tabs, title, editor and view mode (Edit, Side by side, Preview).
 
 - `Ctrl/Cmd+\` splits to the right and `Ctrl/Cmd+Shift+\` splits down. The current note opens in the new pane too.
-- Drag a tab to the top, bottom, left or right edge of a pane to split there, or onto the middle of a pane (or its tab bar) to move it into that pane. A split that would make a pane narrower than 280px or lower than 240px is not offered.
+- Drag a tab to the top, bottom, left or right edge of a pane to split there. Drag it onto the middle of a pane (or its tab bar) to move it into that pane. A split that would make a pane narrower than 280px or lower than 240px is not offered.
 - `Ctrl/Cmd+click` on a link opens it in another pane.
 - Drag the border between panes to resize them. Double-click it for equal halves.
 - Closing a pane's last tab removes the pane. **Merge all panes** in the command palette joins them back.
@@ -67,7 +67,7 @@ Keyboard shortcuts for moving between panes are in [Reference](../reference.md#k
 
 ## Open a note in its own window
 
-Choose **Open in new window** in a tab's right-click menu to edit that note alone in a new window: a browser window on the web, an app window in the desktop app. In the desktop app you can also drag a tab outside the window.
+Choose **Open in new window** in a tab's right-click menu to edit that note alone in a new window. It is a browser window on the web and an app window in the desktop app. In the desktop app you can also drag a tab outside the window.
 
 If two windows save the same note in local mode, changes to different parts are merged and changes to the same part show a conflict.
 

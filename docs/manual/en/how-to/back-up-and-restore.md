@@ -46,7 +46,7 @@ If you lose the server, start a new one with the same S3 settings. In Settings â
 
 ### Large attachments in S3
 
-With `KEYRING_S3_BLOBS=1`, attachments (non-Markdown files) at or above the size threshold (`KEYRING_S3_BLOB_MIN_KB`, 256 KB by default) are uploaded to `<prefix>blobs/` under their content hash and left out of Git. Git keeps only a path-to-hash list, `.keyring-blobs.json`, the same approach as Git LFS. The files stay in the vault folder, so the app, API, sync and other editors see no difference, while Git history and backups get smaller.
+With `KEYRING_S3_BLOBS=1`, large attachments (non-Markdown files) are uploaded to `<prefix>blobs/` under their content hash and left out of Git. Large means at or above the size threshold, `KEYRING_S3_BLOB_MIN_KB` (256 KB by default). Git keeps only a path-to-hash list, `.keyring-blobs.json`, the same approach as Git LFS. The files stay in the vault folder, so the app, API, sync and other editors see no difference, while Git history and backups get smaller.
 
 - When you turn it on, large attachments already in Git are dropped from history too. Copies inside past commits remain.
 - If an upload fails, the write still succeeds and the file waits to upload, retried every 5 minutes. Waiting attachments are not included in backups, and the admin console warns about them.

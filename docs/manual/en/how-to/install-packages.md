@@ -62,7 +62,7 @@ A widget block whose widget is not installed shows its source and **Widget … n
 
 - **Remove:** The blocks stay in your notes. Each block shows its source and **Install**.
 - **Update:** An open widget switches to the new version after you finish editing it. A data file widget saves its file first when autosave is on. When autosave is off, your unsaved drawing is kept and **Unsaved drawing** stays until you save.
-- **Removed while editing:** If the widget is removed, stops working on this app version, or is changed to an older version (the block shows **This widget needs a newer version**) while you are editing it, your changes are kept in memory behind the error block. When the widget works again, editing continues where you left off. Your changes are not saved to the file, so they are lost when you close the app.
+- **Removed while editing:** During editing, the widget can be removed, stop working on this app version, or change to an older version. In the last case the block shows **This widget needs a newer version**. Your changes are then kept in memory behind the error block. When the widget works again, editing continues where you left off. Your changes are not saved to the file, so they are lost when you close the app.
 - **Starting up:** Right after the app opens, widget blocks show **Preparing the widget…** until the installed packages are checked. Widgets already on the device are drawn offline too.
 - **Older app:** On a device whose app version the widget does not support, the block shows **Update the app to see this widget**.
 - **Could not download:** The block shows **Couldn't get this widget** and the reason, with **View in marketplace**.
@@ -103,12 +103,12 @@ Open Settings → **Language** → **Display language**. Marketplace languages a
 
 ## When a device cannot use a package
 
-A device that has not downloaded a theme or language yet, cannot reach the repository, or runs an app version the package does not support shows the default theme or the base language. Widgets are described in [How installed widgets behave](#how-installed-widgets-behave). Settings → **General** says that the chosen theme is not on this device. The choice is kept, and the theme comes back when the package arrives.
+Some devices show the default theme or the base language instead. This happens when the device has not downloaded the package yet, cannot reach the repository, or runs an app version the package does not support. Widgets are described in [How installed widgets behave](#how-installed-widgets-behave). Settings → **General** says that the chosen theme is not on this device. The choice is kept, and the theme comes back when the package arrives.
 
 - An older app that does not know downloaded themes shows the system theme.
 - Packages already on a device keep working offline. The theme and language are drawn from the device's copy at start, so they do not flash.
-- On a server, the web app reads changes from other devices (a new theme choice, an install, an update or a removal) when you reload the page or save a note. A widget that another device installed or updated appears after you reload.
-- If another device updates a widget and this device cannot download the new version (for example, the server cannot reach the repository), the widget blocks show **Couldn't get this widget** and their source until the download works. Your notes do not change. The app tries again when the connection comes back. If the message stays, reopen the app.
+- On a server, the web app reads changes from other devices when you reload the page or save a note. Such changes are a new theme choice, an install, an update or a removal. A widget that another device installed or updated appears after you reload.
+- Another device may update a widget that this device cannot download, for example because the server cannot reach the repository. The widget blocks then show **Couldn't get this widget** and their source until the download works. Your notes do not change. The app tries again when the connection comes back. If the message stays, reopen the app.
 - A widget can send data it already has to the outside with WebRTC. The app cannot block this. It only shows the notice when you install.
 - A widget can also put data it already has into the address it tries to open. The app stops the widget, but cannot always stop that request.
 - When another device installs a widget, this device does not show the notice.
