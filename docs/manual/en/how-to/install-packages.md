@@ -2,6 +2,8 @@
 
 This guide installs widgets, themes and languages from a marketplace repository and uses them on every device.
 
+It is for people who want to add widgets, themes or languages to their notes app.
+
 Installed packages are recorded in the vault's shared settings, so every device uses the same version of the same files.
 
 ## Open the marketplace
