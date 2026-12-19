@@ -11,7 +11,7 @@ import { compareSemver } from "./marketFormat.js";
  *
  * 원자 키(isAtomicSettingsKey — 마켓 잠금 항목 하나)는 통째로 잎 하나다. 값마다 합치면 두 기기의 동시 업데이트에서
  * 한쪽 version 과 다른 쪽 sha256 이 섞인다. 둘 다 바뀌면 정해진 규칙으로 풀고 conflicts 에 넣지 않는다:
- *   둘 다 있음 → 판이 높은 쪽(같으면 서버)   한쪽이 지움 → 바꾼 쪽(업데이트가 이긴다 — 사용자 결정, 마켓 설계 「설정과 잠금」)
+ *   둘 다 있음 → 판이 높은 쪽(같으면 서버)   한쪽이 지움 → 바꾼 쪽(업데이트가 이긴다 — docs/guides/marketplace.md 「설정과 잠금」)
  */
 export interface SettingsKeyConflict {
   key: string[];

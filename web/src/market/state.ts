@@ -18,7 +18,7 @@ import type { PackageSource } from "./source";
 /**
  * 이 기기의 마켓 상태. 잠금(공통 설정 marketplace.packages)이 원천이다 — 설치 화면을 거치지 않은 변경(손으로 고침·동기화)도
  * 잠금이 바뀔 때마다 기기 캐시를 맞춘다(없는 것은 받고, 잠금에 없는 판은 바로 지운다). 오프라인이면 캐시에 있는 것을 쓴다.
- * 2·3단계는 registerPackageKind 로 종류별 적용자를 걸고, readPackageFile 로 바이트를 읽는다.
+ * 테마·언어·위젯은 registerPackageKind 로 종류별 적용자를 걸고, readPackageFile 로 바이트를 읽는다.
  */
 export interface InstalledPackage {
   id: string;

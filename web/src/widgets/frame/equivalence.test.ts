@@ -8,7 +8,7 @@ import { parseFrameMsg } from "./protocol";
 import { startFrameRuntime, type FrameKeyEvent } from "./runtime";
 
 /**
- * 두 연결 같음(설계 「접근 방식」 A안의 대가): 같은 각본을 인라인 연결(bindWidgetApi)과 iframe 연결(런타임 ↔ 호스트,
+ * 두 연결이 같음: 같은 각본을 인라인 연결(bindWidgetApi)과 iframe 연결(런타임 ↔ 호스트,
  * 메모리 통로)에 돌려 세션 호스트 호출과 위젯이 받은 onUpdate 차례가 같은지 본다.
  */
 const ID = "eq";

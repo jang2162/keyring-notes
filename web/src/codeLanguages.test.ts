@@ -12,7 +12,7 @@ describe("코드 블록 언어 찾기", () => {
     for (const [alias, name] of CODE_ALIASES) if (name !== null) expect(names.has(name), `${alias} → ${name}`).toBe(true);
   });
 
-  it("흔한 짧은 이름을 찾는다(설계 9절)", () => {
+  it("흔한 짧은 이름을 찾는다", () => {
     const want: Record<string, string> = {
       py: "Python",
       sh: "Shell",

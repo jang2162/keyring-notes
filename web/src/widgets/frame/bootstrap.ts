@@ -3,7 +3,7 @@ import { WIDGET_FRAME_SCRIPT_HASH } from "@keyring-notes/core";
 /**
  * keyring-widget iframe(srcdoc) 안의 유일한 인라인 스크립트. 부모가 postMessage 로 건넨 코드 글을 blob: 스크립트로 붙여
  * 실행할 뿐이고 나머지 메시지는 런타임이 받는다. iframe 은 URL 로 아무것도 받지 않는다 — 샌드박스(불투명 출처) iframe 은
- * 서비스 워커를 타지 않아 오프라인·기기 볼트에서 열리지 않기 때문이다(계획 「CSP 실험」).
+ * 서비스 워커를 타지 않아 오프라인·기기 볼트에서 열리지 않기 때문이다(docs/guides/widgets.md 「위젯 iframe 과 CSP」).
  *
  * 이 글의 해시가 앱 CSP(서버 APP_CSP, tauri.conf.json security.csp)와 아래 meta CSP 의 script-src 에 들어간다.
  * 한 글자라도 바꾸면 bootstrap.test.ts 가 새 해시를 찍으며 떨어진다 — 그 해시를 core widgetFrame.ts 와 tauri.conf.json 에 넣는다.

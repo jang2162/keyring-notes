@@ -1,5 +1,5 @@
 /**
- * 테마 색 값의 꼴 검사·읽기와 WCAG 2 대비. 설계 「테마 토큰」.
+ * 테마 색 값의 꼴 검사·읽기와 WCAG 2 대비. docs/guides/marketplace.md 「테마 토큰」.
  * import 는 한 방향이다: marketFormat.ts → color.ts → themeTokens.ts(서로 import 하지 않는다).
  */
 import { THEME_DEFAULTS, type ThemeMode } from "./themeTokens.js";

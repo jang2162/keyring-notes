@@ -452,7 +452,7 @@ async function c1Suite(ctx: ReturnType<typeof setup>) {
   }
 }
 
-describe("검문 1 리뷰", () => {
+describe("자격을 잃은 쓰기와 겹친 쓰기", () => {
   it("F1 — read 중 다른 핸들의 쓰기가 내려앉아도 head 가 옛 해시로 돌아가지 않는다", async () => {
     const { io, open } = setup();
     io.strict = true;

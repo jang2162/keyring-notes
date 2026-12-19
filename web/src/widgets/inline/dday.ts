@@ -2,7 +2,7 @@ import { ddayCount, ddayText, todayLocal, type DdayState } from "../ddayModel";
 import type { WidgetContext, WidgetRender } from "../types";
 
 /*
- * 인라인 위젯 리뷰 점검(설계 「인라인/iframe 기준」): window·document 에 리스너를 걸지 않는다, 스타일은 .kw-dday 안,
+ * 인라인 위젯 리뷰 점검(docs/guides/widgets.md 「인라인과 iframe 을 가르는 기준」): window·document 에 리스너를 걸지 않는다, 스타일은 .kw-dday 안,
  * 키는 자기 입력칸 것만 받고(Esc 는 뿌리가 받는다), 자체 실행 취소 기록이 없다, DOM 은 열 개 남짓이고 타이머·루프가 없다.
  */
 

@@ -49,7 +49,7 @@ function stampServiceWorker(): Plugin {
  */
 /**
  * 인라인 위젯(src/widgets/inline/)의 처음 불러오는 크기(gzip)를 재서 기준을 넘으면 빌드를 떨어뜨린다 — 기준과 이유는 src/widgetBudget.ts.
- * 리뷰 점검 넷(전역 이벤트·전역 CSS·키 가로채기·자체 실행 취소·DOM 수)은 이 시험이 보지 않는다.
+ * 리뷰에서 볼 것 넷(전역 이벤트·전역 CSS·키 가로채기·자체 실행 취소·DOM 수)은 이 시험이 보지 않는다.
  */
 function inlineWidgetBudget(): Plugin {
   return {
@@ -62,7 +62,7 @@ function inlineWidgetBudget(): Plugin {
       for (const s of inlineWidgetSizes(chunks, (code) => gzipSync(code).length)) {
         if (s.over)
           this.error(
-            `${s.facade}: ${s.bytes} B gzip > ${INLINE_WIDGET_GZIP_LIMIT} B — 인라인 기준을 넘는다(설계 「인라인/iframe 기준」). 줄이거나 isolation: "frame" 으로`,
+            `${s.facade}: ${s.bytes} B gzip > ${INLINE_WIDGET_GZIP_LIMIT} B — 인라인 기준을 넘는다(docs/guides/widgets.md 「인라인과 iframe 을 가르는 기준」). 줄이거나 isolation: "frame" 으로`,
           );
         this.info(`inline widget ${s.facade}: ${s.bytes} B gzip (limit ${INLINE_WIDGET_GZIP_LIMIT})`);
       }
@@ -97,7 +97,7 @@ const frames = widgetFrames([
     css: "node_modules/@excalidraw/excalidraw/dist/prod/index.css",
     fontsDir: "node_modules/@excalidraw/excalidraw/dist/prod/fonts",
     // Xiaolai(CJK, 약 13MB)는 뺀다 — 한글은 시스템 글꼴로 보인다. Liberation(1.05 — GPLv2 + font exception)과
-    // Excalifont(파일·원저장소에 라이선스 표기 없음)는 싣지 않는다(사용자 결정) — 그 글꼴로 쓴 글은 시스템 글꼴로 보인다
+    // Excalifont(파일·원저장소에 라이선스 표기 없음)는 싣지 않는다 — 그 글꼴로 쓴 글은 시스템 글꼴로 보인다
     fontsSkip: ["Xiaolai", "Liberation", "Excalifont"],
   },
 ]);

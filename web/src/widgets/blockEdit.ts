@@ -8,7 +8,7 @@ type SyntaxNode = ReturnType<ReturnType<typeof syntaxTree>["resolve"]>;
 
 /**
  * ```keyring-widget 블록을 편집기 상태 위에서 찾고 다시 쓰는 순수 함수와, 칸마다 수정 중인 위젯 하나를 따라가는 필드.
- * 「상태가 바뀌는 길」의 정본은 docs/superpowers/specs/2026-11-09-keyring-widget-design.md 「실행」.
+ * 정본은 docs/guides/widgets.md 「상태가 바뀌는 길」.
  */
 
 export interface WidgetBlockRange {

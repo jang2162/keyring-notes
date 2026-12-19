@@ -47,7 +47,7 @@ describe("colMenu", () => {
 });
 
 describe("applyAction", () => {
-  it("Task 5 함수와 같은 결과", () => {
+  it("모델 함수와 같은 결과", () => {
     expect(applyAction(T, { op: "insertRow", at: 1 })).toEqual(insertRow(T, 1));
     expect(applyAction(T, { op: "deleteRow", i: 2 })).toEqual(deleteRow(T, 2));
     expect(applyAction(T, { op: "moveRow", from: 0, to: 2 })).toEqual(moveRow(T, 0, 2));

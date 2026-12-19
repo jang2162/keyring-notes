@@ -22,7 +22,7 @@ import { fetchFrameCode, resolveFrameCode } from "./source";
 
 /**
  * keyring-widget iframe 호스트의 DOM 접착. 판단은 layout.ts(높이·포커스·출처·자기 탐색)와 host.ts(메시지 → 세션)가 지고
- * 여기는 잇기만 한다. 규칙의 정본은 계획 docs/superpowers/plans/2026-11-09-keyring-widget-phase2.md Task 8 「접착」.
+ * 여기는 잇기만 한다. 규칙의 정본은 docs/guides/widgets.md 「위젯 iframe 과 CSP」.
  */
 
 type Code = { js: string; css: string; fonts: Record<string, ArrayBuffer> };
@@ -234,7 +234,7 @@ export function mountFrame(
       });
       const f = document.createElement("iframe");
       f.className = "kw-frame";
-      // allow-same-origin·allow-popups·allow-forms 없음, allow 속성 없음, src 없음(계획 Global Constraints)
+      // allow-same-origin·allow-popups·allow-forms 없음, allow 속성 없음, src 없음(docs/guides/widgets.md 「위젯 iframe 과 CSP」)
       f.setAttribute("sandbox", "allow-scripts");
       f.setAttribute("title", o.entry.def.title[language()] ?? o.entry.def.title.en ?? o.entry.def.id);
       f.srcdoc = frameSrcdoc();

@@ -1,6 +1,6 @@
 /**
  * ```keyring-widget 블록 본문(엄격한 JSON)의 파싱·직렬화·판 올리기.
- * 형식의 정본은 docs/superpowers/specs/2026-11-09-keyring-widget-design.md 「블록 형식」.
+ * 형식의 정본은 docs/guides/widgets.md 「블록 형식」.
  */
 
 import { parseFrontmatter } from "./markdown.js";
@@ -120,7 +120,7 @@ export function resolveWidgetState(block: KeyringWidgetBlock, def: { version: nu
   if (from > def.version) return { kind: "tooNew" };
   // state 가 없으면 올릴 것이 없다 — 그릴 때는 호스트가 defaultState() 를 쓴다
   if (from < def.version && def.migrate && block.state !== undefined) return { kind: "ok", state: def.migrate(block.state, from), migrated: true };
-  // 판이 낮은데 migrate 가 없으면 호환으로 본다 — 다음 적용 때 위젯 판으로 쓴다(설계 「블록 형식」).
+  // 판이 낮은데 migrate 가 없으면 호환으로 본다 — 다음 적용 때 위젯 판으로 쓴다(docs/guides/widgets.md 「상태 판 올리기」).
   return { kind: "ok", state: block.state, migrated: false };
 }
 
@@ -130,7 +130,7 @@ export function withWidgetState(block: KeyringWidgetBlock, state: unknown, versi
 }
 
 /**
- * 데이터 파일 경로(설계 「데이터 파일(큰 상태)」). 정규형 = normalizeVaultPath 를 거쳐도 그대로인 볼트 상대 경로 —
+ * 데이터 파일 경로(docs/guides/widgets.md 「데이터 파일」). 정규형 = normalizeVaultPath 를 거쳐도 그대로인 볼트 상대 경로 —
  * `..`·절대·숨김·빈 칸·백슬래시를 고쳐 주지 않고 거절해야 위젯이 블록에 적힌 것과 다른 파일을 읽지 않는다.
  * ext 는 대소문자를 가리지 않고, ext 만으로 된 이름(".excalidraw.json")은 숨김이라 정규형에서 걸린다.
  */

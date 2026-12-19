@@ -8,7 +8,7 @@ import { type ResolvedTheme, resolveTheme, type ThemePackage } from "./resolve";
 /**
  * 테마를 DOM 에 쓰는 유일한 자리. 쓰는 것은 html[data-theme](그리는 모드)과 documentElement.style 의 THEME_TOKENS 뿐이다 —
  * CSS 글(<style>)을 만들지 않으므로 값이 규칙 밖으로 새는 길이 없고, 값은 resolveTheme 이 isThemeColor 로 거른 것만 온다.
- * 설계 docs/superpowers/specs/2026-11-10-marketplace-design.md 「테마 토큰」.
+ * docs/guides/marketplace.md 「테마 토큰」.
  */
 
 const CACHE_KEY = "keyring:theme-cache";

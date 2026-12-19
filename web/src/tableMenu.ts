@@ -2,7 +2,7 @@ import type { ChangeSpec } from "@codemirror/state";
 import { deleteColumn, deleteRow, insertColumn, insertRow, moveColumn, moveRow, setAlign, sortRows, type Align, type TableModel } from "./tableModel";
 
 /**
- * 표의 행·열 손잡이 메뉴 항목(설계 6.5). 화면 글 키와 작업만 정하고, 메뉴를 띄우는 것은 tableWidget.ts 다.
+ * 표의 행·열 손잡이 메뉴 항목. 화면 글 키와 작업만 정하고, 메뉴를 띄우는 것은 tableWidget.ts 다.
  * row: 0 = 머리, 1.. = 본문. 작업(TableAction)의 행 번호는 본문 번호(0부터)다
  */
 

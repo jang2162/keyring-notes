@@ -383,7 +383,7 @@ export function Editor({
           return true;
         },
         insertText(text, opts) {
-          // 표 칸을 고치는 중이면(설계 6.3.2): 한 줄 글은 그 칸의 커서 자리에(ownLine 없이 — 표 칸 안 ![[이미지]] 도 GFM 에서 성립한다),
+          // 표 칸을 고치는 중이면: 한 줄 글은 그 칸의 커서 자리에(ownLine 없이 — 표 칸 안 ![[이미지]] 도 GFM 에서 성립한다),
           // 여러 줄 글은 칸 편집기를 닫고 표 뒤에 빈 줄을 두고 넣는다(빈 줄 없이 붙이면 GFM 이 그 줄을 표의 행으로 읽는다)
           const cell = activeCell(view);
           if (cell && !text.includes("\n")) return cell.insert(text);

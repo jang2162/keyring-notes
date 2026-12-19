@@ -12,7 +12,7 @@ import {
 /**
  * 마켓 위젯 적용자: 받은 위젯 패키지를 레지스트리의 iframe 위젯(builtIn: false)으로. 잠금이 원천이다 —
  * 패키지마다 그 순간의 잠금 항목을 붙잡아 그것으로 매니페스트·메시지를 읽고, frame() 도 같은 항목으로 읽는다(잠금이 바뀌었으면 market_stale).
- * 정본은 docs/superpowers/plans/2026-11-10-marketplace-phase3.md 「받은 위젯이 레지스트리에 들어오는 순간」.
+ * 정본은 docs/guides/widgets.md 「받은 위젯이 레지스트리에 들어오는 순간」.
  */
 
 type Failure = { code: string; params: Record<string, string | number> };
@@ -69,7 +69,7 @@ export function widgetEntryFromPackage(
   };
 }
 
-/** 등록되지 않은 id 의 까닭(계획 「등록되지 않은 id 의 판정」 순서) */
+/** 등록되지 않은 id 의 까닭 */
 export function missingWidget(
   id: string,
   m: Pick<MarketState, "installedPackages" | "ready">,

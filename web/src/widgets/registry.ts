@@ -12,7 +12,7 @@ import type { WidgetDefinition, WidgetRender } from "./types";
 /** 언어 → 키 → 글(키는 앞머리 없이, 복수형 "key#one") — 제3자 위젯이 자기 글을 가져온다 */
 export type WidgetMessageTable = Record<string, Record<string, string>>;
 
-/** iframe 에 건넬 코드. url = 앱이 내는 묶음 주소(내장), text = 글 그대로(제3자 — 받기·설치는 마켓플레이스 설계) */
+/** iframe 에 건넬 코드. url = 앱이 내는 묶음 주소(내장), text = 글 그대로(제3자 — 받기·설치는 docs/guides/marketplace.md) */
 export type FrameCode = { kind: "url"; js: string; css?: string; fonts?: Record<string, string> } | { kind: "text"; js: string; css?: string };
 
 interface EntryBase {
@@ -51,7 +51,7 @@ let marketEntries: FrameWidgetEntry[] = [];
 const listeners = new Set<() => void>();
 let missingResolver: ((id: string) => MissingWidget) | null = null;
 
-/** 보안은 잴 수 있는 값이 아니라 출처로만 가른다(설계 「인라인/iframe 기준」 1번) */
+/** 보안은 잴 수 있는 값이 아니라 출처로만 가른다(docs/guides/widgets.md 「인라인과 iframe 을 가르는 기준」) */
 export function effectiveIsolation(e: WidgetEntry): "inline" | "frame" {
   return e.builtIn ? e.def.isolation : "frame";
 }

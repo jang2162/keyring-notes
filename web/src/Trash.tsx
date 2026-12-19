@@ -33,7 +33,7 @@ function TrashPreview({ content, path, resolver }: { content: string; path: stri
 }
 
 /**
- * 휴지통(ux.md 14번): 지운 노트를 묶음(한 번의 삭제)마다 한 줄로. 펼치면 지우기 직전 내용을 읽기 전용으로 보고,
+ * 휴지통(docs/guides/ui.md 「휴지통」): 지운 노트를 묶음(한 번의 삭제)마다 한 줄로. 펼치면 지우기 직전 내용을 읽기 전용으로 보고,
  * 「되살리기」는 원래 자리에 만든다(자리에 파일이 생겼으면 " 2"). 영구 삭제는 없다(이력에 남아 있다).
  */
 export function TrashPanel({

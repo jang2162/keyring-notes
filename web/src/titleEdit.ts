@@ -1,5 +1,5 @@
 /**
- * 문서 머리 제목 칸의 「확정하지 않은 입력」(docs/ops/ux.md 「비어 있는 새 노트를 닫으면 지운다」).
+ * 문서 머리 제목 칸의 「확정하지 않은 입력」(docs/guides/ui.md 「제목 칸」).
  * 칸은 blur·Enter 에서 이름을 바꾸는데, 키보드로 탭을 닫거나 같은 칸에서 다른 문서로 갈아 끼우면 blur 없이 칸이 사라지거나
  * 다른 문서를 보이게 된다. 그래서 칸이 사라지기 전에 Workspace 가 확정을 부르고 끝나기를 기다린다(settleTitles).
  * 여기 있는 것은 판정과 순서뿐 — 칸의 글·포커스는 DocPane.tsx 의 InlineTitle, 이름 바꾸기는 Workspace.tsx 의 renameNode.

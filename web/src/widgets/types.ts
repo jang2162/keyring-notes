@@ -1,5 +1,5 @@
 /**
- * keyring-widget 위젯과 앱 사이의 API. 정본은 docs/superpowers/specs/2026-11-09-keyring-widget-design.md 「공통 API」 —
+ * keyring-widget 위젯과 앱 사이의 API. 정본은 docs/guides/widgets.md 「공통 API」 —
  * 인라인과 iframe 이 같은 모양을 쓴다.
  */
 

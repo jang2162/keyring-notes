@@ -113,7 +113,7 @@ describe("resumePlan — 다시 붙는 위젯이 필드의 수정을 이어받�
     expect(resumePlan(resume(1, "@me/c@0.9.0#z"), { kind: "widget", version: 2 })).toBe("resume");
   });
 
-  it("판이 초안보다 낮거나 지금 오류면 hold(쓰지도 끝내지도 않는다 — 사용자 결정 2026-11-11)", () => {
+  it("판이 초안보다 낮거나 지금 오류면 hold(쓰지도 끝내지도 않는다)", () => {
     expect(resumePlan(resume(2), { kind: "widget", version: 1 })).toBe("hold");
     expect(resumePlan(resume(1), { kind: "error" })).toBe("hold");
   });

@@ -394,7 +394,7 @@ describe("compareCells / visibleText", () => {
     expect(compareCells("a", "A")).toBe(0);
     expect(compareCells("abc", "abd")).toBeLessThan(0);
   });
-  it("2단계: 숫자로 읽히는 값은 늘 글보다 앞(섞인 열에서도 추이적 — 설계 6.6)", () => {
+  it("2단계: 숫자로 읽히는 값은 늘 글보다 앞(섞인 열에서도 추이적)", () => {
     expect(compareCells("10", "abc")).toBeLessThan(0);
     expect(compareCells("1,5x", "2")).toBeGreaterThan(0);
     expect(compareCells("1,5x", "1,000")).toBeGreaterThan(0);

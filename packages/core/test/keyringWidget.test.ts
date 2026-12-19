@@ -22,7 +22,7 @@ function block(body: string): KeyringWidgetBlock {
 const SPEC_EXAMPLE = '{"widget": "keyring/dday@1", "display": "block", "editable": true, "state": {"targetDate": "2026-12-25", "label": "크리스마스"}}';
 
 describe("keyring-widget 블록 파싱", () => {
-  it("설계 예시", () => {
+  it("문서 예시", () => {
     const r = parseWidgetBlock(SPEC_EXAMPLE);
     expect(r).toEqual({
       ok: true,
@@ -98,7 +98,7 @@ describe("keyring-widget 블록 직렬화", () => {
     expect(at(ko)).toBe(`{"widget": "a/b@1", "state": {"label": "${ko}"}}`);
   });
 
-  it("설계 예시는 여러 줄", () => {
+  it("문서 예시는 여러 줄", () => {
     expect(serializeWidgetBlock(block(SPEC_EXAMPLE))).toBe(
       '{\n  "widget": "keyring/dday@1",\n  "display": "block",\n  "editable": true,\n  "state": {\n    "targetDate": "2026-12-25",\n    "label": "크리스마스"\n  }\n}',
     );

@@ -8,7 +8,7 @@
 //! 지킴은 새 페이지가 로드되기 시작하면(on_page_load) 끈다.
 //!
 //! 화면이 ANSWER_TIMEOUT 안에 물음 요청을 받았다고 답하지 않으면(웹뷰가 멈췄거나 죽었다) OS 대화상자로 직접 묻는다.
-//! 묻지 않고 버리지도 않고, 답할 수 없는 창 때문에 앱이 영영 안 꺼지지도 않게 하는 갈림길이다(docs/ops/ux.md 6번).
+//! 묻지 않고 버리지도 않고, 답할 수 없는 창 때문에 앱이 영영 안 꺼지지도 않게 하는 갈림길이다(docs/guides/ui.md 「저장하지 않은 변경은」).
 //!
 //! 여러 창을 차례로 닫는 순서(Sequence)는 macOS 메뉴의 Quit 과 업데이트 뒤 다시 시작이 쓴다: 지금 창 먼저, 나머지는 이름 순서.
 //! 어느 창이든 닫지 않기로 하면 멈추고 남은 창은 그대로 둔다.
@@ -683,7 +683,7 @@ mod tests {
 
     #[test]
     fn 새_페이지가_로드되면_지킴이_꺼져_닫힌다() {
-        // 새로고침으로 처리기가 사라진 창(리뷰 지적 1): 막히기만 하고 아무도 닫지 않던 길
+        // 새로고침으로 처리기가 사라진 창: 막히기만 하고 아무도 닫지 않던 길
         let mut g = Guards::default();
         on(&mut g, "main", 5);
         assert!(!g.page_loaded("main"));
@@ -695,7 +695,7 @@ mod tests {
 
     #[test]
     fn 페이지가_바뀐_뒤_늦게_닿은_옛_페이지의_요청은_버린다() {
-        // 재리뷰 지적 2: 옛 페이지의 seq=7, None 이 새 페이지의 지킴 켜기(1~)를 가리던 길
+        // 옛 페이지의 seq=7, None 이 새 페이지의 지킴 켜기(1~)를 가리던 길
         let mut g = Guards::default();
         on(&mut g, "main", 5);
         g.page_loaded("main");
@@ -872,7 +872,7 @@ mod tests {
 
     #[test]
     fn 차례가_기다리는_창이_취소할_때만_순서를_멈춘다() {
-        // 재리뷰 지적 4: Quit 차례가 main 에 있을 때 사람이 solo-a 를 따로 닫으려다 취소했다
+        // Quit 차례가 main 에 있을 때 사람이 solo-a 를 따로 닫으려다 취소했다
         let mut seq = Sequence::start(labels(&["main", "solo-a"]), Some("main"), After::Restart)
             .map(|(s, _)| s);
         assert_eq!(stop_for(&mut seq, "solo-a"), None);
@@ -892,7 +892,7 @@ mod tests {
 
     #[test]
     fn os_대화상자의_첫_단추_곧_기본_단추는_취소다() {
-        // 재리뷰 지적 1: 첫 단추가 「저장하지 않고 닫기」라 Return 한 번에 초안을 버렸다
+        // 첫 단추가 「저장하지 않고 닫기」면 Return 한 번에 초안을 버린다
         let rfd::MessageButtons::OkCancelCustom(first, second) = fallback_buttons(&text()) else {
             panic!()
         };

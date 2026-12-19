@@ -37,7 +37,7 @@ export interface MountOptions {
   currentEdit?(): Resume | null;
   /** 있으면 머리에 「원문으로 편집」(Live Preview). 오류 블록을 누를 때도 쓴다 */
   onRaw?: () => void;
-  /** 이력 보기 — 데이터 파일 위젯은 그 판의 파일을 그리지 않는다(지금 그림을 옛 노트에 보이면 속인다 — 설계 「데이터 파일」) */
+  /** 이력 보기 — 데이터 파일 위젯은 그 판의 파일을 그리지 않는다(지금 그림을 옛 노트에 보이면 속인다 — docs/guides/widgets.md 「데이터 파일」) */
   history?: boolean;
   /** 이 위젯이 든 노트 경로 — 데이터 파일 쓰기의 주인(탭 닫기·노트 바꾸기에서 그 노트의 그림만 비운다) */
   owner: string;
@@ -148,7 +148,7 @@ export function mountKeyringWidget(el: HTMLElement, opts: MountOptions): Mounted
     deferred = false;
     const plan = resumePlan(resumeIn, view.kind === "widget" ? { kind: "widget", version: view.entry.def.version } : { kind: "error" });
     if (view.kind === "error") {
-      // 이어받지 못하는 수정("hold")은 필드에 그대로 둔다 — 쓰지도 끝내지도 않는다(사용자 결정 2026-11-11).
+      // 이어받지 못하는 수정("hold")은 필드에 그대로 둔다 — 쓰지도 끝내지도 않는다.
       // 이력 보기에서는 단추를 두지 않는다(읽기 화면에서 볼트 설정을 바꾸는 길을 열지 않는다)
       errorBlock(el, body, errorText(view), opts.onRaw, opts.history ? undefined : view.action);
       return;

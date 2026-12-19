@@ -1,7 +1,7 @@
 import type { WidgetContext } from "./types";
 
 /**
- * 위젯 하나의 「상태가 바뀌는 길」(DOM 없음). 정본은 docs/superpowers/specs/2026-11-09-keyring-widget-design.md
+ * 위젯 하나의 「상태가 바뀌는 길」(DOM 없음). 정본은 docs/guides/widgets.md
  * 「상태가 바뀌는 길」 — 보기 모드 상호작용은 곧바로 한 번 쓰고, 수정 모드는 초안만 바꾸다 적용·버림·사라짐으로 끝난다.
  */
 export interface SessionHost {

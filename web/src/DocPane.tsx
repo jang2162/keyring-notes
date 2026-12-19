@@ -406,7 +406,7 @@ function PreviewBody({
       {kwSlots.map((el, i) => {
         const w = rendered.keyringWidgets[i];
         if (!w) return null;
-        // 이력 보기·생성 문서·편집기가 없는 칸에서는 쓰지 않는다(설계 「상태가 바뀌는 길」)
+        // 이력 보기·생성 문서·편집기가 없는 칸에서는 쓰지 않는다(docs/guides/widgets.md 「상태가 바뀌는 길」)
         const ro = !!revision || !!doc.generated || !handle.current;
         return createPortal(
           <PreviewKeyringWidget el={el} body={w.body} line={w.line} readOnly={ro} history={!!revision} owner={doc.path} handle={handle} onWrote={onWrote} />,

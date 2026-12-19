@@ -12,7 +12,7 @@ import { widgetBlockAt, widgetBlockOfNode, widgetEditField } from "./widgets/blo
 import { KeyringBlockWidget } from "./widgets/liveWidget";
 
 /**
- * Live Preview에서 8단계 형식을 그린다. 커서(선택)가 그 블록 밖에 있을 때만 그리고, 들어가면 원문을 보인다.
+ * Live Preview에서 여러 마크다운 형식(콜아웃·이미지·수식·Mermaid·각주·임베드 등)을 그린다. 커서(선택)가 그 블록 밖에 있을 때만 그리고, 들어가면 원문을 보인다.
  * 렌더러는 미리보기와 같은 것(markdown.ts의 renderMarkdown, enhance.ts의 KaTeX·Mermaid·문서 임베드)을 쓴다.
  *
  *   블록(줄 전체를 바꾼다): 이미지·문서 임베드만 있는 줄, 콜아웃(> [!note]), 수식 블록($$…$$), Mermaid,

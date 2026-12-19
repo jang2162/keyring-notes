@@ -1,5 +1,5 @@
 {
-  "comment": "주소 판정 표의 공통 시험 벡터 — server/test/netGuard.test.ts 와 app/src-tauri/src/market.rs 시험이 이 파일을 그대로 읽는다. 표는 docs/guides/development.md 「마켓 받기와 나가는 요청」.",
+  "comment": "주소 판정 표의 공통 시험 벡터 — server/test/netGuard.test.ts 와 app/src-tauri/src/market.rs 시험이 이 파일을 그대로 읽는다. 표는 docs/guides/marketplace.md 「마켓 받기와 나가는 요청」.",
   "blocked": [
     "127.0.0.1",
     "10.1.2.3",

@@ -6,7 +6,7 @@ import { PathError } from "@keyring-notes/core";
  * 나가는 요청 지킴(마켓 받기 marketFetch.ts, URL 수집 convert.ts fetchUrl). 판정은 **접속에 쓰는 이름 풀이 결과 자체**로
  * 한다(guardedLookup 을 http.request 의 lookup 으로 준다) — 판정한 뒤 접속이 이름을 다시 풀면 둘째 풀이가 사설 주소를 줄 수 있다(DNS 재바인딩).
  *
- * 주소 판정 표의 원본은 docs/guides/development.md 「마켓 받기와 나가는 요청」 이고,
+ * 주소 판정 표의 원본은 docs/guides/marketplace.md 「마켓 받기와 나가는 요청」 이고,
  * Rust market_fetch(app/src-tauri) 가 같은 표·같은 시험 벡터를 쓴다. 한쪽을 고치면 다른 쪽도 고친다.
  */
 

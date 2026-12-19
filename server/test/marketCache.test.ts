@@ -396,7 +396,7 @@ describe("상한 캐시(바이트가 잠금의 sha 와 다름)", () => {
   it("메타는 맞는데 바이트가 상한 .tmp 는 시작 정리가 살리지 않고, reconcile 이 다시 받는다", async () => {
     const e = lockOf("@me/clock", "1.0.0");
     await cache().ensure("@me/clock", e);
-    // 확인 뒤 쓰기가 끊긴 상태(리뷰 재현): 판 폴더를 .tmp 로 옮기고 frame.js 를 0바이트로
+    // 확인 뒤 쓰기가 끊긴 상태: 판 폴더를 .tmp 로 옮기고 frame.js 를 0바이트로
     await rename(dirOf(), path.join(root, ".tmp-eeee"));
     await truncate(path.join(root, ".tmp-eeee", "frame.js"), 0);
     const f = fakeFetch();
@@ -453,7 +453,7 @@ describe("상한 캐시(바이트가 잠금의 sha 와 다름)", () => {
   });
 });
 
-describe("status 와 잠금(리뷰 L1·L3)", () => {
+describe("status 와 잠금", () => {
   const settings = (packages: Record<string, LockEntry>, raw?: Record<string, unknown>) =>
     raw ? parseMarketplace({ packages: raw }) : { ...parseMarketplace({}), packages };
 
@@ -474,7 +474,7 @@ describe("status 와 잠금(리뷰 L1·L3)", () => {
   });
 });
 
-describe("판 폴더 안쪽 링크(리뷰 L2)", () => {
+describe("판 폴더 안쪽 링크", () => {
   it("하위 폴더가 밖을 가리키면 sha 가 맞아도 읽지 않고, 다음 맞추기가 다시 받는다", async () => {
     const e = lockOf("@me/clock", "1.0.0");
     const f = fakeFetch();
@@ -494,7 +494,7 @@ describe("판 폴더 안쪽 링크(리뷰 L2)", () => {
   });
 });
 
-describe("자격 증명을 되돌려 주지 않는다(리뷰 L5)", () => {
+describe("자격 증명을 되돌려 주지 않는다", () => {
   it("index 실패 응답의 repo·params 에 사용자·비밀번호가 없다", async () => {
     const c = cache();
     for (const u of ["https://u:p@x.test/", "http://u:p@x.test/", "ftp://u:p@x.test/"]) {

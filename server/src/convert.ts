@@ -140,7 +140,7 @@ export async function pdfToMarkdown(data: Uint8Array, fallbackTitle: string, T: 
 
 // ── URL 가져오기(SSRF 방지) ──
 
-// 지킴은 마켓 받기와 같다(netGuard.ts, docs/guides/development.md 「마켓 받기와 나가는 요청」): 접속에 쓰는 풀이 자체를 판정,
+// 지킴은 마켓 받기와 같다(netGuard.ts, docs/guides/marketplace.md 「마켓 받기와 나가는 요청」): 접속에 쓰는 풀이 자체를 판정,
 // IP 글자는 접속 전에, 리다이렉트마다 다시, 소켓 주소를 한 번 더, agent: false 로 프록시 무시.
 // 마켓과 다른 것은 URL 수집의 기존 동작이다: http 도 받고, 2xx 면 받고, 압축을 풀고, 시간 제한은 홉마다.
 

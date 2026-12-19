@@ -128,7 +128,7 @@ describe("cellTransactionToMain", () => {
     expect(next.isUserEvent("input.type")).toBe(true);
   });
 
-  it("본문 변경은 친 글자 하나만큼이다(칸 전체 바꾸기가 아니다 — 설계 6.3)", () => {
+  it("본문 변경은 친 글자 하나만큼이다(칸 전체 바꾸기가 아니다)", () => {
     const at = DOC.indexOf("| 2") + 3;
     const main = state(DOC, at);
     const sel = selectedCell(main)!;
@@ -162,7 +162,7 @@ describe("cellTransactionToMain", () => {
     expect(selectedCell(next)).toMatchObject({ row: 1, col: 0, head: 7 });
   });
 
-  it("\\ 다음에 | 를 치면(사람이 \\| 를 직접 침) \\ 를 더하지 않는다 — 셀이 나뉘지 않는다(설계 6.3)", () => {
+  it("\\ 다음에 | 를 치면(사람이 \\| 를 직접 침) \\ 를 더하지 않는다 — 셀이 나뉘지 않는다", () => {
     const at = DOC.indexOf("| 1") + 3;
     let s = state(DOC, at);
     const ref = selectedCell(s)!;
@@ -304,7 +304,7 @@ describe("remapRef(바깥 변경이 표 구조를 바꿀 때 — 조합 중에�
   });
 });
 
-describe("본문 커서는 그린 표의 셀 밖에 놓이지 않는다(설계 6.2)", () => {
+describe("본문 커서는 그린 표의 셀 밖에 놓이지 않는다", () => {
   const doc = "앞\n| a | b |\n|---|---|\n| 1 | 2 |\n\n뒤";
   const from = doc.indexOf("| a");
   const to = doc.indexOf("\n\n뒤");

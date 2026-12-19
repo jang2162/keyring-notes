@@ -1,5 +1,5 @@
 /**
- * 공통 설정의 `marketplace`(저장소 목록·잠금)와 그 위의 판정. 잠금이 원천이다 — 설계 docs/superpowers/specs/2026-11-10-marketplace-design.md 「설정과 잠금」.
+ * 공통 설정의 `marketplace`(저장소 목록·잠금)와 그 위의 판정. 잠금이 원천이다 — docs/guides/marketplace.md 「설정과 잠금」.
  * settings.ts 가 이 파일을 쓴다(반대로 쓰면 순환).
  */
 import {

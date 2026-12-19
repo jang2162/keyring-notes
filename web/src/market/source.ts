@@ -14,7 +14,7 @@ import {
 import { marketClient, MarketHttpError } from "./client";
 
 /**
- * 마켓 패키지를 「누가 받는가」 — 설계 docs/superpowers/specs/2026-11-10-marketplace-design.md 「모드별로 누가 받는가」 표.
+ * 마켓 패키지를 「누가 받는가」 — docs/guides/marketplace.md 「모드별로 누가 받는가」 표.
  * 화면은 저장소에 직접 요청하지 않는다(CSP connect-src 'self'): 서버가 받거나(서버 API) 앱이 네이티브로 받는다(market_fetch).
  * 어느 쪽이 받았든 화면이 sha256 을 다시 잰다.
  */

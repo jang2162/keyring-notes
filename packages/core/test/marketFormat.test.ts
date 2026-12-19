@@ -188,7 +188,7 @@ function sampleIndex() {
 }
 
 describe("parseRepoIndex", () => {
-  it("설계의 예를 그대로 읽는다", () => {
+  it("문서의 예를 그대로 읽는다", () => {
     const raw = sampleIndex();
     const { index, ignored } = parseRepoIndex(raw, { official: true });
     expect(ignored).toEqual([]);

@@ -57,7 +57,7 @@ describe("keyboardState", () => {
     expect(c.up).toBe(false);
   });
 
-  it("키보드가 올라온 채 회전해도 up 을 지킨다 — 리뷰 B 재현(412×915 → 412×560 → 780×200 → 412×560, 입력 중)", () => {
+  it("키보드가 올라온 채 회전해도 up 을 지킨다(412×915 → 412×560 → 780×200 → 412×560, 입력 중)", () => {
     const ups = run([
       { width: 412, height: 915, editing: true },
       { width: 412, height: 560, editing: true },

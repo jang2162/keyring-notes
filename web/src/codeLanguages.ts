@@ -2,7 +2,7 @@ import { LanguageDescription } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 
 /**
- * 코드 블록 언어 이름 → language-data 의 언어 이름. language-data 의 이름·별칭에 없는 흔한 짧은 이름을 더한다(설계 9절).
+ * 코드 블록 언어 이름 → language-data 의 언어 이름. language-data 의 이름·별칭에 없는 흔한 짧은 이름을 더한다.
  * null 은 「글 블록이니 칠하지 않는다」 — language-data 의 느슨한 찾기가 "text" 안의 "tex" 를 LaTeX 로 읽는 것을 막는다.
  * 편집 화면(Editor.tsx 의 markdown codeLanguages)과 미리보기(codeHighlight.ts)가 함께 쓴다. 표의 언어가 실제로 있는지는 시험이 확인한다.
  */
