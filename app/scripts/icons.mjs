@@ -77,21 +77,21 @@ function mergeIco(large, small) {
 
 try {
   const src = (name) => path.join(logo, `${name}.svg`);
-  const [macos, square, favicon] = await Promise.all(["app-icon-macos", "app-icon-square", "favicon"].map((n) => readFile(src(n), "utf8")));
+  const [macos, maskable, favicon] = await Promise.all(["app-icon-macos", "app-icon-maskable", "favicon"].map((n) => readFile(src(n), "utf8")));
 
   // macOS 의 레티나 16pt 칸: 작은 크기 전용 마크를 app-icon-macos.svg 와 같은 여백 안에 둔다 — 꽉 차게 넣으면 여기에도 회색 판이 깔린다
   const place = pick(macos, /<g transform="translate\(100 100\)[^>]*>/, "app-icon-macos.svg 의 여백");
   const inner = (svg) => svg.replace(/^<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
   await writeFile(out("small-macos.svg"), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">${place}${inner(favicon)}</g></svg>`);
 
-  // Android 적응형 아이콘: 108 칸 중 가운데 72 만 보이므로 판과 마크를 떼어 96 격자가 그 72 에 오게 둘레를 24 씩 넓힌다.
+  // Android 적응형 아이콘: 런처가 원형으로도 깎으므로 마크가 안전 원 안에 드는 app-icon-maskable.svg 를 쓴다. 108 칸 중 가운데 72 만 보이므로 판과 마크를 떼어 96 격자가 그 72 에 오게 둘레를 24 씩 넓힌다.
   // 그라데이션은 넓힌 판에 맞춰 늘어나지 않게 96 격자의 좌표로 고정한다
   const gradient = pick(
-    square,
+    maskable,
     /<linearGradient id="bg" x1="0" y1="-0.8" x2="0.5" y2="1.8">.*?<\/linearGradient>/,
-    "app-icon-square.svg 의 그라데이션",
+    "app-icon-maskable.svg 의 그라데이션",
   ).replace('x1="0" y1="-0.8" x2="0.5" y2="1.8"', 'gradientUnits="userSpaceOnUse" x1="0" y1="-76.8" x2="48" y2="172.8"');
-  const mark = pick(square, /<g transform=.*<\/g>/, "app-icon-square.svg 의 마크");
+  const mark = pick(maskable, /<g transform=.*<\/g>/, "app-icon-maskable.svg 의 마크");
   const adaptive = (body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-24 -24 144 144">${body}</svg>`;
   await writeFile(out("android-bg.svg"), adaptive(`<defs>${gradient}</defs><rect x="-24" y="-24" width="144" height="144" fill="url(#bg)"/>`));
   await writeFile(out("android-fg.svg"), adaptive(mark));
@@ -108,8 +108,10 @@ try {
     tauriIcon(out("small-macos.svg"), "small-macos"),
     tauriIcon(out("mobile.json"), "mobile"),
     tauriIcon(src("app-icon-square"), "mobile-legacy"),
+    tauriIcon(src("app-icon-maskable"), "mobile-round"),
     tauriIcon(src("app-icon"), "web", "-p", "192", "-p", "512"),
-    tauriIcon(src("app-icon-square"), "web-square", "-p", "180", "-p", "192", "-p", "512"),
+    tauriIcon(src("app-icon-square"), "web-square", "-p", "180"),
+    tauriIcon(src("app-icon-maskable"), "web-maskable", "-p", "192", "-p", "512"),
     tauriIcon(src("favicon"), "web-small", "-p", "32"),
     tauriIcon(src("app-icon"), "readme", "-p", "240"),
   ]);
@@ -121,9 +123,12 @@ try {
   for (const dir of ["android", "ios"]) await cp(out("mobile", dir), path.join(icons, dir), { recursive: true });
   // 적응형 아이콘을 모르는 옛 Android 의 ic_launcher(_round).png: tauri 는 앞그림을 따로 주면 이 둘에서 앞그림을 확대해 고리가 잘린다
   for (const density of ["mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"]) {
-    for (const name of ["ic_launcher.png", "ic_launcher_round.png"]) {
+    for (const [name, from] of [
+      ["ic_launcher.png", "mobile-legacy"],
+      ["ic_launcher_round.png", "mobile-round"],
+    ]) {
       const file = path.join("android", `mipmap-${density}`, name);
-      await copyFile(out("mobile-legacy", file), path.join(icons, file));
+      await copyFile(out(from, file), path.join(icons, file));
     }
   }
   for (const name of ["32x32.png", "Square30x30Logo.png"]) await copyFile(out("small", name), path.join(icons, name));
@@ -136,7 +141,7 @@ try {
   await copyFile(out("web-small/32x32.png"), path.join(web, "favicon-32.png"));
   for (const n of [192, 512]) {
     await copyFile(out(`web/${n}x${n}.png`), path.join(web, `icon-${n}.png`));
-    await copyFile(out(`web-square/${n}x${n}.png`), path.join(web, `icon-maskable-${n}.png`));
+    await copyFile(out(`web-maskable/${n}x${n}.png`), path.join(web, `icon-maskable-${n}.png`));
   }
   await copyFile(out("web-square/180x180.png"), path.join(web, "apple-touch-icon.png"));
   await copyFile(out("readme/240x240.png"), path.join(root, "docs/manual/images/logo.png"));
