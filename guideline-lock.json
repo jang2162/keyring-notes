@@ -34,6 +34,20 @@
     "default:rules/container-deploy/01-environment.md": "bd541a8db17a098e85cfb5f64753f667f98f57896c06b84f30382adbe82bca2a",
     "default:rules/container-deploy/02-override.md": "fd7eaed6176a1b4251bd07f06cdb9e97391517576c17064073e68366c39c4e2d",
     "default:rules/container-deploy/03-komodo.md": "3fc49024d15d381183274d7a0c7930cf9b9ec56c3f4d76fdb7854d26bee39399",
+    "default:rules/github-release/00-release-flow.md": "1a171e77c86382951942dd0afa766381b538034aad8446ec513b5c6b1789fa3f",
+    "default:rules/github-release/01-tag-version.md": "57ee95750cf981d0ab22b031bc9bdff1a6dabb8ed942140895b2a573abdd7bc5",
+    "default:rules/github-release/02-workflow-security.md": "2bc615dad7fbdbb2fe660503554ef6f7dd4ded25f488a604afbfd0680bdf7a4d",
+    "default:rules/github-release/03-publish-assets.md": "84e1adaf082c0d97703b7a34062c01888c9dfd79ecb56d1e5e1223570fac4929",
+    "default:rules/github-release/SETUP.md": "35c1d7d9878d963bd5de316639707e25465c76c8650f401768e066b6df2d68c9",
+    "default:rules/github-release/macos/00-signing.md": "44591367ba7a217a2f1fc8553ff62b88de02ce53391ff8ee773192e7b97e82a6",
+    "default:rules/github-release/macos/01-notarization.md": "98d6386eb41b400cff0cc9a578fbe9d244ee648f58d0e1a8249da202c664cf4f",
+    "default:rules/github-release/macos/02-artifact-checks.md": "42d5dcff40a73266317bb3b422b4d7b6ae4b57aa9c48c3b8b2d955d32caca461",
+    "default:rules/github-release/macos/03-release.md": "0036f77dd0a457c478e144447aea1dbbfe6b881d94243b16b0c2c78707eb5e93",
+    "default:rules/github-release/macos/SETUP.md": "e3a3ccdae2e3ff481c2a89058c8d1c02f122aed05ec486e086c787cb04d413f9",
+    "default:rules/github-release/macos/tauri/00-bundler.md": "91856068b76cb251a1c3f4118903fa211d6785f4aae1c096c09482a38bfd7eef",
+    "default:rules/github-release/macos/tauri/01-updater.md": "4972d9124093b8215bf7eacaa25d9d458e23c6a870ec64cdf0768016ccf73e83",
+    "default:rules/github-release/macos/tauri/02-app-update.md": "1fbcc9fece22f547f8e9f4452992d3f930a9e9db77a8a3dd9948dda78778df25",
+    "default:rules/github-release/macos/tauri/SETUP.md": "a0de607e4b4be58c8fd1a72566a658aa8d75673552ed849f47654ecc17775102",
     "default:rules/lefthook/00-toolchain.md": "1b778edb3d410653acc7c23acc3967268125e08da90522289fd6386d2af21589",
     "default:rules/lefthook/01-pre-push.md": "361009804ad9d897de28aaf2fcbf982ab2d2bb6c1c87f27329cc8977aff0e565",
     "default:rules/lefthook/02-post-checkout.md": "169934a65474ff98bd9e2923034e7dc2568cff496632ac34ab439a56c44347b9",
@@ -275,6 +289,104 @@
         "default:rules/container-deploy/03-komodo.md"
       ],
       "hash": "3fc49024d15d381183274d7a0c7930cf9b9ec56c3f4d76fdb7854d26bee39399"
+    },
+    {
+      "path": ".guideline/rules/github-release/00-release-flow.md",
+      "items": [
+        "default:rules/github-release/00-release-flow.md"
+      ],
+      "hash": "1a171e77c86382951942dd0afa766381b538034aad8446ec513b5c6b1789fa3f"
+    },
+    {
+      "path": ".guideline/rules/github-release/01-tag-version.md",
+      "items": [
+        "default:rules/github-release/01-tag-version.md"
+      ],
+      "hash": "57ee95750cf981d0ab22b031bc9bdff1a6dabb8ed942140895b2a573abdd7bc5"
+    },
+    {
+      "path": ".guideline/rules/github-release/02-workflow-security.md",
+      "items": [
+        "default:rules/github-release/02-workflow-security.md"
+      ],
+      "hash": "2bc615dad7fbdbb2fe660503554ef6f7dd4ded25f488a604afbfd0680bdf7a4d"
+    },
+    {
+      "path": ".guideline/rules/github-release/03-publish-assets.md",
+      "items": [
+        "default:rules/github-release/03-publish-assets.md"
+      ],
+      "hash": "84e1adaf082c0d97703b7a34062c01888c9dfd79ecb56d1e5e1223570fac4929"
+    },
+    {
+      "path": ".guideline/rules/github-release/SETUP.md",
+      "items": [
+        "default:rules/github-release/SETUP.md"
+      ],
+      "hash": "35c1d7d9878d963bd5de316639707e25465c76c8650f401768e066b6df2d68c9"
+    },
+    {
+      "path": ".guideline/rules/github-release/macos/00-signing.md",
+      "items": [
+        "default:rules/github-release/macos/00-signing.md"
+      ],
+      "hash": "44591367ba7a217a2f1fc8553ff62b88de02ce53391ff8ee773192e7b97e82a6"
+    },
+    {
+      "path": ".guideline/rules/github-release/macos/01-notarization.md",
+      "items": [
+        "default:rules/github-release/macos/01-notarization.md"
+      ],
+      "hash": "98d6386eb41b400cff0cc9a578fbe9d244ee648f58d0e1a8249da202c664cf4f"
+    },
+    {
+      "path": ".guideline/rules/github-release/macos/02-artifact-checks.md",
+      "items": [
+        "default:rules/github-release/macos/02-artifact-checks.md"
+      ],
+      "hash": "42d5dcff40a73266317bb3b422b4d7b6ae4b57aa9c48c3b8b2d955d32caca461"
+    },
+    {
+      "path": ".guideline/rules/github-release/macos/03-release.md",
+      "items": [
+        "default:rules/github-release/macos/03-release.md"
+      ],
+      "hash": "0036f77dd0a457c478e144447aea1dbbfe6b881d94243b16b0c2c78707eb5e93"
+    },
+    {
+      "path": ".guideline/rules/github-release/macos/SETUP.md",
+      "items": [
+        "default:rules/github-release/macos/SETUP.md"
+      ],
+      "hash": "e3a3ccdae2e3ff481c2a89058c8d1c02f122aed05ec486e086c787cb04d413f9"
+    },
+    {
+      "path": ".guideline/rules/github-release/macos/tauri/00-bundler.md",
+      "items": [
+        "default:rules/github-release/macos/tauri/00-bundler.md"
+      ],
+      "hash": "91856068b76cb251a1c3f4118903fa211d6785f4aae1c096c09482a38bfd7eef"
+    },
+    {
+      "path": ".guideline/rules/github-release/macos/tauri/01-updater.md",
+      "items": [
+        "default:rules/github-release/macos/tauri/01-updater.md"
+      ],
+      "hash": "4972d9124093b8215bf7eacaa25d9d458e23c6a870ec64cdf0768016ccf73e83"
+    },
+    {
+      "path": ".guideline/rules/github-release/macos/tauri/02-app-update.md",
+      "items": [
+        "default:rules/github-release/macos/tauri/02-app-update.md"
+      ],
+      "hash": "1fbcc9fece22f547f8e9f4452992d3f930a9e9db77a8a3dd9948dda78778df25"
+    },
+    {
+      "path": ".guideline/rules/github-release/macos/tauri/SETUP.md",
+      "items": [
+        "default:rules/github-release/macos/tauri/SETUP.md"
+      ],
+      "hash": "a0de607e4b4be58c8fd1a72566a658aa8d75673552ed849f47654ecc17775102"
     },
     {
       "path": ".guideline/rules/lefthook/00-toolchain.md",
