@@ -85,7 +85,7 @@ $A forward tcp:9333 localabstract:chrome_devtools_remote   # Chrome 이 뜬 뒤.
 다 했다고 말하기 전에 루트에서 돌린다.
 
 ```bash
-pnpm test        # core·server·web 의 vitest
+pnpm test        # scripts 의 node:test, core·server·web 의 vitest
 pnpm typecheck
 pnpm build
 ```
@@ -112,7 +112,7 @@ cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked
 ```
 
-`main` 으로의 push 와 pull request 마다 GitHub Actions(`.github/workflows/ci.yml`)가 `pnpm fmt:check` → `pnpm lint` → `pnpm typecheck` → `pnpm test` → `pnpm build` 를 Node 22 와 24 두 벌로 돌리고, 따로 macOS 에서 앱 셸의 rustfmt·clippy·시험을 돌린다. 22 는 Docker 이미지의 런타임이고 24 는 개발 런타임(`mise.toml`)이다. 로컬에서 22 로 돌려 보려면 `MISE_NODE_VERSION=22 mise exec -- pnpm test` 를 쓴다(`mise.toml` 은 바꾸지 않는다). macOS 릴리스 워크플로(`release-macos.yml`)는 시험을 돌리지 않는다 — 태그를 찍기 전에 그 커밋의 `ci` 가 통과했는지 본다.
+`main` 으로의 push 와 pull request 마다 GitHub Actions(`.github/workflows/ci.yml`)가 `pnpm fmt:check` → `pnpm lint` → `pnpm typecheck` → `pnpm test` → `pnpm build` 를 Node 22 와 24 두 벌로 돌리고, 따로 macOS 에서 앱 셸의 rustfmt·clippy·시험을 돌린다. 22 는 Docker 이미지의 런타임이고 24 는 개발 런타임(`mise.toml`)이다. 로컬에서 22 로 돌려 보려면 `MISE_NODE_VERSION=22 mise exec -- pnpm test` 를 쓴다(`mise.toml` 은 바꾸지 않는다). macOS 릴리스 워크플로(`release-macos.yml`)는 시험을 돌리지 않는다 — 태그한 커밋의 `ci` 결과만 보고, 통과하지 않았으면 멈춘다(`docs/guides/release-macos.md` 「5. 버전 올리고 릴리스하기」).
 
 `pnpm audit` 은 패키지 이름으로만 본다. 다른 패키지의 배포 파일 안에 묶여 실린 사본(서버의 `unpdf` 안의 pdf.js 등)은 잡지 못하므로, 취약점 권고가 나온 라이브러리는 `node_modules` 의 다른 패키지 `dist` 에 묶인 판도 찾아본다.
 
