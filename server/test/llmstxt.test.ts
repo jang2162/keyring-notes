@@ -1,3 +1,5 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Hono } from "hono";
@@ -51,6 +53,44 @@ describe("GET /llms.txt", () => {
     expect(body).toContain("/api/market/");
     expect(body).toContain("owner only");
     for (const t of ["issue_token", "list_issued_tokens", "rotate_issued_token", "revoke_issued_token", "/api/tokens"]) expect(body).toContain(t);
+  });
+
+  it("적힌 REST 경로가 모두 등록된 라우트다", async () => {
+    const app = make();
+    const routes = app.routes.filter((r) => r.method !== "ALL" && r.path.startsWith("/api/"));
+    const registered = (p: string, method?: string) =>
+      routes.some((r) => {
+        if (method && r.method !== method) return false;
+        // 안내의 <name> 자리와 라우트의 :name 자리는 이름이 달라도 같은 자리다
+        const a = p.split("/");
+        const b = r.path.split("/");
+        return a.length === b.length && a.every((s, i) => s === b[i] || (s.startsWith("<") && b[i]!.startsWith(":")));
+      });
+    const found = [...(await (await app.request("/llms.txt")).text()).matchAll(/(?:(GET|POST|PUT|DELETE) )?(\/api\/[A-Za-z/<>*-]+)/g)];
+    expect(found.length).toBeGreaterThan(20);
+    for (const [, method, p] of found) {
+      // `/api/*`·`/api/market/*` 는 묶음을 가리킨다
+      const ok = p!.endsWith("/*") ? routes.some((r) => r.path.startsWith(p!.slice(0, -1))) : registered(p!, method);
+      expect(ok, `${method ?? ""} ${p}`).toBe(true);
+    }
+  });
+
+  it("등록된 MCP 도구를 빠짐없이 적고, 없는 도구를 적지 않는다", async () => {
+    const app = make();
+    const client = new Client({ name: "test", version: "1.0.0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL("http://localhost/mcp"), {
+        requestInit: { headers: { authorization: `Bearer ${token}` } },
+        fetch: async (url, init) => app.request(String(url), init as RequestInit),
+      }),
+    );
+    const tools = (await client.listTools()).tools.map((t) => t.name);
+    const body = await (await app.request("/llms.txt")).text();
+    const named = new Set([...body.matchAll(/`([a-z]+(?:_[a-z]+)*)`/g)].map((m) => m[1]!));
+    expect(tools.filter((t) => !named.has(t))).toEqual([]);
+    // 밑줄이 든 이름 중 도구가 아닌 것: 인자·응답 키·오류 코드
+    const others = ["base_hash", "current_hash", "market_owner_only", "issue_agent_only"];
+    expect([...named].filter((n) => n.includes("_") && !tools.includes(n) && !others.includes(n))).toEqual([]);
   });
 
   it("볼트 내용·토큰·비밀번호 같은 이 서버의 상태를 담지 않는다", async () => {

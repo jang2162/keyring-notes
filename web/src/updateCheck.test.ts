@@ -43,11 +43,14 @@ describe("실행 때 업데이트 확인", () => {
     expect(update.downloadAndInstall).not.toHaveBeenCalled();
   });
 
-  it("새 버전이 없거나 확인이 실패하면 아무것도 띄우지 않는다", async () => {
+  it("새 버전이 없거나 확인이 실패하면 아무것도 띄우지 않고, 실패는 콘솔에 남긴다", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const onFound = vi.fn();
     expect(await startupCheck({ enabled: true, supported: true, check: async () => null, onFound })).toBe("none");
     expect(await startupCheck({ enabled: true, supported: true, check: () => Promise.reject(new Error("offline")), onFound })).toBe("failed");
     expect(onFound).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.objectContaining({ message: "offline" }));
+    warn.mockRestore();
   });
 });
 
