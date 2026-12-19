@@ -1,8 +1,11 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { vaultFolderName } from "./devApp";
 
-const read = (file: string) => readFileSync(new URL(`../../app/${file}`, import.meta.url), "utf8");
+const files = import.meta.glob(["../../app/package.json", "../../app/src-tauri/tauri*.conf.json"], { query: "?raw", import: "default", eager: true }) as Record<
+  string,
+  string
+>;
+const read = (file: string) => files[`../../app/${file}`]!;
 
 describe("개발 실행은 배포 앱과 자리가 갈린다", () => {
   it("app:dev 가 배포 앱과 다른 식별자의 설정을 얹는다", () => {
