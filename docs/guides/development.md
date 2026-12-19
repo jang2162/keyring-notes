@@ -114,9 +114,9 @@ web 시험은 Node 환경이 기본이다. DOM 이 필요한 시험(`renderMarkd
 | 원본 | 만드는 것 |
 | --- | --- |
 | `app-icon.svg` | 웹 `icon.svg`·`icon-*.png`, Windows `.ico` 의 48px 이상, Linux PNG, README 로고 |
-| `app-icon-macos.svg` | macOS `.icns` 의 64px 이상(둘레에 여백이 있다) |
+| `app-icon-macos.svg` | macOS `.icns`(둘레에 여백이 있다). 1x 16·32pt 칸은 넣지 않는다 — 있으면 macOS 27 이 아이콘을 줄여 회색 판에 얹는다 |
 | `app-icon-square.svg` | `apple-touch-icon.png`, `icon-maskable-*.png`, iOS·Android(모서리를 OS 가 깎는다) |
-| `favicon.svg` | 웹 파비콘, `.ico`·`.icns` 의 32px 이하 칸, `32x32.png` |
+| `favicon.svg` | 웹 파비콘, `.ico` 의 32px 이하 칸, `32x32.png`, `.icns` 의 레티나 16pt 칸(`app-icon-macos.svg` 와 같은 여백 안에) |
 
 화면 안의 마크는 `web/src/Logo.tsx` 의 `LogoMark` 다. 이름이 글자로 옆에 있는 자리에 장식으로 쓴다. 아이콘을 더하거나 이름을 바꾸면 `web/index.html`, `web/public/manifest.webmanifest`, `web/public/sw.js` 의 `STATIC` 을 함께 고친다(`web/src/Logo.test.tsx` 가 본다).
 

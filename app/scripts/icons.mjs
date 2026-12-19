@@ -34,13 +34,19 @@ function icnsChunks(buf) {
   return chunks;
 }
 
-/** 32px 칸(il32·l8mk = 32, ic11 = 16@2x)은 px32, 16px 칸(is32·s8mk)은 px16 의 것으로 바꾼 .icns */
-function mergeIcns(large, px32, px16) {
-  const take = (buf, types) => icnsChunks(buf).flatMap((c) => (types.includes(c.type) ? [[c.type, c.data]] : []));
-  const small = new Map([...take(px32, ["il32", "l8mk", "ic11"]), ...take(px16, ["is32", "s8mk"])]);
+/**
+ * 1x 16·32pt 칸(is32·s8mk, il32·l8mk)을 빼고, 레티나 16pt 칸(ic11 = 32px)만 small 의 것으로 바꾼 .icns.
+ * 1x 16·32pt 칸이 있으면 macOS 27 이 여백과 상관없이 꼴이 다른 아이콘으로 보고 줄여서 회색 판에 얹는다. 없으면 큰 칸을 줄여 판 없이 그린다.
+ * 다시 보는 법: 이 .icns 를 넣은 번들의 `NSWorkspace.icon(forFile:)` 을 16·32pt, 1x·2x 로 그린다
+ */
+function mergeIcns(large, small) {
+  const dropped = new Set(["is32", "s8mk", "il32", "l8mk"]);
+  const retina16 = icnsChunks(small).find((c) => c.type === "ic11");
   // tauri 는 칸을 돌릴 때마다 다른 순서로 쓴다. 이름 순으로 두어 원본이 같으면 파일도 같게 한다
-  const chunks = icnsChunks(large).sort((a, b) => (a.type < b.type ? -1 : 1));
-  const body = Buffer.concat(chunks.map((c) => small.get(c.type) ?? c.data));
+  const chunks = icnsChunks(large)
+    .filter((c) => !dropped.has(c.type))
+    .sort((a, b) => (a.type < b.type ? -1 : 1));
+  const body = Buffer.concat(chunks.map((c) => (c.type === "ic11" ? retina16.data : c.data)));
   const head = Buffer.from("icns\0\0\0\0", "latin1");
   head.writeUInt32BE(body.length + 8, 4);
   return Buffer.concat([head, body]);
@@ -73,8 +79,7 @@ try {
   const src = (name) => path.join(logo, `${name}.svg`);
   const [macos, square, favicon] = await Promise.all(["app-icon-macos", "app-icon-square", "favicon"].map((n) => readFile(src(n), "utf8")));
 
-  // macOS 의 작은 칸: 작은 크기 전용 마크를 app-icon-macos.svg 와 같은 여백 안에 둔다 — 여백이 없으면 Finder 목록에서 옆 앱보다 크게 보인다.
-  // 16px(레티나가 아닌 화면)만은 여백 없이 favicon.svg 를 그대로 쓴다 — 여백을 두면 판이 13px 로 줄어 고리 구멍이 메워진다
+  // macOS 의 레티나 16pt 칸: 작은 크기 전용 마크를 app-icon-macos.svg 와 같은 여백 안에 둔다 — 꽉 차게 넣으면 여기에도 회색 판이 깔린다
   const place = pick(macos, /<g transform="translate\(100 100\)[^>]*>/, "app-icon-macos.svg 의 여백");
   const inner = (svg) => svg.replace(/^<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
   await writeFile(out("small-macos.svg"), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">${place}${inner(favicon)}</g></svg>`);
@@ -123,7 +128,7 @@ try {
   }
   for (const name of ["32x32.png", "Square30x30Logo.png"]) await copyFile(out("small", name), path.join(icons, name));
   const built = (name, ...dirs) => Promise.all(dirs.map((dir) => readFile(out(dir, name))));
-  await writeFile(path.join(icons, "icon.icns"), mergeIcns(...(await built("icon.icns", "macos", "small-macos", "small"))));
+  await writeFile(path.join(icons, "icon.icns"), mergeIcns(...(await built("icon.icns", "macos", "small-macos"))));
   await writeFile(path.join(icons, "icon.ico"), mergeIco(...(await built("icon.ico", "base", "small"))));
 
   await copyFile(src("favicon"), path.join(web, "favicon.svg"));
