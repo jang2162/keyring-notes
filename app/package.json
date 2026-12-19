@@ -4,7 +4,7 @@
   "description": "데스크톱(Windows·macOS·Linux)·모바일(iOS·Android) 앱. 화면은 web, 로컬 볼트·동기화는 packages/core",
   "scripts": {
     "tauri": "tauri",
-    "dev": "tauri dev",
+    "dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
     "build": "tauri build",
     "build:mac": "CI=true tauri build --target universal-apple-darwin",
     "icons": "node scripts/icons.mjs",
