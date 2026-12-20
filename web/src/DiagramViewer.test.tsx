@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { EditorState } from "@codemirror/state";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { EditorView } from "@codemirror/view";
 import { withOwnIds } from "./DiagramViewer";
 import { enhance } from "./enhance";
 import { LinkResolver, renderMarkdown } from "./markdown";
-import { paintBlock } from "./liveBlocks";
+import { liveBlocks, paintBlock } from "./liveBlocks";
+import { parsed } from "./parsedState.testkit";
+import { widgetEditField } from "./widgets/blockEdit";
 
 const SVG = '<svg id="kn-mermaid-1" viewBox="0 0 400 200"><style>#kn-mermaid-1 .a{fill:red}</style><path marker-end="url(#kn-mermaid-1_end)"></path></svg>';
 let draw: () => Promise<string> = () => Promise.resolve(SVG);
@@ -98,5 +103,18 @@ describe("다이어그램 「크게 보기」", () => {
     const el = document.createElement("div");
     paintBlock(el, "```mermaid\ngraph E\n```", ctx, () => true);
     await vi.waitFor(() => expect(el.querySelector(".mermaid-open")).not.toBeNull());
+  });
+
+  it("Live Preview 에서 단추를 눌러도 원문으로 바뀌지 않는다", async () => {
+    const doc = "```mermaid\ngraph G\n```\n\n끝";
+    const extensions = [markdown({ base: markdownLanguage }), widgetEditField, liveBlocks(() => ctx)];
+    const view = new EditorView({ state: parsed(EditorState.create({ doc, selection: { anchor: doc.length }, extensions })), parent: document.body });
+    await vi.waitFor(() => expect(view.dom.querySelector(".mermaid-open")).not.toBeNull());
+    const press = (el: Element) => el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    press(view.dom.querySelector(".mermaid-open")!);
+    expect(view.state.selection.main.head).toBe(doc.length);
+    press(view.dom.querySelector(".mermaid-svg")!);
+    expect(view.state.selection.main.head).toBe(0);
+    view.destroy();
   });
 });

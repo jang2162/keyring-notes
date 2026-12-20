@@ -189,6 +189,8 @@ describe("임베드한 노트의 [TOC]", () => {
     expect(rows(el).map((r) => r[0])).toEqual(["책", "차례", "끝"]);
     const [, here, there] = links(el);
     expect(tocTarget(here!)?.textContent).toBe("차례");
+    // 부분의 줄 번호도 원본 노트 기준이라 목차의 줄과 맞는다
+    expect(tocTarget(here!)?.dataset.line).toBe(here!.dataset.headingLine);
     expect(tocTarget(there!)).toBeNull();
     expect({ ...there!.dataset }).toMatchObject({ wikilink: "w/book.md", resolved: "1", heading: "끝", headingLine: "10" });
   });
