@@ -1002,6 +1002,7 @@
   "node.changedRetry": "그 사이 노드나 하위가 바뀌었습니다. 다시 시도하세요.",
   "node.deleteAsk": "\"{name}\"을(를) 삭제할까요?",
   "node.deleteAskChildren": "\"{name}\"을(를) 하위 노트 {nodes}개, 첨부 {attachments}개와 함께 삭제할까요?",
+  "node.deleteUnknown": "지울 노트를 확인하지 못해 아무것도 지우지 않았습니다. 다시 시도하세요.",
   "node.deleted": "\"{name}\"을(를) 삭제했습니다.",
   "node.emptyBanner": "빈 노드 · 입력하면 노트가 생깁니다",
   "node.exists": "같은 이름의 노트가 이미 있습니다: {name}",

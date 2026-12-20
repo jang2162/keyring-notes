@@ -1029,6 +1029,7 @@
   "node.changedRetry": "The note or its children changed in the meantime. Try again.",
   "node.deleteAsk": "Delete \"{name}\"?",
   "node.deleteAskChildren": "Delete \"{name}\" together with {nodes} child notes and {attachments} attachments?",
+  "node.deleteUnknown": "Could not check which notes would be deleted, so nothing was deleted. Try again.",
   "node.deleted": "Deleted \"{name}\".",
   "node.emptyBanner": "Empty node · type to create its note",
   "node.exists": "A note with the same name already exists: {name}",

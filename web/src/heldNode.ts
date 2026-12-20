@@ -3,7 +3,7 @@
  * 그사이 노트가 옮겨지거나 그 자리에 다른 노트가 올 수 있다. 처음의 경로를 그대로 쓰면 옛 자리에 노트가 생기거나 남의 노트를 고친다
  */
 import { stripMd } from "@keyring-notes/core";
-import type { FileState } from "./api";
+import type { FileState, OwnWrite } from "./api";
 import type { DocStore } from "./openDocs";
 
 /** 이 창이 아는 옮김을 순서대로 적어 둔다 */
@@ -75,4 +75,60 @@ export function holdNode(node: string, env: HoldEnv): Held {
     return was?.hash && was.hash !== state.hash ? null : n;
   };
   return { at, now };
+}
+
+/** 지우기 전에 물을 수 있는 시간. 큰 첨부는 서버가 읽어 해시를 내야 한다 */
+const LIST_MS = 20_000;
+/** 한 번에 물을 수 있는 수(서버의 한도) */
+const LIST_MAX = 500;
+
+export interface HeldFiles {
+  /** 물을 때의 목록을 얻으면 끝난다. 얻지 못하면 던진다 — 무엇을 지우는지 모르니 지우지 않는다 */
+  ready: Promise<void>;
+  /** 지워도 되는 것: 물을 때의 파일과 해시(이 창이 그 위에 저장한 것은 따라간다). 그사이 달라졌으면 null */
+  files(): Map<string, string> | null;
+  release(): void;
+}
+
+/**
+ * 지우려고 묻는 동안 쥐고 있는 파일들. 되돌리기 어려운 일이므로 새 자리를 따라가지 않고, 물을 때 본 것과 다르면 하지 않는다.
+ * 확인한 다음에 새로 읽은 해시로 지우면 그사이 그 자리에 온 다른 노트가 지워진다
+ */
+export function holdFiles(
+  paths: string[],
+  env: Pick<HoldEnv, "trail" | "docs" | "states"> & { onOwnWrite(heard: (w: OwnWrite) => void): () => void; within(path: string): boolean },
+  limit = LIST_MS,
+): HeldFiles {
+  const follow = env.trail.follow();
+  const own: OwnWrite[] = [];
+  const release = env.onOwnWrite((w) => void own.push(w));
+  const latest = (path: string, hash: string | null) => own.reduce((h, w) => (w.path === path && w.base === h ? w.hash : h), hash);
+  // 이 창의 화면이 서버보다 늦었으면 사람이 본 글이 아니다
+  const seen = paths.flatMap((p) => {
+    const d = env.docs()[p]?.doc;
+    return d && !d.generated && d.hash ? [[p, d.hash] as const] : [];
+  });
+  const listed = new Map<string, string | null>();
+  const list = async () => {
+    const chunks = Array.from({ length: Math.ceil(paths.length / LIST_MAX) }, (_, i) => paths.slice(i * LIST_MAX, (i + 1) * LIST_MAX));
+    for (const states of await Promise.all(chunks.map((c) => env.states(c)))) for (const s of states) listed.set(s.path, s.hash);
+  };
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new TypeError("no answer")), limit)));
+  const ready = Promise.race([list(), late]).finally(() => clearTimeout(timer));
+  ready.catch(() => undefined);
+
+  const files = () => {
+    const out = new Map<string, string>();
+    for (const p of paths) {
+      const hash = latest(p, listed.get(p) ?? null);
+      if (hash === null || follow(p) !== p) return null;
+      out.set(p, hash);
+    }
+    for (const [p, hash] of seen) if (latest(p, hash) !== out.get(p)) return null;
+    // 묻기 전에 시작한 저장이 만든 노트
+    for (const w of own) if (w.base === null && !out.has(w.path) && env.within(w.path)) out.set(w.path, latest(w.path, w.hash)!);
+    return out;
+  };
+  return { ready, files, release };
 }

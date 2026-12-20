@@ -300,7 +300,8 @@ export class ScopedVault {
     const out: { path: string; hash: string | null; movedTo?: string }[] = [];
     for (const input of inputs) {
       try {
-        out.push({ path: input, hash: (await this.read(input)).hash });
+        // 첨부의 해시는 노드를 지울 때 물은 것과 견준다
+        out.push({ path: input, hash: isMarkdown(input) ? (await this.read(input)).hash : hashContent((await this.readRaw(input)).data) });
       } catch (e) {
         if (!(e instanceof NotFoundError)) throw e;
         const movedTo = await this.vault.movedTo(input);

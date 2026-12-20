@@ -59,7 +59,7 @@ import {
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { api, ApiError, appMode, isOwnRev, review, type CommitInfo, type SearchHit, type SourcesInfo, type TreeNode } from "./api";
+import { api, ApiError, appMode, isOwnRev, onOwnWrite, review, type CommitInfo, type SearchHit, type SourcesInfo, type TreeNode } from "./api";
 import type { EditorHandle, LinkCandidate } from "./Editor";
 import { LintPanel, ReviewPanel } from "./Curation";
 import { TrashPanel } from "./Trash";
@@ -68,6 +68,7 @@ import { IngestDialog } from "./Ingest";
 import { invalidateWidgets } from "./Widget";
 import { notePathOfHash, replaceSettingsSection, settingsBack, settingsCloseTarget, SETTINGS_HASH } from "./settingsNav";
 import { isNetworkError, offline, outboxFailure, rejectionsToClear, searchFailedOffline } from "./offline";
+import type { NamedItem } from "./outbox";
 import { CreatedNotes, dropFromNav, hasNodeChildren, isBlankNote, openAnywhere } from "./emptyNote";
 import { LinkResolver } from "./markdown";
 import { anchorOf, type LinkAnchor } from "./anchorTarget";
@@ -167,7 +168,7 @@ import { followVault } from "./changeFeed";
 import { NoteRefresh } from "./noteRefresh";
 import { NoteSync, type NoteSyncEnv } from "./noteSync";
 import { currentWorkspace, holdsWorkspace } from "./heldWorkspace";
-import { holdNode, MoveTrail, type Held } from "./heldNode";
+import { holdFiles, holdNode, MoveTrail, type Held, type HeldFiles } from "./heldNode";
 import { remapPosition } from "./useReadPosition";
 import { canPrint, PrintStage, type PrintJob } from "./Print";
 import { exportNodeZip } from "./exportZip";
@@ -297,6 +298,8 @@ const NO_PANES: Layout = emptyLayout();
 const IDLE: SaveState = { kind: "idle" };
 /** 다른 곳에서 쓰기가 이어질 때 트리·목록을 다시 받는 간격 */
 const LISTS_EVERY_MS = 3000;
+/** 다른 창이 보내는 중이라 건너뛴 대기분을 다시 볼 때까지(ms) */
+const SKIPPED_RETRY = 5000;
 
 function pathFromLocation(): string | null {
   return notePathOfHash(location.hash);
@@ -307,8 +310,8 @@ function settingsFromLocation(): SettingsSection | null {
   return (location.hash.slice(SETTINGS_HASH.length + 1) || "general") as SettingsSection;
 }
 
-function conflictCopyPath(path: string, label: string) {
-  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
+function conflictCopyPath(path: string, label: string, at = new Date()) {
+  const stamp = at.toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
   return path.replace(/\.md$/i, ` (${label} ${stamp}).md`);
 }
 
@@ -1058,7 +1061,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     open: () => [...new Set([...Object.keys(docsRef.current), ...panesOf(curLayout()).flatMap((p) => p.tabs)])].filter((p) => /\.md$/i.test(p)),
     api,
     outbox: offline,
-    copyPath: (p, queued) => conflictCopyPath(p, queued ? vaultText(vaultLang()).offlineConflictCopy : vaultText(vaultLang()).conflictCopy),
+    copyPath: (p, queued, at) =>
+      conflictCopyPath(p, queued ? vaultText(vaultLang()).offlineConflictCopy : vaultText(vaultLang()).conflictCopy, at ? new Date(at) : undefined),
     errorText,
     missing: (p, movedTo) => {
       // 탭이 있으면 배너가 알린다. 탭 없이 저장 안 한 글만 남은 노트는 트리에서도 사라져 다시 열 길이 없다
@@ -1729,9 +1733,12 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
    * 오프라인 저장분을 서버로 보낸다. 그 사이 서버에서 바뀐 문서는 덮어쓰지 않고 충돌 사본으로 남긴다.
    * 서버가 거절한 항목(400·403·413 등)은 대기열에 남기고 뒤 항목을 계속 보낸다 — 그 노트를 열면 대기 중인 내용이 보인다(api.read).
    * 같은 항목이 같은 이유로 다시 거절되면 되풀이해 알리지 않는다(30초마다 다시 보낸다). manual: 「지금 보내기」를 눌렀으면 다시 알린다.
-   * 거절됐던 항목이 나중에 보내지면 그 알림을 닫는다
+   * 거절됐던 항목이 나중에 보내지면 그 알림을 닫는다.
+   * 보내는 동안 다른 창이 얹은 글도 이어서 보낸다. 그 창은 이 창이 보내는 중이라 건너뛰었다(offline.ts 의 alone)
    */
   const flushing = useRef(false);
+  const flushAgain = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const flushOutboxRef = useRef<() => Promise<void>>(async () => undefined);
   /** 거절을 이미 알린 항목: 경로 → 알린 때의 대기 시각과 이유(told), 띄운 알림(toast) */
   const rejectedTold = useRef(new Map<string, { told: string; toast: number }>());
   const flushOutbox = useCallback(
@@ -1744,12 +1751,22 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       const rejected: { path: string; message: string; told: string }[] = [];
       /** 이번에 대기열에서 빠진 경로(보냄·합침·사본으로 남김) */
       const done: string[] = [];
+      const listed = new Map<string, string>();
+      let skipped = false;
       try {
-        const pending = await offline.pending();
-        for (const item of pending) {
+        const untried = async () => (await offline.pending()).filter((i) => !listed.has(i.id));
+        const queue: NamedItem[] = [];
+        for (;;) {
+          if (!queue.length) queue.push(...(await untried()));
+          const item = queue.shift();
+          if (!item) break;
+          listed.set(item.id, item.path);
           try {
             const r = await noteSync.send(item);
-            if (!r) continue;
+            if (!r) {
+              skipped = true;
+              continue;
+            }
             done.push(item.path);
             if (r.kind === "copied") conflicts.push(r.copy);
             else (r.kind === "sent" ? synced : merged).push(item.path);
@@ -1762,17 +1779,17 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           }
         }
         // 대기열에서 빠진 항목의 「알렸음」 기록을 지우고 그 알림을 닫는다
-        for (const p of rejectionsToClear(
-          [...rejectedTold.current.keys()],
-          pending.map((i) => i.path),
-          done,
-        )) {
+        for (const p of rejectionsToClear([...rejectedTold.current.keys()], [...listed.values()], done)) {
           dismissToast(rejectedTold.current.get(p)!.toast);
           rejectedTold.current.delete(p);
         }
       } finally {
         flushing.current = false;
-        setOutboxCount((await offline.pending().catch(() => [])).length);
+        const left = (await offline.pending().catch(() => [])).length;
+        setOutboxCount(left);
+        // 다른 창이 보내다 멈췄을 수 있다
+        clearTimeout(flushAgain.current);
+        if (skipped && left) flushAgain.current = setTimeout(() => void flushOutboxRef.current(), SKIPPED_RETRY);
       }
       if (synced.length || conflicts.length || merged.length) {
         vaultChanged();
@@ -1804,6 +1821,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     [vaultChanged, refreshTree],
   );
 
+  flushOutboxRef.current = flushOutbox;
   useEffect(() => {
     if (local) return;
     const up = () => {
@@ -1849,6 +1867,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       window.removeEventListener("offline", down);
       unhear();
       clearInterval(timer);
+      clearTimeout(flushAgain.current);
     };
   }, [flushOutbox]);
 
@@ -2430,33 +2449,59 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       counts.nodes || counts.attachments
         ? t("node.deleteAskChildren", { name, nodes: counts.nodes, attachments: counts.attachments })
         : t("node.deleteAsk", { name });
-    const held = hold(node);
     if (await unsavedBlocksDelete(node)) return;
-    if (!(await confirmDialog(`${message}\n${node}`, t("common.delete")))) return;
-    const at = await still(held);
-    if (at !== null) await removeNode(at);
+    await withHeldFiles(node, async (held) => {
+      if (await confirmDialog(`${message}\n${node}`, t("common.delete"), held.ready)) await removeNode(node, held);
+    });
+  };
+
+  /** 지울지 묻는 동안 그 노드의 파일을 쥔다(heldNode.ts 의 holdFiles) */
+  const withHeldFiles = async (node: string, ask: (held: HeldFiles) => Promise<void>) => {
+    const held = holdFiles(
+      nodeFiles(node, resolverRef.current.paths).filter((p) => !isVaultSettingsPath(p)),
+      { trail, docs: () => docsRef.current, states: (paths) => api.fileStates(paths), onOwnWrite, within: (p) => nodeFiles(node, [p]).length > 0 },
+    );
+    try {
+      await ask(held);
+    } finally {
+      held.release();
+    }
   };
 
   /**
    * 확인받은 노드 삭제(워크스페이스 삭제도 이 길로). after: 지운 직후, undone: 되돌리기로 파일을 되살린 직후(노드 노트를 열기 전).
    * 둘 다 실패해도 삭제·되살리기 자체는 끝난 것이라 알림만 띄운다. reopen: false 면 되살린 노드 노트를 열지 않는다
    */
-  const removeNode = async (node: string, hooks: { after?: () => Promise<void>; undone?: () => Promise<void>; reopen?: boolean } = {}) => {
+  const removeNode = async (node: string, held: HeldFiles, hooks: { after?: () => Promise<void>; undone?: () => Promise<void>; reopen?: boolean } = {}) => {
     const name = stemOf(node);
     // 부르는 쪽(deleteNode·removeWorkspace)이 확인을 묻기 전에 이미 봤다. 묻는 동안 친 글을 위한 마지막 방어선이다
     if (await unsavedBlocksDelete(node)) return;
-    const files = nodeFiles(node, resolver.paths).filter((p) => !isVaultSettingsPath(p));
+    try {
+      await held.ready;
+    } catch {
+      return void toast(t("node.deleteUnknown"), { kind: "error" });
+    }
+    const changed = () => {
+      toast(t("node.changedRetry"), { kind: "error" });
+      // 다시 시도할 때는 지금 것을 보고 묻는다
+      void refreshTree();
+      void noteRefresh.current.refresh(null);
+    };
+    const files = held.files();
+    if (!files) return changed();
     try {
       const saved: { path: string; content?: string; data?: Uint8Array; hash: string }[] = [];
-      for (const p of files) {
+      for (const [p, hash] of files) {
         if (/\.md$/i.test(p)) {
           const d = await api.read(p, { fresh: true });
           // 생성 문서(위키 index·log)는 트리에 있지만 파일이 아니다: 볼트가 지우지 않고, 되돌리기로 쓰면 이력·저장소에 실제 파일로 남는다
           if (d.generated) continue;
-          saved.push({ path: p, content: d.content, hash: d.hash });
+          if (d.hash !== hash) return changed();
+          saved.push({ path: p, content: d.content, hash });
         } else {
           const data = await api.readBytes(p);
-          saved.push({ path: p, data, hash: await sha256Hex(data) });
+          if ((await sha256Hex(data)) !== hash) return changed();
+          saved.push({ path: p, data, hash });
         }
       }
       await api.deleteNode(node, saved);
@@ -2481,7 +2526,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         },
       });
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) toast(t("node.changedRetry"), { kind: "error" });
+      if (e instanceof ApiError && e.status === 409) changed();
       else toastError(e);
     }
   };
@@ -2495,17 +2540,18 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     const n = wsNode(name);
     const attachments = nodeFiles(name, resolver.paths).filter((p) => !/\.md$/i.test(p) && !isVaultSettingsPath(p)).length;
     const ask = t("ws.deleteAsk", { name, nodes: n ? countNode(n).nodes : 0, attachments });
-    const held = hold(name);
     if (await unsavedBlocksDelete(name)) return;
-    if (!(await confirmDialog(ask, t("common.delete")))) return;
-    // 이름이 바뀌었으면 아래에서 걷을 설정과 배치도 다른 이름의 것이다
-    const at = await still(held);
-    if (at !== name) return void (at && toast(t("node.changedRetry"), { kind: "error" }));
+    await withHeldFiles(name, async (held) => {
+      if (await confirmDialog(ask, t("common.delete"), held.ready)) await removeHeldWorkspace(name, held);
+    });
+  };
+
+  const removeHeldWorkspace = async (name: string, held: HeldFiles) => {
     const wasCurrent = name === ws;
     const next = workspaceAfterDelete(wsNames, ws, name);
     const saved = workspaceRefs(getVaultSettings(), name);
     let savedPins: SavedPins = [];
-    await removeNode(name, {
+    await removeNode(name, held, {
       // 되살린 루트 노트는 열지 않는다(workspaceNote.ts). 지금 워크스페이스로 되돌리는 것은 undone 이 한다
       reopen: false,
       after: async () => {
@@ -3856,6 +3902,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       <div className="panel-body">
         {rightTab === "props" && (
           <Properties
+            key={docKeyOf(doc)}
             content={revision ? (revision.content ?? "") : doc.draft}
             stats={propStats}
             readOnly={doc.generated || !!revision}

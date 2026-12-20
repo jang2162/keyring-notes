@@ -13,7 +13,7 @@ import { isDirty, isUnsaved, patchDoc, serverWrote, setConflict, setSave, syncDo
 import { carries, rootId, type NamedItem } from "./outbox";
 import { sameNote } from "./sameNote";
 
-/** 열린 노트에 넣을 글. draft: 합친 글처럼 저장본과 다르면 준다 */
+/** 열린 노트에 넣을 글. draft: 이 창에서 친 글과 합쳤으면 그 글 */
 export type Incoming = Parameters<typeof syncDoc>[2];
 
 export interface NoteSyncEnv {
@@ -33,18 +33,18 @@ export interface NoteSyncEnv {
   /** 열린 노트(아직 읽지 않은 뒤쪽 탭까지) */
   open(): string[];
   api: {
-    read(path: string, opts: { fresh: true }): Promise<Doc>;
-    write(path: string, content: string, baseHash: string | null, opts?: { coalesce?: boolean }): Promise<{ hash: string }>;
+    read(path: string, opts: { fresh: true; limit?: number }): Promise<Doc>;
+    write(path: string, content: string, baseHash: string | null, opts?: { coalesce?: boolean; limit?: number }): Promise<{ hash: string }>;
     fileStates(paths: string[]): Promise<FileState[]>;
   };
   outbox: Pick<typeof offline, "queue" | "done" | "fate" | "alone" | "rename" | "pendingFor" | "saveDoc">;
-  /** 사본의 경로. offline: 대기열의 글이 겹쳤을 때 */
-  copyPath(path: string, offline: boolean): string;
+  /** 사본의 경로. offline: 대기열의 글이 겹쳤을 때. at: 이름에 적을 시각(없으면 지금) */
+  copyPath(path: string, offline: boolean, at?: string): string;
   errorText(e: unknown): string;
   /** 저장 안 한 글이 있는 노트가 이 자리에서 없어졌다(movedTo: 옮겨 갔지만 따라가지 못한다) */
   missing(path: string, movedTo?: string): void;
   /** 그 자리에 온 다른 노트로 바꾼다. 에디터를 새로 만든다(replaceDoc) */
-  replace(path: string, next: Incoming): void;
+  replace(path: string, next: Omit<Incoming, "draft">): void;
   /** 탭·기록·고정까지 새 경로로 옮긴다(글은 renameDoc 과 moved) */
   afterMove(from: string, to: string, content: string | null, hash: string | null): Promise<void>;
   saved(before: OpenDoc, content: string, auto: boolean): void;
@@ -64,6 +64,8 @@ type Sent = { kind: "sent" | "merged" } | { kind: "copied"; copy: string };
 
 /** 합치는 사이 또 바뀌었을 때 다시 해 볼 횟수 */
 const MERGE_TRIES = 5;
+/** 대기분을 보내는 요청이 기다리는 시간. 한 창이 끝나지 않는 요청을 쥐고 있으면 다른 창도 그 글을 보내지 못한다(outbox.alone) */
+const SEND_LIMIT = { limit: 20_000 };
 
 const conflictHash = (e: unknown): string | null | undefined => {
   const { status, currentHash } = (e ?? {}) as { status?: number; currentHash?: string };
@@ -100,13 +102,13 @@ export class NoteSync {
 
   /**
    * 다른 곳에서 바뀐(합친) 내용을 넣는다. 에디터를 다시 만들지 않고 바뀐 줄만 갈아 끼워 커서·되돌리기 기록·읽던 자리를 지킨다.
-   * 그 자리에 다른 노트가 온 것으로 보일 때만(sameNote) 에디터를 새로 만든다
+   * 그 자리에 다른 노트가 온 것으로 보일 때만(sameNote) 에디터를 새로 만든다. 친 글과 합쳤으면(draft) 같은 노트다(mergeNotes.ts)
    */
   put(path: string, next: Incoming): void {
     const d = this.doc(path);
     if (!d) return;
     const draft = next.draft ?? next.saved;
-    if (!sameNote(d.draft, draft)) return this.env.replace(path, next);
+    if (next.draft === undefined && !sameNote(d.draft, draft)) return this.env.replace(path, next);
     this.env.remapPosition(path, d.draft, draft);
     // 저장소만 바꾸면 에디터의 옛 글이 새 해시로 저장되어 남의 글을 지운다
     for (const h of this.env.editors(path)) h.syncContent(draft);
@@ -241,12 +243,12 @@ export class NoteSync {
    * base 에서 mine 으로 고친 것을 서버의 지금 글과 합쳐 저장한다. base: 서버가 준 적 있는 글(모르면 null).
    * given: 서버에 보냈지만 받았는지 모르는 글 — 서버의 글이 그것과 같으면 그것이 기준이다
    */
-  private async mergeOnServer(path: string, base: string | null, mine: string, given?: string): Promise<Merged> {
+  private async mergeOnServer(path: string, base: string | null, mine: string, given?: string, opts: { limit?: number } = {}): Promise<Merged> {
     const { api } = this.env;
     let hash: string | null = null;
     for (let i = 0; i < MERGE_TRIES; i++) {
       try {
-        const theirs = await api.read(path, { fresh: true });
+        const theirs = await api.read(path, { fresh: true, ...opts });
         if (theirs.cachedOffline) throw new TypeError("offline copy");
         hash = theirs.hash;
         // 서버는 저장하며 수정 시각(edited)을 적는다
@@ -255,7 +257,7 @@ export class NoteSync {
         const text = theirs.generated || from === null ? null : mergeNotes(from, mine, theirs.content);
         if (text === null) return { conflict: hash };
         if (text === theirs.content) return { text, hash };
-        return { text, hash: (await api.write(path, text, hash)).hash };
+        return { text, hash: (await api.write(path, text, hash, opts)).hash };
       } catch (e) {
         const current = conflictHash(e);
         if (current === undefined) throw e;
@@ -292,11 +294,11 @@ export class NoteSync {
     let v: Merged;
     let kind: "sent" | "merged" = "sent";
     try {
-      v = { text: item.content, hash: (await env.api.write(path, item.content, item.baseHash)).hash };
+      v = { text: item.content, hash: (await env.api.write(path, item.content, item.baseHash, SEND_LIMIT)).hash };
     } catch (e) {
       if (outboxFailure(e) !== "conflict") throw e;
       kind = "merged";
-      v = conflictHash(e) === null ? { conflict: null } : await this.mergeOnServer(path, item.baseContent ?? null, item.content);
+      v = conflictHash(e) === null ? { conflict: null } : await this.mergeOnServer(path, item.baseContent ?? null, item.content, undefined, SEND_LIMIT);
     }
     if (!("conflict" in v)) {
       await env.outbox.done(item, { hash: v.hash, content: v.text });
@@ -304,7 +306,7 @@ export class NoteSync {
       this.taken(item, v);
       return item.copy ? { kind: "copied", copy: path } : { kind };
     }
-    const copy = await this.writeCopy(path, item.content, true);
+    const copy = await this.writeCopy(path, item.content, item.queuedAt);
     await env.outbox.done(item, "copied");
     await this.copied(item).catch(() => undefined);
     return { kind: "copied", copy: copy.path };
@@ -356,15 +358,22 @@ export class NoteSync {
     );
   }
 
-  /** 겹치지 않는 이름으로 사본을 만든다 */
-  private async writeCopy(path: string, content: string, offline: boolean): Promise<{ path: string; hash: string }> {
-    const first = this.env.copyPath(path, offline);
+  /**
+   * 겹치지 않는 이름으로 사본을 만든다. 답을 받지 못한 앞의 시도가 만든 사본이 있으면 그것을 쓴다.
+   * queuedAt: 대기열의 글이면 넣은 때. 다시 보낼 때도 같은 이름이 되게 한다
+   */
+  private async writeCopy(path: string, content: string, queuedAt?: string): Promise<{ path: string; hash: string }> {
+    const { api } = this.env;
+    const opts = queuedAt === undefined ? {} : SEND_LIMIT;
+    const first = this.env.copyPath(path, queuedAt !== undefined, queuedAt);
     for (let i = 1; ; i++) {
       const copy = i === 1 ? first : first.replace(/(\.md)?$/i, ` ${i}$1`);
       try {
-        return { path: copy, hash: (await this.env.api.write(copy, content, null)).hash };
+        return { path: copy, hash: (await api.write(copy, content, null, opts)).hash };
       } catch (e) {
         if (conflictHash(e) === undefined || i >= 50) throw e;
+        const there = await api.read(copy, { fresh: true, ...opts });
+        if (!there.cachedOffline && sameExceptEdited(there.content, content)) return { path: copy, hash: there.hash };
       }
     }
   }
@@ -415,7 +424,8 @@ export class NoteSync {
     if (!now) return false;
     const draft = mergeNotes(agreed.draft, now.draft, doc.content);
     if (draft === null) return false;
-    this.put(path, { saved: doc.content, hash: doc.hash, draft, generated: doc.generated === true });
+    const typed = now.draft === agreed.draft ? {} : { draft };
+    this.put(path, { saved: doc.content, hash: doc.hash, ...typed, generated: doc.generated === true });
     this.env.update((s) => setSave(setConflict(s, path, null), path, { kind: "idle" }));
     await this.dropUnsent(agreed).catch(() => undefined);
     return true;
@@ -434,7 +444,7 @@ export class NoteSync {
     const start = this.doc(path);
     if (!start) return null;
     let content = start.draft;
-    const copy = await this.writeCopy(path, content, false);
+    const copy = await this.writeCopy(path, content);
     const missing = env.docs()[path]?.conflict?.currentHash === null;
     // 충돌한 뒤에 지워지거나 옮겨졌는데 아직 듣지 못했을 수 있다
     const theirs = missing ? null : await env.api.read(path, { fresh: true }).catch((e) => (conflictHash(e) === null ? null : Promise.reject(e)));
