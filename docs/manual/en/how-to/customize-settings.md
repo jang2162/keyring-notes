@@ -31,7 +31,7 @@ Settings marked **All devices** are stored in the vault's shared settings file a
 - The value used is: this device's override, then the shared value, then the default.
 - Changes from other tabs or sync apply right away.
 
-These stay on this device only: panel widths and open state, the left view and right tab, folded sections, open tabs and tree expansion. The last note, recent emoji and unofficial language packs stay on this device too.
+These stay on this device only: panel widths and open state, the left view and right tab, folded sections, open tabs and tree expansion. The last note, the position you last read in each note, recent emoji and unofficial language packs stay on this device too.
 
 ## Theme
 

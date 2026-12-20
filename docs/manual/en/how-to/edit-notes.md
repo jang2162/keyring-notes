@@ -1,6 +1,6 @@
 # Edit notes
 
-This guide covers writing in the editor: saving, links, formatting, properties, templates and offline editing.
+This guide covers writing in the editor: saving, links, formatting, properties, templates, past versions and offline editing.
 
 It is for everyone who writes in Keyring Notes.
 
@@ -34,6 +34,16 @@ Live Preview is on by default. Turn it off from the status bar or in Settings â†
 `Ctrl/Cmd+E` switches between editing and preview. The supported syntax is listed in [Reference](../reference.md#markdown-syntax).
 
 In **Side by side**, the preview updates when you pause typing. If you add or remove lines and click the preview right away, that click is ignored while the preview catches up. The same happens when your click is what saves a widget you were editing. Click again.
+
+## Pick up where you left off
+
+A note opens where you last read it, also after you restart the app. This works in editing, Live Preview, preview and **Side by side**. Switching between these views keeps the same line at the top.
+
+- The position is a line of the note, not a distance in pixels. It stays right when the window width or font size changes. If the note got shorter and the line is gone, the note opens at the end.
+- When a note is open in two panes, each pane keeps its own position.
+- A link to a heading or block, or a search result, goes to its own place instead.
+- The position follows the note when you move or rename it in this app. A new note opens at the top.
+- Positions of the 300 notes you read most recently are kept on this device, separately for each vault. The note file is unchanged.
 
 ## Edit tables
 
@@ -127,6 +137,17 @@ The right panel's **Properties** tab shows frontmatter fields as inputs that mat
 - **New note from template** asks for a title and creates a new note under the current node.
 
 Template variables are listed in [Reference](../reference.md#template-variables).
+
+## See what changed in a past version
+
+Open the **History** tab in the right panel and pick a version to read it. Then press **Changes** above the note to see which lines were added and removed.
+
+- **Changed in this version** compares it with the version right before it. If the note was renamed in that version, the earlier path is shown. The first version is shown as all added.
+- **Compare with now** compares it with the note as it is now, including text you have not saved yet.
+- If the two versions differ too much to compare in time, the whole old text is shown as removed and the whole new text as added. A message says so.
+- Autosave can merge the version you picked into a newer one. When that happens, pick a version from **History** again.
+- The `edited` time that the app writes on each save is left out of the comparison.
+- **Roll back to this version** brings the old content back as a new version.
 
 ## Print or save as PDF
 

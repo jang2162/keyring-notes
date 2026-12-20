@@ -1,10 +1,11 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { KeyedError } from "@keyring-notes/core";
 import { AccessPolicy, type Level } from "../src/access.js";
 import { createApp } from "../src/app.js";
 import { BackupService } from "../src/backup.js";
@@ -327,6 +328,93 @@ describe("과거 리비전은 지금 이력에 있는 커밋의 파일만 내준
     // 그 리비전에 없던 문서는 내용이 없다
     expect((await owner.revision("Work/Wiki/page.md", first)).content).toBeNull();
     await expect(agent.revision("Work/Private/alpha.md", revs[0])).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("바로 앞 버전: 첫 버전은 없고, 이름이 바뀐 커밋은 옛 경로의 내용을 준다", async () => {
+    const revs = (await owner.history("Work/Open.md")).map((c) => c.rev);
+    expect(await owner.previousRevision("Work/Open.md", revs[0])).toMatchObject({ path: "Work/Open.md", content: expect.stringContaining("첫 내용") });
+    expect((await owner.previousRevision("Work/Open.md", revs[1])).content).toBeNull();
+    await owner.move("Work/Open.md", "Work/Renamed.md", (await owner.read("Work/Open.md")).hash);
+    const moved = (await owner.history("Work/Renamed.md"))[0].rev;
+    for (const rev of [moved, moved.slice(0, 10)])
+      expect(await owner.previousRevision("Work/Renamed.md", rev)).toMatchObject({ path: "Work/Open.md", content: expect.stringContaining("둘째 내용") });
+    await expect(owner.previousRevision("Work/Renamed.md", "zzz")).rejects.toThrow();
+  });
+
+  it("바로 앞 버전: 서버 밖에서 옮긴 커밋(트레일러 없음)도 옛 경로를 찾는다", async () => {
+    const body = Array.from({ length: 20 }, (_, i) => `줄 ${i}`).join("\n");
+    await owner.write("Work/Old.md", body, null);
+    git("mv", "Work/Old.md", "Work/New.md");
+    git("-c", "user.name=x", "-c", "user.email=x@test", "commit", "-m", "밖에서 옮김");
+    const r = await owner.previousRevision("Work/New.md", git("rev-parse", "HEAD"));
+    expect(r).toMatchObject({ path: "Work/Old.md", content: expect.stringContaining("줄 19") });
+  });
+
+  it("바로 앞 버전: 옛 경로가 숨김이면 에이전트에게 이름도 내용도 주지 않는다", async () => {
+    const agent = agentOf({ Work: "read", "Work/Private": "hidden" });
+    await owner.move("Work/Private/alpha.md", "Work/공개.md", (await owner.read("Work/Private/alpha.md")).hash);
+    const rev = git("rev-parse", "HEAD");
+    expect(await agent.previousRevision("Work/공개.md", rev)).toEqual({ path: "Work/공개.md", content: null });
+    expect((await owner.previousRevision("Work/공개.md", rev)).content).toContain("숨김 본문");
+    await expect(agent.previousRevision("Work/Private/alpha.md", rev)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("바로 앞 버전: 이력에 없는 리비전은 첫 버전이 아니라 없다고 답한다(자동 저장이 합친 커밋)", async () => {
+    await owner.write("Work/Auto.md", "하나", null);
+    const a = await owner.read("Work/Auto.md");
+    const b = await owner.write("Work/Auto.md", "하나 둘", a.hash, { coalesce: true });
+    const gone = git("rev-parse", "HEAD");
+    await owner.write("Work/Auto.md", "하나 둘 셋", b.hash, { coalesce: true });
+    expect(git("rev-parse", "HEAD")).not.toBe(gone);
+    for (const rev of [gone, "deadbeefdeadbeef", "zzz"])
+      await expect(owner.previousRevision("Work/Auto.md", rev)).rejects.toMatchObject({ code: "rev_missing", params: { rev } });
+  });
+
+  it("바로 앞 버전: 푼 글이 같아도 이 노트를 바꾼 커밋이면 답한다(권한만, 글자가 깨지는 바이트만, 병합, 지우기)", async () => {
+    const commit = (message: string) => {
+      git("add", "--all");
+      git("-c", "user.name=x", "-c", "user.email=x@test", "commit", "-m", message);
+      return git("rev-parse", "HEAD");
+    };
+    const file = path.join(vault.root, "Work", "Open.md");
+    await chmod(file, 0o755);
+    expect((await owner.previousRevision("Work/Open.md", commit("권한만"))).content).toContain("둘째 내용");
+    // cp949 의 「가」와 「나」는 UTF-8 로 풀면 같은 글이다
+    await writeFile(file, Buffer.from([0xb0, 0xa1]));
+    commit("cp949 가");
+    await writeFile(file, Buffer.from([0xb3, 0xaa]));
+    const cp949 = commit("cp949 나");
+    expect((await owner.previousRevision("Work/Open.md", cp949)).content).toBe("\ufffd\ufffd");
+    const parents = ["-p", cp949, "-p", first];
+    await writeFile(file, "병합한 내용\n");
+    git("add", "--all");
+    const merge = git("-c", "user.name=x", "-c", "user.email=x@test", "commit-tree", git("write-tree"), ...parents, "-m", "병합");
+    git("update-ref", "HEAD", merge);
+    expect((await owner.previousRevision("Work/Open.md", merge)).content).toBe("\ufffd\ufffd");
+    await rm(file);
+    const gone = commit("지우기");
+    await writeFile(file, "되살림\n");
+    const back = commit("되살리기");
+    expect((await owner.previousRevision("Work/Open.md", gone)).content).toContain("병합한 내용");
+    expect((await owner.previousRevision("Work/Open.md", back)).content).toBeNull();
+    // 이 노트를 바꾸지 않은 커밋은 여전히 없는 것과 같다
+    for (const rev of [merge, back]) await expect(owner.previousRevision("Work/Wiki/page.md", rev)).rejects.toMatchObject({ code: "rev_missing" });
+  });
+
+  it("바로 앞 버전: 에이전트에게 숨긴 노트와 없는 노트, 숨긴 노트의 커밋과 없는 커밋의 답이 같다", async () => {
+    const agent = agentOf({ Work: "read", "Work/Private": "hidden", "Work/Solo.md": "hidden" });
+    await owner.write("Work/Solo.md", "숨김", null);
+    const hiddenRev = git("rev-parse", "HEAD");
+    const answer = (path: string, rev: string) =>
+      agent.previousRevision(path, rev).then(
+        (r) => r as unknown,
+        (e: KeyedError) => ({ name: e.constructor.name, code: e.code, params: e.params }),
+      );
+    for (const rev of [hiddenRev, "deadbeefdeadbeef", "zzz"]) {
+      const none = { name: "NotFoundError", code: "rev_missing", params: { rev } };
+      for (const path of ["Work/Solo.md", "Work/Private/alpha.md", "Work/Private/없음.md", "Work/없음.md", "work/open.md", "Work/Open.md"])
+        expect([path, await answer(path, rev)]).toEqual([path, none]);
+    }
   });
 
   it("커밋이 아니거나 지금 이력에 없는 리비전은 받지 않는다", async () => {

@@ -202,6 +202,7 @@ The result has the new `hash` and `changed`, the line ranges that changed (`[{st
 | GET | `/api/raw?path=` | | Raw attachment file |
 | GET | `/api/history?path=` | | A note's commits, with authors. `path` is one literal path, not a pattern |
 | GET | `/api/revision?path=&rev=` | | Content at a revision. `content` is `null` when the path is not a file at that revision, or when `rev` is not a commit in the current history |
+| GET | `/api/revision/previous?path=&rev=` | | Content right before `rev` changed the note → `path`, `content`. `path` is the earlier path when `rev` renamed the note. `content` is `null` for the first version, or when the earlier path is hidden from you. A `rev` that is not in the note's history returns 404 `rev_missing`. Autosave can merge a version into a newer one |
 | POST | `/api/rollback` | `{path, rev, baseHash}` | Roll back to a past revision, as a new commit |
 | GET | `/api/trash` | `?folder=&cursor=` | Trash, owner only: deletes newest first → `items[{id, date, author, node, notes, attachments, lost}]`, `next` (the last commit read; pass it as `cursor` for older deletes, `null` when done). Moves made on the server and paths in use are left out |
 | GET | `/api/trash/preview?id=&path=` | | A deleted note's content just before the delete. Owner only |

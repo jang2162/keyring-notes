@@ -228,6 +228,7 @@ import { keyboardState, moreBadge, type KeyboardState } from "./bottomBarState";
 import { moreEntrySpecs, moreStatusLines, moreStatusOf, saveAttention, type MoreEntryId, type MoreInput, type MoreStatusId } from "./moreMenu";
 import { dropWorkspaceLayout, dropWorkspaceRefs, restoreWorkspaceRefs, workspaceAfterDelete, workspaceRefs } from "./workspaceDelete";
 import { addPin, dropWorkspacePins, movePins, pinExists, removePin, restoreWorkspacePins, shownPins, updatePins, usePins, type SavedPins } from "./pins";
+import { readPositions } from "./readPositions";
 import { forgetViewed, markViewed, renameViewed, viewedSnapshot } from "./viewed";
 import {
   childSortWrites,
@@ -730,6 +731,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     const keep = (p: string) => shown.has(p) || (!!docsRef.current[p] && isDirty(docsRef.current[p]));
     const alive = (p: string) => files.has(p) || dirs.has(stripMd(p)) || keep(p);
     setAllLayouts((l) => removePaths(l, (p) => !alive(p)));
+    readPositions().forget((p) => !alive(p));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolver]);
   const resolverRef = useRef(resolver);
@@ -1472,6 +1474,11 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docs, layoutByScope]);
 
+  // 탭을 닫은 칸의 읽던 자리는 치운다(노트의 마지막 자리는 남는다)
+  useEffect(() => {
+    readPositions().retainPanes((id, path) => Object.values(layoutByScope).some((l) => paneOf(l, id)?.tabs.includes(path)));
+  }, [layoutByScope]);
+
   // 좁은 화면(800px 이하)이나 칸이 최소보다 작아질 만큼 좁은 창에서도 배치는 고치지 않는다 — 좁은 화면은 포커스된 칸만
   // 그리고(renderNode), 다시 넓히면 나눈 배치가 그대로 돌아온다
 
@@ -2094,6 +2101,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   /** 이동이 끝난 뒤: 탭·열린 문서·기록의 경로를 바꾼다. content가 null이면(여러 개를 옮김) 그 문서를 다시 읽는다 */
   const afterMove = async (from: string, to: string, content: string | null, hash: string | null) => {
     moveFolds(from, to);
+    readPositions().move(from, to);
     // 그 노트가 연 그림의 주인도 따라간다 — 안 하면 탭 닫기가 새 경로로 비우려 해 그림이 남는다
     renameDataFileOwner(from, to);
     // 이름을 바꾼(옮긴) 새 노트는 사람이 손댄 것이다
@@ -2246,6 +2254,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     });
     setRecent((r) => r.filter((p) => !gone(p)));
     forgetViewed(gone);
+    readPositions().forget(gone);
   };
 
   /**
@@ -3605,7 +3614,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
               current={doc?.path ?? null}
               iconOf={iconOf}
               onGo={(path, line, text, newTab) => {
-                if (path === doc?.path) return editorHandle.current?.gotoLine(line, text);
+                if (path === doc?.path) return paneRefs.current.get(layout.focused)?.api.current?.goToLine(line, text);
                 if (line > 1 || text) setPendingAnchor({ path, line, text });
                 void open(path, { newTab });
               }}
