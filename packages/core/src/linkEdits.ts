@@ -53,7 +53,7 @@ const PAIRED = [
   { mark: "*", chars: /\*/, wide: false },
   // 수식·HTML 블록은 빈 줄을 건넌다
   { mark: "$", chars: /\$/, wide: true },
-  { mark: "<", chars: /[<>&]/, wide: true },
+  { mark: "<", chars: /[<>]/, wide: true },
 ] as const;
 
 interface Place {

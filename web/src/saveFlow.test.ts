@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { flushDocs, logoutLoss, unsavedAfterSaving, unsavedInNode, unsentAfterSending } from "./saveFlow";
+import { flushDocs, logoutLoss, resumeAfterUnlock, unsavedAfterSaving, unsavedInNode, unsentAfterSending } from "./saveFlow";
 
 /** 저장하면 깨끗해지는 가짜 저장소. stuck 에 든 문서는 저장해도 그대로 남는다(충돌·저장 실패) */
 const store = (dirty: string[], stuck: string[] = []) => {
@@ -171,5 +171,28 @@ describe("대기열에 남은 글을 먼저 보내기(unsentAfterSending)", () =
     expect(await unsentAfterSending("W/a", hung, 150)).toBe("W/a.md");
     await new Promise((r) => setTimeout(r, 100));
     expect(hung.send).not.toHaveBeenCalled();
+  });
+});
+
+describe("잠금을 푼 뒤", () => {
+  it("대기분을 다 보낸 다음에 초안을 저장한다", async () => {
+    const log: string[] = [];
+    let sent = false;
+    await resumeAfterUnlock({
+      send: async () => {
+        await new Promise((r) => setTimeout(r, 5));
+        sent = true;
+        log.push("send");
+      },
+      // 보내는 사이 저장 안 한 것이 달라질 수 있다 — 보낸 뒤에 본다
+      dirty: () => (sent ? ["W/글.md"] : []),
+      save: (p) => log.push(p),
+    });
+    expect(log).toEqual(["send", "W/글.md"]);
+  });
+
+  it("확장자가 대문자인 노드 노트도 그 노드의 글이다", () => {
+    expect(unsavedInNode(["W/글.MD"], "W/글")).toBe("W/글.MD");
+    expect(unsavedInNode(["W/글자.md"], "W/글")).toBeUndefined();
   });
 });

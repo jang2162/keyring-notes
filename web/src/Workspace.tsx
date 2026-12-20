@@ -128,7 +128,7 @@ import { mentionTarget, References, UnlinkedMentions } from "./Links";
 import { LogoMark } from "./Logo";
 import { DEFAULT_PREFS, setPrefs, usePrefs, type Prefs } from "./prefs";
 import { dismissToast, errorText, toast, toastError, Toasts } from "./toast";
-import { flushDocs, logoutLoss, unsavedAfterSaving, unsavedInNode, unsentAfterSending } from "./saveFlow";
+import { flushDocs, logoutLoss, resumeAfterUnlock, unsavedAfterSaving, unsavedInNode, unsentAfterSending } from "./saveFlow";
 import { commandKey, formatCombo, keyCapture, matchCommand, type Command } from "./shortcuts";
 import { IconButton, Menu, Resizer, Segmented, type MenuEntry } from "./ui";
 import {
@@ -1660,7 +1660,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       const synced: string[] = [];
       const conflicts: string[] = [];
       const merged: string[] = [];
-      const rejected: { path: string; message: string; told: string }[] = [];
+      const rejected: { path: string; message: string; told: string; locked: boolean }[] = [];
       /** 이번에 대기열에서 빠진 경로(보냄·합침·사본으로 남김) */
       const done: string[] = [];
       /** 항목 하나를 보낸다. 409 면 합치거나 사본으로. 그 밖의 실패는 던진다 */
@@ -1700,7 +1700,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
             if (outboxFailure(e) === "stop") break;
             // 서버가 이 항목을 거절했다(사본 쓰기가 거절된 것도 여기로): 대기열에 남기고 뒤 항목을 계속 보낸다
             const message = errorText(e);
-            rejected.push({ path: item.path, message, told: `${item.queuedAt}\u0000${message}` });
+            rejected.push({ path: item.path, message, told: `${item.queuedAt}\u0000${message}`, locked: e instanceof ApiError && e.key === "locked" });
           }
         }
         // 대기열에서 빠진 항목의 「알렸음」 기록을 지우고 그 알림을 닫는다
@@ -1733,6 +1733,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           { kind: conflicts.length ? "warn" : "success", duration: conflicts.length ? 0 : 5000 },
         );
       }
+      // 쓰는 사이 다른 창·기기에서 잠갔다: 트리를 다시 받아 띠(풀기·사본으로 저장)를 보인다. 저장이 거부될 때(save)와 같다
+      if (rejected.some((r) => r.locked && (opts.manual || rejectedTold.current.get(r.path)?.told !== r.told))) void refreshTree();
       for (const r of rejected) {
         if (!opts.manual && rejectedTold.current.get(r.path)?.told === r.told) continue;
         const id = toast(t("offline.rejected", { name: stemOf(r.path), message: r.message }), {
@@ -2633,14 +2635,21 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
    * 저장하고, 못 하면 잠그지 않는다 — 잠근 뒤에는 저장할 수 없다. 풀면 잠긴 동안 남은 초안과 대기분을 이어서 저장한다
    */
   const setNodeLock = async (node: string, on: boolean) => {
-    const note = `${node}.md`;
+    // 앱 밖에서 만든 노트는 확장자가 대문자일 수 있다(`글.MD`)
+    const note = findNode(nodeTree, node)?.note ?? `${node}.md`;
     const inNode = (p: string) => unsavedInNode([p], node) !== undefined;
     const queued = async () => (await offline.pending().catch(() => [])).map((i) => i.path).filter(inNode);
+    const sendQueued = () =>
+      unsentAfterSending(node, {
+        pending: async () => (await offline.pending().catch(() => [])).map((i) => i.path),
+        sending: () => flushing.current,
+        send: () => flushOutbox(),
+      });
     if (on) {
-      await flush(dirtyPaths(docsRef.current).filter(inNode));
+      // 메뉴를 열며 시작된 저장이 끝나기를 기다린다. 그 저장이 도는 중에는 새 저장이 바로 돌아와 「저장 안 한 변경」 으로 보인다
+      const unsaved = await unsavedAfterSaving(node, { dirty: () => dirtyPaths(docsRef.current), saving: () => [...savingRef.current], flush });
       await flushDataFiles();
-      if ((await queued()).length) await flushOutbox();
-      const left = unsavedInNode([...dirtyPaths(docsRef.current), ...unsavedDataFiles(), ...(await queued())], node);
+      const left = unsaved ?? unsavedInNode(unsavedDataFiles(), node) ?? (local ? undefined : await sendQueued());
       if (left) return void toast(t("doc.saveFirst", { name: stemOf(left) }), { kind: "error" });
     }
     try {
@@ -2650,7 +2659,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       });
       const next = setLocked(cur?.content ?? "", on);
       const hash = cur && next === cur.content ? cur.hash : cur || on ? (await api.write(note, next, cur?.hash ?? null)).hash : null;
-      // 대기분이 있는 노트는 화면이 대기분을 보이는 중이다 — 아래 flushOutbox 가 합치고 다시 읽는다
+      // 대기분이 있는 노트는 화면이 대기분을 보이는 중이다 — 아래 sendQueued 가 합치고 다시 읽는다
       if (hash !== null && !(await queued()).includes(note))
         patchDoc(note, (d) => ({ ...lockToggled(d, on, cur?.content ?? null, next, hash), virtual: false }));
       vaultChanged();
@@ -2659,8 +2668,11 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       return toastError(e);
     }
     if (on) return;
-    if (prefsRef.current.autosave) for (const p of dirtyPaths(docsRef.current).filter(inNode)) void saveRef.current(p, { auto: true });
-    if (!local) void flushOutbox();
+    await resumeAfterUnlock({
+      send: async () => void (local || (await sendQueued())),
+      dirty: () => (prefsRef.current.autosave ? dirtyPaths(docsRef.current).filter(inNode) : []),
+      save: (p) => void saveRef.current(p, { auto: true }),
+    });
   };
 
   /** 커스텀 순서 바꾸기: 같은 부모 안에서 path 를 beforePath 앞으로(null 이면 맨 뒤). 보통은 옮긴 노트 하나의 rank 만 바뀐다 */
