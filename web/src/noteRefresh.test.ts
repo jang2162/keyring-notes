@@ -118,11 +118,11 @@ describe("열린 노트를 다른 곳의 변경에 맞추기", () => {
     w.server.set("a.md", "밖의 글");
     w.during = () => {
       w.during = null;
+      w.type("a.md", "내가 막 저장한 글");
       w.saved("a.md", "내가 막 저장한 글");
     };
     await w.refresh.refresh(["a.md"]);
-    expect(w.draft("a.md")).toBe("옛글");
-    expect(w.docs["a.md"].doc.saved).toBe("내가 막 저장한 글");
+    expect(w.docs["a.md"].doc).toMatchObject({ draft: "내가 막 저장한 글", hash: h("내가 막 저장한 글") });
   });
 
   it("조합 중·저장 중·과거 버전을 보는 중(busy)이면 미뤘다가 끝나면 바꾼다", async () => {

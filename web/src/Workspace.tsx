@@ -551,8 +551,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
    * 데일리·템플릿·원래 있던 노트는 들지 않는다. 언제 빠지는지는 emptyNote.ts 의 CreatedNotes
    */
   const createdRef = useRef(new CreatedNotes());
-  /** discardIfBlank 의 최신 판(먼저 정의되는 open 이 부른다) */
+  /** afterMove 의 최신 판(먼저 정의되는 다시 읽기가 부른다) */
   const afterMoveRef = useRef<(from: string, to: string, content: string | null, hash: string | null) => Promise<void>>(async () => undefined);
+  /** discardIfBlank 의 최신 판(먼저 정의되는 open 이 부른다) */
   const discardRef = useRef<(path: string) => Promise<void>>(async () => undefined);
   const [recent, setRecent] = useStored<string[]>("keyring:recent", [], isStringArray);
   /** 고정한 노드(이 기기, pins.ts) */
