@@ -277,6 +277,11 @@ export function Editor({
       if (at === view.state.selection.main.head) return;
       resting = true;
       view.dispatch({ selection: { anchor: at } });
+      // Chromium 은 빈 줄의 DOM 이 새 커서 줄로 다시 쓰일 때 실제 선택을 글 맨 앞으로 옮기고, CodeMirror 는 그것을 사람이 옮긴 것으로 읽는다
+      if (view.hasFocus) {
+        const d = view.domAtPos(view.state.selection.main.head);
+        view.dom.ownerDocument.getSelection()?.collapse(d.node, d.offset);
+      }
       resting = false;
     };
     /** 임시로 둔 자리가 그려질 블록 안이면 그 자리에서 가까운 줄로 옮긴다. 안 옮기면 블록이 원문으로 펴진 채 남는다 */
