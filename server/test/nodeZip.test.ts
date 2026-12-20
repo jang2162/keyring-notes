@@ -82,6 +82,32 @@ describe("노드 ZIP: 권한", { timeout: 20_000 }, () => {
     expect(await namesOf(env.owner, "업무/가")).toEqual(["업무/가.md", hidden.normalize("NFC")]);
   });
 
+  it("숨긴 첨부는 미리보기처럼 푸는 이름과 주소로도 없는 파일과 같다", async () => {
+    const names = ["그림[1].png", "그림#1.png", "정말?.png", "a((x)).png", "a%231.png"];
+    const link = (dir: string) =>
+      names
+        .flatMap((n) => [
+          `![[${n}]]`,
+          `![[업무/${dir}/${n}]]`,
+          `![](${dir}/${n})`,
+          `![](/${dir}/${n})`,
+          `![](../../../../업무/${dir}/${n})`,
+          `![](<${dir}/${n}>)`,
+        ])
+        .join("\n");
+    await env.owner.batch([write("업무/가.md", link("비밀")), write("업무/나.md", link("없음"))]);
+    // 앱은 이런 이름을 받지 않으므로 밖에서 넣는다
+    for (const n of names) await writeFile(path.join(env.vault.root, "업무/비밀", n), "비밀");
+    await writeFile(path.join(env.dir, "밖.png"), "밖");
+    await env.vault.absorbOutsideChanges();
+    expect(await namesOf(env.agent(rules), "업무/가")).toEqual(["업무/가.md"]);
+    expect(await namesOf(env.agent(rules), "업무/나")).toEqual(["업무/나.md"]);
+    expect(await namesOf(env.owner, "업무/가")).toEqual(["업무/가.md", ...names.map((n) => `업무/비밀/${n}`)].toSorted());
+    // 볼트 바로 위의 파일은 소유자에게도 나오지 않는다
+    await env.owner.batch([write("업무/다.md", "![](../../밖.png) ![](/../밖.png) ![[../../밖.png]] <img src='../../밖.png'>")]);
+    expect(await namesOf(env.owner, "업무/다")).toEqual(["업무/다.md"]);
+  });
+
   it("숨긴 것이 있을 때와 아예 없을 때의 ZIP 이 바이트까지 같다", async () => {
     const before = await zipOf(env.agent(rules), "업무/과제");
     for (const p of ["업무/비밀", "업무/과제/감춤.md"]) await rm(path.join(env.vault.root, p), { recursive: true });

@@ -54,10 +54,11 @@ describe("linkedAttachments", () => {
   const index = new LinkIndex(["w/a.png", "w/sub/b.png", "w/n.md", "root.png"]);
   const of = (content: string, path = "w/sub/n.md") => linkedAttachments({ path, content }, index);
 
-  it("상대 경로는 노트 위치에서 풀고 볼트 밖으로 나가는 것은 무시한다", () => {
+  it("상대 경로는 노트 위치에서 푼다. 볼트 위로 넘친 .. 는 미리보기처럼 무시하고, 목록에 없는 것은 나오지 않는다", () => {
     expect(of("![x](../a.png) ![y](b.png)")).toEqual(["w/a.png", "w/sub/b.png"]);
     expect(of("![x](<../a.png>) ![y](../../root.png)")).toEqual(["w/a.png", "root.png"]);
-    expect(of("![x](../../../root.png)")).toEqual([]);
+    expect(of("![x](../../../../root.png)")).toEqual(["root.png"]);
+    expect(of("![x](../../../../etc/passwd) ![](/etc/passwd) ![[../../../etc/passwd]] ![x](../../../../w/none.png)")).toEqual([]);
     expect(of("![x](%E0%A4%A.png)")).toEqual([]);
   });
 
@@ -74,6 +75,27 @@ describe("linkedAttachments", () => {
     ["닫힌 코드 블록 뒤", "````\n```\n````\n![[a(1).png]]"],
   ])("%s", (_name, content) => {
     expect(linkedAttachments({ path: "w/sub/n.md", content }, new LinkIndex(["w/a(1).png", "w/b.png"]))).toEqual(["w/a(1).png"]);
+  });
+
+  it.each([
+    ["대괄호가 든 위키링크", "![[그림[1].png]]", "w/첨부/그림[1].png"],
+    ["대괄호로 끝나는 이름과 별칭", "![[a[1]|별칭]]", "w/첨부/a[1]"],
+    ["대괄호로 시작하는 이름", "![[[1] a.png]]", "w/첨부/[1] a.png"],
+    ["#", "![](첨부/그림#1.png)", "w/첨부/그림#1.png"],
+    ["?", "![](첨부/정말?.png) ", "w/첨부/정말?.png"],
+    ["? 가 든 링크의 제목 자리", "[x](첨부/정말?.pdf#3쪽)", "w/첨부/정말?.pdf"],
+    ["풀지 않는 퍼센트 인코딩", "![](첨부/a%231.png)", "w/첨부/a%231.png"],
+    ["겹친 괄호", "![](첨부/a((x)).png)", "w/첨부/a((x)).png"],
+    ["볼트 위로 넘친 ..", "![](../../../../w/첨부/a.png)", "w/첨부/a.png"],
+    ["빈칸으로 시작하는 이름", "![](<첨부/ a.png>)", "w/첨부/ a.png"],
+    ["전각 빈칸", "![](첨부/가\u3000나.png)", "w/첨부/가\u3000나.png"],
+  ])("미리보기에 보이는 이름은 담는다: %s", (_name, content, path) => {
+    expect(linkedAttachments({ path: "w/n.md", content }, new LinkIndex([path, "w/n.md"]))).toEqual([path]);
+  });
+
+  it("/ 로 시작하는 주소는 노트의 폴더와 볼트의 뿌리를 다 본다", () => {
+    const found = linkedAttachments({ path: "w/sub/n.md", content: "![](/첨부/a.png)" }, new LinkIndex(["w/sub/첨부/a.png", "첨부/a.png", "w/첨부/a.png"]));
+    expect(found.sort()).toEqual(["w/sub/첨부/a.png", "첨부/a.png"]);
   });
 
   it("이름만 글에 나온 파일과 밖의 주소는 가리킨 것이 아니다", () => {
@@ -132,6 +154,9 @@ describe("linkedAttachments: 되풀이되는 여는 괄호가 많은 줄도 바�
     "](x](a)",
     "](a(",
     "](a()",
+    "](a(b(",
+    `${"](a".repeat(32)}${")".repeat(32)}`,
+    `${"](a".repeat(40)}${")".repeat(40)}`,
     "](<\\",
     "]:",
     "]: ",
@@ -139,11 +164,15 @@ describe("linkedAttachments: 되풀이되는 여는 괄호가 많은 줄도 바�
     "]: <",
     "[[",
     "[[[[a]]",
+    "[[a] ",
+    "[[a[1] ]",
     ' src="',
     " src='",
     " src = ",
     '"file":"',
     '"file" ',
+    '"file":"\t"',
+    '"file":"\\q"',
     "`",
     "- ```\n",
     "%%",

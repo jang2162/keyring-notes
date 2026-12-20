@@ -23,6 +23,7 @@ const LT = 60;
 const GT = 62;
 const BACKSLASH = 92;
 const RBRACKET = 93;
+const DELETE = 127;
 
 /** 정규식의 `\s` */
 export function isSpaceCode(c: number): boolean {
@@ -284,10 +285,15 @@ export function quotedValue(s: string): [string, string, string, string] | null 
   return null;
 }
 
+/** 주소를 끊는 글자: 빈칸과 제어 글자(markdown-it 의 규칙). 전각 빈칸 같은 것은 주소의 글자다 */
+function endsUrl(c: number): boolean {
+  return c <= SPACE || c === DELETE;
+}
+
 /** 주소 앞의 공백(줄바꿈 하나까지 허락하는 문법이 있어 줄바꿈도 건넌다) 뒤의 자리 */
-function skipSpaces(s: string, from: number): number {
+function urlStart(s: string, from: number): number {
   let i = from;
-  while (i < s.length && isSpaceCode(s.charCodeAt(i))) i++;
+  while (i < s.length && endsUrl(s.charCodeAt(i))) i++;
   return i;
 }
 
@@ -302,47 +308,76 @@ function angleEnd(s: string, open: number): number {
   return -1;
 }
 
-/** 꺾쇠 없는 주소가 끝나는 자리: 공백이나 짝 없는 괄호 앞. 괄호는 한 겹까지 주소로 친다(`a(1).png`) */
-function bareUrlEnd(s: string, from: number): number {
-  let i = from;
-  /** 열린 괄호의 자리. 닫히지 않으면 주소는 그 앞에서 끝난다 */
-  let open = -1;
-  for (; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    if (isSpaceCode(c)) break;
-    if (c === BACKSLASH) i++;
-    else if (c === LPAREN) {
-      if (open >= 0) break;
-      open = i;
-    } else if (c === RPAREN) {
-      if (open < 0) break;
-      open = -1;
-    }
-  }
-  return open >= 0 ? open : Math.min(i, s.length);
-}
+/** 주소 안에서 짝이 맞는 괄호를 받는 겹 수(markdown-it 과 같다). 한 글자가 많아야 이만큼의 주소에만 들어 선형이다 */
+const MAX_URL_PARENS = 32;
 
 /**
  * 주소로 읽힐 수 있는 글 전부: `](주소)` 와 참조 정의 `]: 주소`. `<…>` 로 감쌌으면 꺾쇠까지.
  * mdlinkMatches 와 달리 링크가 맞는지 보지 않고 넉넉히 찾는다 — 놓치면 안 되는 곳(내보낼 첨부 고르기)에 쓴다.
+ * 주소는 미리보기처럼 짝이 맞는 괄호까지(`a((1)).png`)이고, 닫히지 않은 괄호가 있으면 그 앞까지다.
  *
- * 코드에 적힌 여는 괄호가 뒤의 링크를 삼키지 않게 찾은 주소의 안에서도 이어 찾는다. 그래도 선형이다: 꺾쇠 주소는 다음 `<` 에서,
- * 괄호 안에서 시작한 주소는 그 괄호에서 멈추고, `]:` 는 공백 없이 이어진 글마다 처음 것만 본다.
+ * 코드에 적힌 여는 괄호가 뒤의 링크를 삼키지 않게 찾은 주소의 안에서도 이어 찾는다. 그래도 선형이다: 괄호의 짝은 한 번 훑으며
+ * 맞추고, 꺾쇠 주소는 다음 `<` 에서 멈추고, `]:` 는 공백 없이 이어진 글마다 처음 것만 본다.
  */
 export function looseUrls(s: string): string[] {
   const out: string[] = [];
+  const add = (at: number, end: number) => {
+    if (at >= 0 && end > at) out.push(s.slice(at, end));
+  };
+  /** 닫히지 않은 괄호. url: `](` 면 주소가 시작하는 자리, 아니면 -1 */
+  let open: { paren: number; url: number }[] = [];
+  const cut = (end: number) => {
+    open.forEach((o, k) => add(o.url, open[k + 1]?.paren ?? end));
+    open = [];
+  };
   let definitionEnd = 0;
-  for (let p = s.indexOf("]"); p >= 0; p = s.indexOf("]", p + 1)) {
-    const link = s.charCodeAt(p + 1) === LPAREN;
-    if (!link && (s.charCodeAt(p + 1) !== COLON || p < definitionEnd)) continue;
-    const at = skipSpaces(s, p + 2);
-    let end = s.charCodeAt(at) === LT ? angleEnd(s, at) : -1;
-    if (end < 0) {
-      if (link) end = bareUrlEnd(s, at);
-      else for (end = at; end < s.length && !isSpaceCode(s.charCodeAt(end));) end++;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (endsUrl(c)) cut(i);
+    else if (c === BACKSLASH) {
+      if (i + 1 < s.length && !endsUrl(s.charCodeAt(i + 1))) i++;
+    } else if (c === RPAREN) {
+      const o = open.pop();
+      if (o) add(o.url, i);
+    } else if (c === LPAREN) {
+      const link = i > 0 && s.charCodeAt(i - 1) === RBRACKET;
+      const url = link ? urlStart(s, i + 1) : -1;
+      if (url > i + 1) cut(i);
+      const angle = link && s.charCodeAt(url) === LT ? angleEnd(s, url) : -1;
+      add(url, angle);
+      open.push({ paren: i, url: angle < 0 ? url : -1 });
+      const deep = open[open.length - 2 - MAX_URL_PARENS];
+      if (deep) {
+        add(deep.url, open[open.length - 1 - MAX_URL_PARENS]!.paren);
+        deep.url = -1;
+      }
+      if (url > i + 1) i = url - 1;
+    } else if (c === COLON && i > 0 && s.charCodeAt(i - 1) === RBRACKET && i >= definitionEnd) {
+      const url = urlStart(s, i + 1);
+      let end = s.charCodeAt(url) === LT ? angleEnd(s, url) : -1;
+      if (end < 0) for (end = url; end < s.length && !endsUrl(s.charCodeAt(end));) end++;
+      add(url, end);
+      definitionEnd = end;
     }
-    if (!link) definitionEnd = end;
-    if (end > at) out.push(s.slice(at, end));
+  }
+  cut(s.length);
+  return out;
+}
+
+/**
+ * 미리보기가 위키링크로 읽는 글: `[[` 부터 처음 나오는 `]]` 까지이고 안에 `[[` 나 줄바꿈이 없다. `[[` 와 `]]` 를 뺀 안쪽을 준다.
+ * wikilinkMatches 와 달리 안의 `]` 하나에서 멈추지 않는다(`[[그림[1].png]]`).
+ */
+export function previewWikilinks(s: string): string[] {
+  const out: string[] = [];
+  let close = -1;
+  for (let p = s.indexOf("[["); p >= 0; p = s.indexOf("[[", p + 1)) {
+    if (close < p + 2) close = s.indexOf("]]", p + 2);
+    if (close < 0) break;
+    const inner = s.indexOf("[[", p + 2);
+    if (inner >= 0 && inner + 2 <= close) continue;
+    const text = s.slice(p + 2, close);
+    if (text && !text.includes("\n")) out.push(text);
   }
   return out;
 }
