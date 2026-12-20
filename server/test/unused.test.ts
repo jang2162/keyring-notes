@@ -294,6 +294,72 @@ describe("안 쓰는 첨부 지우기", { timeout: 120_000 }, () => {
   });
 });
 
+describe("잠긴 노드의 첨부", { timeout: 60_000 }, () => {
+  const LOCKED = "---\nlocked: true\n---\n";
+  const files = () => env.owner.batch([note("W/A.md", "# A"), ...["W/A/a.png", "W/A/속/b.png", "W/z.png"].map((p) => put(p, p))]);
+  const lock = async (on = true) => env.owner.write("W/A.md", on ? LOCKED + "# A" : "# A", (await env.owner.read("W/A.md")).hash);
+
+  it("찾기 목록에 나오지 않고, 풀면 나온다. 앱 밖에서 다른 철자의 노트로 잠가도 같다", async () => {
+    await files();
+    await lock();
+    later();
+    expect(await found()).toEqual(["W/z.png"]);
+    expect(await found("W/A")).toEqual([]);
+    await lock(false);
+    expect(await found()).toEqual(["W/A/a.png", "W/A/속/b.png", "W/z.png"]);
+    await rm(path.join(env.root, "W/A.md"));
+    await writeFile(path.join(env.root, "W/a.md"), LOCKED);
+    expect(await found()).toEqual(["W/z.png"]);
+  });
+
+  it("찾은 뒤 잠긴 것만 남기고 나머지는 지운다", async () => {
+    await files();
+    later();
+    const { items } = await env.owner.unusedAttachments();
+    expect(items).toHaveLength(3);
+    await lock();
+    const r = await env.owner.deleteUnusedAttachments(items);
+    expect({ deleted: r.deleted, kept: r.kept.sort() }).toEqual({ deleted: ["W/z.png"], kept: ["W/A/a.png", "W/A/속/b.png"] });
+    expect(await readFile(path.join(env.root, "W/A/a.png"), "utf8")).toBe("W/A/a.png");
+  });
+
+  it.each(["앱", "앱 밖"])("판정한 뒤 커밋 직전에 %s에서 잠가도 그것만 남긴다", async (where) => {
+    await files();
+    later();
+    const { items } = await env.owner.unusedAttachments();
+    const batch = env.vault.batch.bind(env.vault);
+    let calls = 0;
+    const spy = vi.spyOn(env.vault, "batch").mockImplementation(async (ops: Op[], author, opts) => {
+      if (calls++ === 0) {
+        if (where === "앱")
+          await batch([{ op: "write", path: "W/A.md", content: LOCKED, baseHash: hashContent(await readFile(path.join(env.root, "W/A.md"))) }], author, {
+            lock: "person",
+          });
+        else await writeFile(path.join(env.root, "W/A.md"), LOCKED);
+      }
+      return batch(ops, author, opts);
+    });
+    const r = await env.owner.deleteUnusedAttachments(items);
+    spy.mockRestore();
+    expect({ deleted: r.deleted, kept: r.kept.sort() }).toEqual({ deleted: ["W/z.png"], kept: ["W/A/a.png", "W/A/속/b.png"] });
+    expect(await exists("W/A/속/b.png")).toBe(true);
+  });
+
+  it("지운 뒤 그 노드가 잠기면 휴지통에서 되살리지 못하고, 풀면 되살린다", async () => {
+    await files();
+    later();
+    await env.owner.deleteUnusedAttachments((await env.owner.unusedAttachments()).items);
+    await lock();
+    const { items } = await env.owner.trash();
+    const item = items.find((i) => i.attachments.includes("W/A/a.png"))!;
+    await expect(env.owner.restoreTrash(item.id, [])).rejects.toMatchObject({ code: "locked" });
+    expect(await exists("W/A/a.png")).toBe(false);
+    await lock(false);
+    await env.owner.restoreTrash(item.id, []);
+    expect(await exists("W/A/a.png")).toBe(true);
+  });
+});
+
 describe("S3 에 둔 첨부", { timeout: 60_000 }, () => {
   async function s3Vault(crypto?: (s3: S3Client) => Promise<S3Crypto>) {
     const fake = await startFakeS3();

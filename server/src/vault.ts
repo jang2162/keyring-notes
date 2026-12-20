@@ -558,6 +558,22 @@ export class Vault {
     if ((await this.lockedAround(target, false, listings, seen)).length) throw new ForbiddenError("locked", { path: step.path });
   }
 
+  /** 그 가운데 잠겨서 지울 수 없는 경로. batch 와 같은 판정을 지금 디스크로 한다 */
+  async lockedAmong(paths: string[]): Promise<Set<string>> {
+    const listings: Listings = new Map();
+    const seen = new Map<string, boolean>();
+    const out = new Set<string>();
+    for (const p of paths) {
+      try {
+        await this.checkLock({ path: p, leaves: true }, "agent", listings, seen);
+      } catch (e) {
+        if (!(e instanceof ForbiddenError)) throw e;
+        out.add(p);
+      }
+    }
+    return out;
+  }
+
   /**
    * 여러 연산을 하나의 커밋으로 적용한다. 하나라도 실패하면(충돌, 권한, 파일 오류, 커밋 오류)
    * 아무것도 바뀌지 않는다. 연산은 앞 연산의 결과 위에서 차례로 검사된다.

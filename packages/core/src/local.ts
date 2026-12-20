@@ -7,7 +7,7 @@ import { linkingDocs, rewriteLinks, type LinkRewriteContext } from "./links.js";
 import { ConflictError, ForbiddenError, NotFoundError, PathError } from "./errors.js";
 import { fromUtf8, sha256Hex, utf8 } from "./hash.js";
 import { analyze, anchorExists, parseFrontmatter, resolveLink, setTaskState, sourceRefs } from "./markdown.js";
-import { assertUnlocked, noteLocked, type LockStep } from "./noteLock.js";
+import { assertUnlocked, lockedBy, noteLocked, type LockStep } from "./noteLock.js";
 import { isMarkdown, normalizeFolder, normalizeVaultPath } from "./paths.js";
 import { hasAllTags, parseSearchQuery, searchHit } from "./search.js";
 import type { CommitInfo, DocMeta, LinkRow, SearchHit, TaskRow, TreeNode } from "./types.js";
@@ -719,10 +719,15 @@ export class LocalVault {
     const parents = new Set<string>();
     for (const s of steps) for (let i = s.path.lastIndexOf("/"); i > 0; i = s.path.lastIndexOf("/", i - 1)) parents.add(`${s.path.slice(0, i)}.md`);
     await this.refreshFiles(parents);
-    const locked = this.mdEntries()
+    const locked = this.lockedNotes();
+    if (locked.length) for (const s of steps) assertUnlocked(s, locked, "person");
+  }
+
+  /** 색인이 아는 잠긴 노트 */
+  private lockedNotes(): string[] {
+    return this.mdEntries()
       .filter((e) => e.meta!.locked)
       .map((e) => e.path);
-    if (locked.length) for (const s of steps) assertUnlocked(s, locked, "person");
   }
 
   /** 노트를 이 내용으로 쓰는 일(checkLocks 용) */
@@ -1330,9 +1335,12 @@ export class LocalVault {
 
   private unusedIn(use: AttachmentUse, folder: string): UnusedAttachment[] {
     const now = Date.now();
+    const locked = this.lockedNotes();
     const out: UnusedAttachment[] = [];
     for (const { path, size, mtime } of this.files.values()) {
       if (use.has(path) || !isCleanupCandidate({ path, size, mtime: Math.max(mtime, this.arrived.get(path) ?? mtime) }, { folder, now, wiki: this })) continue;
+      // 잠긴 노드의 것은 지울 수 없다
+      if (lockedBy(path, locked) !== null) continue;
       // 첨부는 변경 기록에 내용을 남기지 않는다
       out.push({ path, size, mtime, restorable: false });
     }
@@ -1358,8 +1366,19 @@ export class LocalVault {
       const kept: string[] = [];
       for (const f of new Map(files.map((x) => [x.path, x])).values()) {
         const cur = now.get(f.path);
-        if (cur && sameAttachment(cur, f)) await this.store.remove(f.path).catch(() => undefined);
-        if (!cur || !sameAttachment(cur, f) || (await this.store.read(f.path)) !== null) {
+        // 훑거나 앞의 것을 지우는 사이 다른 창이 잠갔을 수 있다
+        const free =
+          cur !== undefined &&
+          sameAttachment(cur, f) &&
+          (await this.checkLocks([{ path: f.path, leaves: true }]).then(
+            () => true,
+            (e) => {
+              if (e instanceof ForbiddenError) return false;
+              throw e;
+            },
+          ));
+        if (free) await this.store.remove(f.path).catch(() => undefined);
+        if (!free || (await this.store.read(f.path)) !== null) {
           kept.push(f.path);
           continue;
         }

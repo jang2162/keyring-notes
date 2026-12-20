@@ -47,7 +47,7 @@ export interface UnreadableFile {
 
 export interface UnusedDeleteResult {
   deleted: string[];
-  /** 그사이 쓰이게 됐거나 바뀌어 남긴 것 */
+  /** 그사이 쓰이게 됐거나 바뀌었거나 잠겨서 남긴 것 */
   kept: string[];
 }
 
