@@ -22,6 +22,7 @@
 - 탭 끌어 놓기(`Workspace.tsx` 의 `TAB_DRAG`)의 `JSON.parse` 에 `try` 가 없다.
 - 노트의 원시 HTML `<form>` 이 남아 누르면 현재 페이지로 제출된다.
 - `[TOC]` 가 있는 노트에서 4만 자가 넘는 한 줄에 `%%` 나 백틱이 수천 번 나오면 타자가 느려진다(16만 자에서 편집 한 번에 78~133ms). `packages/core/src/markdown.ts` 의 `commentSpans` 가 반복마다 줄 끝까지 다시 찾는다. 블록 ID 로 고치는 `edit_document` 도 편집마다 이것을 불러, 9만 6천 자 한 줄에 편집 500개면 서버가 약 28초 멈춘다.
+- 프런트매터에 `]` 같은 괄호가 수만 번 되풀이되면 YAML 파서가 길이의 제곱으로 느려져, 저장이 서버를 멈춘다(100KB 에 3.5~12.9초). `parseFrontmatter` 에 크기 한도를 두는 것을 검토한다.
 - `setAlign`(`web/src/tableModel.ts`)의 정규식이 공백 길이의 제곱으로 느려진다. 미리보기와 Live Preview 의 다른 정규식은 나쁜 입력으로 재지 않았다.
 - Live Preview 가 300줄이 넘는 프런트매터를 접지 않는다(`web/src/liveSyntax.ts`).
 - 주제(위키) 노드를 지울 때 확인 창의 하위 노트 수에 생성 문서가 들어간다.
