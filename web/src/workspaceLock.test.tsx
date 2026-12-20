@@ -98,6 +98,13 @@ function fakeServer(notes: Map<string, string>) {
         notes.set(path, content);
         return json({ path, hash: h(content) });
       }
+      if (pathname === "/api/node/delete") {
+        const { path, files } = body as { path: string; files: { path: string; baseHash: string }[] };
+        if (lockedBy(`${path}.md`, locked)) return json({ error: "forbidden", code: "locked", params: { path: `${path}.md` } }, 403);
+        if (files.some((f) => h(notes.get(f.path) ?? "") !== f.baseHash)) return json({ error: "conflict" }, 409);
+        for (const f of files) notes.delete(f.path);
+        return json({ deleted: files.map((f) => f.path) });
+      }
       if (pathname === "/api/file/state")
         return json({
           files: body.paths.map((path: string) => ({
@@ -377,6 +384,21 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
           expect(told()).toEqual([`Locked, so it cannot be changed: ${at}`]);
         },
       );
+
+  it.each([
+    [NOTE, NOTE],
+    ["W.md", NOTE],
+    ["W/a/하위.md", "W/a/하위.md"],
+  ])("지울지 묻는 사이 %s 가 잠기면 지우지 않고 잠겼다고 알린다", async (path, at) => {
+    server.notes.set("W/a/하위.md", "하위\n");
+    await start();
+    await menu();
+    await click(item("Delete"));
+    unheard(lock(path));
+    await click(document.querySelector<HTMLElement>(".ask-dialog button.on")!);
+    expect([server.notes.has(NOTE), server.notes.has("W/a/하위.md")]).toEqual([true, true]);
+    expect(told()).toEqual([`Locked, so it cannot be changed: ${at}`]);
+  });
 
   it("아이콘 고르는 창을 연 사이 잠기면 아이콘을 바꾸지 않는다", async () => {
     const text = "---\nicon: 🌱\n---\n본문\n";

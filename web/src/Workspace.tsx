@@ -105,6 +105,7 @@ import {
   sha256Hex,
   shiftDays,
   stripMd,
+  textLocked,
   templateDirFor,
   updateDailyTags,
   vaultText,
@@ -2555,8 +2556,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     } catch {
       return void toast(t("node.deleteUnknown"), { kind: "error" });
     }
-    const changed = () => {
-      toast(t("node.changedRetry"), { kind: "error" });
+    const changed = (locked?: string) => {
+      toast(locked ? t("error.locked", { path: locked }) : t("node.changedRetry"), { kind: "error" });
       // 다시 시도할 때는 지금 것을 보고 묻는다
       void refreshTree();
       void noteRefresh.current.refresh(null);
@@ -2570,7 +2571,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           const d = await api.read(p, { fresh: true });
           // 생성 문서(위키 index·log)는 트리에 있지만 파일이 아니다: 볼트가 지우지 않고, 되돌리기로 쓰면 이력·저장소에 실제 파일로 남는다
           if (d.generated) continue;
-          if (d.hash !== hash) return changed();
+          // 묻는 사이 잠긴 것도 글이 바뀐 것이다
+          if (d.hash !== hash) return changed(textLocked(d.content) ? p : undefined);
           saved.push({ path: p, content: d.content, hash });
         } else {
           const data = await api.readBytes(p);
