@@ -16,6 +16,17 @@ import { dailyLookup, isVaultSettingsPath, parseVaultSettings, vaultLanguage, VA
 import type { DailyLookup } from "./daily.js";
 import { moveNodePath, nodeFiles, noteTreeMeta, parentNode, workspaceOf } from "./nodes.js";
 import { vaultText, type VaultText } from "./vaultText.js";
+import {
+  AttachmentUse,
+  isCleanupCandidate,
+  isTextAttachment,
+  sameAttachment,
+  sortUnused,
+  type UnreadableFile,
+  type UnusedAttachment,
+  type UnusedDeleteResult,
+  type UnusedReport,
+} from "./unusedAttachments.js";
 import { inTrashScope, restoreTargets, trashHead, trashKey, trashOrder, TRASH_PAGE, type TrashItem, type TrashPage } from "./trash.js";
 
 export interface FileEntry {
@@ -134,6 +145,8 @@ export class LocalVault {
   private queue: Promise<unknown> = Promise.resolve();
   private listeners: ((paths: string[], source: ChangeSource) => void)[] = [];
   private opened = false;
+  /** 앱이 떠 있는 동안 밖에서 들어온 첨부와 그때 시각. 복사해 넣은 파일은 옛 수정 시각을 그대로 갖고 온다 */
+  private arrived = new Map<string, number>();
   author: string;
 
   constructor(
@@ -268,6 +281,7 @@ export class LocalVault {
       const md = isMarkdown(e.path);
       if (!md) {
         this.files.set(e.path, { ...e, md, hash: null });
+        if (this.opened) this.arrived.set(e.path, Date.now());
         if (cur) changed.push(e.path);
         continue;
       }
@@ -1232,6 +1246,92 @@ export class LocalVault {
       const changes = item.notes.map((p) => ({ path: targets.get(p)!, content: contents.get(p)! }));
       await this.apply(changes, this.author, this.text().commit.restoreDeleted(item.node ?? item.notes[0].replace(/\.md$/i, "")), "local");
       return { restored: item.notes.map((p) => [p, targets.get(p)!] as [string, string]), lost: item.lost };
+    });
+  }
+
+  // ── 안 쓰는 첨부 정리 ──
+
+  /** 볼트·휴지통의 글을 모두 훑는다. 잠금(exclusive) 안에서 부른다 */
+  private async attachmentUse(): Promise<{ use: AttachmentUse; unreadable: UnreadableFile[] }> {
+    await this.scan();
+    const use = new AttachmentUse(this.files.keys());
+    const unreadable: UnreadableFile[] = [];
+    let last = performance.now();
+    // 화면이 멈추지 않게 가끔 쉰다
+    const breathe = async () => {
+      if (performance.now() - last < 30) return;
+      await new Promise((r) => setTimeout(r));
+      last = performance.now();
+    };
+    const bytes = async (p: string) => {
+      const data = await this.store.read(p).catch(() => null);
+      try {
+        if (data === null) throw new Error("not read");
+        await use.addStream(() => [data], p, breathe);
+      } catch {
+        unreadable.push({ path: p, reason: "failed" });
+      }
+    };
+    for (const e of this.files.values()) {
+      // U+FFFD 는 UTF-8 로 풀지 못한 글자일 수 있다 — 원래 바이트로 다시 본다
+      if (e.content !== undefined && !e.content.includes("\ufffd")) use.add(e.content, e.path);
+      else if (e.md || isTextAttachment(e.path)) await bytes(e.path);
+      await breathe();
+    }
+    // 색인에 들지 못한 노트(읽기에 실패했거나 볼트 경로로 쓸 수 없는 이름)도 본다
+    for (const e of await this.store.list()) if (isMarkdown(e.path) && !this.files.has(e.path) && !this.isGenerated(e.path)) await bytes(e.path);
+    const taken = this.takenKeys();
+    for (const d of this.deletions()) {
+      for (const p of this.trashItem(d, "", taken)?.notes ?? []) {
+        use.addNotePath(p);
+        const content = await this.store.readMeta(objectName(d.deleted.get(p)!));
+        if (content !== null) use.add(content, p);
+        await breathe();
+      }
+    }
+    return { use, unreadable };
+  }
+
+  private unusedIn(use: AttachmentUse, folder: string): UnusedAttachment[] {
+    const now = Date.now();
+    const out: UnusedAttachment[] = [];
+    for (const { path, size, mtime } of this.files.values()) {
+      if (use.has(path) || !isCleanupCandidate({ path, size, mtime: Math.max(mtime, this.arrived.get(path) ?? mtime) }, { folder, now, wiki: this })) continue;
+      // 첨부는 변경 기록에 내용을 남기지 않는다
+      out.push({ path, size, mtime, restorable: false });
+    }
+    return sortUnused(out);
+  }
+
+  /** 어디에서도 쓰지 않는 첨부(unusedAttachments.ts). folder 를 주면 그 안의 것만 보이되 쓰는지는 볼트 전체에서 본다 */
+  unusedAttachments(opts: { folder?: string } = {}): Promise<UnusedReport> {
+    const folder = normalizeFolder(opts.folder);
+    return this.exclusive(async () => {
+      const { use, unreadable } = await this.attachmentUse();
+      return { checkedAt: new Date().toISOString(), folder: folder || null, items: unreadable.length ? [] : this.unusedIn(use, folder), unreadable };
+    });
+  }
+
+  /** 고른 첨부를 다시 판정하고 여전히 안 쓰는 것만 지운다. 판정과 삭제가 한 잠금 안이라 사이에 끼는 저장이 없다 */
+  deleteUnusedAttachments(files: UnusedAttachment[]): Promise<UnusedDeleteResult> {
+    return this.exclusive(async () => {
+      const { use, unreadable } = await this.attachmentUse();
+      if (unreadable.length) throw new ConflictError(null, "unused_unreadable", { path: unreadable[0].path });
+      const now = new Map(this.unusedIn(use, "").map((f) => [f.path, f]));
+      const deleted: string[] = [];
+      const kept: string[] = [];
+      for (const f of new Map(files.map((x) => [x.path, x])).values()) {
+        const cur = now.get(f.path);
+        if (cur && sameAttachment(cur, f)) await this.store.remove(f.path).catch(() => undefined);
+        if (!cur || !sameAttachment(cur, f) || (await this.store.read(f.path)) !== null) {
+          kept.push(f.path);
+          continue;
+        }
+        this.files.delete(f.path);
+        deleted.push(f.path);
+      }
+      this.emit(deleted, "local");
+      return { deleted, kept };
     });
   }
 

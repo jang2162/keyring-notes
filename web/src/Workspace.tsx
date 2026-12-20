@@ -4389,7 +4389,12 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           <LintPanel
             folders={flattenNodes(nodeTree).map((n) => n.path)}
             initialFolder={scope}
+            unsaved={() => dirtyPaths(docsRef.current).map((p) => docsRef.current[p].doc.draft)}
             onClose={() => setLintOpen(false)}
+            onChanged={() => {
+              vaultChanged();
+              void refreshTree();
+            }}
             onOpen={(p) => {
               setLintOpen(false);
               void open(p);

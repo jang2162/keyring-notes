@@ -419,6 +419,23 @@ button.on:not(.switch):disabled { background: var(--bg-soft); color: var(--muted
 .lint-group .count { color: var(--muted); font-weight: 400; }
 .lint-group ul { margin: 6px 0; padding-left: 18px; font-size: var(--fs-md); }
 .lint-group a { color: var(--accent); }
+.unused-head, .unused-bar, .unused-row { display: flex; align-items: center; gap: 10px; }
+.admin-body .unused-head h4 { flex: 1; margin: 0; }
+.unused > .meta { margin: 4px 0; }
+.unused-bar { position: sticky; top: -16px; z-index: 1; flex-wrap: wrap; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--border); }
+.unused-bar .meta { flex: 1; }
+.unused-bar label, .unused-pick { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.lint-group .unused-list { list-style: none; margin: 0; padding: 0; }
+.unused-list li { padding: 4px 0; border-bottom: 1px solid var(--border); content-visibility: auto; contain-intrinsic-size: auto 65px; }
+.unused-list li:last-child { border-bottom: none; }
+.unused .unused-thumb { width: 52px; height: 52px; }
+.unused-bar .danger:not(:disabled) { color: var(--danger); }
+.unused-name { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; border: none; background: none; padding: 4px 6px; border-radius: var(--radius); }
+.unused-name:hover { background: var(--hover); border: none; }
+.unused-name > span { max-width: 100%; }
+@media (pointer: coarse) { .unused-head button, .unused-bar button, .unused-bar label { min-height: 44px; } }
+.unused-unread { overflow-wrap: anywhere; }
+.unused .form-error p { margin: 6px 0 0; }
 .backlinks .broken { color: var(--danger); text-decoration: line-through; }
 .agent-actions .spacer { flex: 1; }
 .hook-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 10px; font-size: var(--fs-md); }

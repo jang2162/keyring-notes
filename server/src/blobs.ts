@@ -5,7 +5,7 @@ import path from "node:path";
 import { BLOB_INDEX_FILE } from "./git.js";
 import { isMarkdown } from "./paths.js";
 import { fileSha256, type S3Client } from "./s3.js";
-import { EncryptionError, isSealed, type CryptoProvider, type S3Crypto } from "./s3crypto.js";
+import { EncryptionError, isSealed, isSealedFile, type CryptoProvider, type S3Crypto } from "./s3crypto.js";
 import { serverText } from "./lang.js";
 import type { Vault } from "./vault.js";
 
@@ -81,6 +81,7 @@ export class BlobStore {
     this.vault.git.presetExcludes("blobs", Object.keys(this.index));
     this.vault.beforeCommit = (paths) => this.prepareCommit(paths);
     this.vault.blobSource = (sha) => this.fetch(sha).catch(() => null);
+    this.vault.blobFile = (sha, file) => this.fetchFile(sha, file);
   }
 
   private qualifies(rel: string, size: number) {
@@ -223,6 +224,20 @@ export class BlobStore {
       data = c.openBytes(data);
     }
     return hashContentHex(data) === sha ? data : null;
+  }
+
+  /** fetch 와 같은 것을 파일로 받는다(큰 첨부를 메모리에 올리지 않는다). 없거나 내용이 목록과 다르면 false */
+  private async fetchFile(sha: string, file: string): Promise<boolean> {
+    const c = this.crypto ? await this.crypto() : null;
+    const raw = `${file}.s3`;
+    const got = (c !== null && (await this.s3.download(this.sealedKey(c, sha), raw))) || (await this.s3.download(this.key(sha), raw));
+    if (!got) return false;
+    if (await isSealedFile(raw)) {
+      if (!c) throw new EncryptionError("attachment_encrypted");
+      await c.openFile(raw, file);
+      await rm(raw);
+    } else await rename(raw, file);
+    return (await fileSha256(file)) === sha;
   }
 
   status() {
