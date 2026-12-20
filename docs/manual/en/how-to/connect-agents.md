@@ -77,6 +77,7 @@ The tool list is in [Reference](../reference.md#mcp-tools). Agents can also read
 
 - **Pass the last hash when writing.** Send the `hash` from the last read as `base_hash` (`null` for a new note). If the note changed since, the write returns `conflict` with `current_hash`, and nothing is written. Read again, merge and retry.
 - **Read long notes in parts.** Call `read_outline` first, then `read_section` for the parts you need.
+- **Change long notes in parts.** `edit_document` replaces one piece of text or edits one section, so the agent does not send the whole note again. On a conflict, read only that section again and retry. See [Edit part of a note](../reference.md#edit-part-of-a-note).
 - **Change related notes together.** `batch_write` applies several operations in one commit, all or nothing.
 - **Expect review.** Writes into a review-target folder return `pending` until a person approves them. See [Review agent changes](review-agent-changes.md).
 

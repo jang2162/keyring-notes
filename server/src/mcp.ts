@@ -4,27 +4,45 @@ import { z } from "zod";
 import { LEVELS } from "./access.js";
 import type { Ingestor } from "./ingest.js";
 import type { ScopedVault } from "./scoped.js";
-import { errorMessage, translate } from "@keyring-notes/core";
+import { errorMessage, SECTION_ACTIONS, translate, type DocEdit } from "@keyring-notes/core";
 import { ConflictError, ForbiddenError, KeyedError, NotFoundError, type Op } from "./vault.js";
 import { PathError } from "./paths.js";
-import { agentText, type AgentLang } from "./agentText.js";
+import { agentText, type AgentLang, type AgentText } from "./agentText.js";
 import { APP_VERSION } from "./version.js";
 
 const hash = z.string().regex(/^[0-9a-f]{64}$/, "sha256 hex");
 
-const opSchema = z.discriminatedUnion("op", [
-  z.object({ op: z.literal("write"), path: z.string(), content: z.string(), base_hash: hash.nullable() }),
-  z.object({ op: z.literal("append"), path: z.string(), content: z.string(), base_hash: hash.nullable().optional() }),
-  z.object({ op: z.literal("delete"), path: z.string(), base_hash: hash }),
-  z.object({ op: z.literal("move"), from: z.string(), to: z.string(), base_hash: hash }),
-]);
+/** 편집 하나. 두 종류의 키를 섞으면 한쪽을 조용히 버리지 않고 거부한다(strict) */
+const editSchema = (T: AgentText) =>
+  z.union([
+    z.strictObject({ old_text: z.string().min(1).describe(T.params.oldText), new_text: z.string().describe(T.params.newText) }),
+    z.strictObject({
+      heading: z.string().describe(T.params.editHeading),
+      action: z.enum(SECTION_ACTIONS).describe(T.params.editAction),
+      content: z.string().optional().describe(T.params.editContent),
+    }),
+  ]);
+const editsSchema = (T: AgentText) => z.array(editSchema(T)).min(1).max(500);
 
-function toOp(o: z.infer<typeof opSchema>): Op {
+const toEdit = (e: z.infer<ReturnType<typeof editSchema>>): DocEdit => ("old_text" in e ? { oldText: e.old_text, newText: e.new_text } : e);
+
+const opSchema = (T: AgentText) =>
+  z.discriminatedUnion("op", [
+    z.object({ op: z.literal("write"), path: z.string(), content: z.string(), base_hash: hash.nullable() }),
+    z.object({ op: z.literal("append"), path: z.string(), content: z.string(), base_hash: hash.nullable().optional() }),
+    z.object({ op: z.literal("edit"), path: z.string(), edits: editsSchema(T), base_hash: hash }),
+    z.object({ op: z.literal("delete"), path: z.string(), base_hash: hash }),
+    z.object({ op: z.literal("move"), from: z.string(), to: z.string(), base_hash: hash }),
+  ]);
+
+function toOp(o: z.infer<ReturnType<typeof opSchema>>): Op {
   switch (o.op) {
     case "write":
       return { op: "write", path: o.path, content: o.content, baseHash: o.base_hash };
     case "append":
       return { op: "append", path: o.path, content: o.content, baseHash: o.base_hash };
+    case "edit":
+      return { op: "edit", path: o.path, edits: o.edits.map(toEdit), baseHash: o.base_hash };
     case "delete":
       return { op: "delete", path: o.path, baseHash: o.base_hash };
     case "move":
@@ -256,6 +274,16 @@ export function createMcpServer(scoped: ScopedVault, ingestor: Ingestor, lang: A
   );
 
   server.registerTool(
+    "edit_document",
+    {
+      description: T.tools.edit_document,
+      inputSchema: { path: z.string(), base_hash: hash, edits: editsSchema(T) },
+      annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    ({ path, base_hash, edits }) => run(() => scoped.edit(path, edits.map(toEdit), base_hash).then(stripContent)),
+  );
+
+  server.registerTool(
     "append_document",
     {
       description: T.tools.append_document,
@@ -291,7 +319,7 @@ export function createMcpServer(scoped: ScopedVault, ingestor: Ingestor, lang: A
       description: T.tools.batch_write,
       inputSchema: {
         message: z.string().optional().describe(T.params.message),
-        operations: z.array(opSchema).min(1).max(500),
+        operations: z.array(opSchema(T)).min(1).max(500),
         update_links: z.boolean().optional().describe(T.params.updateLinks),
       },
       annotations: { destructiveHint: true, openWorldHint: false },
