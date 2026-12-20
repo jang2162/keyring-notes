@@ -108,11 +108,32 @@ const AROUND = [
 ];
 const OLD = ["W/참고.md", "W/하위/메모.md", "W/그림.png"];
 
-export function fuzzCase(next: () => number): FuzzCase {
+/** 유니코드 전체에서 글자 하나(짝 없는 대리 문자와 경로에 못 쓰는 제어 글자는 빼고) */
+function anyChar(next: () => number): string {
+  for (;;) {
+    // 절반은 기호와 보이지 않는 글자가 모인 앞쪽에서
+    const r = next();
+    const code = Math.floor(next() * (r < 0.3 ? 0x250 : r < 0.5 ? 0x3100 : r < 0.6 ? 0x10000 : 0x110000));
+    if (code >= 0xa0 ? code < 0xd800 || code > 0xdfff : code >= 0x20 && code < 0x7f) return String.fromCodePoint(code);
+  }
+}
+
+/** 잠긴 노트에 쓰는 재료: 유니코드 전체의 글자, 문법 토막, 허용한 글자를 섞은 이름 */
+export function lockedFuzzCase(next: () => number): FuzzCase {
+  const allowed = ["가", "b", "1", " ", "새 이름", "(1차)", "_", "-", ",", ".", "é", "👍🏽", "שלום", "한"];
+  return fuzzCase(next, () => {
+    const r = next();
+    return r < 0.25 ? anyChar(next) : r < 0.35 ? TRICKS[Math.floor(next() * TRICKS.length)] : allowed[Math.floor(next() * allowed.length)];
+  });
+}
+
+/** part: 이름의 토막 하나(주지 않으면 특수 글자와 문법 토막을 섞는다) */
+export function fuzzCase(next: () => number, part?: () => string): FuzzCase {
   const pick = <T>(xs: readonly T[]) => xs[Math.floor(next() * xs.length)];
   const name = () => {
     let s = "";
-    for (let n = 1 + Math.floor(next() * 5); n > 0; n--) s += next() < 0.45 ? pick(SPECIAL) : next() < 0.5 ? pick(TRICKS) : pick(["가", "b", "새 이름", "1"]);
+    for (let n = 1 + Math.floor(next() * 5); n > 0; n--)
+      s += part ? part() : next() < 0.45 ? pick(SPECIAL) : next() < 0.5 ? pick(TRICKS) : pick(["가", "b", "새 이름", "1"]);
     return s.replace(/\//g, "").replace(/^[.\s]+|[.\s]+$/g, "") || "새";
   };
   const moves: [string, string][] = [];
@@ -165,7 +186,8 @@ export function fuzzCase(next: () => number): FuzzCase {
 
 export const NOTE = "W/노트.md";
 
-const WIKI = /(!?)\[\[([^\]\n|#]*)((?:#[^\]\n|]*)?)((?:\|[^\]\n]*)?)\]\]/g;
+/** 미리보기처럼 처음 나오는 `]]` 까지. 이름에 `]` 하나가 들어도 링크다 */
+const WIKI = /(!?)\[\[((?:(?!\[\[|\]\])[^\n|#])*)((?:#(?:(?!\[\[|\]\])[^\n|])*)?)((?:\|(?:(?!\[\[|\]\])[^\n])*)?)\]\]/g;
 const MD = /(!?\[(?:[^\]\\\n]|\\.)*\]\()(<[^>\n]*>|[^)\s]+)((?:\s+(?:"[^"\n]*"|'[^'\n]*'))?)\)/g;
 const FRONT = /^---\n([\s\S]*?)\n---\n/;
 

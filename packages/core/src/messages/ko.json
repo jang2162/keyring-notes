@@ -896,6 +896,8 @@
   "links.citedBy": "이 노트를 출처로 인용한 페이지 {count}",
   "links.fixed": "링크 {count}곳을 고쳤습니다.",
   "links.fixedIn": "링크 {count}곳을 고쳤습니다(다른 노트 {docs}개).",
+  "links.left": "노트 {count}개에는 옛 이름의 링크가 남았습니다({names}).",
+  "links.leftMore": "노트 {count}개에는 옛 이름의 링크가 남았습니다({names} 등).",
   "links.linkAll": "모두 링크로",
   "links.linkOne": "링크로",
   "links.linkOneTip": "{line}번째 줄의 \"{text}\"를 [[{target}]] 링크로",

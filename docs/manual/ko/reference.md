@@ -102,7 +102,7 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | `my_proposals` | 내가 올린 변경 제안의 처리 결과 |
 | `write_document` / `append_document` | 쓰기 / 끝에 덧붙이기 |
 | `edit_document` | 있는 노트의 일부만 고치기. 나머지는 보내지 않아도 됩니다. `write` 권한이 필요합니다. [노트 일부만 고치기](#노트-일부만-고치기)를 보세요 |
-| `move_document` / `delete_document` | 옮기기 / 지우기. 옮기면 이 노트를 가리키는 링크를 같은 커밋에서 고칩니다(`update_links: false` 로 끔). 결과에 `linksUpdated` 와 `linkCount` 가 붙습니다 |
+| `move_document` / `delete_document` | 옮기기 / 지우기. 옮기면 이 노트를 가리키는 링크를 같은 커밋에서 고칩니다(`update_links: false` 로 끔). 결과에 `linksUpdated`, `linkCount`, `linksLeft`(옛 이름의 링크가 남은 노트)가 붙습니다 |
 | `batch_write` | 쓰기·일부 고치기·덧붙이기·지우기·옮기기 여럿을 한 커밋으로. 하나라도 실패하면 아무것도 반영하지 않습니다. 옮기기는 링크도 고칩니다(`update_links`) |
 | `issue_token` | `name` 과 `rules` 로 토큰 `<내 이름>-<name>` 을 발급(`issue` 필요). `{name, token, mcp}` 를 한 번만 돌려줍니다. [하위 토큰](#하위-토큰)을 보세요 |
 | `list_issued_tokens` | 내가 발급한 하위 토큰. `{name, rules, createdAt, lastUsed}` 의 배열이고 토큰 값은 없습니다 |
@@ -193,8 +193,8 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | POST | `/api/append` | `{path, content, baseHash?}` | 끝에 덧붙이기 |
 | POST | `/api/edit` | `{path, baseHash, edits: [...]}` | 노트 일부만 고치기([노트 일부만 고치기](#노트-일부만-고치기)). 편집은 `{oldText, newText}` 또는 `{heading, action, content?}`. `write` 권한이 필요합니다. 노트가 없으면 404 → 노트, `changed[{startLine, endLine}]` |
 | DELETE | `/api/file` | `{path, baseHash}` | 지우기(첨부 포함). 첨부의 `baseHash` 는 바이트의 sha256 |
-| POST | `/api/move` | `{from, to, baseHash, updateLinks?}` | 노트·첨부 옮기기·이름 바꾸기. 링크는 기본으로 고칩니다 → `linksUpdated`(고친 노트), `linkCount` |
-| POST | `/api/move` | `{from, to, node: true, updateLinks?}` | 노드 옮기기·이름 바꾸기: `A.md` 와 `A/` 안 전체를 한 커밋으로 → `moved[[from, to]]`, `linksUpdated`, `linkCount` |
+| POST | `/api/move` | `{from, to, baseHash, updateLinks?}` | 노트·첨부 옮기기·이름 바꾸기. 링크는 기본으로 고칩니다 → `linksUpdated`(고친 노트), `linkCount`, `linksLeft`(새 이름을 안전하게 적을 수 없어 옛 이름의 링크가 남은 노트) |
+| POST | `/api/move` | `{from, to, node: true, updateLinks?}` | 노드 옮기기·이름 바꾸기: `A.md` 와 `A/` 안 전체를 한 커밋으로 → `moved[[from, to]]`, `linksUpdated`, `linkCount`, `linksLeft` |
 | POST | `/api/node/delete` | `{path, files[{path, baseHash}]}` | 노드를 하위째 한 커밋으로 지우기. 클라이언트가 본 파일 목록·해시와 다르면 409 |
 | GET | `/api/node/zip?path=` | | 노드를 ZIP 파일로 받기: 노트와 그 아래 전체, 그리고 그 노트들이 링크하거나 임베드한 볼트 다른 곳의 첨부. 파일 이름은 볼트 경로입니다. 읽을 수 있는 것만 들어갑니다. 볼 수 없는 노드면 404 |
 | POST | `/api/batch` | `{message?, operations: [{op, ...}], updateLinks?}` | 일괄 쓰기. `op` 는 `write`, `edit`(`edits` 는 `/api/edit` 와 같음), `append`, `delete`, `move`, `put`(`data` 는 base64, `baseHash` 를 주면 있는 첨부의 내용 교체). 같은 일괄 쓰기의 연쇄 이동(A→B→C)은 합쳐서 링크를 고칩니다. `files` 에는 실제로 바뀐 파일만 |

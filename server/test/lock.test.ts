@@ -281,23 +281,72 @@ describe("잠긴 노트: 에이전트의 모든 길", () => {
     const note = (src: string, wiki: string, url: string) =>
       `---\nsources: ${src}\nlocked: !!bool true\n---\n앞 [[${wiki}]] 중요한 글 [글](<${url}>) 뒤 %% 비밀 %%\n`;
     const free = "업무/자유.md";
-    /** [새 이름, 출처, 위키링크, 마크다운 링크] — 안전하게 적을 수 없는 것은 옛 이름 그대로다 */
+    /** [새 이름, 출처, 위키링크, 마크다운 링크] — 허용한 글자로 적을 수 없는 것은 옛 이름 그대로다 */
     const cases: [string, string, string, string][] = [
       ["업무/자유]]. 넣은 글 [[끝.md", "업무/자유.md", "업무/자유", "자유%5D%5D. 넣은 글 %5B%5B끝.md"],
-      ['업무/자유> "t") 넣은 글 [x](<끝.md', "업무/자유.md", "업무/자유", "자유%3E %22t%22) 넣은 글 %5Bx%5D(%3C끝.md"],
+      ['업무/자유> "t") 넣은 글 [x](<끝.md', "업무/자유.md", "업무/자유", "자유.md"],
       ["업무/자유%%.md", "업무/자유.md", "업무/자유", "자유%25%25.md"],
       ["업무/자유|승인됨.md", "업무/자유.md", "업무/자유", "자유%7C승인됨.md"],
-      ["업무/b: {x.md", '"업무/b: {x.md"', "업무/b: {x", "./b%3A %7Bx.md"],
-      ["업무/<script x>.md", "업무/<script x>.md", "업무/자유", "%3Cscript x%3E.md"],
+      ["업무/b: {x.md", "업무/자유.md", "업무/자유", "./b%3A %7Bx.md"],
+      ["업무/<script x>.md", "업무/자유.md", "업무/자유", "%3Cscript x%3E.md"],
+      ["업무/자유\u202E.md", "업무/자유.md", "업무/자유", "자유%E2%80%AE.md"],
+      ["업무/자\u2028유.md", "업무/자유.md", "업무/자유", "자%E2%80%A8유.md"],
+      ["업무/자유&lt;b.md", "업무/자유.md", "업무/자유", "자유%26lt%3Bb.md"],
     ];
-    for (const [to, ...expected] of cases) {
+    for (const [i, [to, ...expected]] of cases.entries()) {
       await device.batch([{ op: "write", path: A, content: note(free, "업무/자유", "자유.md"), baseHash: await hash(A) }]);
-      const res = await rest("POST", "/api/move", { from: free, to, baseHash: await hash(free) });
-      expect(res.status, to).toBe(200);
+      const res =
+        i % 2
+          ? await mcp("move_document", { from: free, to, base_hash: await hash(free) })
+          : await rest("POST", "/api/move", { from: free, to, baseHash: await hash(free) });
+      expect(res.data.linksLeft, to).toEqual([A]);
       expect(withoutEdited((await disk(A))!), to).toBe(note(...(expected as [string, string, string])));
       expect(await code(agent.batch([{ op: "append", path: A, content: "x" }])), to).toBe("locked");
       await device.batch([{ op: "move", from: to, to: free, baseHash: await hash(to) }]);
     }
+  });
+
+  it("잠겼는지는 상위까지, 이 묶음이 끝난 뒤의 상태로 본다", async () => {
+    const free = "업무/자유.md";
+    const to = "업무/R&D.md";
+    const text = "[[업무/자유]]\n";
+    for (const p of ["업무/묶음.md", "업무/묶음/속.md", "업무/밖.md"]) await owner.write(p, text, null);
+    const body = async (p: string) => withoutEdited((await disk(p))!);
+    // 같은 묶음에서 상위를 잠그고, 다른 노트를 그 아래로 옮긴다
+    const r = await owner.batch([
+      { op: "write", path: "업무/묶음.md", content: LOCKED + text, baseHash: await hash("업무/묶음.md") },
+      { op: "move", from: "업무/밖.md", to: "업무/묶음/밖.md", baseHash: await hash("업무/밖.md") },
+      { op: "move", from: free, to, baseHash: await hash(free) },
+    ]);
+    const under = ["업무/묶음.md", "업무/묶음/밖.md", "업무/묶음/속.md"];
+    expect(r.linksLeft.sort()).toEqual([A, ...under]);
+    expect([await body(under[0]), await body(under[1]), await body(under[2])]).toEqual([LOCKED + text, text, text]);
+    await owner.move(to, free, await hash(to));
+    // 같은 묶음에서 풀면 잠그지 않은 노트다
+    const back = await owner.batch([
+      { op: "write", path: "업무/묶음.md", content: text, baseHash: await hash("업무/묶음.md") },
+      { op: "move", from: free, to, baseHash: await hash(free) },
+    ]);
+    expect(back.linksLeft).toEqual([A]);
+    expect([await body(under[0]), await body(under[2])]).toEqual(["[[R&D]]\n", "[[R&D]]\n"].map((s) => s.replace("R&D", "업무/R&D")));
+  });
+
+  it("링크가 남은 노트 가운데 숨긴 노트와 고칠 수 없는 노트는 알리지 않는다", async () => {
+    await owner.batch([
+      { op: "write", path: "업무/비밀.md", content: LOCKED + "[[업무/자유]]\n", baseHash: null },
+      { op: "write", path: "업무/읽기.md", content: LOCKED + "[[업무/자유]]\n", baseHash: null },
+    ]);
+    const partial = new ScopedVault(vault, agentPrincipal("부분", { 업무: "delete", "업무/비밀": "hidden", "업무/읽기": "read" }), index, undefined, review);
+    expect((await partial.move("업무/자유.md", "업무/R&D.md", await hash("업무/자유.md"))).linksLeft).toEqual([A]);
+    const back = await owner.move("업무/R&D.md", "업무/자유.md", await hash("업무/R&D.md"));
+    expect(back.linksLeft).toEqual([]);
+    expect((await owner.move("업무/자유.md", "업무/R&D.md", await hash("업무/자유.md"))).linksLeft.sort()).toEqual([A, "업무/비밀.md", "업무/읽기.md"].sort());
+    // 검토를 거치는 볼트에서도 같다(이동은 먼저 미리 돌려 본다)
+    config.update((c) => {
+      c.reviewPaths = ["개인"];
+    });
+    await owner.move("업무/R&D.md", "업무/자유.md", await hash("업무/R&D.md"));
+    expect((await partial.move("업무/자유.md", "업무/R&D.md", await hash("업무/자유.md"))).linksLeft).toEqual([A]);
   });
 
   it("거부 메시지에 잠근 상위 노드의 이름이 없다", async () => {

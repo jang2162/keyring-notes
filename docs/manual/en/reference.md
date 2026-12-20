@@ -101,7 +101,7 @@ Tool descriptions and error text follow the server's **Agent language** setting 
 | `my_proposals` | Results of the change proposals you submitted |
 | `write_document` / `append_document` | Write / append to the end |
 | `edit_document` | Change parts of an existing note without sending the rest. Needs `write`. See [Edit part of a note](#edit-part-of-a-note) |
-| `move_document` / `delete_document` | Move / delete. Moving updates links to the note in the same commit (turn off with `update_links: false`). Results include `linksUpdated` and `linkCount` |
+| `move_document` / `delete_document` | Move / delete. Moving updates links to the note in the same commit (turn off with `update_links: false`). Results include `linksUpdated`, `linkCount` and `linksLeft` (notes that still have links to the old name) |
 | `batch_write` | Several write, edit, append, delete and move operations in one commit. If any fails, none is applied. Moves update links too (`update_links`) |
 | `issue_token` | Issue a token `<your name>-<name>` with `name` and `rules` (needs `issue`). Returns `{name, token, mcp}` once. See [Issued tokens](#issued-tokens) |
 | `list_issued_tokens` | Your issued tokens, as an array of `{name, rules, createdAt, lastUsed}`. No token values |
@@ -192,8 +192,8 @@ The result has the new `hash` and `changed`, the line ranges that changed (`[{st
 | POST | `/api/append` | `{path, content, baseHash?}` | Append to the end |
 | POST | `/api/edit` | `{path, baseHash, edits: [...]}` | Edit part of a note, as in [Edit part of a note](#edit-part-of-a-note). An edit is `{oldText, newText}` or `{heading, action, content?}`. Needs `write`. 404 if the note is missing → the note, `changed[{startLine, endLine}]` |
 | DELETE | `/api/file` | `{path, baseHash}` | Delete, attachments included. For attachments `baseHash` is the sha256 of the bytes |
-| POST | `/api/move` | `{from, to, baseHash, updateLinks?}` | Move or rename a note or attachment. Links update by default → `linksUpdated` (updated notes), `linkCount` |
-| POST | `/api/move` | `{from, to, node: true, updateLinks?}` | Move or rename a node: `A.md` and everything in `A/` in one commit → `moved[[from, to]]`, `linksUpdated`, `linkCount` |
+| POST | `/api/move` | `{from, to, baseHash, updateLinks?}` | Move or rename a note or attachment. Links update by default → `linksUpdated` (updated notes), `linkCount`, `linksLeft` (notes that still have links to the old name because the new one can't be written there safely) |
+| POST | `/api/move` | `{from, to, node: true, updateLinks?}` | Move or rename a node: `A.md` and everything in `A/` in one commit → `moved[[from, to]]`, `linksUpdated`, `linkCount`, `linksLeft` |
 | POST | `/api/node/delete` | `{path, files[{path, baseHash}]}` | Delete a node with its children in one commit. 409 if the files differ from the list and hashes the client saw |
 | GET | `/api/node/zip?path=` | | Download a node as a ZIP file: the note, everything under it, and the attachments its notes link to or embed elsewhere in the vault. Entry names are vault paths. Only what you can read is included. 404 for a node you can't see |
 | POST | `/api/batch` | `{message?, operations: [{op, ...}], updateLinks?}` | Batch write. `op` is `write`, `edit` (`edits` as in `/api/edit`), `append`, `delete`, `move` or `put` (`data` in base64; with `baseHash` it replaces an existing attachment). Chained moves (A→B→C) in one batch are combined for link updates. `files` lists only files that changed |

@@ -714,19 +714,22 @@ export class ScopedVault {
         // 이동이면 링크 갱신으로 바뀌는 문서까지 보고 검토 대상인지 정한다(그래서 이동은 늘 먼저 dry run)
         const dry = await this.vault.batch(ops, this.author, { message, guard, dryRun: true, links, edited, lock, nodes });
         if (this.review.needsReview([...touched, ...dry.files.map((f) => f.path)])) {
-          if (!dry.preview || dry.preview.length === 0) return { rev: null, files: dry.files, linksUpdated: [], linkCount: 0 };
+          if (!dry.preview || dry.preview.length === 0) return { rev: null, files: dry.files, linksUpdated: [], linkCount: 0, linksLeft: dry.linksLeft };
           const proposal = await this.review.create(this.author, ops, message, dry.preview, { enabled: links.enabled !== false, paths: dry.linksUpdated });
           return {
             rev: null,
             files: dry.files,
             linksUpdated: dry.linksUpdated,
             linkCount: dry.linkCount,
+            linksLeft: dry.linksLeft,
             preview: dry.preview,
             pending: { proposal: proposal.id, message: translate(this.agentLang, "server.review_pending") },
           };
         }
         // 검토 대상이 아니면 바로 적용하되, 링크 갱신은 방금 본 문서로만(그 사이 검토 대상 문서가 끼어들지 않게)
-        return this.vault.batch(ops, this.author, { message, guard, links: { ...links, only: new Set(dry.linksUpdated) }, edited, lock, nodes });
+        const only = new Set(dry.linksUpdated);
+        const res = await this.vault.batch(ops, this.author, { message, guard, links: { ...links, only }, edited, lock, nodes });
+        return { ...res, linksLeft: [...new Set([...dry.linksLeft, ...res.linksLeft])] };
       }
     }
     // 자동 저장 묶기는 사람(소유자)의 웹 편집에만: 에이전트 쓰기는 하나하나 이력에 남긴다
@@ -747,7 +750,7 @@ export class ScopedVault {
   private async single(
     op: Op,
     opts: { updateLinks?: boolean; coalesce?: boolean } = {},
-  ): Promise<Doc & { rev: string | null; pending?: PendingInfo; linksUpdated: string[]; linkCount: number; changed?: LineRange[] }> {
+  ): Promise<Doc & { rev: string | null; pending?: PendingInfo; linksUpdated: string[]; linkCount: number; linksLeft: string[]; changed?: LineRange[] }> {
     if (op.op === "put") throw new PathError("put_batch_only");
     const res = await this.batch([op], undefined, opts);
     const target = normalizeVaultPath(op.op === "move" ? op.to : op.path);
@@ -763,6 +766,7 @@ export class ScopedVault {
         pending: res.pending,
         linksUpdated: res.linksUpdated,
         linkCount: res.linkCount,
+        linksLeft: res.linksLeft,
       };
     }
     if (!isMarkdown(target)) {
@@ -774,10 +778,11 @@ export class ScopedVault {
         rev: res.rev,
         linksUpdated: res.linksUpdated,
         linkCount: res.linkCount,
+        linksLeft: res.linksLeft,
       };
     }
     const doc = await this.vault.read(target);
-    return { ...doc, ...changed, rev: res.rev, linksUpdated: res.linksUpdated, linkCount: res.linkCount };
+    return { ...doc, ...changed, rev: res.rev, linksUpdated: res.linksUpdated, linkCount: res.linkCount, linksLeft: res.linksLeft };
   }
 
   /** coalesce: 자동 저장. 같은 문서를 잇달아 저장하면 직전 커밋에 합친다(소유자만, Vault.COALESCE_WINDOW_MS 안) */
@@ -794,7 +799,7 @@ export class ScopedVault {
     return this.single({ op: "edit", path, edits, baseHash });
   }
 
-  /** 이동·이름 바꾸기. updateLinks(기본 켬)면 이 문서를 가리키던 링크를 같은 커밋에서 고친다(linksUpdated). */
+  /** 이동·이름 바꾸기. updateLinks(기본 켬)면 이 문서를 가리키던 링크를 같은 커밋에서 고친다(linksUpdated, 못 고친 노트는 linksLeft). */
   move(from: string, to: string, baseHash: string, opts: { updateLinks?: boolean } = {}) {
     return this.single({ op: "move", from, to, baseHash }, opts);
   }

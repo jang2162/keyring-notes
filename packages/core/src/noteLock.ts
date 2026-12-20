@@ -46,7 +46,7 @@ function blockLines(content: string) {
 
 /** YAML 로 읽지 않고 글자로 찾은 맨 위 수준의 locked 줄들 [from, to)(딸린 들여쓴 줄 포함)과 그 값 */
 function lockedLines(yaml: string[]): { from: number; to: number; value: string }[] {
-  const top = Math.min(...yaml.filter(solid).map(indentOf));
+  const top = yaml.reduce((n, l) => (solid(l) ? Math.min(n, indentOf(l)) : n), Infinity);
   const out: { from: number; to: number; value: string }[] = [];
   for (let i = 0; i < yaml.length; i++) {
     const m = indentOf(yaml[i]) === top ? LOCKED_LINE.exec(yaml[i].replace(/\r?\n$/, "")) : null;

@@ -8,6 +8,7 @@ import {
   assertUnlocked,
   chainMoves,
   dailyLookup,
+  lockedBy,
   noteLocked,
   parseVaultSettings,
   rewriteLinks,
@@ -132,6 +133,8 @@ export interface BatchResult {
   /** 이동 때 링크를 고친 문서(이동한 문서 자신 포함)와 고친 링크 수 */
   linksUpdated: string[];
   linkCount: number;
+  /** 고쳐야 하지만 새 이름을 안전하게 적을 수 없어 옛 이름의 링크가 남은 노트 */
+  linksLeft: string[];
   /** dryRun일 때: 실제로 바뀔 파일별 전후 내용 */
   preview?: FilePreview[];
 }
@@ -584,17 +587,22 @@ export class Vault {
   private async checkLock(step: LockStep, role: LockRole, cache: LockCache): Promise<void> {
     if (role === "device") return;
     assertUnlocked(step, await this.lockedAround(step.path, step.leaves === true, cache), role);
+    const target = await this.realRel(step.path);
+    if (foldPath(target) === foldPath(step.path)) return;
+    if ((await this.lockedAround(target, false, cache)).length) throw new ForbiddenError("locked", { path: step.path });
+  }
+
+  /** 심볼릭 링크를 따라간 볼트 안의 경로 */
+  private async realRel(rel: string): Promise<string> {
     // 아직 없는 파일이면 있는 가장 가까운 상위까지 실제 경로를 따라간다
     let real: string | null = null;
-    for (let at = step.path, rest = ""; real === null && at !== "."; rest = path.posix.join(path.posix.basename(at), rest), at = path.posix.dirname(at)) {
+    for (let at = rel, rest = ""; real === null && at !== "."; rest = path.posix.join(path.posix.basename(at), rest), at = path.posix.dirname(at)) {
       real = await realpath(path.join(this.root, at)).then(
         (r) => path.join(r, rest),
         () => null,
       );
     }
-    const target = real === null ? step.path : path.relative(this.realRoot, real).split(path.sep).join("/");
-    if (foldPath(target) === foldPath(step.path)) return;
-    if ((await this.lockedAround(target, false, cache)).length) throw new ForbiddenError("locked", { path: step.path });
+    return real === null ? rel : path.relative(this.realRoot, real).split(path.sep).join("/");
   }
 
   /** 그 가운데 잠겨서 지울 수 없는 경로. batch 와 같은 판정을 지금 디스크로 한다 */
@@ -801,6 +809,7 @@ export class Vault {
       // 1-2) 이동한 문서를 가리키던 링크를 고친다(모든 연산을 적용한 가상 상태 위에서)
       const linksUpdated: string[] = [];
       let linkCount = 0;
+      const linksLeft: string[] = [];
       const relinkListings: Listings = new Map();
       const moves = chainMoves(moveList);
       if (moves.size > 0 && opts.links?.enabled !== false) {
@@ -813,15 +822,22 @@ export class Vault {
         }
         const ctx = { moves, before, after: [...after], fullPaths: opts.links?.fullPaths, daily: this.daily() };
         const origin = new Map([...moves].map(([from, to]) => [to, from]));
+        // 잠긴 노트에는 허용한 글자만 적는다. 거부하는 판정(checkLock)과 달리 이 묶음이 끝난 뒤의 상태로 본다
+        const inBatch = [...slots].filter(([rel, s]) => s.content !== null && noteLocked(rel, s.content)).map(([rel]) => rel);
+        const lockedAfter = async (rel: string) => {
+          for (const at of new Set([rel, await this.realRel(rel)]))
+            if (lockedBy(at, [...(await this.lockedAround(at, false, locks)).filter((note) => !slots.has(note)), ...inBatch]) !== null) return true;
+          return false;
+        };
         for (const rel of [...after].sort()) {
           if (!isMarkdown(rel) || this.readOnly(rel)) continue;
           if (opts.links?.only && !opts.links.only.has(rel)) continue;
           const existing = slots.get(rel);
           const content = existing ? existing.content : ((await this.readBuffer(path.join(this.root, rel)))?.toString("utf8") ?? null);
           if (content === null) continue;
-          const r = rewriteLinks(content, origin.get(rel) ?? rel, rel, ctx);
-          // rewriteLinks 는 링크의 대상만 바꾼다. 그래도 잠금이 달라졌으면 이 노트는 고치지 않는다
-          if (!r || !sameLock(content, r.content)) continue;
+          let r = rewriteLinks(content, origin.get(rel) ?? rel, rel, ctx);
+          if (r && (await lockedAfter(rel))) r = rewriteLinks(content, origin.get(rel) ?? rel, rel, ctx, true);
+          if (!r) continue;
           // 이동 대상 문서는 이미 create 검사를 받았다. 나머지는 고칠 권한이 없으면 조용히 건너뛴다.
           if (!origin.has(rel)) {
             try {
@@ -830,6 +846,10 @@ export class Vault {
               continue;
             }
           }
+          // rewriteLinks 는 링크의 대상만 바꾼다. 그래도 잠금이 달라졌으면 이 노트는 고치지 않는다
+          const same = sameLock(content, r.content);
+          if (r.left || !same) linksLeft.push(rel);
+          if (!r.count || !same) continue;
           if (!existing) resolvedAbs.set(rel, (await this.resolve(rel, relinkListings)).abs);
           const target = await slot(rel);
           // 링크 고치기는 줄 안에서만 일어나 줄 번호가 그대로다
@@ -868,9 +888,9 @@ export class Vault {
             binary,
           };
         });
-        return { rev: null, files, preview, linksUpdated, linkCount };
+        return { rev: null, files, preview, linksUpdated, linkCount, linksLeft };
       }
-      if (changed.length === 0) return { rev: null, files, linksUpdated, linkCount };
+      if (changed.length === 0) return { rev: null, files, linksUpdated, linkCount, linksLeft };
 
       // 2) 적용: 실패하면 원래 바이트로 되돌린다.
       const written: [string, Slot][] = [];
@@ -907,7 +927,7 @@ export class Vault {
             console.error(serverText("server.log.change_listener_failed"), err);
           }
         }
-        return { rev, files, linksUpdated, linkCount };
+        return { rev, files, linksUpdated, linkCount, linksLeft };
       } catch (e) {
         for (const [, s] of written.reverse()) {
           try {

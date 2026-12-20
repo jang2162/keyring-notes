@@ -133,6 +133,13 @@ function score(terms: string[], title: string, path: string, body: string): numb
   return s;
 }
 
+/** 이 경로들의 상위 노드마다 그 노트 */
+function nodeNotesAbove(paths: string[]): Set<string> {
+  const out = new Set<string>();
+  for (const p of paths) for (let i = p.lastIndexOf("/"); i > 0; i = p.lastIndexOf("/", i - 1)) out.add(`${p.slice(0, i)}.md`);
+  return out;
+}
+
 /**
  * 로컬 우선 볼트: 기기의 마크다운 파일이 원본이고, 서버 없이 읽기·쓰기·검색·위젯·이력이 모두 된다.
  * 색인은 메모리에 두고(열 때 전체를 읽는다), 쓰기는 서버처럼 baseHash가 맞을 때만 한다.
@@ -769,9 +776,7 @@ export class LocalVault {
    * 다른 창이 방금 잠갔을 수 있어 상위 노드의 노트를 저장소에서 다시 본다
    */
   private async checkLocks(steps: LockStep[]) {
-    const parents = new Set<string>();
-    for (const s of steps) for (let i = s.path.lastIndexOf("/"); i > 0; i = s.path.lastIndexOf("/", i - 1)) parents.add(`${s.path.slice(0, i)}.md`);
-    await this.refreshFiles(parents);
+    await this.refreshFiles(nodeNotesAbove(steps.map((s) => s.path)));
     const locked = this.lockedNotes();
     if (locked.length) for (const s of steps) assertUnlocked(s, locked, "person");
   }
@@ -901,19 +906,20 @@ export class LocalVault {
 
   /**
    * 이동·이름 바꾸기(문서·첨부). updateLinks(기본 켬)면 이 파일을 가리키던 링크(다른 문서와 이 문서 자신의 상대 링크)를
-   * 같은 기록 안에서 함께 고친다. linksUpdated: 링크를 고친 문서(이동한 문서 포함), linkCount: 고친 링크 수.
+   * 같은 기록 안에서 함께 고친다. linksUpdated: 링크를 고친 문서(이동한 문서 포함), linkCount: 고친 링크 수,
+   * linksLeft: 새 이름을 안전하게 적을 수 없어 옛 이름의 링크가 남은 문서.
    */
   async move(
     fromInput: string,
     toInput: string,
     baseHash: string,
     opts: { updateLinks?: boolean } = {},
-  ): Promise<LocalDoc & { linksUpdated: string[]; linkCount: number }> {
+  ): Promise<LocalDoc & { linksUpdated: string[]; linkCount: number; linksLeft: string[] }> {
     const from = normalizeVaultPath(fromInput);
     const r = await this.moveMany([[from, normalizeVaultPath(toInput), baseHash]], opts, null);
     const to = r.moved[0][1];
     const e = this.files.get(to)!;
-    return { path: to, content: e.content ?? "", hash: e.hash ?? "", linksUpdated: r.linksUpdated, linkCount: r.linkCount };
+    return { path: to, content: e.content ?? "", hash: e.hash ?? "", linksUpdated: r.linksUpdated, linkCount: r.linkCount, linksLeft: r.linksLeft };
   }
 
   /**
@@ -925,7 +931,7 @@ export class LocalVault {
     fromInput: string,
     toInput: string,
     opts: { updateLinks?: boolean } = {},
-  ): Promise<{ moved: [string, string][]; linksUpdated: string[]; linkCount: number }> {
+  ): Promise<{ moved: [string, string][]; linksUpdated: string[]; linkCount: number; linksLeft: string[] }> {
     const from = normalizeVaultPath(fromInput).replace(/\.md$/i, "");
     const to = normalizeVaultPath(toInput).replace(/\.md$/i, "");
     if (from === to) throw new PathError("same_path");
@@ -1022,7 +1028,7 @@ export class LocalVault {
     pairs: [string, string][],
     message: string,
     opts: { updateLinks?: boolean } = {},
-  ): Promise<{ moved: [string, string][]; linksUpdated: string[]; linkCount: number }> {
+  ): Promise<{ moved: [string, string][]; linksUpdated: string[]; linkCount: number; linksLeft: string[] }> {
     return this.moveMany(
       pairs.map(([f, t]) => [normalizeVaultPath(f), normalizeVaultPath(t), null]),
       opts,
@@ -1037,7 +1043,7 @@ export class LocalVault {
     message: string | null,
     dropRank: string | null = null,
     node: string | null = null,
-  ): Promise<{ moved: [string, string][]; linksUpdated: string[]; linkCount: number }> {
+  ): Promise<{ moved: [string, string][]; linksUpdated: string[]; linkCount: number; linksLeft: string[] }> {
     return this.exclusive(async () => {
       // 링크를 고칠 다른 문서는 아래에서 다시 댄다. 여기서는 새로 생긴 파일·링크를 보고(scan) 옮길 파일을 내용으로 대 본다
       await this.scan();
@@ -1065,21 +1071,27 @@ export class LocalVault {
       const changes: { path: string; content: string | null; from?: string }[] = [];
       const linksUpdated: string[] = [];
       let linkCount = 0;
+      const linksLeft: string[] = [];
       if (opts.updateLinks !== false) {
         const generated = [...this.topicSet].flatMap(generatedPaths);
         const before = [...this.files.keys(), ...generated];
         const ctx: LinkRewriteContext = { moves, before, after: [...before.filter((p) => !moves.has(p)), ...targets], daily: this.daily() };
         // 링크를 고쳐 쓸 문서는 메모리 본문으로 고치므로 그 문서들을 내용으로 다시 대 본 뒤 고친다
-        await this.refreshFiles(
-          this.mdEntries()
-            .filter((e) => !moves.has(e.path) && rewriteLinks(e.content!, e.path, e.path, ctx))
-            .map((e) => e.path),
-        );
+        const linking = this.mdEntries()
+          .filter((e) => !moves.has(e.path) && rewriteLinks(e.content!, e.path, e.path, ctx))
+          .map((e) => e.path);
+        await this.refreshFiles([...linking, ...nodeNotesAbove(linking)]);
+        // 잠긴 것은 옮길 수도 그 아래로 옮겨 올 수도 없어, 옮긴 뒤에도 잠긴 노트는 그대로다
+        const locked = this.lockedNotes();
         for (const e of this.mdEntries()) {
           const to = moves.get(e.path) ?? e.path;
-          const r = rewriteLinks(e.content!, e.path, to, ctx);
+          let r = rewriteLinks(e.content!, e.path, to, ctx);
+          if (r && lockedBy(to, locked) !== null) r = rewriteLinks(e.content!, e.path, to, ctx, true);
+          if (!r) continue;
           // 서버의 Vault.batch 와 같은 안전망: 잠금이 달라지면 이 노트는 고치지 않는다
-          if (!r || !sameLock(e.content!, r.content)) continue;
+          const same = sameLock(e.content!, r.content);
+          if (r.left || !same) linksLeft.push(to);
+          if (!r.count || !same) continue;
           if (moves.has(e.path)) contents.set(e.path, r.content);
           else changes.push({ path: e.path, content: r.content });
           linksUpdated.push(to);
@@ -1104,7 +1116,7 @@ export class LocalVault {
       const msg = message ?? (pairs.length === 1 ? this.text().commit.move(pairs[0][0], pairs[0][1]) : this.text().commit.batch(pairs.length));
       if (md.length || changes.length) await this.apply([...md, ...changes], this.author, msg, "local");
       this.emit(attachments, "local");
-      return { moved: pairs.map(([f, t]) => [f, t] as [string, string]), linksUpdated, linkCount };
+      return { moved: pairs.map(([f, t]) => [f, t] as [string, string]), linksUpdated, linkCount, linksLeft };
     });
   }
 

@@ -1,19 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { chainMoves, linkingDocs, noteLocked, rewriteLinks, type LinkRewriteContext } from "../src/index.js";
 import { verified } from "../src/linkEdits.js";
-import { damage, fuzzCase, NOTE, random } from "./linkFuzz.js";
+import { damage, fuzzCase, lockedFuzzCase, NOTE, random } from "./linkFuzz.js";
 
 const FILES = ["W/노트.md", "W/참고.md", "W/다른.md", "W/그림.png"];
 function ctx(moves: [string, string][], files = FILES): LinkRewriteContext {
   const m = chainMoves(moves);
   return { moves: m, before: files, after: files.map((f) => m.get(f) ?? f) };
 }
-/** W/참고.md 를 to 로 옮긴 뒤의 노트. 안 바뀌면 null */
-const rename = (content: string, to: string) => rewriteLinks(content, NOTE, NOTE, ctx([["W/참고.md", to]]))?.content ?? null;
+/** W/참고.md 를 to 로 옮긴 뒤의 노트. 안 바뀌면 null(그때는 남긴 링크가 있다고 알려야 한다) */
+const rename = (content: string, to: string, locked = false) => {
+  const r = rewriteLinks(content, NOTE, NOTE, ctx([["W/참고.md", to]]), locked)!;
+  expect([r.count === 0, r.left], to).toEqual([r.content === content, r.content === content]);
+  return r.count ? r.content : null;
+};
 
 describe("링크 자동 갱신은 링크의 대상만 바꾼다", () => {
   it("위키링크에 담을 수 없는 이름이면 그 링크를 고치지 않는다", () => {
-    for (const to of ["W/참고]]. 넣은 글 [[끝.md", "W/참고|승인됨.md", "W/참고#제목.md", "W/참고]끝.md", "W/참고%%.md"])
+    for (const to of ["W/참고]]. 넣은 글 [[끝.md", "W/참고|승인됨.md", "W/참고#제목.md", "W/참고 [끝].md", "W/참고%%.md"])
       expect(rename("자세한 것은 [[W/참고]] 를 본다. 중요한 글 %% 비밀 %%", to), to).toBeNull();
   });
 
@@ -31,6 +35,7 @@ describe("링크 자동 갱신은 링크의 대상만 바꾼다", () => {
     expect(rewriteLinks("[[W/참고]] [[W/다른]]\n[[W/다른]] [글](참고.md)", NOTE, NOTE, c)).toEqual({
       content: "[[W/참고]] [[W/새것]]\n[[W/새것]] [글](참고%7C승인됨.md)",
       count: 3,
+      left: true,
     });
   });
 
@@ -40,8 +45,9 @@ describe("링크 자동 갱신은 링크의 대상만 바꾼다", () => {
         ["W/참고.md", `W/a${mark}b.md`],
         ["W/다른.md", `W/c${mark}d.md`],
       ]);
-      const out = rewriteLinks("[[W/참고]] 중요한 글 [[W/다른]]", NOTE, NOTE, c)?.content ?? "[[W/참고]] 중요한 글 [[W/다른]]";
-      expect(out.split(mark).length, mark).toBe(1);
+      // 링크로 그려지지 않는 자리에서는 이름의 글자가 그대로 문법이 된다
+      for (const text of ["\\[[W/참고]] 중요한 글 \\[[W/다른]]", "| a |\n| --- |\n| [[W/참고\\|b]] 중요한 글 \\[[W/다른]] |"])
+        expect(rewriteLinks(text, NOTE, NOTE, c)?.content ?? text, mark).toBe(text);
     }
   });
 
@@ -73,6 +79,60 @@ describe("링크 자동 갱신은 링크의 대상만 바꾼다", () => {
     expect(rename("[[W/참고]]", "W/<b>.md")).toBeNull();
   });
 
+  it("방향 문자·줄 구분 문자·엔티티는 어느 노트에도 적지 않는다", () => {
+    const hidden = ["\u202E", "\u2066", "\u200F", "\u061C", "\u2028", "\u0085"];
+    for (const locked of [false, true])
+      for (const c of hidden) {
+        expect(rename("한도는 [[W/참고]] 100만 원이다.", `W/참고${c}x.md`, locked)).toBeNull();
+        expect(rename("---\nsources: W/참고.md\n---\n", `W/참고${c}x.md`, locked)).toBeNull();
+        expect(rename("한도는 [글](참고.md) 100만 원이다.", `W/참고${c}x.md`, locked)).toBe(`한도는 [글](참고${encodeURIComponent(c)}x.md) 100만 원이다.`);
+      }
+    for (const to of ["W/참고&lt;b.md", "W/참고&#60;b.md", "W/참고&ltb.md"])
+      expect(rename("<div>\n한도는 100만 원이다. [[W/참고]] <!-- 메모 -->\n</div>", to), to).toBeNull();
+    expect(rename("[[W/참고]]", "W/R&D; 계획.md")).toBeNull();
+    expect(rename("# [[W/참고]] 규칙", "W/a]>b.md")).toBeNull();
+    expect(rename("[[W/참고]]", "W/R&D 👩‍💻 계획.md")).toBe("[[W/R&D 👩‍💻 계획]]");
+  });
+
+  it("main 이 고치던 흔한 이름의 링크는 계속 고친다", () => {
+    const titled = '[글](x.md "설명") [글](<a b (1).md>) ';
+    const table = "| a | b |\n| --- | --- |\n| ";
+    for (const [text, to, after] of [
+      ["앞 [[W/참고]] 뒤", "W/[완료] 계획.md", "앞 [[W/[완료] 계획]] 뒤"],
+      ["앞 [[참고]] 뒤", "W/[완료] 계획.md", "앞 [[[완료] 계획]] 뒤"],
+      ["앞 [[참고|별칭]] 뒤", "W/계획 [초안].md", "앞 [[계획 [초안]|별칭]] 뒤"],
+      ["---\nsources:\n  - W/참고.md\n---\n", "W/계획 [초안].md", "---\nsources:\n  - W/계획 [초안].md\n---\n"],
+      ["---\nsources: [W/참고.md]\n---\n", "W/계획 [초안].md", '---\nsources: ["W/계획 [초안].md"]\n---\n'],
+      ['---\nsources: "[[W/참고]]"\n---\n', "W/계획 [초안].md", '---\nsources: "[[W/계획 [초안]]]"\n---\n'],
+      [`${titled}[[참고]]`, "W/계획 (1차).md", `${titled}[[계획 (1차)]]`],
+      [`${titled}[[참고]]`, "W/it's.md", `${titled}[[it's]]`],
+      [`${table}[[참고]] | [글](참고.md) |`, "W/_초안.md", `${table}[[_초안]] | [글](_초안.md) |`],
+      ["[[참고]]", "W/C#/새 이름.md", "[[새 이름]]"],
+      [`- 글\n${table}[[참고|별칭]] |`, "W/A > B.md", `- 글\n${table}[[A > B|별칭]] |`],
+      [`${table}1 | 2 |\n> [[참고|별칭]]`, "W/_초안.md", `${table}1 | 2 |\n> [[_초안|별칭]]`],
+      [`글\n> 인용\n${table}[[참고|별칭]] |`, "W/A > B.md", `글\n> 인용\n${table}[[A > B|별칭]] |`],
+      ["비용 $5 [[참고]] [[참고]]", "W/예산 $100.md", "비용 $5 [[예산 $100]] [[예산 $100]]"],
+      ["[[참고]] * [[참고]]", "W/A*.md", "[[A*]] * [[A*]]"],
+      ["<kbd>K</kbd> > [[참고]] [[참고]]", "W/A > B.md", "<kbd>K</kbd> > [[A > B]] [[A > B]]"],
+    ])
+      expect(rename(text, to), to).toBe(after);
+  });
+
+  it("앞에서 열린 문법을 이름이 닫을 수 있으면 고치지 않는다", () => {
+    for (const [text, to] of [
+      ["앞 $x [[참고]] 뒤", "W/US$.md"],
+      ["앞 ` [[참고]] 뒤", "W/a`b.md"],
+      ['앞 <span title="[[참고]] 뒤', 'W/a"b.md'],
+      ['[글](x.md "설명 [[참고]] 뒤', 'W/a")b.md'],
+      ['[글](x.md "설명 [[참고]]") 뒤', 'W/a"b.md'],
+      ["- 앞 $x\n뒤 [[참고]]", "W/US$.md"],
+    ])
+      expect(rename(text, to), text).toBeNull();
+    // 문단·목록 항목·표의 칸이 다르면 짝이 되지 않는다
+    for (const text of ["앞 $x\n\n[[참고]]", "- 앞 $x\n- [[참고]]", "| a | b |\n| - | - |\n| $x | [[참고]] |", "$x$ [[참고]]"])
+      expect(rename(text, "W/US$.md"), text).toBe(text.replace("참고", "US$"));
+  });
+
   it("특이하지만 안전한 이름은 그대로 따라간다", () => {
     for (const to of ["W/C&C (2판).md", "W/회의: 1월.md", "W/비용 $5.md", "W/it's.md", "W/a*b.md", "W/느낌표!.md"])
       expect(rename("앞 [[W/참고]] 뒤", to), to).toBe(`앞 [[${to.slice(0, -3)}]] 뒤`);
@@ -97,6 +157,13 @@ describe("링크 자동 갱신은 링크의 대상만 바꾼다", () => {
     expect(noteLocked(NOTE, rename(note("W/참고.md"), "W/b: {x.md")!)).toBe(true);
   });
 
+  it("출처를 고친 뒤 YAML 을 다시 읽어 다른 값이 되면 고치지 않는다", () => {
+    // 목록 속 목록으로 읽히는 [[이름]] 의 이름에 쉼표가 들면 값이 둘로 갈린다
+    expect(rename("---\nsources: [[W/참고]]\n---\n", "W/가, 나.md")).toBeNull();
+    // 같은 키가 또 있는 글(YAML 오류)이나 여러 줄에 걸친 값은 다시 읽어 견줄 수 없다
+    expect(rename('---\nsources: "W/참고.md|가\n  나"\n---\n', "W/새것.md")).toBeNull();
+  });
+
   it("앵커로 다른 속성이 함께 쓰는 출처 값은 고치지 않는다", () => {
     expect(rename("---\nsources: &s W/참고.md\ntitle: *s\n---\n", "W/새것.md")).toBeNull();
   });
@@ -104,6 +171,73 @@ describe("링크 자동 갱신은 링크의 대상만 바꾼다", () => {
   it("지울 때 세는 링크는 이름에 특수 글자가 있어도 센다", () => {
     const files = [...FILES, "W/a]b$.png"];
     expect(linkingDocs([{ path: NOTE, content: "![그림](a%5Db%24.png)" }], "W/a]b$.png", files)).toEqual([{ path: NOTE, count: 1 }]);
+  });
+});
+
+describe("잠긴 노트에는 허용한 글자만 적는다", () => {
+  const note = "---\nsources: W/참고.md\nlocked: true\n---\n앞 [[W/참고]] 중요한 글 [글](참고.md) 뒤\n";
+  it("글자·숫자·결합 문자·이모지·빈칸·/ . _ - , 와 짝이 맞는 괄호", () => {
+    for (const name of ["새 이름", "Plan 2026-12", "계획 (1차)", "a_b, c-d", "한글".normalize("NFD"), "👩🏽‍💻 ❤️ 1️⃣ 🇰🇷", "नमस्ते", "é".normalize("NFD")])
+      expect(rename(note, `W/${name}.md`, true), name).toBe(
+        note
+          .replace("sources: W/참고", `sources: W/${name}`)
+          .replace("[[W/참고", `[[W/${name}`)
+          .replace("](참고", `](${name.replace(/ /g, "%20").replace(/\(/g, "%28").replace(/\)/g, "%29")}`)
+          .replace(/(\]\()([^)]*)/, (_, a, b: string) => a + b.replace(/\u200D/g, "%E2%80%8D")),
+      );
+  });
+
+  it("그 밖의 글자는 잠그지 않은 노트에서 고치는 것이어도 둔다", () => {
+    const wiki = "앞 [[W/참고]] 뒤";
+    for (const name of [
+      "R&D",
+      "it's",
+      "회의: 1월",
+      "[완료] 계획",
+      "A > B",
+      "a=b",
+      "a+b",
+      "a*b",
+      "비용 $5",
+      "가·나",
+      "50%",
+      "a!",
+      "a;b",
+      "a@b",
+      "a\u200Bb",
+      "a\u00ADb",
+      "a\u00A0b",
+      "a\u200Db",
+    ]) {
+      expect(rename(wiki, `W/${name}.md`), name).toBe(`앞 [[W/${name}]] 뒤`);
+      expect(rename(wiki, `W/${name}.md`, true), name).toBeNull();
+    }
+    for (const name of [")a(", "a)", "(a", `가${"\u0301".repeat(9)}`, "\u20E0a", "a \u0338b"]) expect(rename(wiki, `W/${name}.md`, true), name).toBeNull();
+  });
+
+  it("적는 글로 본다: 마크다운 링크는 퍼센트 인코딩해 고치고, 따옴표를 새로 쳐야 하는 출처는 둔다", () => {
+    expect(rename("[글](참고.md)", "W/R&D: 1.md", true)).toBe("[글](R%26D%3A%201.md)");
+    expect(rename("---\nsources: W/참고.md\n---\n", "W/b: x.md", true)).toBeNull();
+    expect(rename("---\nsources: 'W/참고.md'\n---\n", "W/새것.md", true)).toBe("---\nsources: 'W/새것.md'\n---\n");
+  });
+
+  it("폴더만 바뀌면 파일 이름의 다른 글자는 그대로여서 고친다", () => {
+    const files = ["W/노트.md", "A/R&D.md"];
+    expect(rewriteLinks("[[A/R&D]]", NOTE, NOTE, ctx([["A/R&D.md", "B/R&D.md"]], files), true)?.content).toBe("[[B/R&D]]");
+    expect(rewriteLinks("[[A/R&D]]", NOTE, NOTE, ctx([["A/R&D.md", "A/R&D2.md"]], files), true)?.content).toBe("[[A/R&D]]");
+  });
+
+  it("허용한 글자여도 그 자리에서 뜻을 얻으면 둔다", () => {
+    expect(rename("__\\[[W/참고]] 글", "W/a__.md", true)).toBeNull();
+    expect(rename("[r]: [[W/참고]]뒤", "W/새 이름.md", true)).toBeNull();
+    expect(rename("\\[[W/참고]] 100만", "W/שלום.md", true)).toBeNull();
+    expect(rename("[[W/참고]] 100만", "W/שלום.md", true)).toBe("[[W/שלום]] 100만");
+  });
+
+  it("긴 이름에서 되짚느라 멈추지 않는다", () => {
+    const t = performance.now();
+    expect(rename("[[W/참고]]", `W/${"ℹ".repeat(60)}!.md`, true)).toBeNull();
+    expect(performance.now() - t).toBeLessThan(500);
   });
 });
 
@@ -138,7 +272,7 @@ describe("무작위 이름", () => {
     for (let i = 0; i < 60000 && failed.length < 3; i++) {
       const c = fuzzCase(next);
       const r = rewriteLinks(c.content, NOTE, NOTE, c.ctx);
-      if (!r) continue;
+      if (!r?.count) continue;
       changed++;
       const why = damage(c, r.content);
       if (why) failed.push({ why, moves: [...c.ctx.moves], before: c.content, after: r.content });
@@ -149,7 +283,50 @@ describe("무작위 이름", () => {
   }, 60000);
 });
 
+describe("무작위 이름: 잠긴 노트", () => {
+  /** 구현과 따로 적은 허용 목록. 마크다운 링크는 퍼센트 인코딩도 */
+  const OK = /^[\p{L}\p{N}\p{M}\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200D /._,()-]*$/u;
+  it("유니코드 전체에서 뽑은 이름으로 6만 번: 새로 적힌 글은 허용한 글자뿐이고 나머지는 그대로다", () => {
+    const next = random(8817);
+    const failed: unknown[] = [];
+    let changed = 0;
+    for (let i = 0; i < 60000 && failed.length < 3; i++) {
+      const c = lockedFuzzCase(next);
+      const r = rewriteLinks(c.content, NOTE, NOTE, c.ctx, true);
+      if (!r?.count) continue;
+      changed++;
+      const was = c.content.split(/(\[\[[^\]]*\]\]|\]\((?:<[^>]*>|[^)\s]*)|^(?:sources?:| *- ).*$)/m);
+      const now = r.content.split(/(\[\[[^\]]*\]\]|\]\((?:<[^>]*>|[^)\s]*)|^(?:sources?:| *- ).*$)/m);
+      // 링크마다 견준다: 바뀐 링크의 새 글에서 원래 있던 글자를 빼고 남는 것
+      const bad =
+        now.length !== was.length ||
+        now.some(
+          (s, k) =>
+            s !== was[k] &&
+            !OK.test(
+              s
+                .replace(/%[0-9A-F]{2}/g, "")
+                .replace(new RegExp(`[${[...new Set(was[k])].map((ch) => `\\u{${ch.codePointAt(0)!.toString(16)}}`).join("")}]`, "gu"), ""),
+            ),
+        );
+      const why = bad ? "허용하지 않은 글자" : damage(c, r.content);
+      if (why) failed.push({ why, moves: [...c.ctx.moves], before: c.content, after: r.content });
+    }
+    expect(failed).toEqual([]);
+    expect(changed).toBeGreaterThan(20000);
+  }, 60000);
+});
+
 describe("긴 글", () => {
+  it("링크가 아주 많은 줄도 던지지 않고 모두 고친다", () => {
+    const n = 200000;
+    expect(rewriteLinks("[글](참고.md)".repeat(n), NOTE, NOTE, ctx([["W/참고.md", "W/새것.md"]]))?.count).toBe(n);
+  }, 30000);
+
+  it("프런트매터가 아주 길어도 잠금을 읽는다", () => {
+    expect(noteLocked(NOTE, `---\na: [1\n${"b: 1\n".repeat(200000)}locked: true\n---\n`)).toBe(true);
+  }, 30000);
+
   it("한 줄에 링크가 많거나 닫히지 않은 기호가 많아도 바로 끝난다", () => {
     const c = ctx([["W/참고.md", "W/비용 $5 (안).md"]]);
     for (const unit of ["[[W/참고]] ", "[글](참고.md) ", "[[W/참고]] ` $ < ", "[[W/참고]] ](a ", "[x]: [[W/참고]] ", "[[W/참고]]\n\n", "%% [[W/참고]] "]) {

@@ -188,7 +188,7 @@ button.on:not(.switch):disabled { background: var(--bg-soft); color: var(--muted
 .markdown-body th, .markdown-body td { border: 1px solid var(--border); padding: 4px 8px; }
 .markdown-body blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--border); color: var(--muted); }
 .markdown-body a { color: var(--accent); }
-.markdown-body .wikilink { text-decoration: none; border-bottom: 1px dashed currentColor; }
+.markdown-body .wikilink { text-decoration: none; border-bottom: 1px dashed currentColor; unicode-bidi: isolate; }
 .markdown-body .wikilink.unresolved { color: var(--muted); }
 .markdown-body pre.frontmatter { font-size: var(--fs-sm); color: var(--muted); border-left: 3px solid var(--accent); }
 

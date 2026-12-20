@@ -122,15 +122,30 @@ describe("기기 볼트의 잠금", () => {
     const cases: [string, string, string, string][] = [
       ["W/자유]]. 넣은 글 [[끝.md", "W/자유.md", "W/자유", "자유%5D%5D. 넣은 글 %5B%5B끝.md"],
       ["W/자유%%.md", "W/자유.md", "W/자유", "자유%25%25.md"],
-      ["W/b: {x.md", '"W/b: {x.md"', "W/b: {x", "./b%3A %7Bx.md"],
+      ["W/b: {x.md", "W/자유.md", "W/자유", "./b%3A %7Bx.md"],
+      ["W/자유\u202E.md", "W/자유.md", "W/자유", "자유%E2%80%AE.md"],
+      ["W/자유&lt;b.md", "W/자유.md", "W/자유", "자유%26lt%3Bb.md"],
     ];
     for (const [to, ...expected] of cases) {
       const { v, store, hash } = await vault();
       store.touch("W/A.md", note("W/자유.md", "W/자유", "자유.md"));
-      await v.move("W/자유.md", to, await hash("W/자유.md"));
+      expect((await v.move("W/자유.md", to, await hash("W/자유.md"))).linksLeft, to).toEqual(["W/A.md"]);
       expect(withoutEdited(new TextDecoder().decode((await store.read("W/A.md"))!)), to).toBe(note(...(expected as [string, string, string])));
       expect(await code(v.write("W/A/새.md", "x", null)), to).toBe("locked");
     }
+  });
+
+  it("상위가 잠근 노트에도 허용한 글자만 적고, 다른 창이 방금 잠근 것도 본다", async () => {
+    const { v, store, hash } = await vault();
+    const body = async (p: string) => withoutEdited(new TextDecoder().decode((await store.read(p))!));
+    store.touch("W/A/하위.md", "[[W/자유]]\n");
+    store.touch("W/열린.md", "[[W/자유]]\n");
+    store.touch("W/열린/속.md", "[[W/자유]]\n");
+    await v.rescan();
+    store.touch("W/열린.md", LOCKED + "[[W/자유]]\n");
+    const r = await v.move("W/자유.md", "W/R&D.md", await hash("W/자유.md"));
+    expect(r.linksLeft.sort()).toEqual(["W/A/하위.md", "W/A.md", "W/열린.md", "W/열린/속.md"].sort());
+    for (const p of ["W/A/하위.md", "W/열린/속.md"]) expect(await body(p), p).toBe("[[W/자유]]\n");
   });
 
   it("트리에 스스로 잠긴 노트를 표시한다", async () => {

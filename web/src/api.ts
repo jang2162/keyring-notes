@@ -487,12 +487,17 @@ const remoteApi = {
   write: (path: string, content: string, baseHash: string | null, opts: { coalesce?: boolean } = {}) =>
     request<Doc>("PUT", "/api/file", { path, content, baseHash, ...(opts.coalesce ? { coalesce: true } : {}) }),
   remove: (path: string, baseHash: string) => request<unknown>("DELETE", "/api/file", { path, baseHash }),
-  /** 이동·이름 바꾸기. 기본으로 이 문서를 가리키던 링크도 같이 고친다(linksUpdated: 고친 문서, linkCount: 고친 링크 수) */
+  /** 이동·이름 바꾸기. 기본으로 이 문서를 가리키던 링크도 같이 고친다(linksUpdated: 고친 문서, linkCount: 고친 링크 수, linksLeft: 옛 이름의 링크가 남은 문서) */
   move: (from: string, to: string, baseHash: string, opts: { updateLinks?: boolean } = {}) =>
-    request<Doc & { linksUpdated?: string[]; linkCount?: number }>("POST", "/api/move", { from, to, baseHash, updateLinks: opts.updateLinks }),
+    request<Doc & { linksUpdated?: string[]; linkCount?: number; linksLeft?: string[] }>("POST", "/api/move", {
+      from,
+      to,
+      baseHash,
+      updateLinks: opts.updateLinks,
+    }),
   /** 노드 옮기기·이름 바꾸기: 노드 노트(A.md)와 하위(A/ 아래 문서·첨부)를 한 커밋으로(링크도 같이 고친다) */
   moveNode: (from: string, to: string) =>
-    request<{ moved: [string, string][]; linksUpdated: string[]; linkCount: number }>("POST", "/api/move", { from, to, node: true }),
+    request<{ moved: [string, string][]; linksUpdated: string[]; linkCount: number; linksLeft?: string[] }>("POST", "/api/move", { from, to, node: true }),
   /**
    * 노드 삭제: 노드 노트와 하위 전체를 한 커밋으로. files(지우기 전에 읽은 경로와 해시)가 그 사이 바뀌었으면 409.
    * 되살릴 수 있게 지운 내용을 돌려준다(부르는 쪽이 미리 읽어 넘긴다)
@@ -517,7 +522,7 @@ const remoteApi = {
     return Promise.all(files.map(async (f) => ({ path: f.path, hash: hashes.get(f.path) ?? (await sha256Hex(f.content)) })));
   },
   /** 여러 문서를 한 커밋으로 옮긴다(링크 자동 갱신). 데일리 노트 형식 옮기기 */
-  async moveFiles(pairs: [string, string][], message: string): Promise<{ linksUpdated: string[]; linkCount: number }> {
+  async moveFiles(pairs: [string, string][], message: string): Promise<{ linksUpdated: string[]; linkCount: number; linksLeft?: string[] }> {
     const operations = [];
     for (const [from, to] of pairs) operations.push({ op: "move", from, to, baseHash: (await remoteApi.read(from, { fresh: true })).hash });
     return request("POST", "/api/batch", { operations, message });

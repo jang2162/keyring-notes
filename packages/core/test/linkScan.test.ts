@@ -285,6 +285,7 @@ describe("괄호가 닫히지 않는 긴 한 줄도 바로 끝난다", () => {
     expect(rewriteLinks(`${noise}[[b]] 와 [글](../b.md)${noise}\n`, "x/old.md", "x/old.md", ctx)).toEqual({
       content: `${noise}[[c]] 와 [글](../c.md)${noise}\n`,
       count: 2,
+      left: false,
     });
     expect(wikilinkTargets(`${noise}[[b#제목|별칭]]${noise}`)).toEqual(["b"]);
   });

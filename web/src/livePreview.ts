@@ -12,7 +12,7 @@ import {
   type Text,
   type TransactionSpec,
 } from "@codemirror/state";
-import { Decoration, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { Decoration, Direction, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { liveBlocks, type LiveRenderContext } from "./liveBlocks";
 import { hiddenFromFind } from "./findQuery";
 import { frontmatterEnd, syntaxMarks, toggleTaskAt } from "./liveSyntax";
@@ -36,7 +36,8 @@ import { tableEditor, type TableOptions } from "./tableWidget";
 const hide = Decoration.replace({});
 const headingLine = (level: number) => Decoration.line({ class: `cm-lp-h cm-lp-h${level}` });
 const markText = Decoration.mark({ class: "cm-lp-mark" });
-const linkText = Decoration.mark({ class: "cm-lp-link" });
+// 노트 이름이 오른쪽에서 왼쪽으로 쓰는 글자여도 링크 밖의 숫자·기호 순서를 바꾸지 않게 격리한다(미리보기는 styles.css 의 .wikilink)
+const linkText = Decoration.mark({ class: "cm-lp-link", bidiIsolate: Direction.LTR });
 
 /** 선택(커서)이 걸친 줄 번호 */
 function activeLines(state: EditorState): Set<number> {
@@ -192,7 +193,7 @@ interface Item {
   replace?: boolean;
 }
 
-function build(view: EditorView): DecorationSet {
+function build(view: EditorView): { decorations: DecorationSet; isolates: DecorationSet } {
   const { state } = view;
   const active = activeLines(state);
   const items: Item[] = [];
@@ -315,22 +316,32 @@ function build(view: EditorView): DecorationSet {
     }
     ranges.push(it.deco.range(it.from, it.to));
   }
-  return Decoration.set(ranges, true);
+  return {
+    decorations: Decoration.set(ranges, true),
+    isolates: Decoration.set(
+      ranges.filter((r) => r.value === linkText),
+      true,
+    ),
+  };
 }
 
 const plugin = ViewPlugin.fromClass(
   class {
-    decorations: DecorationSet;
+    decorations!: DecorationSet;
+    isolates!: DecorationSet;
     constructor(view: EditorView) {
-      this.decorations = build(view);
+      Object.assign(this, build(view));
     }
     update(u: ViewUpdate) {
       if (u.docChanged || u.viewportChanged || u.selectionSet || syntaxTree(u.state) !== syntaxTree(u.startState)) {
-        this.decorations = build(u.view);
+        Object.assign(this, build(u.view));
       }
     }
   },
-  { decorations: (v) => v.decorations },
+  {
+    decorations: (v) => v.decorations,
+    provide: (p) => EditorView.bidiIsolatedRanges.of((view) => view.plugin(p)?.isolates ?? Decoration.none),
+  },
 );
 
 const theme = EditorView.baseTheme({
@@ -342,7 +353,7 @@ const theme = EditorView.baseTheme({
   ".cm-lp-h5": { fontSize: "0.83em" },
   ".cm-lp-h6": { fontSize: "0.67em" },
   ".cm-lp-mark": { backgroundColor: "var(--mark-bg)", color: "var(--mark-fg)", borderRadius: "3px" },
-  ".cm-lp-link": { color: "var(--accent)", textDecoration: "underline", textDecorationStyle: "dashed", textUnderlineOffset: "3px" },
+  ".cm-lp-link": { color: "var(--accent)", textDecoration: "underline", textDecorationStyle: "dashed", textUnderlineOffset: "3px", unicodeBidi: "isolate" },
   ".cm-lp-hr": { display: "inline-block", width: "100%", verticalAlign: "middle", borderTop: "1px solid var(--border)", cursor: "text" },
   ".cm-lp-bullet": { color: "var(--muted)" },
   // 목록: 줄을 뎁스 × --li-indent 만큼 들이고 첫 줄만 그만큼 당긴다. 첫 줄은 [들여쓰기 칸][표시 칸] 다음에 글이 오므로

@@ -1,7 +1,7 @@
 import { isMap, isScalar, isSeq, parse as parseYaml, parseDocument, type Scalar } from "yaml";
 import { dailyOfPath, type DailyLookup } from "./daily.js";
 import { KEYRING_WIDGET_LANG, parseWidgetBlock, rewriteWidgetFileRefs, widgetDataPath } from "./keyringWidget.js";
-import { applyEdits, codeParts, contextual, verified, type LinkEdit } from "./linkEdits.js";
+import { applyEdits, codeParts, contextual, lockSafe, verified, type LinkEdit } from "./linkEdits.js";
 import { mdlinkMatches, wikilinkMatches } from "./linkScan.js";
 import { frontmatterBlock, LinkIndex, parseFrontmatter } from "./markdown.js";
 
@@ -20,7 +20,7 @@ import { frontmatterBlock, LinkIndex, parseFrontmatter } from "./markdown.js";
  * 그 밖의 펜스 코드 블록과 인라인 코드 안은 건드리지 않는다.
  *
  * 바뀌는 것은 링크의 대상뿐이다. 마크다운 링크는 퍼센트 인코딩으로, YAML 은 따옴표로 안전하게 적고, 그래도 링크 밖의 글이나 다른 속성이
- * 달라지면(linkEdits.ts, 프런트매터는 sourceEdits) 그 링크만 고치지 않고 둔다.
+ * 달라지면(linkEdits.ts, 프런트매터는 sourceEdits) 그 링크만 고치지 않고 둔다. 잠긴 노트에는 허용한 글자만 적는다(lockSafe).
  */
 export interface LinkRewriteContext {
   /** 이동: 원래 경로 → 새 경로(같은 일괄 쓰기 안의 연쇄 이동은 합쳐서) */
@@ -39,6 +39,8 @@ export interface LinkRewriteResult {
   content: string;
   /** 고친 링크 수 */
   count: number;
+  /** 새 이름을 안전하게 적을 수 없어 옛 이름으로 둔 링크가 있다 */
+  left: boolean;
 }
 
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/;
@@ -147,6 +149,8 @@ function opensTag(before: string, after: string): boolean {
 
 class Rewriter {
   private p: Prepared;
+  /** 고쳐야 하는데 적을 길이 없는 링크를 만났다 */
+  stuck = false;
 
   constructor(
     private ctx: LinkRewriteContext,
@@ -172,33 +176,41 @@ class Rewriter {
     if (this.resolvesTo(t) === expected) return null;
     const next = this.format(expected, t);
     const lead = target.length - target.trimStart().length;
+    if (next === null) this.stuck = true;
     return next === null ? null : target.slice(0, lead) + next + target.slice(lead + t.length);
   }
 
   /**
    * 고친 대상의 모양: 원래 /가 있었거나 fullPaths면 전체 경로, 아니면 해석이 맞는 가장 짧은 이름. .md는 원래대로 두되, 떼면 풀리지 않는
-   * 이름(`v1.5.md` — 마침표 뒤를 확장자로 읽는다)에는 붙인다. 위키링크에 담을 수 없는 이름이면 null
+   * 이름(`v1.5.md` — 마침표 뒤를 확장자로 읽는다)에는 붙인다. 링크의 대상으로 읽히지 않는 이름이면 null
    */
   private format(expected: string, original: string): string | null {
-    if (/[\]|#\n\r]|\[\[/.test(expected)) return null;
     const stripped = /\.md$/i.test(original) ? expected : expected.replace(/\.md$/i, "");
     for (const full of new Set([stripped, expected])) {
       const segs = full.split("/");
       for (let k = this.ctx.fullPaths || original.includes("/") ? segs.length : 1; k <= segs.length; k++) {
         const cand = segs.slice(segs.length - k).join("/");
-        if (cand === cand.trim() && this.resolvesTo(cand) === expected) return cand;
+        if (cand === cand.trim() && !/[|#\n\r]|\[\[|\]\]/.test(cand) && this.resolvesTo(cand) === expected) return cand;
       }
     }
     return null;
   }
 
-  /** 글 조각의 위키링크마다 바꿀 대상 자리 */
-  wikilinks(text: string): { from: number; start: number; end: number; text: string }[] {
+  /**
+   * 글 조각의 위키링크마다 바꿀 대상 자리. 본문의 `[[계획 [초안]]]` 은 링크가 `]` 하나 앞에서 닫혀 적을 수 없다. 출처는 양 끝의 괄호만
+   * 떼고 읽으므로(sourceRefs) 적을 수 있다
+   */
+  wikilinks(text: string, source = false): { from: number; start: number; end: number; text: string }[] {
     if (!text.includes("[[")) return [];
     return wikilinkMatches(text).flatMap((m) => {
       const next = this.wikiTarget(m.target);
       const start = m.start + m.bang.length + 2;
-      return next === null ? [] : [{ from: m.start, start, end: start + m.target.length, text: next }];
+      if (next === null) return [];
+      if (!source && (next + m.heading + m.alias).endsWith("]")) {
+        this.stuck = true;
+        return [];
+      }
+      return [{ from: m.start, start, end: start + m.target.length, text: next }];
     });
   }
 
@@ -242,12 +254,13 @@ class Rewriter {
       const cand = angle && opensTag(pathPart, path) ? `./${path}` : path;
       if (!/^[a-z][a-z0-9+.-]*:/i.test(cand) && normalizeRel(`${dir}/${decode(cand)}`) === expected) return cand;
     }
+    this.stuck = true;
     return null;
   }
 
   /** 출처 값 하나(따옴표를 푼 글): [[…]]가 있으면 위키링크로, 아니면 경로 값으로 */
   sourceValue(v: string): string {
-    if (v.includes("[[")) return applyEdits(v, this.wikilinks(v));
+    if (v.includes("[[")) return applyEdits(v, this.wikilinks(v, true));
     if (/^\s*[a-z][a-z0-9+.-]*:\/\//i.test(v)) return v;
     const target = v.split("|", 1)[0].split("#", 1)[0];
     const next = this.wikiTarget(target);
@@ -287,11 +300,15 @@ function sourceEdits(content: string, lines: number, data: Record<string, unknow
     return Array.isArray(v) ? v.map(renamed) : v;
   };
   if (!data || !SOURCE_KEYS.some((k) => data[k] && JSON.stringify(renamed(data[k])) !== JSON.stringify(data[k]))) return [];
+  const giveUp = (): LinkEdit[] => {
+    rw.stuck = true;
+    return [];
+  };
   const bom = content.startsWith("\uFEFF") ? 1 : 0;
   const block = frontmatterBlock(content.slice(bom))!;
   const base = bom + content.slice(bom).indexOf("\n") + 1;
   const doc = parseDocument(block.yaml);
-  if (doc.errors.length || !isMap(doc.contents)) return [];
+  if (doc.errors.length || !isMap(doc.contents)) return giveUp();
   const out: LinkEdit[] = [];
   let line = 1;
   let counted = 0;
@@ -299,7 +316,11 @@ function sourceEdits(content: string, lines: number, data: Record<string, unknow
     const [start, end] = node.range!;
     const old = block.yaml.slice(start, end);
     // 앵커가 붙은 값은 다른 속성이 함께 쓸 수 있다. 여러 줄에 걸친 값은 줄 수가 달라질 수 있다
-    if (value === node.value || node.anchor || /[\r\n]/.test(old)) return;
+    if (value === node.value) return;
+    if (node.anchor || /[\r\n]/.test(old)) {
+      rw.stuck = true;
+      return;
+    }
     line += block.yaml.slice(counted, start).split("\n").length - 1;
     counted = start;
     out.push({ start: base + start, end: base + end, from: base + start, text, line, kind: "yaml" });
@@ -315,6 +336,7 @@ function sourceEdits(content: string, lines: number, data: Record<string, unknow
     if (!isScalar(inner) || typeof inner.value !== "string" || inner.type !== "PLAIN" || !inner.range) return;
     const v = rw.sourceValue(`[[${inner.value}]]`).slice(2, -2);
     if (yamlScalar(v, "PLAIN", true) === v) put(inner, v, v);
+    else rw.stuck = true;
   };
   for (const pair of doc.contents.items) {
     if (!isScalar(pair.key) || !SOURCE_KEYS.includes(String(pair.key.value))) continue;
@@ -330,12 +352,18 @@ function sourceEdits(content: string, lines: number, data: Record<string, unknow
       ? was.every((x, i) => same(x, now[i], true)) || JSON.stringify(now) === JSON.stringify(renamed(was))
       : JSON.stringify(now) === JSON.stringify(was) || (source && JSON.stringify(now) === JSON.stringify(renamed(was)));
   const keys = Object.keys(data);
-  if (read.error || read.lines !== lines || !read.data || JSON.stringify(Object.keys(read.data)) !== JSON.stringify(keys)) return [];
-  return keys.every((k) => same(data[k], read.data![k], SOURCE_KEYS.includes(k))) ? out : [];
+  if (read.error || read.lines !== lines || !read.data || JSON.stringify(Object.keys(read.data)) !== JSON.stringify(keys)) return giveUp();
+  return keys.every((k) => same(data[k], read.data![k], SOURCE_KEYS.includes(k))) ? out : giveUp();
 }
 
-/** 고쳐야 할 링크의 편집 전부(안전한지는 아직 보지 않았다). 자리 순서 */
-function findEdits(content: string, lines: string[], oldPath: string, newPath: string, ctx: LinkRewriteContext): { edits: LinkEdit[]; bodyLine: number } {
+/** 고쳐야 할 링크의 편집 전부(안전한지는 아직 보지 않았다). 자리 순서. stuck: 적을 길이 없어 편집도 만들지 못한 링크가 있다 */
+function findEdits(
+  content: string,
+  lines: string[],
+  oldPath: string,
+  newPath: string,
+  ctx: LinkRewriteContext,
+): { edits: LinkEdit[]; bodyLine: number; stuck: boolean } {
   const rw = new Rewriter(ctx, oldPath, newPath);
   const fm = parseFrontmatter(content);
   const edits = sourceEdits(content, fm.lines, fm.data, rw);
@@ -353,7 +381,7 @@ function findEdits(content: string, lines: string[], oldPath: string, newPath: s
         const info = line.slice(f[0].length).trim().split(/\s+/)[0];
         widget = info === KEYRING_WIDGET_LANG ? { start: i + 1, at: at + line.length + 1, indent: f[0].length - f[1].length } : null;
       } else if (f[1].startsWith(fence)) {
-        if (widget) edits.push(...widgetEdits(lines, widget, i, ctx));
+        if (widget) for (const e of widgetEdits(lines, widget, i, ctx)) edits.push(e);
         fence = null;
         widget = null;
       }
@@ -375,21 +403,22 @@ function findEdits(content: string, lines: string[], oldPath: string, newPath: s
       }
     }
   }
-  return { edits, bodyLine: fm.lines };
+  return { edits, bodyLine: fm.lines, stuck: rw.stuck };
 }
 
 /**
  * 문서 하나의 링크를 고친다. oldPath는 이동 전 위치(이동하지 않은 문서는 newPath와 같다).
- * 바뀐 것이 없으면 null.
+ * 고칠 링크가 없으면 null. 고칠 것을 모두 두었으면 count 가 0 이고 글은 그대로다. locked: 이 노트가 잠겼다(상위가 잠근 것 포함)
  */
-export function rewriteLinks(content: string, oldPath: string, newPath: string, ctx: LinkRewriteContext): LinkRewriteResult | null {
+export function rewriteLinks(content: string, oldPath: string, newPath: string, ctx: LinkRewriteContext, locked = false): LinkRewriteResult | null {
   // 빠른 거르기: 이동한 이름이 본문에 없고 자기 위치도 그대로면 건너뛴다
   if (oldPath === newPath && !mayLink(content, prepared(ctx).names)) return null;
   const lines = content.split("\n");
-  const { edits, bodyLine } = findEdits(content, lines, oldPath, newPath, ctx);
-  if (!edits.length) return null;
-  const safe = verified(content, lines, bodyLine, contextual(content, bodyLine, edits));
-  return safe.length ? { content: applyEdits(content, safe), count: countLinks(safe) } : null;
+  const { edits, bodyLine, stuck } = findEdits(content, lines, oldPath, newPath, ctx);
+  if (!edits.length) return stuck ? { content, count: 0, left: true } : null;
+  const allowed = locked ? edits.filter((e) => lockSafe(content, e)) : edits;
+  const safe = verified(content, lines, bodyLine, contextual(content, bodyLine, allowed));
+  return { content: applyEdits(content, safe), count: countLinks(safe), left: stuck || safe.length < edits.length };
 }
 
 /** 위젯 블록은 여러 줄을 고쳐도 하나로 센다 */

@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
-import { rewriteLinks, type TreeNode } from "@keyring-notes/core";
+import { AttachmentUse, LinkIndex, linkedAttachments, rewriteLinks, type TreeNode } from "@keyring-notes/core";
 import { describe, expect, it } from "vitest";
-import { fuzzCase, LABELS, masked, NOTE, random } from "../../packages/core/test/linkFuzz";
+import { fuzzCase, LABELS, lockedFuzzCase, masked, NOTE, random } from "../../packages/core/test/linkFuzz";
 import { LinkResolver, renderMarkdown } from "./markdown";
 
 const resolver = (paths: string[]) => new LinkResolver(paths.map((path): TreeNode => ({ name: path.split("/").pop()!, path, type: "file" })) as never);
 
 /** 글 끝에서 잘린 링크의 대상도 지운다(표의 칸, 닫히지 않은 HTML 속성) */
-const cut = (s: string) => s.replace(/\[\[[^\]\n|#]*$/, "[[•").replace(/\]\([^)\s#]*$/, "](•");
+const cut = (s: string) => s.replace(/\[\[(?:(?!\]\])[^\n|#])*$/, "[[•").replace(/\]\([^)\s#]*$/, "](•");
 
 /**
  * 미리보기의 DOM 에서 링크가 가리키는 곳과 그 이름으로 보이는 글만 지운 것. 고치지 않은 링크는 풀리지 않게 되므로(임베드 이미지는 링크로
@@ -31,28 +31,38 @@ function shown(content: string, paths: string[]): string {
     for (const name of ["href", "data-wikilink", "data-resolved"]) a.removeAttribute(name);
   }
   for (const node of el.querySelectorAll("*"))
-    for (const at of [...node.attributes]) node.setAttribute(at.name, cut(masked(at.name === "data-tex" ? decodeURIComponent(at.value) : at.value)));
+    for (const at of node.attributes) node.setAttribute(at.name, cut(masked(at.name === "data-tex" ? decodeURIComponent(at.value) : at.value)));
   const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   while (texts.nextNode()) texts.currentNode.nodeValue = cut(masked(texts.currentNode.nodeValue!));
   return el.innerHTML;
 }
 
+/** 그린 첫 이미지가 여는 볼트 경로 */
+const src = (el: HTMLElement) => new URL(el.querySelector("img")!.getAttribute("src")!, "http://x").searchParams.get("path");
+
 describe("링크 자동 갱신과 미리보기", () => {
-  it("특수 글자를 섞은 이름으로 옮겨도 링크 밖의 보이는 글과 꾸밈이 그대로다", () => {
-    const next = random(8817);
-    const failed: unknown[] = [];
-    let compared = 0;
-    while (compared < 10000 && failed.length < 3) {
-      const c = fuzzCase(next);
-      const r = rewriteLinks(c.content, NOTE, NOTE, c.ctx);
-      if (!r) continue;
-      compared++;
-      const before = shown(c.content, c.ctx.before);
-      const after = shown(r.content, c.ctx.after);
-      if (before !== after) failed.push({ moves: [...c.ctx.moves], content: c.content, rewritten: r.content, before, after });
-    }
-    expect(failed).toEqual([]);
-  }, 120000);
+  it.each([
+    ["잠그지 않은 노트: 특수 글자를 섞은 이름", fuzzCase, false],
+    ["잠긴 노트: 유니코드 전체에서 뽑은 이름", lockedFuzzCase, true],
+  ])(
+    "%s으로 옮겨도 링크 밖의 보이는 글과 꾸밈이 그대로다",
+    (_, make, locked) => {
+      const next = random(8817);
+      const failed: unknown[] = [];
+      let compared = 0;
+      while (compared < 10000 && failed.length < 3) {
+        const c = make(next);
+        const r = rewriteLinks(c.content, NOTE, NOTE, c.ctx, locked);
+        if (!r?.count) continue;
+        compared++;
+        const before = shown(c.content, c.ctx.before);
+        const after = shown(r.content, c.ctx.after);
+        if (before !== after) failed.push({ moves: [...c.ctx.moves], content: c.content, rewritten: r.content, before, after });
+      }
+      expect(failed).toEqual([]);
+    },
+    120000,
+  );
 
   it("인코딩해 고친 이미지 주소가 실제 파일로 풀린다", () => {
     const to = "W/a#b $1&2 (안).png";
@@ -60,6 +70,25 @@ describe("링크 자동 갱신과 미리보기", () => {
     const r = rewriteLinks("![그림](그림.png)", NOTE, NOTE, ctx)!;
     const el = document.createElement("div");
     el.innerHTML = renderMarkdown(r.content, { resolver: resolver(ctx.after), docPath: NOTE }).html;
-    expect(new URL(el.querySelector("img")!.getAttribute("src")!, "http://x").searchParams.get("path")).toBe(to);
+    expect(src(el)).toBe(to);
+  });
+
+  it("이름에 퍼센트 꼴이 글자 그대로 든 이미지도 열고, ZIP 과 안 쓰는 첨부 찾기가 같은 답을 낸다", () => {
+    for (const [name, url] of [
+      ["a%23b.png", "a%23b.png"],
+      ["C%2B%2B.png", "C%2B%2B.png"],
+      ["가%2Fb c.png", "가%2Fb%20c.png"],
+      ["a#b.png", "a%23b.png"],
+    ]) {
+      const path = `W/${name}`;
+      const content = `![그림](${url})`;
+      const el = document.createElement("div");
+      el.innerHTML = renderMarkdown(content, { resolver: resolver([NOTE, path]), docPath: NOTE }).html;
+      expect(src(el), name).toBe(path);
+      expect(linkedAttachments({ path: NOTE, content }, new LinkIndex([NOTE, path])), name).toEqual([path]);
+      const use = new AttachmentUse([path, NOTE]);
+      use.add(content);
+      expect(use.has(path), name).toBe(true);
+    }
   });
 });

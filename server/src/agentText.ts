@@ -63,7 +63,7 @@ const EN: AgentText = {
       "Change parts of an existing document without sending the rest (needs write). base_hash is always required. Edits apply in order, each on the result of the previous ones; if one fails nothing changes. Returns the new hash and the changed line ranges (changed). On a conflict, re-read only the section you need and retry with the new hash",
     append_document: "Append to the end of a document (created if missing). Works with append-only permission. base_hash is optional.",
     move_document:
-      "Move or rename a document. Needs delete on the original location. By default links pointing to it (wikilinks, relative markdown links, frontmatter sources) are fixed in the same commit (only documents you may write, linksUpdated). update_links=false turns this off.",
+      "Move or rename a document. Needs delete on the original location. By default links pointing to it (wikilinks, relative markdown links, frontmatter sources) are fixed in the same commit (only documents you may write, linksUpdated). linksLeft lists documents that still hold links to the old name because the new name cannot be written there safely (common in locked notes when the name has special characters). update_links=false turns this off.",
     delete_document: "Delete a document (it stays in the history)",
     batch_write:
       "Several operations (write/edit/append/delete/move) as one commit. Each is checked on top of the previous ones; if one fails nothing changes. Moves also fix links (update_links=false to turn off).",
@@ -162,7 +162,7 @@ const KO: AgentText = {
       "있는 문서의 일부만 고친다. 나머지는 보내지 않아도 된다(write 권한 필요). base_hash는 늘 필요하다. 편집은 앞 편집의 결과 위에 차례로 적용되고, 하나라도 실패하면 아무것도 바뀌지 않는다. 새 hash와 바뀐 줄 범위(changed)를 돌려준다. conflict가 나면 필요한 섹션만 다시 읽고 새 hash로 재시도한다",
     append_document: "문서 끝에 덧붙인다(없으면 만든다). 추가 전용 권한으로도 쓸 수 있다. base_hash는 선택.",
     move_document:
-      "문서 이동·이름 변경. 원래 위치에 delete 권한이 필요하다. 기본으로 이 문서를 가리키던 링크(위키링크·상대 마크다운 링크·프런트매터 sources)를 같은 커밋에서 고친다(쓰기 권한이 있는 문서만, linksUpdated). update_links=false면 고치지 않는다.",
+      "문서 이동·이름 변경. 원래 위치에 delete 권한이 필요하다. 기본으로 이 문서를 가리키던 링크(위키링크·상대 마크다운 링크·프런트매터 sources)를 같은 커밋에서 고친다(쓰기 권한이 있는 문서만, linksUpdated). linksLeft 는 새 이름을 안전하게 적을 수 없어 옛 이름의 링크가 남은 문서다(이름에 특수 글자가 있으면 잠긴 노트에서 흔하다). update_links=false면 고치지 않는다.",
     delete_document: "문서 삭제(이력에는 남는다)",
     batch_write:
       "여러 연산(write/edit/append/delete/move)을 하나의 커밋으로. 앞 연산 결과 위에서 차례로 검사되며, 하나라도 실패하면 아무것도 바뀌지 않는다. move가 있으면 링크를 함께 고친다(update_links=false로 끔).",

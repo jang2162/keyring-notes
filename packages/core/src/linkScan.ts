@@ -340,19 +340,21 @@ export function looseUrls(s: string): string[] {
 }
 
 /**
- * 미리보기가 위키링크로 읽는 글: `[[` 부터 처음 나오는 `]]` 까지이고 안에 `[[` 나 줄바꿈이 없다. `[[` 와 `]]` 를 뺀 안쪽을 준다.
- * wikilinkMatches 와 달리 안의 `]` 하나에서 멈추지 않는다(`[[그림[1].png]]`).
+ * 미리보기가 위키링크로 읽을 수 있는 자리 [`[[` 의 처음, `]]` 의 다음]: `[[` 부터 처음 나오는 `]]` 까지이고 안에 `[[` 나 줄바꿈이 없다.
+ * wikilinkMatches 와 달리 안의 `]` 하나에서 멈추지 않는다(`[[그림[1].png]]`). `[[[글]]` 처럼 겹치는 자리는 모두 준다
  */
-export function previewWikilinks(s: string): string[] {
-  const out: string[] = [];
+export function previewWikilinkSpans(s: string): [number, number][] {
+  const out: [number, number][] = [];
   let close = -1;
   for (let p = s.indexOf("[["); p >= 0; p = s.indexOf("[[", p + 1)) {
     if (close < p + 2) close = s.indexOf("]]", p + 2);
     if (close < 0) break;
     const inner = s.indexOf("[[", p + 2);
     if (inner >= 0 && inner + 2 <= close) continue;
-    const text = s.slice(p + 2, close);
-    if (text && !text.includes("\n")) out.push(text);
+    if (close > p + 2 && !s.slice(p + 2, close).includes("\n")) out.push([p, close + 2]);
   }
   return out;
 }
+
+/** 미리보기가 위키링크로 읽는 글(`[[` 와 `]]` 를 뺀 안쪽) */
+export const previewWikilinks = (s: string): string[] => previewWikilinkSpans(s).map(([from, to]) => s.slice(from + 2, to - 2));

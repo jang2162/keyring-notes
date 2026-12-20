@@ -67,7 +67,7 @@ Lock a note to keep agents, and yourself, from changing it by accident. Right-cl
 - To unlock, click **Unlock** in the bar above the note, or choose **Unlock** in the menus. If a note above holds the lock, the bar names it and unlocks that one.
 - Agents can't lock or unlock. Their writes to a locked note are refused, whatever their permission.
 - If someone locks a note while you are typing in it, your text stays in the editor. Unlock the note to save it, or click **Save my changes as a copy**.
-- When another note is renamed or moved, links to it are still updated inside locked notes.
+- When another note is renamed or moved, links to it are still updated inside locked notes. If the new name has characters other than letters, numbers, emoji, spaces, `/ . _ - ,` and matching `( )`, a wikilink or source in a locked note keeps the old name, and a notice names the note.
 - Restoring a backup also replaces locked notes.
 
 The lock is saved in the note (the `locked` field), so it applies on every device that uses the vault. Locking a folder without a note creates the note.
@@ -145,7 +145,7 @@ When you move or rename a note, links pointing to it are updated in the same com
 
 `#heading`, `#^block` and `|alias` are kept. Links that used the full path keep the full path; links that used only the name get the shortest name that still resolves. Code blocks and inline code are left untouched. The moved note can become a shallower note with the same name and would then capture other links. Those links are rewritten to keep their original targets.
 
-Only the link target changes. If the new name has characters that would change the text around a link, such as `]]`, `|` or `%%`, that link keeps the old name and no longer works. Markdown links percent-encode such characters, so they keep working in most cases.
+Only the link target changes. If the new name has characters that would change the text around a link, such as `]]`, `|` or `%%`, that link keeps the old name and no longer works. The notice names the notes that still have such links. Markdown links percent-encode such characters, so they keep working in most cases.
 
 When an agent moves a note, only paths the agent can see are used, and only notes it can write are updated. Links are written with full paths.
 
