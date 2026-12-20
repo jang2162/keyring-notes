@@ -111,13 +111,21 @@ function rememberRev(data: unknown): void {
   if (ownRevs.size > 200) ownRevs.delete(ownRevs.values().next().value!);
 }
 
-async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+/** limit(ms): 이 안에 답이 없으면 끊고 연결이 없는 것으로 친다. 서버는 그 요청을 받았을 수 있다 */
+async function request<T>(method: string, url: string, body?: unknown, limit?: number): Promise<T> {
+  const stop = limit === undefined ? null : new AbortController();
+  const timer = stop && setTimeout(() => stop.abort(), limit);
+  const silent = (e: unknown) => {
+    throw stop?.signal.aborted ? new TypeError("no answer") : e;
+  };
   const res = await fetch(url, {
     method,
     headers: body === undefined ? undefined : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = await res.json().catch(() => ({}));
+    ...(stop ? { signal: stop.signal } : {}),
+  }).catch(silent);
+  const data = await res.json().catch((e) => (stop?.signal.aborted ? silent(e) : {}));
+  if (timer) clearTimeout(timer);
   if (res.status === 401 && !url.startsWith("/api/auth/")) {
     window.dispatchEvent(new Event("keyring:unauthorized"));
   }
@@ -490,13 +498,12 @@ const remoteApi = {
       throw e;
     }
   },
-  /** 오프라인 저장 대기 내용이 있으면 그것을, 연결이 없으면 이 기기의 사본을 돌려준다. */
-  /** fresh: 오프라인 대기분을 건너뛰고 서버 것을 읽는다(병합할 때) */
-  async read(path: string, opts: { fresh?: boolean } = {}): Promise<Doc> {
+  /** 오프라인 저장 대기 내용이 있으면 그것을, 연결이 없으면 이 기기의 사본을 돌려준다. fresh: 대기분을 건너뛰고 서버 것을 읽는다(병합할 때) */
+  async read(path: string, opts: { fresh?: boolean; limit?: number } = {}): Promise<Doc> {
     const pending = opts.fresh ? undefined : await offline.pendingFor(path).catch(() => undefined);
     if (pending) return { path, content: pending.content, hash: pending.baseHash ?? "", pending: { id: pending.id, base: pending.baseContent ?? null } };
     try {
-      const d = await request<Doc>("GET", `/api/file?path=${q(path)}`);
+      const d = await request<Doc>("GET", `/api/file?path=${q(path)}`, undefined, opts.limit);
       void offline.saveDoc(d).catch(() => undefined);
       return d;
     } catch (e) {
@@ -505,10 +512,11 @@ const remoteApi = {
       throw e;
     }
   },
+  /** 노트와 첨부가 지금 있는지, 어느 판인지, 어디로 옮겨졌는지(500개까지) */
   fileStates: (paths: string[]) => request<{ files: FileState[] }>("POST", "/api/file/state", { paths }).then((r) => r.files),
   /** coalesce: 자동 저장. 서버가 같은 문서의 잇단 저장을 한 커밋으로 묶는다 */
-  write: (path: string, content: string, baseHash: string | null, opts: { coalesce?: boolean } = {}) =>
-    request<Doc>("PUT", "/api/file", { path, content, baseHash, ...(opts.coalesce ? { coalesce: true } : {}) }),
+  write: (path: string, content: string, baseHash: string | null, opts: { coalesce?: boolean; limit?: number } = {}) =>
+    request<Doc>("PUT", "/api/file", { path, content, baseHash, ...(opts.coalesce ? { coalesce: true } : {}) }, opts.limit),
   remove: (path: string, baseHash: string) => request<unknown>("DELETE", "/api/file", { path, baseHash }),
   /** 이동·이름 바꾸기. 기본으로 이 문서를 가리키던 링크도 같이 고친다(linksUpdated: 고친 문서, linkCount: 고친 링크 수, linksLeft: 옛 이름의 링크가 남은 문서) */
   move: (from: string, to: string, baseHash: string, opts: { updateLinks?: boolean } = {}) =>
@@ -672,7 +680,29 @@ export function setLocalBackend(backend: VaultApi) {
   appMode.local = true;
 }
 
+/** 이 창이 쓴 것 하나: base 판(없던 파일이면 null) 위에 써서 hash 판이 됐다 */
+export interface OwnWrite {
+  path: string;
+  base: string | null;
+  hash: string;
+}
+const writeListeners = new Set<(w: OwnWrite) => void>();
+/** 이 창이 쓸 때마다 부른다. 돌려주는 함수를 부르면 그만 듣는다 */
+export function onOwnWrite(heard: (w: OwnWrite) => void): () => void {
+  writeListeners.add(heard);
+  return () => void writeListeners.delete(heard);
+}
+const wrote = <T extends { hash: string | null }>(path: string, base: string | null, done: T): T => {
+  if (done.hash !== null) for (const heard of writeListeners) heard({ path, base, hash: done.hash });
+  return done;
+};
+
+const telling: Partial<VaultApi> = {
+  write: async (path, content, base, opts) => wrote(path, base, await active.write(path, content, base, opts)),
+  replaceAttachment: async (path, file, base) => wrote(path, base, await active.replaceAttachment(path, file, base)),
+};
+
 /** 지금 쓰는 백엔드로 넘겨 주는 대리자. 화면 코드는 어느 쪽인지 몰라도 된다. */
 export const api: VaultApi = new Proxy({} as VaultApi, {
-  get: (_t, key) => active[key as keyof VaultApi],
+  get: (_t, key) => telling[key as keyof VaultApi] ?? active[key as keyof VaultApi],
 });

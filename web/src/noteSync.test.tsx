@@ -50,8 +50,10 @@ function world(files: Record<string, string>) {
     beforeRead: null as null | (() => void | Promise<void>),
     beforeWrite: null as null | (() => void | Promise<void>),
     copies: new Map<string, string>(),
+    /** 사본의 이름에 쓰라고 준 시각 */
+    copiedAt: [] as (string | undefined)[],
     api: {
-      async read(path: string): Promise<Doc> {
+      async read(path: string, _opts?: unknown): Promise<Doc> {
         const during = w.beforeRead;
         w.beforeRead = null;
         const content = notes.get(path);
@@ -63,7 +65,7 @@ function world(files: Record<string, string>) {
         if (content === undefined) throw new ApiError(404, "doc_missing", "없음");
         return { path, content, hash: h(content) };
       },
-      async write(path: string, content: string, baseHash: string | null) {
+      async write(path: string, content: string, baseHash: string | null, _opts?: unknown) {
         const during = w.beforeWrite;
         w.beforeWrite = null;
         await during?.();
@@ -243,7 +245,7 @@ async function screen(w: World, paths: string[], { local = false, panes = 1, liv
     outbox: w.outbox,
     lockOf: s.lockOf,
     locksChanged: () => s.tree(),
-    copyPath: (p) => p.replace(".md", " (사본).md"),
+    copyPath: (p, _, at) => (w.copiedAt.push(at), p.replace(".md", " (사본).md")),
     errorText: String,
     replace: (path, d) => {
       update((x) => replaceDoc(x, { path, draft: d.saved, generated: false, ...d }));
@@ -451,6 +453,38 @@ describe("대기열에 든 글", () => {
     expect(await s.sync.save(A)).toBe(true);
     expect(w.notes.get(A)).toBe(`${stamp}위\n가운데\n아래\n대기한 글 더`);
     expect(w.items()).toEqual([]);
+  });
+
+  it("사본을 만든 응답만 잃었으면 다시 보낼 때 그 사본을 쓴다. 사본이 둘이 되지 않는다", async () => {
+    const { w, s } = await queued();
+    w.notes.set(A, "위\n가운데\n아래 에이전트");
+    const write = w.api.write;
+    w.api.write = async (...args) => {
+      const done = await write(...args);
+      if (args[0] === A) return done;
+      w.api.write = write;
+      throw offlineError();
+    };
+    await expect(s.flush()).rejects.toThrow();
+    expect(w.items()).toHaveLength(1);
+    expect(await s.flush()).toEqual([{ kind: "copied", copy: "W/a (사본).md" }]);
+    expect([...w.notes.keys()]).toEqual([A, "W/a (사본).md"]);
+    expect(w.items()).toEqual([]);
+  });
+
+  it("보내는 요청에는 모두 시간 제한을 둔다. 다시 보내도 사본의 이름이 같게 넣은 때를 쓴다", async () => {
+    const { w, s } = await queued();
+    w.notes.set(A, "위\n가운데\n아래 에이전트");
+    const calls: unknown[] = [];
+    const { read, write } = w.api;
+    w.api.read = async (path: string, opts?: unknown) => (calls.push(opts), read(path));
+    w.api.write = async (path: string, content: string, base: string | null, opts?: unknown) => (calls.push(opts), write(path, content, base));
+    const item = w.items()[0];
+    await s.sync.send(item);
+    const limited = calls.slice(0, 3);
+    expect(limited).toHaveLength(3);
+    for (const opts of limited) expect((opts as { limit?: number }).limit).toBeGreaterThan(0);
+    expect(w.copiedAt).toEqual([item.queuedAt]);
   });
 
   it("기준을 모르는 옛 대기분도 서버에 이미 있는 글이면 사본을 만들지 않는다", async () => {
@@ -844,6 +878,58 @@ describe("옮겨진 노트의 에디터", () => {
     expect(s.view(A)).toBe(view);
     s.typeOn(view, " 이어친말");
     expect(s.text(A).split("\n")[34]).toBe("a 줄 30 이어친말");
+  });
+
+  describe("거의 다 다시 쓰였지만 치던 줄이 남은 노트는 이어 쓴다", () => {
+    const before = `${Array.from({ length: 20 }, (_, i) => `산에 오르며 본 나무 ${i}`).join("\n\n")}\n\n끝줄:\n`;
+    const after = `${Array.from({ length: 20 }, (_, i) => `Paragraph ${i} rewritten by the agent`).join("\n\n")}\n\n끝줄:\n`;
+    const typed = after.replace("끝줄:", "끝줄:첫말이어친말");
+    const start = async () => {
+      const w = world({ [A]: before });
+      const s = await screen(w, [A]);
+      const view = s.view(A);
+      view.dispatch({ selection: { anchor: before.indexOf("끝줄:") + 3 } });
+      return { w, s, view };
+    };
+    type Run = (o: Awaited<ReturnType<typeof start>>) => Promise<unknown>;
+    it.each<[string, Run]>([
+      [
+        "저장이 합쳐질 때",
+        async ({ w, s, view }) => {
+          s.typeOn(view, "첫말");
+          w.notes.set(A, after);
+          await s.sync.save(A);
+        },
+      ],
+      [
+        "대기분을 보낼 때",
+        async ({ w, s, view }) => {
+          w.down.write = true;
+          s.typeOn(view, "첫말");
+          await s.sync.save(A);
+          w.down.write = false;
+          w.notes.set(A, after);
+          await s.flush();
+        },
+      ],
+      [
+        "서버의 글로 바꾸는 사이 쳤을 때",
+        async ({ w, s, view }) => {
+          w.notes.set(A, after);
+          w.beforeRead = () => s.typeOn(view, "첫말");
+          await s.sync.takeServer(A);
+        },
+      ],
+    ])("%s", async (_, run) => {
+      const o = await start();
+      await run(o);
+      expect(o.s.view(A)).toBe(o.view);
+      o.s.typeOn(o.view, "이어친말");
+      expect(o.s.text(A)).toBe(typed);
+      await o.s.sync.save(A);
+      expect(o.w.notes.get(A)).toBe(typed);
+      o.s.check();
+    });
   });
 
   it("같은 자리에 온 다른 노트에는 앞 노트의 실행 취소 기록이 섞이지 않는다", async () => {

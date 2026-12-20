@@ -314,7 +314,8 @@ export class ScopedVault {
       const lock = lockedBy(input, lockedNotes);
       const locked = lock === null ? {} : { locked: lock };
       try {
-        out.push({ path: input, hash: (await this.read(input)).hash, ...locked });
+        // 첨부의 해시는 노드를 지울 때 물은 것과 견준다
+        out.push({ path: input, hash: isMarkdown(input) ? (await this.read(input)).hash : hashContent((await this.readRaw(input)).data), ...locked });
       } catch (e) {
         if (!(e instanceof NotFoundError)) throw e;
         const movedTo = await this.vault.movedTo(input);

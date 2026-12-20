@@ -51,7 +51,8 @@ export interface TreeActions {
   /** 노드 고르기 창으로 옮기기 */
   moveTo: (path: string, kind: "node" | "file") => void;
   duplicate: (node: VaultNode) => void;
-  remove: (path: string, kind: "node" | "file") => void;
+  /** held: 메뉴가 쥐고 있던 노드. 지울 것은 누른 때 바로 쥐어야 하므로 지금 자리를 묻는 것도 받는 쪽이 한다 */
+  remove: (path: string, kind: "node" | "file", held?: Held) => void;
   /** 첨부 내용 바꾸기(같은 경로에 새 파일 — 링크 그대로) */
   replace: (path: string) => void;
   copyPath: (path: string) => void;
@@ -391,7 +392,7 @@ export const Tree = forwardRef<
       ...(n.note ? [{ label: t("tree.copyLink"), run: () => actions.copyLink(n.note!) }] : []),
       { label: t("tree.exportZip"), run: on((x) => actions.exportZip(x.path), { locked: true }) },
       "-",
-      { label: t("tree.deleteNode"), keys: "Delete", danger: true, disabled: stuck, run: on((x) => actions.remove(x.path, "node")) },
+      { label: t("tree.deleteNode"), keys: "Delete", danger: true, disabled: stuck, run: () => actions.remove(held.at(), "node", held) },
     ];
   };
 

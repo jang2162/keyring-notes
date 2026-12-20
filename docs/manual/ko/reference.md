@@ -219,7 +219,7 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | POST | `/api/review/:id/approve` · `/api/review/:id/reject` | `{reason?}` | 승인 / 거절(소유자). 승인할 때 에이전트의 지금 권한으로 다시 확인합니다 |
 | GET | `/api/sync/manifest` | | 동기화용 파일 목록 `{files: [{path, hash, size}]}`. 소유자와 기기. 서버가 만드는 위키 index·log 는 뺍니다 |
 | GET | `/api/events` | | 변경 알림(Server-Sent Events). 이어지면 `hello`(`{rev}`, 지금 커밋), 커밋 뒤에 `change`(`{revs, paths, all?}`), 25초마다 `ping` 을 보냅니다. `all: true` 면 경로가 너무 많거나 알 수 없어 싣지 않은 것입니다. 이어진 변경은 모아서 보냅니다. 한 세션은 연결을 네 개까지 가집니다. 다섯째가 이어지면 가장 오래된 연결에 `full` 을 보내고 닫으며, 그 연결은 스스로 다시 잇지 않아야 합니다. 세션이 끝나거나 비밀번호를 바꾸거나 기기를 끊어도 연결을 닫습니다. 소유자와 기기. 에이전트는 403 `events_owner_only` |
-| POST | `/api/file/state` | `{paths}`(500개까지) | 노트마다 지금 해시 → `{files: [{path, hash, movedTo?, locked?}]}`. `hash: null` 은 노트가 없다는 뜻입니다. Keyring Notes 에서 옮긴 노트면 `movedTo` 가 새 경로입니다. `locked` 는 잠근 노트입니다(이 노트나 상위 노트). 소유자와 기기 |
+| POST | `/api/file/state` | `{paths}`(500개까지) | 노트나 첨부마다 지금 해시 → `{files: [{path, hash, movedTo?, locked?}]}`. `hash: null` 은 파일이 없다는 뜻입니다. Keyring Notes 에서 옮긴 파일이면 `movedTo` 가 새 경로입니다. `locked` 는 잠근 노트입니다(이 노트나 상위 노트). 소유자와 기기 |
 | GET | `/api/plugins` · `/plugins/<이름>.js` | | 위젯 플러그인 목록 / 모듈(소유자 로그인) |
 | GET | `/api/market/index?repo=` | | 서버가 받아 검사한 마켓 저장소의 `index.json` → `{repo, index, ignored, error?}`. 5분 동안 캐시하고, 실패는 30초 동안 다시 묻지 않습니다. `&fresh=1` 을 붙이면 그 캐시를 건너뛰되 저장소마다 10초에 한 번까지만 새로 받습니다. 소유자와 기기 |
 | POST | `/api/market/ensure` | `{id, entry: {version, repo, sha256}, sizes?}` | 패키지 판 하나를 서버 캐시에 받게 하고 파일마다 sha256 을 확인합니다 → `{ok: true}`. 잠금은 바꾸지 않습니다. 소유자와 기기 |

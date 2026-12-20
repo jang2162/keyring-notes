@@ -5,7 +5,14 @@ import { t } from "./i18n";
  * 앱 안 확인·입력 대화상자. 데스크톱·모바일 WebView(특히 macOS·iOS)는 window.confirm/prompt를
  * 지원하지 않거나 막을 수 있어, 앱에서도 쓰는 화면은 이것을 쓴다.
  */
-function open(message: string, input: { value: string } | null, okLabel: string, cancelable = true, extra: Choice<string>[] = []): Promise<string | null> {
+function open(
+  message: string,
+  input: { value: string } | null,
+  okLabel: string,
+  cancelable = true,
+  extra: Choice<string>[] = [],
+  ready?: Promise<unknown>,
+): Promise<string | null> {
   return new Promise((resolve) => {
     const backdrop = document.createElement("div");
     backdrop.className = "modal-backdrop";
@@ -61,8 +68,15 @@ function open(message: string, input: { value: string } | null, okLabel: string,
         done(null);
       }
     };
+    // disabled 로 막으면 포커스를 잃는다
+    if (ready) {
+      ok.setAttribute("aria-disabled", "true");
+      const enable = () => ok.removeAttribute("aria-disabled");
+      void ready.then(enable, enable);
+    }
     form.addEventListener("submit", (e) => {
       e.preventDefault();
+      if (ok.getAttribute("aria-disabled")) return;
       done(field ? field.value : "");
     });
     cancel.addEventListener("click", () => done(null));
@@ -89,9 +103,9 @@ export async function chooseDialog<T extends string>(message: string, ok: Choice
   return v === null ? null : v === "" ? ok.value : (v as T);
 }
 
-/** 확인(true) / 취소(false) */
-export async function confirmDialog(message: string, okLabel = t("common.ok")): Promise<boolean> {
-  return (await open(message, null, okLabel)) !== null;
+/** 확인(true) / 취소(false). ready: 이것이 끝날 때까지 확인을 누를 수 없다. 실패해도 풀리므로 부르는 쪽이 결과를 본다 */
+export async function confirmDialog(message: string, okLabel = t("common.ok"), ready?: Promise<unknown>): Promise<boolean> {
+  return (await open(message, null, okLabel, true, [], ready)) !== null;
 }
 
 /** 글자 입력. 취소하면 null */

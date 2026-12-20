@@ -1,6 +1,7 @@
 import { lockedBy } from "@keyring-notes/core";
 import { describe, expect, it, vi } from "vitest";
-import { holdNode, MoveTrail, type HoldEnv } from "./heldNode";
+import type { OwnWrite } from "./api";
+import { holdFiles, holdNode, MoveTrail, type HoldEnv } from "./heldNode";
 import { renameDoc, replaceDoc, upsertDoc, type DocStore } from "./openDocs";
 
 const h = (s: string) => `h:${s}`;
@@ -207,5 +208,83 @@ describe("사람을 기다리는 동안 쥔 노드", () => {
     const free = holdNode("X/b", out.env);
     out.move("X/b.md", A);
     expect([await free.now(), free.lock()]).toEqual(["W/a", null]);
+  });
+});
+
+describe("지우려고 묻는 동안 쥔 파일", () => {
+  const A = "W/a.md";
+  const PNG = "W/a/그림.png";
+  const setup = (opened: string[] = [], over: Partial<HoldEnv> = {}, limit?: number) => {
+    const w = world({ [A]: "글", [PNG]: "그림", "W/a/b.md": "하위" }, opened);
+    let heard: (o: OwnWrite) => void = () => undefined;
+    const env = {
+      ...w.env,
+      ...over,
+      onOwnWrite: (f: typeof heard) => ((heard = f), () => (heard = () => undefined)),
+      within: (p: string) => p.startsWith("W/a"),
+    };
+    const held = holdFiles([A, PNG, "W/a/b.md"], env, limit);
+    const save = (path: string, text: string) => {
+      const base = w.server.has(path) ? h(w.server.get(path)!) : null;
+      w.server.set(path, text);
+      heard({ path, base, hash: h(text) });
+    };
+    return { w, held, save };
+  };
+  const all = (over: Record<string, string> = {}) => Object.entries({ [A]: "글", [PNG]: "그림", "W/a/b.md": "하위", ...over }).map(([p, t]) => [p, h(t)]);
+
+  it.each([
+    ["열린", [A]],
+    ["닫힌", []],
+  ])("%s 노트: 물을 때의 해시를 준다. 그 뒤에 다른 노트가 와도 새 해시를 주지 않는다", async (_, opened) => {
+    const { w, held } = setup(opened);
+    await held.ready;
+    w.server.set(A, "다른 노트");
+    expect([...held.files()!]).toEqual(all());
+  });
+
+  it("이 창이 저장해 바뀐 해시는 따라간다. 남의 글과 합쳐 저장한 것은 따라가지 않는다", async () => {
+    const { w, held, save } = setup([A]);
+    await held.ready;
+    save(A, "글 하나");
+    save(A, "글 하나 둘");
+    expect([...held.files()!]).toEqual(all({ [A]: "글 하나 둘" }));
+    save("W/a/새.md", "");
+    expect(held.files()!.get("W/a/새.md")).toBe(h(""));
+    w.server.set(A, "에이전트");
+    save(A, "에이전트와 합친 글");
+    expect(held.files()!.get(A)).toBe(h("글 하나 둘"));
+  });
+
+  it("이 창의 화면이 서버보다 늦었으면 본 적 없는 글이다", async () => {
+    const { held } = setup([A], {
+      states: async (paths) => paths.map((path) => ({ path, hash: h(path === A ? "다른 노트" : "") })),
+    });
+    await held.ready;
+    expect(held.files()).toBeNull();
+  });
+
+  it("묻는 동안 노드나 하위가 옮겨졌거나, 물을 때 이미 없었으면 null 이다", async () => {
+    const moved = setup();
+    await moved.held.ready;
+    moved.w.hear("W/a/b.md", "W/b.md");
+    expect(moved.held.files()).toBeNull();
+    const gone = setup([], { states: async (paths) => paths.map((path) => ({ path, hash: path === PNG ? null : h("") })) });
+    await gone.held.ready;
+    expect(gone.held.files()).toBeNull();
+  });
+
+  it("목록을 얻지 못했거나 답이 늦으면 던진다", async () => {
+    await expect(setup([], { states: () => Promise.reject(new TypeError("Failed to fetch")) }).held.ready).rejects.toThrow();
+    await expect(setup([], { states: () => new Promise(() => undefined) }, 5).held.ready).rejects.toThrow("no answer");
+  });
+
+  it("서버의 한도(500개)씩 나누어 묻는다", async () => {
+    const paths = Array.from({ length: 1001 }, (_, i) => `W/n${i}.md`);
+    const states = vi.fn(async (some: string[]) => some.map((path) => ({ path, hash: h(path) })));
+    const held = holdFiles(paths, { ...world({}).env, states, onOwnWrite: () => () => undefined, within: () => true });
+    await held.ready;
+    expect(states.mock.calls.map(([p]) => p.length)).toEqual([500, 500, 1]);
+    expect(held.files()!.size).toBe(1001);
   });
 });

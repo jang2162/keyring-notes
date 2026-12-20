@@ -149,6 +149,8 @@ Only the link target changes. If the new name has characters that would change t
 
 When an agent moves a note, only paths the agent can see are used, and only notes it can write are updated. Links are written with full paths.
 
+A delete removes only what was there when the app asked you to confirm. If a note or an attachment in it changes or moves before you confirm, nothing is deleted and a notice tells you. Look at the note and delete again.
+
 ## Undo a delete or move
 
 After a delete, **Undo** on the notice brings the content back at the same path, with child notes and attachments, and history continues unbroken. Moves and renames can be undone from the notice too.

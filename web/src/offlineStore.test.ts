@@ -99,6 +99,17 @@ describe("창들이 함께 쓰는 대기열", () => {
     expect(await other.alone(a, async () => "보냄")).toBe("보냄");
   });
 
+  it("겹쳐서 합칠 수 없으면 다른 창이 넣은 글을 사본으로 대기열에 남긴다", async () => {
+    const [mine, other] = [await openWindow(), await openWindow()];
+    await mine.queue({ ...note, content: "하나" }, copy);
+    const id = await other.queue({ ...note, content: "둘" }, copy);
+    expect((await mine.pending()).map((i) => [i.path, i.content])).toEqual([
+      ["W/a.md", "둘"],
+      ["W/a (사본).md", "하나"],
+    ]);
+    expect(await other.fate(note.path, id)).toBe("queued");
+  });
+
   it("보내는 사이 다른 창이 노트를 따라 옮긴 대기분도 보낸 뒤 남지 않는다", async () => {
     const [mine, other] = [await openWindow(), await openWindow()];
     const id = await other.queue({ ...note, content: "하나" }, copy);
