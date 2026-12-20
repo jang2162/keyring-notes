@@ -11,6 +11,7 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 - Quick open, moving a note, `[[` suggestions and the file list now find Korean names by initial consonants, such as `ㅎㅇㄹ` for "회의록".
 - A paragraph with only `[TOC]` now shows a table of contents of the note's headings, in the preview and Live Preview. Click a heading to go to it. Up to 10 are drawn per note.
 - Mermaid diagrams have an **Enlarge** button that opens them in a window where you can zoom and move them.
+- Agents can change part of a note without sending the whole note: the new MCP tool `edit_document` (REST `POST /api/edit`, and the `edit` operation in `batch_write` and `/api/batch`) replaces text that appears exactly once, or replaces, extends, inserts around or deletes a section. It returns the new hash and the changed line ranges.
 
 ### Changed
 
