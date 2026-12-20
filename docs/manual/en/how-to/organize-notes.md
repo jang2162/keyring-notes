@@ -145,6 +145,8 @@ When you move or rename a note, links pointing to it are updated in the same com
 
 `#heading`, `#^block` and `|alias` are kept. Links that used the full path keep the full path; links that used only the name get the shortest name that still resolves. Code blocks and inline code are left untouched. The moved note can become a shallower note with the same name and would then capture other links. Those links are rewritten to keep their original targets.
 
+Only the link target changes. If the new name has characters that would change the text around a link, such as `]]`, `|` or `%%`, that link keeps the old name and no longer works. Markdown links percent-encode such characters, so they keep working in most cases.
+
 When an agent moves a note, only paths the agent can see are used, and only notes it can write are updated. Links are written with full paths.
 
 ## Undo a delete or move

@@ -820,7 +820,7 @@ export class Vault {
           const content = existing ? existing.content : ((await this.readBuffer(path.join(this.root, rel)))?.toString("utf8") ?? null);
           if (content === null) continue;
           const r = rewriteLinks(content, origin.get(rel) ?? rel, rel, ctx);
-          // rewriteLinks 는 링크의 대상만 바꾼다. 그래도 잠금이 달라졌으면 이 노트는 고치지 않는다(설계 E5)
+          // rewriteLinks 는 링크의 대상만 바꾼다. 그래도 잠금이 달라졌으면 이 노트는 고치지 않는다
           if (!r || !sameLock(content, r.content)) continue;
           // 이동 대상 문서는 이미 create 검사를 받았다. 나머지는 고칠 권한이 없으면 조용히 건너뛴다.
           if (!origin.has(rel)) {

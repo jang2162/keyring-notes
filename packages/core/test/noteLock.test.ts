@@ -45,6 +45,12 @@ describe("locked 값", () => {
     expect(locked("meta:\n  locked: true\ntitle: [a")).toBe(false);
   });
 
+  it("YAML 이 깨져도 태그와 앵커는 값으로 읽지 않는다", () => {
+    for (const v of ["!!bool true", "&l true", "&l !!bool true", '!!str "yes"'])
+      expect(noteLocked("W/a.md", `---\na: b: {c\nlocked: ${v}\n---\n`), v).toBe(true);
+    expect(noteLocked("W/a.md", "---\na: b: {c\nlocked: !!bool false\n---\n")).toBe(false);
+  });
+
   it("공통 설정 파일은 잠기지 않는다(풀 자리가 없다)", () => {
     expect(noteLocked("keyring-settings.md", "---\nlocked: true\n---\n")).toBe(false);
   });
