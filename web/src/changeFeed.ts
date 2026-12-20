@@ -1,6 +1,6 @@
 /**
  * 서버의 볼트 변경 알림(GET /api/events)을 듣는다. 보이는 동안에만 잇는다 — HTTP/1.1 은 한 호스트에 여섯 연결뿐이라
- * 숨은 탭이 쥐고 있으면 다른 요청이 멈춘다. 이을 수 없는 환경에서는 간격을 늘려 다시 해 볼 뿐 아무것도 알리지 않는다.
+ * 숨은 탭이 쥐고 있으면 다른 요청이 멈춘다. 보이는 창이 많으면 서버가 오래된 것을 끊고(full), 끊긴 창은 사람이 돌아올 때까지 쉰다. 이을 수 없는 환경에서는 간격을 늘려 다시 해 볼 뿐 아무것도 알리지 않는다.
  */
 export interface FeedChange {
   /** 바뀐 경로. 모르거나 너무 많으면 null */
@@ -34,6 +34,8 @@ export class ChangeFeed {
   private fails = 0;
   /** 마지막으로 안 커밋. undefined 면 아직 한 번도 잇지 못했다 */
   private rev: string | null | undefined = undefined;
+  /** 자리가 차서 끊겼다. 스스로 다시 이으면 창들이 서로를 끝없이 밀어낸다 */
+  private resting = false;
   /** 이 창이 열린 뒤 듣지 못한 때가 있었다 */
   private gap = false;
 
@@ -53,6 +55,11 @@ export class ChangeFeed {
     this.open();
   }
 
+  /** 사람이 이 창으로 돌아왔다 */
+  focus(): void {
+    if (this.resting) this.sync();
+  }
+
   stop(): void {
     this.source?.close();
     this.source = null;
@@ -62,6 +69,7 @@ export class ChangeFeed {
 
   private open(): void {
     this.stop();
+    this.resting = false;
     const source = this.env.connect();
     this.source = source;
     const on = (type: string, fn: (data: Record<string, unknown>) => void) =>
@@ -92,6 +100,10 @@ export class ChangeFeed {
       this.onChange({ paths: d.all === true || !Array.isArray(d.paths) ? null : d.paths.filter((p): p is string => typeof p === "string"), notesOnly: false });
     });
     on("ping", () => undefined);
+    on("full", () => {
+      this.stop();
+      this.gap = this.resting = true;
+    });
     source.addEventListener("error", () => this.source === source && this.failed());
     this.listen();
   }
@@ -120,15 +132,18 @@ export function followVault(onChange: (c: FeedChange) => void, own: (rev: string
     own,
   });
   const sync = () => feed.sync();
+  const focus = () => feed.focus();
   // 열린 연결은 뒤로 가기 캐시를 막는다
   const leave = () => feed.stop();
   document.addEventListener("visibilitychange", sync);
+  window.addEventListener("focus", focus);
   window.addEventListener("online", sync);
   window.addEventListener("pageshow", sync);
   window.addEventListener("pagehide", leave);
   sync();
   return () => {
     document.removeEventListener("visibilitychange", sync);
+    window.removeEventListener("focus", focus);
     window.removeEventListener("online", sync);
     window.removeEventListener("pageshow", sync);
     window.removeEventListener("pagehide", leave);

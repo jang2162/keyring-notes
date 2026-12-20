@@ -18,7 +18,7 @@ A note you have open can change elsewhere: in another tab or window, through an 
 - Unsaved text is never replaced. The note also waits while you are composing a character, editing a widget or a property, or viewing a past version.
 - If the note was moved, your tab follows it to the new place.
 - If the note was deleted, the tab stays open with a notice. You can save the text as a copy.
-- Updates arrive while the tab is visible. When you return to a hidden tab, open notes are checked once. If nothing arrives, see [Changes from other places do not appear by themselves](../troubleshooting.md#changes-from-other-places-do-not-appear-by-themselves).
+- Updates arrive while the tab is visible. When you return to a hidden tab, open notes are checked once. With five or more windows visible in one browser, the four most recently connected ones receive updates, and the others catch up when you click them. If nothing arrives, see [Changes from other places do not appear by themselves](../troubleshooting.md#changes-from-other-places-do-not-appear-by-themselves).
 
 If you have unsaved text, Keyring Notes merges when you save. It merges your changes with theirs against the version you started from. Changes to different parts are combined and saved automatically.
 

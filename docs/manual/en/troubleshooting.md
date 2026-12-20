@@ -56,7 +56,7 @@ The editor, the other tabs, and the sidebar keep working. The same message can a
 1. Open the browser's developer tools, then **Network**, and look for `events`. Its status must be 200, and its type `text/event-stream`.
 2. In your reverse proxy, turn off response buffering and compression for `/api/events`. The server already sends `X-Accel-Buffering: no` and `Cache-Control: no-transform`, which nginx follows without extra settings.
 3. Set the proxy's idle or read timeout above 25 seconds. The server sends a signal at that interval.
-4. If many windows of the same server are visible side by side, close some. Over HTTP/1.1 a browser opens at most six connections per host, and each visible window uses one. HTTP/2 at the proxy removes this limit.
+4. If five or more windows of the same server are visible side by side in one browser, click the window that shows the old text. Only four windows of a browser receive changes at a time, so that saving and other requests are not held up. A window that lost its place catches up when you return to it.
 
 A file you change directly in the server's vault folder is noticed when you return to the tab, or when the server next records outside changes.
 

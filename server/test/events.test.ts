@@ -131,6 +131,23 @@ describe("GET /api/events", () => {
     expect(feed.size).toBe(0);
   });
 
+  it("같은 세션 쿠키의 연결만 넷까지 함께 센다", async () => {
+    const { login, listen, feed } = env;
+    const one = await login();
+    const other = await listen(await login());
+    await other.next();
+    const windows = [];
+    for (let i = 0; i < 5; i++) {
+      windows.push(await listen(one));
+      await windows[i].next();
+    }
+    expect((await windows[0].next())?.event).toBe("full");
+    expect(await windows[0].next()).toBeNull();
+    expect(feed.size).toBe(5);
+    await env.owner.write("W/a.md", "글", null);
+    for (const s of [other, ...windows.slice(1)]) expect((await s.next())?.event).toBe("change");
+  });
+
   it("기기 토큰은 받고, 기기를 끊으면 끊는다", async () => {
     const { app, listen, config } = env;
     const res = await app.request("/api/auth/device", { method: "POST", headers: json, body: JSON.stringify({ password: "correct horse", name: "노트북" }) });
@@ -178,15 +195,26 @@ describe("ChangeFeed", () => {
     reader(feed.open({ allowed: () => true, head: async () => "r0", ...extra }));
   afterEach(() => vi.useRealTimers());
 
-  it("한도를 넘으면 가장 오래된 연결을 끊고, 새 연결은 받는다", async () => {
+  it("전체 한도를 넘으면 가장 오래된 연결에 알리고 끊고, 새 연결은 받는다", async () => {
     const feed = new ChangeFeed({ maxClients: 2 });
     const first = open(feed);
     await first.next();
     open(feed);
     const last = open(feed);
+    expect((await first.next())?.event).toBe("full");
     expect(await first.next()).toBeNull();
     expect((await last.next())?.event).toBe("hello");
     expect(feed.size).toBe(2);
+    feed.close();
+  });
+
+  it("세션이 없는 연결(기기)은 세션 한도에 걸리지 않고, 남의 세션의 자리를 빼앗지 않는다", async () => {
+    const feed = new ChangeFeed({ maxPerSession: 2 });
+    for (let i = 0; i < 5; i++) open(feed);
+    expect(feed.size).toBe(5);
+    open(feed, { session: "a" });
+    for (let i = 0; i < 4; i++) open(feed, { session: "b" });
+    expect(feed.size).toBe(8);
     feed.close();
   });
 
