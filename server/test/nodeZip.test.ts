@@ -102,7 +102,7 @@ describe("노드 ZIP: 권한", { timeout: 20_000 }, () => {
     await env.vault.absorbOutsideChanges();
     expect(await namesOf(env.agent(rules), "업무/가")).toEqual(["업무/가.md"]);
     expect(await namesOf(env.agent(rules), "업무/나")).toEqual(["업무/나.md"]);
-    expect(await namesOf(env.owner, "업무/가")).toEqual(["업무/가.md", ...names.map((n) => `업무/비밀/${n}`)].toSorted());
+    expect(await namesOf(env.owner, "업무/가")).toEqual(["업무/가.md", ...names.map((n) => `업무/비밀/${n}`)].sort());
     // 볼트 바로 위의 파일은 소유자에게도 나오지 않는다
     await env.owner.batch([write("업무/다.md", "![](../../밖.png) ![](/../밖.png) ![[../../밖.png]] <img src='../../밖.png'>")]);
     expect(await namesOf(env.owner, "업무/다")).toEqual(["업무/다.md"]);
