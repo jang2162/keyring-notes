@@ -846,6 +846,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 .tree-row.dir .tree-icon { color: color-mix(in srgb, var(--accent) 55%, var(--muted)); }
 .tree-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tree-lock { flex-shrink: 0; display: inline-flex; color: var(--muted); }
+/* 잠긴 행에는 「하위 노트 추가」 가 없어 열기 단추가 오른쪽 끝을 맡는다 */
+.tree-name + .tree-open, .tree-lock + .tree-open { margin-left: auto; }
 .tree-add { margin-left: auto; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--muted); opacity: 0; }
 .tree-row:hover .tree-add, .tree-row.focused .tree-add { opacity: 1; }
 .tree-add:hover { background: var(--hover); color: var(--fg); border: none; }

@@ -3798,6 +3798,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   // 노트 메뉴의 「폴더로 쓰기」 는 트리 메뉴와 같은 노드 값(트리 응답의 folder)을 보고 같은 setFolder 로 쓴다
   const docTreeNode = doc && !isWsDoc ? findNode(nodeTree, docNode) : null;
   const fixedDoc = !!doc && (doc.generated || !!docLock);
+  const lockedAbove = !!docLock && docLock !== doc?.path;
   const stuckDoc = fixedDoc || isWsDoc || locks.fixed(docNode);
   const docMenuItems: MenuEntry[] = doc
     ? [
@@ -3816,11 +3817,11 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           ? []
           : [folderMenuItem(!!docTreeNode?.folder, fixedDoc || !!revision || !docTreeNode, (on) => docTreeNode && void setFolder(docTreeNode, on))]),
         // 상위가 잠갔으면 띠의 「풀기」 로 상위부터 푼다
-        lockMenuItem(docLock === doc.path, doc.generated || (docLock !== null && docLock !== doc.path), (on) => void setNodeLock(docNode, on)),
+        lockMenuItem(docLock === doc.path, doc.generated || lockedAbove, (on) => void setNodeLock(docNode, on)),
         {
           label: t("tree.duplicate"),
           icon: Copy,
-          disabled: doc.virtual,
+          disabled: doc.virtual || lockedAbove,
           run: () => {
             const n = findNode(nodeTree, docNode);
             if (n) void duplicateNode(n);

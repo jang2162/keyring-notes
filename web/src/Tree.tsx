@@ -333,6 +333,7 @@ export const Tree = forwardRef<
     const ro = noteRo(n);
     const stuck = rowFixed(r);
     const parent = parentOf(n.path);
+    const parentLocked = parent !== "" && locks.by(`${parent}.md`) !== null;
     const isWs = !n.path.includes("/");
     return [
       ...(isWs
@@ -347,14 +348,12 @@ export const Tree = forwardRef<
       "-",
       { label: t("common.rename"), keys: "F2", disabled: stuck, run: () => setRenaming(n.path) },
       { label: t("tree.moveTo"), disabled: stuck, run: () => actions.moveTo(n.path, "node") },
-      ...(n.note && !isWs ? [{ label: t("tree.duplicate"), run: () => actions.duplicate(n) }] : []),
+      ...(n.note && !isWs ? [{ label: t("tree.duplicate"), disabled: parentLocked, run: () => actions.duplicate(n) }] : []),
       { label: t("tree.changeIcon"), disabled: ro, run: () => actions.pickIcon(n, menuAt()) },
       { label: t("tree.childSort"), disabled: ro, run: () => setSortMenu({ ...menuAt(), node: n }) },
       ...(isWs ? [] : [folderMenuItem(!!n.folder, ro, (on) => actions.setFolder(n, on))]),
       // 상위가 잠근 동안에는 바꿀 수 없다(노트 띠에서 상위부터 푼다)
-      lockMenuItem(!!n.locked, (parent !== "" && locks.by(`${parent}.md`) !== null) || (n.note !== null && readOnly(n.note)), (on) =>
-        actions.setLock(n.path, on),
-      ),
+      lockMenuItem(!!n.locked, parentLocked || (n.note !== null && readOnly(n.note)), (on) => actions.setLock(n.path, on)),
       // 부모가 커스텀일 때만 순서를 바꾼다. 워크스페이스 행의 순서는 workspaceOrder 가 맡는다
       ...(isWs
         ? []
