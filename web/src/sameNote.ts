@@ -52,3 +52,6 @@ export function keptText(before: string, after: string): number {
 }
 
 export const sameNote = (before: string, after: string): boolean => before === after || keptText(before, after) >= KEPT;
+
+/** 합치면 안 되는 다른 노트인가. 빈 노트를 채웠거나 노트를 비운 것은 같은 노트로 본다 */
+export const otherNote = (before: string, after: string): boolean => !!letters(before) && !!letters(after) && !sameNote(before, after);

@@ -255,6 +255,49 @@ describe("잠금과 저장(Workspace.tsx)", () => {
     expect(row.querySelector('bdi[dir="ltr"]')?.textContent).toBe("[[W/שלום]]");
   });
 
+  it.each([false, true])("속성 칸에 값을 치던 중 그 자리에 다른 노트가 오면 값은 온 노트에 들어가지 않는다(온 노트의 잠금 %s)", async (locked) => {
+    server.notes.set(NOTE, "---\nowner: old\n---\n앞 노트의 본문은 이렇게 생겼다\n둘째 줄도 있다\n");
+    setPrefs({ ...DEFAULT_PREFS, rightOpen: true, rightTab: "props" });
+    await start();
+    await openNote();
+    const field = () => box.querySelector<HTMLInputElement>('.properties input[aria-label="owner"]')!;
+    await act(async () => {
+      field().focus();
+      field().value = "new";
+    });
+    const came = "---\nowner: old\n---\nzxcv qwer asdf tyui ghjk\n";
+    server.notes.set(NOTE, came);
+    await lockElsewhere(locked);
+    await pass(3000);
+    await act(async () => field().blur());
+    await pass(5000);
+    if (locked) await lockElsewhere(false);
+    await pass(20_000);
+    // 치던 값은 앞 노트의 글과 함께 남고, 사람이 고른다
+    expect(server.notes.get(NOTE)).toBe(came);
+    expect(view().state.doc.toString()).toBe("---\nowner: new\n---\n앞 노트의 본문은 이렇게 생겼다\n둘째 줄도 있다\n");
+    expect(box.querySelector(".banner.conflict")).not.toBeNull();
+  });
+
+  it("속성 칸에 치다 만 이름은 그 자리에 온 다른 노트로 이어지지 않는다", async () => {
+    server.notes.set(NOTE, "---\nowner: old\n---\n앞 노트의 본문은 이렇게 생겼다\n");
+    setPrefs({ ...DEFAULT_PREFS, rightOpen: true, rightTab: "props" });
+    await start();
+    await openNote();
+    const name = box.querySelector<HTMLInputElement>(".properties .prop-add input")!;
+    await act(async () => {
+      name.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "치다 만");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => name.blur());
+    expect(name.isConnected).toBe(true);
+    server.notes.set(NOTE, "---\nowner: old\n---\nzxcv qwer asdf tyui ghjk\n");
+    await lockElsewhere(false);
+    expect(view().state.doc.toString()).toContain("zxcv");
+    expect(name.isConnected).toBe(false);
+  });
+
   it("속성 칸에 값을 치던 채 단축키로 다른 노트로 가면 값은 치던 노트에 들어간다", async () => {
     server.notes.set(NOTE, "---\nowner: old\n---\n본문\n");
     server.notes.set("W/b.md", "---\nowner: old\n---\n다른 본문\n");

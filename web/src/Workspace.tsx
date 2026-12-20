@@ -3967,7 +3967,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       <div className="panel-body">
         {rightTab === "props" && (
           <Properties
-            key={doc.id}
+            key={docKeyOf(doc)}
             content={revision ? (revision.content ?? "") : doc.draft}
             stats={propStats}
             readOnly={doc.generated || !!revision}

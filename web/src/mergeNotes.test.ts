@@ -76,4 +76,17 @@ describe("잠금이 든 노트의 3방향 병합", () => {
     const at = (body: string) => `---\nlocked: yes # 확정\nstatus: 초안\n---\n${body}`;
     expect(mergeNotes(at("가\n나\n다"), at("가1\n나\n다"), at("가\n나\n다2"))).toBe(at("가1\n나\n다2"));
   });
+
+  it("그 자리에 다른 노트가 와 있으면 합치지 않는다. 이쪽이 고친 것이 없으면 온 글이다", () => {
+    const base = "---\nowner: old\n---\n앞 노트의 본문은 이렇게 생겼다\n";
+    const came = "---\nowner: old\n---\nzxcv qwer asdf tyui ghjk\n";
+    expect(mergeNotes(base, base.replace("old", "new"), came)).toBeNull();
+    expect(mergeNotes(base, base, came)).toBe(came);
+  });
+
+  it("빈 노트를 다른 곳에서 채웠거나 비웠으면 같은 노트로 보고 합친다", () => {
+    const [empty, full] = ["---\nowner: old\n---\n", "---\nowner: old\n---\n채운 본문\n"];
+    expect(mergeNotes(empty, empty.replace("old", "new"), full)).toBe(full.replace("old", "new"));
+    expect(mergeNotes(full, full.replace("old", "new"), empty)).toBe(empty.replace("old", "new"));
+  });
 });
