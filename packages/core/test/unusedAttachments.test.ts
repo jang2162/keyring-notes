@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AttachmentUse, attachmentsOf, isCleanupCandidate, linkingDocs, LocalVault, MemoryStore, UNUSED_MIN_AGE_MS } from "../src/index.js";
+import { AttachmentUse, isCleanupCandidate, linkingDocs, LocalVault, MemoryStore, UNUSED_MIN_AGE_MS } from "../src/index.js";
 
 const IMG = "W/_첨부/그림 1.png";
 const used = (text: string, files: string[] = [IMG], self?: string) => {
@@ -95,7 +95,7 @@ describe("쓰는 첨부의 판정", () => {
           const u = new AttachmentUse(files);
           u.add(content, path);
           for (const f of files.filter((x) => !x.endsWith(".md"))) {
-            if (linkingDocs([{ path, content }], f, files).length || attachmentsOf({ path, content }, files).includes(f)) {
+            if (linkingDocs([{ path, content }], f, files).length) {
               found++;
               expect(u.has(f), `${path}: ${content} → ${f}`).toBe(true);
             }
@@ -126,23 +126,6 @@ describe("정리 대상", () => {
     expect(ok("W/a.png", -1)).toBe(false);
     expect(ok("W/a.png", 0, "W")).toBe(true);
     expect(ok("W2/a.png", 0, "W")).toBe(false);
-  });
-});
-
-describe("노트가 가리키는 첨부(attachmentsOf)", () => {
-  const files = ["W/n.md", "W/a.png", "W/a(1).png", "W/sub/b c.pdf", "W/데이터.excalidraw.json", "W/cover.jpg", "V/a.png"];
-  const refs = (content: string) => attachmentsOf({ path: "W/n.md", content }, files);
-  it("링크·이미지·HTML·프런트매터·위젯을 실제로 풀고 노트는 뺀다", () => {
-    expect(refs("---\ncover: cover.jpg\nsources: ['[[a.png]]']\n---\n[[n]]")).toEqual(["W/a.png", "W/cover.jpg"]);
-    expect(refs("![[a.png\\|100]] [p](sub/b%20c.pdf#page=2)")).toEqual(["W/a.png", "W/sub/b c.pdf"]);
-    expect(refs("![x][r]\n\n[r]: sub/b%20c.pdf")).toEqual(["W/sub/b c.pdf"]);
-    expect(refs("<img src='../V/a.png'>")).toEqual(["V/a.png"]);
-    expect(refs("![](a\\(1\\).png)")).toEqual(["W/a(1).png"]);
-    expect(refs('![](a(1).png "제목")')).toEqual(["W/a(1).png"]);
-    expect(refs('```keyring-widget\n{"widget":"a/b@1","state":{"file":"W/데이터.excalidraw.json"}}\n```')).toEqual(["W/데이터.excalidraw.json"]);
-  });
-  it("코드·주석 안의 링크, 이름만 스친 글, 바깥 주소는 넣지 않는다", () => {
-    expect(refs("`![[a.png]]` %% ![[a.png]] %% a.png ![](https://x.test/a.png) ![](//x.test/a.png)\n```\n![[a.png]]\n```")).toEqual([]);
   });
 });
 

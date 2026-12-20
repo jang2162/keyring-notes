@@ -1,6 +1,4 @@
-import { widgetFileRefs } from "./keyringWidget.js";
 import { wikilinkMatches } from "./linkScan.js";
-import { LinkIndex, parseFrontmatter, sourceRefs, stripComments } from "./markdown.js";
 import { isMarkdown, normalizeVaultPath } from "./paths.js";
 import { pdfCompanionPath } from "./pdfnotes.js";
 import { trashKey } from "./trash.js";
@@ -215,67 +213,6 @@ export function isCleanupCandidate(f: AttachmentStat, opts: { folder: string; no
 /** 큰 것부터, 같으면 경로 순 */
 export function sortUnused(items: UnusedAttachment[]): UnusedAttachment[] {
   return items.sort((a, b) => b.size - a.size || (a.path < b.path ? -1 : 1));
-}
-
-/** 프런트매터의 글 값 전부(목록·하위 값 포함) */
-function* strings(v: unknown): Generator<string> {
-  if (typeof v === "string") yield v;
-  else if (v && typeof v === "object") for (const x of Object.values(v)) yield* strings(x);
-}
-
-/**
- * 노트 하나의 원문이 가리키는 첨부의 볼트 경로(경로 순, 중복 없음). 정리 판정(AttachmentUse)과 달리 링크를 실제로 풀어, 이름만 스친
- * 파일은 넣지 않는다 — 노트와 함께 내보낼 파일을 고르는 데 쓴다. 위키링크·임베드, 마크다운 링크·이미지(참조 정의 포함),
- * HTML 의 src·href, 프런트매터 값, keyring-widget 의 데이터 파일을 본다. 코드와 `%%` 주석 안은 보지 않는다.
- * files: 볼트의 모든 파일. 여러 노트를 볼 때는 LinkIndex 를 한 번 만들어 넘긴다
- */
-export function attachmentsOf(note: { path: string; content: string }, files: string[] | LinkIndex): string[] {
-  const index = files instanceof LinkIndex ? files : new LinkIndex(files);
-  const out = new Set<string>();
-  const take = (p: string | null) => {
-    if (p && !isMarkdown(p)) out.add(p);
-  };
-  const named = (target: string) => take(index.resolve(target, { from: note.path }));
-  const dir = note.path.split("/").slice(0, -1);
-  const relative = (url: string) => {
-    const raw = unescaped(url.replace(/^<|>$/g, "").split(/[?#]/)[0]);
-    if (!raw || /^[a-z][a-z0-9+.-]*:|^\/\//i.test(url.replace(/^</, ""))) return;
-    const segs = raw.startsWith("/") ? [] : [...dir];
-    for (const seg of raw.split("/")) {
-      if (seg === "..") segs.pop();
-      else if (seg && seg !== ".") segs.push(seg);
-    }
-    named(segs.join("/"));
-  };
-
-  const fm = parseFrontmatter(note.content);
-  for (const r of sourceRefs(fm.data)) named(r.target);
-  for (const v of strings(fm.data)) {
-    const links = wikilinkMatches(v);
-    if (links.length) for (const m of links) named(m.target);
-    else if (v.length < 1024 && /\.[^./\s]+$/.test(v.split("#")[0].trim())) {
-      relative(v.trim());
-      if (!/^[a-z][a-z0-9+.-]*:/i.test(v.trim())) named(v.split("#")[0]);
-    }
-  }
-  for (const p of widgetFileRefs(note.content)) take(index.get(p));
-
-  let fence: string | null = null;
-  const lines = stripComments(note.content).split("\n").slice(fm.lines);
-  const body = lines
-    .map((line) => {
-      const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
-      if (f && fence === null) fence = f[1];
-      else if (f && f[1].startsWith(fence!)) fence = null;
-      return f || fence !== null ? "" : line.replace(/(`+)[^`]*\1/g, "");
-    })
-    .join("\n");
-  for (const m of wikilinkMatches(body)) named(m.target.replace(/\\$/, ""));
-  // mdlinkMatches 는 주소 안의 괄호(`a(1).png`)에서 끊긴다. 미리보기처럼 한 겹 괄호와 이스케이프를 받는다
-  for (const m of body.matchAll(/\]\([ \t]*(<[^>\n]*>|(?:\\.|[^\s()\\]|\((?:\\.|[^\s()\\])*\))+)/g)) relative(m[1]);
-  for (const m of body.matchAll(/^ {0,3}\[[^\]\n]+\]:[ \t]*(<[^>\n]+>|\S+)/gm)) relative(m[1]);
-  for (const m of body.matchAll(/\s(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)) relative(m[1] ?? m[2] ?? m[3]);
-  return [...out].sort();
 }
 
 /** 화면에 보인 것과 같은 파일인지(그사이 바뀌지 않았는지) */
