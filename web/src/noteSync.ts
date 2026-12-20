@@ -289,7 +289,7 @@ export class NoteSync {
         this.taken(item, v);
         return item.copy ? { kind: "copied", copy: path } : { kind };
       }
-      const copy = await this.writeCopy(path, item.content, true);
+      const copy = await this.writeCopy(path, setLocked(item.content, false), true);
       await env.outbox.done(item);
       await this.copied(item).catch(() => undefined);
       return { kind: "copied", copy: copy.path };
@@ -423,9 +423,8 @@ export class NoteSync {
     const start = this.doc(path);
     if (!start) return null;
     let content = start.draft;
-    // 잠긴 노트의 글이어도 사본은 잠그지 않는다
-    const locked = env.lockOf(path) !== null;
-    const copied = () => (locked ? setLocked(content, false) : content);
+    // 쓰던 글에는 잠금이 들어 있을 수 있다(그사이 다른 곳에서 풀었어도). 사본은 잠그지 않는다
+    const copied = () => setLocked(content, false);
     const copy = await this.writeCopy(path, copied(), false);
     const missing = env.docs()[path]?.conflict?.currentHash === null;
     // 충돌한 뒤에 지워지거나 옮겨졌는데 아직 듣지 못했을 수 있다
@@ -434,7 +433,9 @@ export class NoteSync {
     if (!theirs) {
       // 사본이 이 탭을 이어받는다. 그사이 친 글은 사본의 저장 안 한 글이 된다
       await this.dropUnsent(start).catch(() => undefined);
-      this.patch(path, (d) => ({ ...d, saved: copied(), hash: copy.hash, unsent: undefined, virtual: false }));
+      while (env.editors(path).some((h) => h.busy())) await pause(100);
+      const draft = setLocked(this.doc(path)?.draft ?? content, false);
+      this.put(path, { saved: copied(), hash: copy.hash, draft });
       env.update((s) => setSave(setConflict(s, path, null), path, { kind: "idle" }));
       await env.afterMove(path, copy.path, copied(), copy.hash);
       return copy.path;

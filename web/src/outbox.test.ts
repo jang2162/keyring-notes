@@ -33,6 +33,11 @@ describe("대기열에 글 넣기", () => {
     expect(aside).toMatchObject({ path: "a (사본).md", content: "가1\n나\n다", baseHash: null, copy: true });
   });
 
+  it("따로 남기는 글이 잠겨 있었어도 사본은 잠그지 않는다", () => {
+    const locked: OutboxItem = { path: "a.md", content: "---\nlocked: true\n---\n옛 글", baseHash: "h0", queuedAt: "t0" };
+    expect(put(locked, { content: "새 글" }, "2").aside).toMatchObject({ content: "옛 글" });
+  });
+
   it("기준 글이 없는 옛 대기분은 합치지 않고 따로 남긴다. 그 글을 열어 이어 쓴 것이면 바꾼다", () => {
     const old: OutboxItem = { path: "a.md", content: "옛 글", baseHash: "h0", queuedAt: "t0" };
     expect(put(old, { content: "새 글" }, "2").aside).toMatchObject({ content: "옛 글" });

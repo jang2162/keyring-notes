@@ -1118,6 +1118,47 @@ describe("잠긴 노트", () => {
     s.check();
   });
 
+  it("그사이 다른 곳에서 풀렸어도 사본은 잠기지 않는다", async () => {
+    const w = world({ [A]: setLocked("위\n아래", true) });
+    const s = await screen(w, [A]);
+    s.type(A, " 쓰던 글");
+    w.notes.set(A, "위\n아래 에이전트");
+    s.tree();
+    expect(await s.sync.save(A)).toBe(false);
+    const copy = (await s.sync.saveCopy(A))!;
+    expect(w.notes.get(copy)).toBe("위\n아래 쓰던 글");
+    s.check();
+  });
+
+  it("지워진 노트의 글을 사본으로 저장해 탭이 사본이 되면 그 뒤의 저장도 사본을 잠그지 않는다", async () => {
+    const w = world({ [A]: setLocked("글", true) });
+    const s = await screen(w, [A]);
+    s.type(A, " 쓰던 글");
+    w.notes.delete(A);
+    s.tree();
+    expect(await s.sync.save(A)).toBe(false);
+    const copy = (await s.sync.saveCopy(A))!;
+    s.type(copy, "!");
+    await s.sync.save(copy);
+    expect(w.notes.get(copy)).toBe("글 쓰던 글!");
+    s.check();
+  });
+
+  it("대기분이 겹쳐 남긴 사본도 잠기지 않는다", async () => {
+    const w = world({ [A]: setLocked("위\n아래", true) });
+    const s = await screen(w, [A]);
+    s.type(A, " 쓰던 글");
+    w.down.write = true;
+    await s.sync.save(A);
+    w.down.write = false;
+    w.notes.set(A, "위\n아래 에이전트");
+    s.tree();
+    await s.flush();
+    const copies = [...w.notes].filter(([p]) => p !== A).map(([, text]) => text);
+    expect(copies).toEqual(["위\n아래 쓰던 글"]);
+    s.check();
+  });
+
   it("한글 조합이 끝난 뒤에 쓰기를 막는다", async () => {
     const w = world({ [A]: "글" });
     const s = await screen(w, [A]);

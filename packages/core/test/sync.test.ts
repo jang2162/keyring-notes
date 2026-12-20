@@ -1,3 +1,4 @@
+import { setLocked } from "../src/noteLock.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   conflictCopyPath,
@@ -92,6 +93,20 @@ describe("동기화", () => {
     expect(body(server.text("메모.md"))).toBe("서버에서 고침");
     const again = await sync.run();
     expect([again.pulled, again.pushed, again.conflicts].flat()).toEqual([]);
+  });
+
+  it("잠긴 노트의 충돌 사본은 잠그지 않는다", async () => {
+    const server = new FakeServer();
+    await server.put("메모.md", "원래");
+    const { v } = await device();
+    const sync = new SyncEngine(v, server);
+    await sync.run();
+    const d = await v.write("메모.md", "기기에서 고침", (await v.read("메모.md")).hash);
+    await v.write("메모.md", setLocked(d.content, true), d.hash);
+    await server.put("메모.md", "서버에서 고침");
+    const { copy } = (await sync.run()).conflicts[0];
+    expect(await content(v, copy)).toBe("기기에서 고침");
+    expect(body(server.text(copy))).toBe("기기에서 고침");
   });
 
   it("양쪽이 서로 다른 곳을 고쳤으면 자동으로 합친다", async () => {

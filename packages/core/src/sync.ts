@@ -17,6 +17,7 @@ import { sha256Hex, utf8 } from "./hash.js";
 import type { LocalVault } from "./local.js";
 import { alignEdited } from "./edited.js";
 import { merge3 } from "./merge.js";
+import { setLocked } from "./noteLock.js";
 import { isMarkdown } from "./paths.js";
 import { isVaultSettingsPath, replaceSettingsObject, settingsObject, vaultLanguage, parseVaultSettings } from "./settings.js";
 import { mergeSettingsObjects, type SettingsKeyConflict } from "./settingsMerge.js";
@@ -259,8 +260,9 @@ export class SyncEngine {
       }
       const copy = conflictCopyPath(path, this.vault.text().syncConflictCopy, taken);
       // 사본의 기준점은 이 기기에 실제로 만들어졌을 때만 남긴다(아니면 다음 동기화가 서버 사본을 받아 온다)
-      const pushedCopy = await this.remote.write(copy, mine.content, null);
-      pulls.push({ path: copy, data: utf8(mine.content), expect: null, base: pushedCopy.hash });
+      const text = setLocked(mine.content, false); // 사본은 잠그지 않는다
+      const pushedCopy = await this.remote.write(copy, text, null);
+      pulls.push({ path: copy, data: utf8(text), expect: null, base: pushedCopy.hash });
       pulls.push({ path, data: utf8(theirs.content), expect: L, base: theirs.hash });
       report.conflicts.push({ path, copy });
     };

@@ -3,7 +3,7 @@
  * 한 창이 쓰거나 지울 때 다른 창이 넣어 둔 글을 잃지 않게, 글마다 이름(id)을 붙이고 무엇을 이어받았는지(after) 적는다.
  * 저장소(IndexedDB)는 offline.ts 가 맡는다
  */
-import { merge3 } from "@keyring-notes/core";
+import { merge3, setLocked } from "@keyring-notes/core";
 
 export interface OutboxItem {
   path: string;
@@ -103,7 +103,16 @@ function place(
   if (!m?.ok)
     return {
       item: { ...mine, queuedAt, id, after: from ? [from.id] : [] },
-      aside: { ...prev, path: copyPath(next.path), baseHash: null, baseContent: null, id: `${prev.id}c`, after: [], copy: true },
+      aside: {
+        ...prev,
+        content: setLocked(prev.content, false),
+        path: copyPath(next.path),
+        baseHash: null,
+        baseContent: null,
+        id: `${prev.id}c`,
+        after: [],
+        copy: true,
+      },
     };
   // 이어받은 글이면 있던 기준이, 따로 쓴 글이면 이 창의 기준이 합친 글의 기준이다
   const start = inherits ? { baseHash: prev.baseHash, baseContent: prev.baseContent } : { baseHash: mine.baseHash, baseContent: mine.baseContent };
