@@ -3,7 +3,7 @@
  * 지키는 것은 하나다 — 사람이 쓴 글은 서버가 받았거나, 대기열에 있거나, 화면에 저장 안 한 글로 있거나, 사본에 있다.
  * 화면(Workspace)은 여기에 저장소와 에디터를 건네고, 알림과 목록 새로 읽기만 맡는다
  */
-import { merge3 } from "@keyring-notes/core";
+import { merge3, sameExceptEdited } from "@keyring-notes/core";
 import type { Doc, FileState } from "./api";
 import type { EditorHandle } from "./Editor";
 import type { RefreshDeps } from "./noteRefresh";
@@ -36,6 +36,8 @@ export interface NoteSyncEnv {
   /** 사본의 경로. offline: 대기열의 글이 겹쳤을 때 */
   copyPath(path: string, offline: boolean): string;
   errorText(e: unknown): string;
+  /** 저장 안 한 글이 있는 노트가 이 자리에서 없어졌다(movedTo: 옮겨 갔지만 따라가지 못한다) */
+  missing(path: string, movedTo?: string): void;
   /** 탭·기록·고정까지 새 경로로 옮긴다(글은 renameDoc) */
   afterMove(from: string, to: string, content: string | null, hash: string | null): Promise<void>;
   saved(before: OpenDoc, content: string, auto: boolean): void;
@@ -216,8 +218,9 @@ export class NoteSync {
         const theirs = await api.read(path, { fresh: true });
         if (theirs.cachedOffline) throw new TypeError("offline copy");
         hash = theirs.hash;
-        if (theirs.content === mine) return { text: mine, hash };
-        const from = given !== undefined && theirs.content === given ? given : base;
+        // 서버는 저장하며 수정 시각(edited)을 적는다
+        if (sameExceptEdited(theirs.content, mine)) return { text: theirs.content, hash };
+        const from = given !== undefined && sameExceptEdited(theirs.content, given) ? given : base;
         const text = theirs.generated || from === null ? null : merged(from, mine, theirs.content);
         if (text === null) return { conflict: hash };
         if (text === theirs.content) return { text, hash };
@@ -414,13 +417,19 @@ export class NoteSync {
         this.patch(p, (d) => ({ ...d, cachedOffline: false }));
         env.update((s) => setSave(setConflict(s, p, null), p, { kind: s[p]?.doc.unsent ? "queued" : "idle" }));
       },
-      gone: (p) => env.update((s) => setSave(setConflict(s, p, { currentHash: null }), p, { kind: "conflict" })),
+      gone: (p) => {
+        env.update((s) => setSave(setConflict(s, p, { currentHash: null }), p, { kind: "conflict" }));
+        if (isUnsaved(env.docs()[p])) env.missing(p);
+      },
       moved: async (from, to) => {
         // 옮긴 것을 모르고 저장하려다 「지워졌다」가 됐으면 걷는다. 새 경로로 다시 저장한다. 새 자리도 이제 노트가 있다
         for (const p of [from, to]) if (env.docs()[p]?.conflict?.currentHash === null) env.update((s) => setSave(setConflict(s, p, null), p, { kind: "idle" }));
         await env.afterMove(from, to, null, null);
       },
-      blocked: (from, to) => env.update((s) => setSave(setConflict(s, from, { currentHash: null, movedTo: to }), from, { kind: "conflict" })),
+      blocked: (from, to) => {
+        env.update((s) => setSave(setConflict(s, from, { currentHash: null, movedTo: to }), from, { kind: "conflict" }));
+        env.missing(from, to);
+      },
       sent: (p) => this.sent(p),
       unqueue: (p) => this.unqueue(p),
     };

@@ -203,6 +203,7 @@ async function screen(w: World, paths: string[], local = false) {
     conflicted: () => void s.toasts.push("conflict"),
     failed: () => void s.toasts.push("failed"),
     queueChanged: () => undefined,
+    missing: (path, movedTo) => void s.toasts.push(`missing ${path} ${movedTo ?? ""}`.trim()),
   };
   s.sync = new NoteSync(() => env);
   s.refresh = new NoteRefresh(() => s.sync.refreshDeps());
@@ -357,10 +358,12 @@ describe("대기열에 든 글", () => {
 
   it("서버가 받았는데 응답만 잃었어도 같은 글을 두 번 넣지 않는다", async () => {
     const { w, s } = await queued();
-    w.notes.set(A, "위\n가운데\n아래\n대기한 글");
+    // 서버는 저장하며 앞머리에 수정 시각을 적는다
+    const stamp = "---\nedited: 2026-12-20T00:00:00Z\n---\n";
+    w.notes.set(A, `${stamp}위\n가운데\n아래\n대기한 글`);
     s.type(A, " 더");
     expect(await s.sync.save(A)).toBe(true);
-    expect(w.notes.get(A)).toBe("위\n가운데\n아래\n대기한 글 더");
+    expect(w.notes.get(A)).toBe(`${stamp}위\n가운데\n아래\n대기한 글 더`);
     expect(w.items()).toEqual([]);
   });
 
@@ -488,6 +491,7 @@ describe("옮겨 간 자리의 쓰던 글", () => {
     await s.refresh.refresh(null);
     expect([s.text(P), s.text(Q)]).toEqual(["P 글 쓰던 글", "Q 글 쓰던 글"]);
     expect(s.docs[P].conflict?.movedTo).toBe(Q);
+    expect(s.toasts).toEqual([`missing ${P} ${Q}`]);
     expect(await s.sync.takeServer(Q)).toBe(true);
     await s.refresh.refresh([P]);
     expect(Object.keys(s.docs)).toEqual([Q]);

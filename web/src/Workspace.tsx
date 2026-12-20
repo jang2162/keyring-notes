@@ -1013,6 +1013,16 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     outbox: offline,
     copyPath: (p, queued) => conflictCopyPath(p, queued ? vaultText(vaultLang()).offlineConflictCopy : vaultText(vaultLang()).conflictCopy),
     errorText,
+    missing: (p, movedTo) => {
+      // 탭이 있으면 배너가 알린다. 탭 없이 저장 안 한 글만 남은 노트는 트리에서도 사라져 다시 열 길이 없다
+      if (openAnywhere(p, Object.values(layoutsRef.current))) return;
+      const message = movedTo ? t("doc.movedUnsaved", { path: stripMd(movedTo) }) : t("doc.deletedElsewhere");
+      toast(`${stemOf(p)}: ${message}`, {
+        kind: "warn",
+        duration: 0,
+        action: { label: t("common.open"), run: () => void openRef.current(p, { newTab: true }) },
+      });
+    },
     afterMove: (from, to, content, hash) => afterMoveRef.current(from, to, content, hash),
     saved: (before, content, auto) => {
       // 노트 없는 노드에 처음 쓰면 노트가 생겼다(트리 아이콘·노드 모양)

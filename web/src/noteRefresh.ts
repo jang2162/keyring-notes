@@ -2,6 +2,7 @@
  * 열린 노트가 다른 곳(다른 창·기기·에이전트·동기화)에서 바뀌었을 때 화면을 맞추는 한 곳.
  * 사람이 쓰던 글을 지키는 판단이 여기 모인다 — 열린 노트의 상태를 다시 읽는 일은 새로 만들지 말고 refresh 를 부른다.
  */
+import { sameExceptEdited } from "@keyring-notes/core";
 import type { Doc, FileState } from "./api";
 import { isUnsaved, renameClash, type DocStore } from "./openDocs";
 
@@ -162,7 +163,7 @@ export class NoteRefresh {
       const now = deps.docs()[path];
       if (this.stopped || now?.doc.unsent?.id !== unsent.id) return clean;
       if (deps.busy(path)) return () => this.free(path);
-      if (theirs && theirs.content !== now.doc.saved) {
+      if (theirs && !sameExceptEdited(theirs.content, now.doc.saved)) {
         deps.unqueue(path);
         return clean;
       }
