@@ -9,7 +9,7 @@ import type { EditorHandle } from "./Editor";
 import type { RefreshDeps } from "./noteRefresh";
 import { outboxFailure, saveFailedOffline, type offline } from "./offline";
 import { isDirty, isUnsaved, patchDoc, serverWrote, setConflict, setSave, syncDoc, unqueued, type DocStore, type OpenDoc } from "./openDocs";
-import { carries, type NamedItem } from "./outbox";
+import { carries, rootId, type NamedItem } from "./outbox";
 import { sameNote } from "./sameNote";
 
 /** 열린 노트에 넣을 글. draft: 합친 글처럼 저장본과 다르면 준다 */
@@ -275,18 +275,19 @@ export class NoteSync {
     if (this.saving.has(path)) return null;
     this.saving.add(path);
     try {
-      return await env.outbox.alone(path, () => this.sendQueued(path));
+      return await env.outbox.alone(listed, () => this.sendQueued(listed));
     } finally {
       this.saving.delete(path);
       this.resume(path);
     }
   }
 
-  private async sendQueued(path: string): Promise<Sent | null> {
+  private async sendQueued(listed: NamedItem): Promise<Sent | null> {
     const { env } = this;
-    // 목록을 읽은 뒤 다른 창이 보냈거나 바꿨을 수 있다
+    const { path } = listed;
+    // 목록을 읽은 뒤 다른 창이 보냈거나 바꿨을 수 있다. 다른 대기분이 되어 있으면 이 창이 잡은 것이 아니다(alone)
     const item = await env.outbox.pendingFor(path);
-    if (!item) return null;
+    if (!item || rootId(item) !== rootId(listed)) return null;
     let v: Merged;
     let kind: "sent" | "merged" = "sent";
     try {
@@ -440,7 +441,7 @@ export class NoteSync {
     if (!theirs) {
       // 사본이 이 탭을 이어받는다. 그사이 친 글은 사본의 저장 안 한 글이 된다
       await this.dropUnsent(start).catch(() => undefined);
-      this.patch(path, (d) => ({ ...d, saved: content, hash: copy.hash, unsent: undefined, virtual: false }));
+      this.patch(path, (d) => ({ ...d, saved: content, hash: copy.hash, unsent: undefined, virtual: false, cachedOffline: false }));
       env.update((s) => setSave(setConflict(s, path, null), path, { kind: "idle" }));
       await env.afterMove(path, copy.path, content, copy.hash);
       return copy.path;

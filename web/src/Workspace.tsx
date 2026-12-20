@@ -1820,11 +1820,21 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         if (p.length && navigator.onLine) void flushOutbox();
       })
       .catch(() => undefined);
-    const timer = setInterval(() => {
-      if (!navigator.onLine) return;
-      // 이 창이 대기열에 넣은 글을 다른 창이 보냈을 수 있다
+    // 이 창이 대기열에 넣은 글을 다른 창이 보냈을 수 있다
+    const checkUnsent = () => {
       const unsent = noteSync.unsentPaths();
       if (unsent.length) void noteRefresh.current.refresh(unsent);
+    };
+    const unhear = offline.onSettled(() => {
+      checkUnsent();
+      void offline.pending().then(
+        (p) => setOutboxCount(p.length),
+        () => undefined,
+      );
+    });
+    const timer = setInterval(() => {
+      if (!navigator.onLine) return;
+      checkUnsent();
       void offline
         .pending()
         .then((p) => {
@@ -1835,6 +1845,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     return () => {
       window.removeEventListener("online", up);
       window.removeEventListener("offline", down);
+      unhear();
       clearInterval(timer);
     };
   }, [flushOutbox]);

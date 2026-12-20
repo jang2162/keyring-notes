@@ -83,13 +83,43 @@ describe("창들이 함께 쓰는 대기열", () => {
     vi.stubGlobal("navigator", { locks });
     const [mine, other] = [await openWindow(), await openWindow()];
     let finish = () => undefined as void;
-    const first = mine.alone(note.path, () => new Promise<string>((r) => void (finish = () => r("보냄"))));
-    expect(await other.alone(note.path, async () => "또 보냄")).toBeNull();
-    expect(await other.alone("W/b.md", async () => "다른 노트")).toBe("다른 노트");
+    await mine.queue({ ...note, content: "하나" }, copy);
+    await mine.queue({ ...note, path: "W/b.md", content: "둘" }, copy);
+    const [a, b] = await mine.pending();
+    const first = mine.alone(a, () => new Promise<string>((r) => void (finish = () => r("보냄"))));
+    expect(await other.alone(a, async () => "또 보냄")).toBeNull();
+    // 보내는 사이 글이 얹히고 노트가 옮겨져도 같은 대기분이다
+    await other.queue({ ...note, content: "하나 더", from: { id: a.id, content: "하나" } }, copy);
+    await other.rename(note.path, "W/옮김.md");
+    expect(await other.alone((await other.pendingFor("W/옮김.md"))!, async () => "또 보냄")).toBeNull();
+    expect(await other.alone(b, async () => "다른 노트")).toBe("다른 노트");
     finish();
     expect(await first).toBe("보냄");
     vi.stubGlobal("navigator", {});
-    expect(await other.alone(note.path, async () => "보냄")).toBe("보냄");
+    expect(await other.alone(a, async () => "보냄")).toBe("보냄");
+  });
+
+  it("보내는 사이 다른 창이 노트를 따라 옮긴 대기분도 보낸 뒤 남지 않는다", async () => {
+    const [mine, other] = [await openWindow(), await openWindow()];
+    const id = await other.queue({ ...note, content: "하나" }, copy);
+    const sending = (await mine.pendingFor(note.path))!;
+    await other.rename(note.path, "W/옮김.md");
+    expect(await other.fate(note.path, id)).toBe("queued");
+    await mine.done(sending, "copied");
+    expect(await other.pending()).toEqual([]);
+    expect(await other.fate("W/옮김.md", id)).toBe("copied");
+  });
+
+  it("대기열에서 글이 빠지면 다른 창이 바로 듣는다. 뺀 창은 듣지 않는다", async () => {
+    const [mine, other] = [await openWindow(), await openWindow()];
+    const [inMine, inOther] = [vi.fn(), vi.fn()];
+    mine.onSettled(inMine);
+    const stop = other.onSettled(inOther);
+    await mine.queue({ ...note, content: "하나" }, copy);
+    await mine.done((await mine.pendingFor(note.path))!, "copied");
+    await vi.waitFor(() => expect(inOther).toHaveBeenCalledTimes(1));
+    expect(inMine).not.toHaveBeenCalled();
+    stop();
   });
 
   it("옛 판의 창이 글만 바꿔 놓은 대기분은 넣은 창의 글로 치지 않는다", async () => {

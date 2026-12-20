@@ -72,6 +72,9 @@ export function named(i: OutboxItem): NamedItem {
 /** 이 대기분이 id 글이거나 그것을 이어받았는가 */
 export const carries = (i: NamedItem, id: string): boolean => i.id === id || i.after.includes(id);
 
+/** 글이 얹히거나 노트가 옮겨져도 바뀌지 않는 이름(맨 처음 넣은 글의 것) */
+export const rootId = (i: NamedItem): string => i.after[0] ?? i.id;
+
 const follow = (i: NamedItem, ...ids: string[]): string[] => [...i.after, i.id, ...ids].slice(-MAX_AFTER);
 
 /** 서버가 준 적 있는 기준 글. 새 문서는 빈 글, 모르면(예전 대기분) null */

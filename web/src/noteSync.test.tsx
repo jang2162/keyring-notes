@@ -13,7 +13,7 @@ import { NoteRefresh } from "./noteRefresh";
 import { NoteSync, type NoteSyncEnv } from "./noteSync";
 import { docKeyOf, isDirty, isUnsaved, renameDoc, replaceDoc, setDraft, upsertDoc, type DocStore } from "./openDocs";
 import { LinkResolver } from "./markdown";
-import { acceptedIds, carries, named, settleItem, stack, type NamedItem, type OutboxItem } from "./outbox";
+import { acceptedIds, carries, named, rootId, settleItem, stack, type NamedItem, type OutboxItem } from "./outbox";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -99,10 +99,11 @@ function world(files: Record<string, string>) {
         const cur = box.get(path);
         return cur && carries(named(cur), id) ? "queued" : sent.includes(id) ? "sent" : copied.includes(id) ? "copied" : "gone";
       },
-      async alone(path, run) {
-        if (sending.has(path)) return null;
-        sending.add(path);
-        return run().finally(() => sending.delete(path));
+      async alone(item, run) {
+        const key = rootId(item);
+        if (sending.has(key)) return null;
+        sending.add(key);
+        return run().finally(() => sending.delete(key));
       },
       async rename(from, to) {
         const item = box.get(from);
@@ -921,6 +922,14 @@ describe("충돌을 정리하기", () => {
     expect(Object.keys(s.docs)).toEqual([copy]);
     expect(s.docs[copy].conflict).toBeNull();
     s.check();
+  });
+
+  it("이 기기의 사본으로 열었던 노트도 사본으로 저장하면 서버에 있는 노트가 된다", async () => {
+    const { w, s } = await conflicted();
+    s.docs[A].doc = { ...s.docs[A].doc, cachedOffline: true };
+    w.notes.delete(A);
+    const copy = (await s.sync.saveCopy(A))!;
+    expect(s.doc(copy).cachedOffline).toBe(false);
   });
 
   it("서버의 글로 바꾸려는데 지워졌으면 글을 남기고 지워졌다고 알린다", async () => {
