@@ -1255,12 +1255,12 @@ export class LocalVault {
     await this.scan();
     const use = new AttachmentUse(this.files.keys());
     const unreadable: string[] = [];
-    let last = Date.now();
+    let last = performance.now();
     // 화면이 멈추지 않게 가끔 쉰다
     const breathe = async () => {
-      if (Date.now() - last < 30) return;
+      if (performance.now() - last < 30) return;
       await new Promise((r) => setTimeout(r));
-      last = Date.now();
+      last = performance.now();
     };
     const bytes = async (p: string) => {
       const data = await this.store.read(p).catch(() => null);

@@ -1487,6 +1487,7 @@
   "tree.useAsFolder": "폴더로 쓰기",
   "unused.ask#other": "첨부 {count}개({size})를 삭제할까요?",
   "unused.askLost#other": "그중 {count}개는 지우면 되살릴 수 없습니다.",
+  "unused.askLostAll": "지우면 되살릴 수 없습니다.",
   "unused.askTrash": "나머지는 휴지통에서 되살릴 수 있습니다.",
   "unused.askTrashAll": "휴지통에서 되살릴 수 있습니다.",
   "unused.delete#other": "고른 {count}개 삭제",

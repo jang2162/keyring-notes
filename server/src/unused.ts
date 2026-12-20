@@ -150,7 +150,10 @@ export class UnusedCleaner {
     if (changed === null) return this.catchUp(await this.judge());
     const unreadable = await this.readInto(judged.use, changed);
     for (const p of changed) if (isMarkdown(p)) judged.use.addNotePath(p);
-    for (const text of await this.sources.pending()) typeof text === "string" ? judged.use.add(text) : judged.use.addBytes(text);
+    for (const text of await this.sources.pending()) {
+      if (typeof text === "string") judged.use.add(text);
+      else judged.use.addBytes(text);
+    }
     return { ...judged, unreadable: [...judged.unreadable, ...unreadable], seq };
   }
 

@@ -1529,6 +1529,7 @@
   "unused.ask#other": "Delete {count} attachments ({size})?",
   "unused.askLost#one": "{count} of them can't be restored after deleting.",
   "unused.askLost#other": "{count} of them can't be restored after deleting.",
+  "unused.askLostAll": "This can't be undone: they can't be restored after deleting.",
   "unused.askTrash": "You can restore the rest from the trash.",
   "unused.askTrashAll": "You can restore them from the trash.",
   "unused.delete#one": "Delete {count} selected",
