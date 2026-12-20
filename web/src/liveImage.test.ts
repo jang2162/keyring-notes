@@ -13,6 +13,13 @@ describe("줄 안 이미지 주소", () => {
     expect(inlineImageUrl("my%20img.png", r, u)).toBe("/raw/vault/my img.png");
   });
 
+  it("이름에 퍼센트 꼴이 글자 그대로 든 파일은 푼 이름이 없을 때 찾는다", () => {
+    const only = (name: string) => (target: string) => (target === name ? target : null);
+    expect(inlineImageUrl("a%23b.png", only("a%23b.png"), u)).toBe("/raw/a%23b.png");
+    expect(inlineImageUrl("가%2Fb%20c.png", only("가%2Fb c.png"), u)).toBe("/raw/가%2Fb c.png");
+    expect(inlineImageUrl("a%23b.png", r, u)).toBe("/raw/vault/a#b.png");
+  });
+
   it("http(s) 는 그대로", () => {
     expect(inlineImageUrl("https://x/a.png", r, u)).toBe("https://x/a.png");
     expect(inlineImageUrl("http://x/a.png", r, u)).toBe("http://x/a.png");

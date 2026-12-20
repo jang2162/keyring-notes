@@ -6,7 +6,7 @@ import mark from "markdown-it-mark";
 import { frontmatterBlock, LinkIndex, stripComments, type DailyLookup } from "@keyring-notes/core";
 import { api, type TreeNode } from "./api";
 import { t } from "./i18n";
-import { safeDecode } from "./safeDecode";
+import { decodedPaths, safeDecode } from "./safeDecode";
 import { headingName, tocEntries, tocLabel, tocPlugin, tocRow, type TocEntry } from "./toc";
 import { isKeyringFence, keyringSlotHtml, markClosedFences } from "./widgets/slot";
 
@@ -284,8 +284,9 @@ md.renderer.rules.image = (tokens, idx, opts, env, self) => {
   const token = tokens[idx];
   const src = String(token.attrGet("src") ?? "");
   if (src && !/^[a-z]+:|^\/\//i.test(src)) {
-    const rel = vaultRelative(docPath, safeDecode(src));
-    token.attrSet("src", api.rawUrl(resolver.resolve(rel, docPath) ?? rel));
+    const rels = decodedPaths(src).map((path) => vaultRelative(docPath, path));
+    const found = rels.map((rel) => resolver.resolve(rel, docPath)).find((path) => path !== null);
+    token.attrSet("src", api.rawUrl(found ?? rels[0]));
   }
   return defaultImage(tokens, idx, opts, env, self);
 };
