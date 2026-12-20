@@ -67,7 +67,11 @@ export class NoteSync {
   /** 저장하거나 대기열을 보내는 중인 노트 */
   readonly saving = new Set<string>();
   private again = new Map<string, { auto?: boolean }>();
-  private copying = new Set<string>();
+  /**
+   * 사람이 고른 대로 충돌을 정리하는 중(사본으로 저장, 서버의 글로 바꾸기). 한 노트에서 하나씩만 한다 —
+   * 사본을 만드는 사이 화면이 서버의 글로 바뀌면, 그것을 사람이 더 친 글로 알고 사본을 서버의 글로 덮는다
+   */
+  private settling = new Map<string, Promise<unknown>>();
 
   /** latest: 부를 때마다 지금 화면의 것을 준다 */
   constructor(private latest: () => NoteSyncEnv) {}
@@ -83,7 +87,7 @@ export class NoteSync {
   }
   private busy(path: string): boolean {
     const { env } = this;
-    return env.busy(path) || env.viewingRevision(path) || env.editors(path).some((h) => h.busy());
+    return this.settling.has(path) || env.busy(path) || env.viewingRevision(path) || env.editors(path).some((h) => h.busy());
   }
 
   /** 다른 곳에서 바뀐(합친) 내용을 넣는다. 에디터를 다시 만들지 않고 바뀐 줄만 갈아 끼워 커서·되돌리기 기록·읽던 자리를 지킨다 */
@@ -102,7 +106,7 @@ export class NoteSync {
     const e = this.env.docs()[path];
     if (!e || e.doc.generated || e.doc.draft === e.doc.saved) return true;
     if (e.conflict || this.env.viewingRevision(path)) return false;
-    if (this.saving.has(path)) {
+    if (this.saving.has(path) || this.settling.has(path)) {
       this.again.set(path, opts);
       return false;
     }
@@ -117,12 +121,14 @@ export class NoteSync {
       this.env.failed(path, message, opts.auto === true, again);
       return false;
     } finally {
-      this.finish(path);
+      this.saving.delete(path);
+      this.resume(path);
     }
   }
 
-  private finish(path: string): void {
-    this.saving.delete(path);
+  /** 기다리게 한 저장을 이어서 한다 */
+  private resume(path: string): void {
+    if (this.saving.has(path) || this.settling.has(path)) return;
     const opts = this.again.get(path);
     this.again.delete(path);
     if (opts) void this.save(path, opts);
@@ -268,7 +274,8 @@ export class NoteSync {
       await this.copied(item).catch(() => undefined);
       return { kind: "copied", copy: copy.path };
     } finally {
-      this.finish(path);
+      this.saving.delete(path);
+      this.resume(path);
     }
   }
 
@@ -338,13 +345,36 @@ export class NoteSync {
     this.env.queueChanged();
   }
 
+  private async settle<T>(path: string, run: () => Promise<T>): Promise<T> {
+    const work = Promise.resolve().then(async () => {
+      while (this.saving.has(path)) await pause(50);
+      return run();
+    });
+    this.settling.set(path, work);
+    try {
+      return await work;
+    } finally {
+      this.settling.delete(path);
+      this.resume(path);
+    }
+  }
+
   /**
    * 사람이 저장 안 한 글을 버리기로 확인한 뒤 서버의 글로 바꾼다. 서버에서 읽지 못하면 던지고 아무것도 바꾸지 않는다.
-   * 확인한 뒤에 친 글은 버리기로 한 적이 없으니 서버의 글에 합치고, 겹쳐서 합칠 수 없으면 그대로 두고 false
+   * 확인한 뒤에 친 글은 버리기로 한 적이 없으니 서버의 글에 합치고, 겹쳐서 합칠 수 없으면 그대로 두고 false.
+   * 사본으로 저장하는 중이면 그것이 끝나며 서버의 글이 된다
    */
   async takeServer(path: string): Promise<boolean> {
+    const before = this.settling.get(path);
+    if (before) {
+      await before.catch(() => undefined);
+      return !this.env.docs()[path]?.conflict;
+    }
     const agreed = this.doc(path);
-    if (!agreed) return false;
+    return !!agreed && this.settle(path, () => this.replaceWithServer(path, agreed));
+  }
+
+  private async replaceWithServer(path: string, agreed: OpenDoc): Promise<boolean> {
     const doc = await this.env.api.read(path, { fresh: true });
     if (doc.cachedOffline) throw new TypeError("offline copy");
     const now = this.doc(path);
@@ -362,40 +392,39 @@ export class NoteSync {
    * 요청이 가 있는 동안 친 글도 사본에 담는다
    */
   async saveCopy(path: string): Promise<string | null> {
+    return this.settling.has(path) || !this.doc(path) ? null : this.settle(path, () => this.copyThenServer(path));
+  }
+
+  private async copyThenServer(path: string): Promise<string | null> {
     const { env } = this;
     const start = this.doc(path);
-    if (!start || this.copying.has(path)) return null;
-    this.copying.add(path);
-    try {
-      let content = start.draft;
-      const copy = await this.writeCopy(path, content, false);
-      const missing = env.docs()[path]?.conflict?.currentHash === null;
-      const theirs = missing ? null : await env.api.read(path, { fresh: true });
-      if (theirs?.cachedOffline) throw new TypeError("offline copy");
-      if (!theirs) {
-        // 사본이 이 탭을 이어받는다. 그사이 친 글은 사본의 저장 안 한 글이 된다
-        await this.dropUnsent(start).catch(() => undefined);
-        this.patch(path, (d) => ({ ...d, saved: content, hash: copy.hash, unsent: undefined, virtual: false }));
-        env.update((s) => setSave(setConflict(s, path, null), path, { kind: "idle" }));
-        await env.afterMove(path, copy.path, content, copy.hash);
-        return copy.path;
-      }
-      for (;;) {
-        const now = this.doc(path);
-        if (!now) return copy.path;
-        if (now.draft !== content) {
-          content = now.draft;
-          copy.hash = (await env.api.write(copy.path, content, copy.hash)).hash;
-        } else if (env.editors(path).some((h) => h.busy())) await pause(100);
-        else break;
-      }
-      this.put(path, { saved: theirs.content, hash: theirs.hash, generated: theirs.generated === true });
-      env.update((s) => setSave(setConflict(s, path, null), path, { kind: "idle" }));
+    if (!start) return null;
+    let content = start.draft;
+    const copy = await this.writeCopy(path, content, false);
+    const missing = env.docs()[path]?.conflict?.currentHash === null;
+    const theirs = missing ? null : await env.api.read(path, { fresh: true });
+    if (theirs?.cachedOffline) throw new TypeError("offline copy");
+    if (!theirs) {
+      // 사본이 이 탭을 이어받는다. 그사이 친 글은 사본의 저장 안 한 글이 된다
       await this.dropUnsent(start).catch(() => undefined);
+      this.patch(path, (d) => ({ ...d, saved: content, hash: copy.hash, unsent: undefined, virtual: false }));
+      env.update((s) => setSave(setConflict(s, path, null), path, { kind: "idle" }));
+      await env.afterMove(path, copy.path, content, copy.hash);
       return copy.path;
-    } finally {
-      this.copying.delete(path);
     }
+    for (;;) {
+      const now = this.doc(path);
+      if (!now) return copy.path;
+      if (now.draft !== content) {
+        content = now.draft;
+        copy.hash = (await env.api.write(copy.path, content, copy.hash)).hash;
+      } else if (env.editors(path).some((h) => h.busy())) await pause(100);
+      else break;
+    }
+    this.put(path, { saved: theirs.content, hash: theirs.hash, generated: theirs.generated === true });
+    env.update((s) => setSave(setConflict(s, path, null), path, { kind: "idle" }));
+    await this.dropUnsent(start).catch(() => undefined);
+    return copy.path;
   }
 
   /** 다른 곳에서 바뀐 노트를 맞추는 판단(noteRefresh.ts)이 화면에 닿는 손 */
@@ -404,7 +433,7 @@ export class NoteSync {
     return {
       docs: env.docs,
       open: env.open,
-      busy: (p) => this.saving.has(p) || this.copying.has(p) || this.busy(p),
+      busy: (p) => this.saving.has(p) || this.busy(p),
       renaming: env.renaming,
       fate: (p, id) => env.outbox.fate(p, id),
       states: (paths) => env.api.fileStates(paths),

@@ -367,6 +367,25 @@ describe("대기열에 든 글", () => {
     expect(w.items()).toEqual([]);
   });
 
+  it("기준을 모르는 옛 대기분도 서버에 이미 있는 글이면 사본을 만들지 않는다", async () => {
+    const text = "위\n대기한 글";
+    const w = world({ [A]: `---\nedited: 2026-12-20T00:00:00Z\n---\n${text}` });
+    w.box.set(A, { path: A, content: text, baseHash: h("위"), queuedAt: "t" });
+    const s = await screen(w, [A]);
+    expect(await s.flush()).toEqual([{ kind: "merged" }]);
+    expect([...w.notes.keys()]).toEqual([A]);
+    expect(w.items()).toEqual([]);
+  });
+
+  it("어떻게 됐는지 모르는 대기분이 서버의 글과 수정 시각만 다르면 받은 것으로 본다", async () => {
+    const { w, s } = await queued();
+    w.box.clear();
+    w.notes.set(A, "---\nedited: 2026-12-20T00:00:00Z\n---\n위\n가운데\n아래\n대기한 글");
+    await s.refresh.refresh([A]);
+    expect(isUnsaved(s.docs[A])).toBe(false);
+    expect(s.text(A)).toBe(w.notes.get(A));
+  });
+
   it("합치는 중에 연결이 끊겨도 충돌로 멈추지 않고 대기열에 넣는다", async () => {
     const w = world({ [A]: "위\n가운데\n아래" });
     const s = await screen(w, [A]);
@@ -586,6 +605,41 @@ describe("충돌을 정리하기", () => {
     s.check();
   });
 
+  it("사본을 만드는 사이 서버의 글로 바꿔도 사본을 서버의 글로 덮지 않는다", async () => {
+    const { w, s } = await conflicted();
+    let taking: Promise<boolean> | undefined;
+    w.beforeWrite = () => void (taking = s.sync.takeServer(A));
+    await s.sync.saveCopy(A);
+    expect(await taking).toBe(true);
+    expect(w.notes.get("W/a (사본).md")).toBe("글 내 글");
+    expect(s.text(A)).toBe("글 에이전트");
+    s.check();
+  });
+
+  it("서버의 글로 바꾸는 사이 누른 사본 저장은 하지 않는다", async () => {
+    const { w, s } = await conflicted();
+    w.beforeRead = async () => expect(await s.sync.saveCopy(A)).toBeNull();
+    expect(await s.sync.takeServer(A)).toBe(true);
+    expect([...w.notes.keys()]).toEqual([A]);
+  });
+
+  it("사본을 만드는 사이 지워졌던 노트가 다시 생겨도, 내 글을 거기에 저장하지 않고 사본에 둔다", async () => {
+    const w = world({ [A]: "위\n아래" });
+    const s = await screen(w, [A]);
+    s.type(A, " 내 글", "위");
+    w.notes.delete(A);
+    await s.refresh.refresh([A]);
+    w.beforeWrite = async () => {
+      w.notes.set(A, "위\n아래\n다시");
+      await s.refresh.refresh([A]);
+      expect(await s.sync.save(A)).toBe(false);
+    };
+    expect(await s.sync.saveCopy(A)).toBe("W/a (사본).md");
+    expect(Object.fromEntries(w.notes)).toEqual({ [A]: "위\n아래\n다시", "W/a (사본).md": "위 내 글\n아래" });
+    expect(s.text(A)).toBe("위\n아래\n다시");
+    s.refresh.stop();
+  });
+
   it("같은 이름의 사본이 이미 있으면 다른 이름으로 만든다", async () => {
     const { w, s } = await conflicted();
     w.notes.set("W/a (사본).md", "먼저 만든 사본");
@@ -600,6 +654,7 @@ describe("충돌을 정리하기", () => {
     w.notes.delete(A);
     await s.refresh.refresh([A]);
     expect(s.docs[A].conflict).toEqual({ currentHash: null });
+    expect(s.toasts).toEqual([`missing ${A}`]);
     w.beforeWrite = () => s.type(A, " 더");
     const copy = (await s.sync.saveCopy(A))!;
     expect(Object.keys(s.docs)).toEqual([copy]);
