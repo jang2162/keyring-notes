@@ -544,6 +544,19 @@ describe("같은 노트를 두 창에서", () => {
     }
   });
 
+  it("이 창이 보낸 대기분이 사본이 되면 다시 읽기를 기다리지 않고 서버의 글이 된다", async () => {
+    const w = world({ [A]: "위\n가운데\n아래" });
+    const s = await screen(w, [A]);
+    w.down.write = true;
+    s.type(A, " 대기");
+    await s.sync.save(A);
+    w.down.write = false;
+    w.notes.set(A, "위\n가운데\n아래 에이전트");
+    expect(await s.sync.send(named(w.items()[0]))).toMatchObject({ kind: "copied" });
+    expect(s.text(A)).toBe("위\n가운데\n아래 에이전트");
+    expect(isUnsaved(s.docs[A])).toBe(false);
+  });
+
   it("다른 창이 사본으로 남긴 글 위에 더 친 글이 있으면 모두 저장 안 한 글로 남는다", async () => {
     const { w, a, b } = await two();
     w.down.write = true;

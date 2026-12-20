@@ -24,6 +24,7 @@ describe("트리에서 띄운 것은 그사이 옮겨진 노드를 따라간다"
     setChildSort: vi.fn(),
     copyPath: vi.fn(),
     moveTo: vi.fn(),
+    reorder: vi.fn(),
     pickIcon: vi.fn(),
     duplicate: vi.fn(),
   };
@@ -44,6 +45,7 @@ describe("트리에서 띄운 것은 그사이 옮겨진 노드를 따라간다"
           prefs={{ treeAttachments: "show" } as Parameters<typeof Tree>[0]["prefs"]}
           actions={actions}
           storageKey="k"
+          rootSort="custom"
         />,
       ),
     );
@@ -118,8 +120,7 @@ describe("트리에서 띄운 것은 그사이 옮겨진 노드를 따라간다"
     });
     // 옮긴 뒤 트리가 아직 옛 줄을 보이는 동안 확정했다
     await act(async () => void input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-    if (acts.rename.mock.calls.length) expect(acts.rename).toHaveBeenCalledExactlyOnceWith("W/b", "node", "새 이름");
-    expect(acts.rename).not.toHaveBeenCalledWith("W/a", "node", "새 이름");
+    expect(acts.rename).toHaveBeenCalledExactlyOnceWith("W/b", "node", "새 이름");
   });
 
   it("끌어 놓기", async () => {
@@ -133,5 +134,13 @@ describe("트리에서 띄운 것은 그사이 옮겨진 노드를 따라간다"
     drag("drop", row("W/c"));
     await act(async () => undefined);
     expect(acts.move).toHaveBeenCalledExactlyOnceWith("W/b", "node", "W/c");
+
+    // 행의 아래 가장자리에 놓으면 순서를 바꾼다
+    to = "W/a";
+    drag("dragstart", row("W/a"));
+    to = "W/b";
+    row("W/c").getBoundingClientRect = () => ({ top: -100, height: 100 }) as DOMRect;
+    drag("drop", row("W/c"));
+    expect(acts.reorder).toHaveBeenCalledExactlyOnceWith("W/b", null);
   });
 });

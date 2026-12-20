@@ -109,6 +109,29 @@ describe("사람을 기다리는 동안 쥔 노드", () => {
     expect(await third.now()).toBeNull();
   });
 
+  it("묻는 동안 또 옮겨졌으면 그 자리까지 따라간다", async () => {
+    const w = world({ [A]: "글" }, [A]);
+    const held = holdNode("W/a", w.env);
+    const ask = w.env.states;
+    w.env.states = async (paths) => {
+      w.env.states = ask;
+      const answer = await ask(paths);
+      w.move(A, "W/b.md");
+      w.hear(A, "W/b.md");
+      w.server.set(A, "다른 노트");
+      return answer;
+    };
+    expect(await held.now()).toBe("W/b");
+  });
+
+  it("열린 노트는 먼저 서버에 맞춘다. 그 자리에 온 다른 노트를 이 창이 아직 모를 수 있다", async () => {
+    const w = world({ [A]: "글" }, [A]);
+    const held = holdNode("W/a", w.env);
+    w.server.set(A, "다른 노트");
+    w.env.refresh = async () => w.replace(A, "다른 노트");
+    expect(await held.now()).toBeNull();
+  });
+
   it("열린 노트의 내용만 바뀌었으면 그대로 준다", async () => {
     const w = world({ [A]: "글" }, [A]);
     const held = holdNode("W/a", w.env);
