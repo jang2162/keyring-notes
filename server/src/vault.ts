@@ -587,22 +587,17 @@ export class Vault {
   private async checkLock(step: LockStep, role: LockRole, cache: LockCache): Promise<void> {
     if (role === "device") return;
     assertUnlocked(step, await this.lockedAround(step.path, step.leaves === true, cache), role);
-    const target = await this.realRel(step.path);
-    if (foldPath(target) === foldPath(step.path)) return;
-    if ((await this.lockedAround(target, false, cache)).length) throw new ForbiddenError("locked", { path: step.path });
-  }
-
-  /** 심볼릭 링크를 따라간 볼트 안의 경로 */
-  private async realRel(rel: string): Promise<string> {
     // 아직 없는 파일이면 있는 가장 가까운 상위까지 실제 경로를 따라간다
     let real: string | null = null;
-    for (let at = rel, rest = ""; real === null && at !== "."; rest = path.posix.join(path.posix.basename(at), rest), at = path.posix.dirname(at)) {
+    for (let at = step.path, rest = ""; real === null && at !== "."; rest = path.posix.join(path.posix.basename(at), rest), at = path.posix.dirname(at)) {
       real = await realpath(path.join(this.root, at)).then(
         (r) => path.join(r, rest),
         () => null,
       );
     }
-    return real === null ? rel : path.relative(this.realRoot, real).split(path.sep).join("/");
+    const target = real === null ? step.path : path.relative(this.realRoot, real).split(path.sep).join("/");
+    if (foldPath(target) === foldPath(step.path)) return;
+    if ((await this.lockedAround(target, false, cache)).length) throw new ForbiddenError("locked", { path: step.path });
   }
 
   /** 그 가운데 잠겨서 지울 수 없는 경로. batch 와 같은 판정을 지금 디스크로 한다 */
@@ -824,11 +819,8 @@ export class Vault {
         const origin = new Map([...moves].map(([from, to]) => [to, from]));
         // 잠긴 노트에는 허용한 글자만 적는다. 거부하는 판정(checkLock)과 달리 이 묶음이 끝난 뒤의 상태로 본다
         const inBatch = [...slots].filter(([rel, s]) => s.content !== null && noteLocked(rel, s.content)).map(([rel]) => rel);
-        const lockedAfter = async (rel: string) => {
-          for (const at of new Set([rel, await this.realRel(rel)]))
-            if (lockedBy(at, [...(await this.lockedAround(at, false, locks)).filter((note) => !slots.has(note)), ...inBatch]) !== null) return true;
-          return false;
-        };
+        const lockedAfter = async (rel: string) =>
+          lockedBy(rel, [...(await this.lockedAround(rel, false, locks)).filter((note) => !slots.has(note)), ...inBatch]) !== null;
         for (const rel of [...after].sort()) {
           if (!isMarkdown(rel) || this.readOnly(rel)) continue;
           if (opts.links?.only && !opts.links.only.has(rel)) continue;
