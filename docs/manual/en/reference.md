@@ -126,7 +126,7 @@ For writes, pass the last read `hash` as `base_hash` (`null` for a new note). If
 ```
 
 - **Replace text:** `old_text` must appear exactly once in the note. Otherwise the edit is rejected, and the error lists the lines where it appears. An empty `new_text` deletes it.
-- **Edit a section:** `heading` is written as in `read_section`: a heading, a `Parent > Child` path or a block ID like `^p3`. The section is the range `read_section` returns, with its heading line and subheadings. If `heading` matches more than one place, the edit is rejected, and the error lists the line and heading path of each.
+- **Edit a section:** `heading` is written as in `read_section`: a heading, a `Parent > Child` path or a block ID like `^p3`. The section is the range `read_section` returns, with its heading line and subheadings. If `heading` matches more than one place, the edit is rejected, and the error lists the line and heading path of each. A block ID works only when the block stands clearly on its own: a paragraph, a list item without nested content, or the code block, table, quote or list above a separate `^id` line. Otherwise the edit is rejected with the line range, and you replace text with `old_text` instead.
 
 | `action` | Result |
 | --- | --- |

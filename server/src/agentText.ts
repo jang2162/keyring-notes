@@ -83,7 +83,7 @@ const EN: AgentText = {
     oldText: "Exact text to replace. It must appear exactly once in the document (several lines are fine); if not, include more of the surrounding text",
     newText: "Text to put in its place. Empty to delete",
     editHeading:
-      "Section to edit, as in read_section: 'Install > Requirements' or a block ID like '^p3'. It must match exactly one place. The section includes its heading line and subheadings",
+      "Section to edit, as in read_section: 'Install > Requirements' or a block ID like '^p3'. It must match exactly one place. The section includes its heading line and subheadings. A block ID is rejected when the block is not clearly separate (inside a callout, next to math, footnotes or HTML, with nested items); use old_text then",
     editAction:
       "replace: the whole section, heading line included. append: right after the last non-blank line of the section. insert_before / insert_after: before / after the whole section. delete: the whole section",
     editContent:
@@ -180,7 +180,8 @@ const KO: AgentText = {
     updateLinks: "move 때 링크 자동 갱신(기본 true)",
     oldText: "바꿀 글 그대로. 문서에 정확히 한 번 나와야 한다(여러 줄도 된다). 여러 번 나오면 앞뒤 글을 더 넣는다",
     newText: "그 자리에 넣을 글. 비우면 지운다",
-    editHeading: "고칠 섹션. read_section과 같은 꼴: '설치 > 요구사항' 또는 블록 ID '^p3'. 정확히 한 곳에 맞아야 한다. 제목 줄과 하위 제목까지가 섹션이다",
+    editHeading:
+      "고칠 섹션. read_section과 같은 꼴: '설치 > 요구사항' 또는 블록 ID '^p3'. 정확히 한 곳에 맞아야 한다. 제목 줄과 하위 제목까지가 섹션이다. 블록 ID는 블록이 분명히 따로 있지 않으면(콜아웃 안, 수식·각주·HTML 옆, 하위 항목이 딸림) 거부하니 old_text로 고친다",
     editAction:
       "replace: 제목 줄을 포함한 섹션 전체. append: 섹션의 마지막 글 줄 바로 뒤. insert_before / insert_after: 섹션 전체의 앞 / 뒤. delete: 섹션 전체",
     editContent:
