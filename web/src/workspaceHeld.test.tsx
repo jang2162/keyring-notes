@@ -268,11 +268,11 @@ describe("노드 삭제(Workspace.tsx)", () => {
     };
     await ask();
     await pass(4200);
-    server.notes.set(NOTE, OTHER);
+    server.notes.set("W/a/b.md", OTHER);
     await pass(8000);
     server.before = null;
     await confirm();
-    expect(server.notes.get(NOTE)).toBe(OTHER);
+    expect(server.notes.get("W/a/b.md")).toBe(OTHER);
     expect(told()).toContain(CHANGED);
   });
 
