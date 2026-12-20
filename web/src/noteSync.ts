@@ -491,7 +491,7 @@ export class NoteSync {
       const { api } = this.env;
       const seen = base();
       const cur = await api.read(note, { fresh: true }).catch((e) => (conflictHash(e) === null ? null : Promise.reject(e)));
-      if (seen === undefined || (cur?.hash ?? null) !== seen || (!cur && !on)) return false;
+      if ((cur?.hash ?? null) !== seen || (!cur && !on)) return false;
       const next = setLocked(cur?.content ?? "", on);
       // 읽은 뒤에 바뀌었으면 서버가 거절한다
       const done =
