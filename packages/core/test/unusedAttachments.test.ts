@@ -152,6 +152,10 @@ describe("YAML 을 풀어야 이름이 되는 꼴", () => {
     expect(used(yaml, [`W/${file}`], "W/x.yaml")).toHaveLength(1);
   });
 
+  it("YAML 을 푼 값 안의 마크다운 이스케이프", () => {
+    expect(used('---\na: "![](my\\\\_file.pdf)"\n---\n', ["W/my_file.pdf"])).toHaveLength(1);
+  });
+
   it("앱의 속성 편집이 스스로 쓴 링크", () => {
     const note = setFrontmatterField("---\noriginal: '[[old.pdf]]'\n---\n", "original", "[[Tom's book.pdf]]");
     expect(note).toContain("Tom''s book.pdf");
@@ -237,6 +241,15 @@ describe("조각으로 읽기", () => {
       expect(u.has("W/a/x.png")).toBe(false);
     }
   }, 60_000);
+
+  it("조각의 첫머리가 더 긴 이름의 가운데여도 그 일부를 쓰는 것으로 치지 않는다", async () => {
+    const data = new TextEncoder().encode("a1.png ".repeat(8000));
+    for (const size of [997, 1009, 1013, 4099, 60_000]) {
+      const u = new AttachmentUse(["W/1.png"]);
+      await u.addStream(() => pieces(data, size), undefined, rest);
+      expect(u.has("W/1.png"), `${size}`).toBe(false);
+    }
+  });
 
   it("프런트매터가 여러 조각에 걸쳐도 푼다", async () => {
     const u = new AttachmentUse(["W/Tom's book.pdf", "W/ab.pdf"]);
