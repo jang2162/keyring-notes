@@ -244,9 +244,12 @@ export function Editor({
   foldKeyRef.current = foldKey;
   const autoFocusRef = useRef(autoFocus);
   autoFocusRef.current = autoFocus;
-  const docKeyRef = useRef(docKey);
-  docKeyRef.current = docKey;
   const callbacks = useRef({ onChange, onChanges, keepPlace, onSave, linkCandidates, onFiles, onCursor, onBlur, onShowProps });
+  const docKeyRef = useRef(docKey);
+  /** 앞 문서의 콜백. 새 문서로 그린 뒤 앞 문서의 뷰를 치우기 전에 친 글을 앞 문서로 보낸다 */
+  const before = useRef(callbacks.current);
+  if (docKeyRef.current !== docKey) before.current = callbacks.current;
+  docKeyRef.current = docKey;
   callbacks.current = { onChange, onChanges, keepPlace, onSave, linkCandidates, onFiles, onCursor, onBlur, onShowProps };
   const showProps = () => callbacks.current.onShowProps?.();
   /** 표 편집기의 칸 편집기가 본문과 같은 자동완성·첨부 올리기를 쓴다(늘 최신 콜백으로) */
@@ -366,12 +369,13 @@ export function Editor({
             },
           }),
           EditorView.updateListener.of((u) => {
-            // 이 칸에서 친 변경만, 이 뷰가 아직 지금 문서의 것일 때만 내보낸다(판정은 mirror.ts outgoingChanges)
+            // 이 칸에서 친 변경만 내보낸다(판정은 mirror.ts outgoingChanges)
             const own = outgoingChanges(u.transactions, createdKey, docKeyRef.current);
             if (own.length) {
               // 초안을 먼저 고친다: 다른 칸이 변경을 못 맞추면 이 최신 초안으로 맞춘다
-              callbacks.current.onChange(u.state.doc.toString(), createdKey);
-              for (const changes of own) callbacks.current.onChanges?.(changes, createdKey);
+              const to = createdKey === docKeyRef.current ? callbacks.current : before.current;
+              to.onChange(u.state.doc.toString(), createdKey);
+              for (const changes of own) to.onChanges?.(changes, createdKey);
             }
             // 접은 것을 이 기기에 기억한다(내용이 바뀌어 줄이 밀리면 새 줄로)
             folds.update(u);

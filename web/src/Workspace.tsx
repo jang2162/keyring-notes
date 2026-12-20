@@ -11,6 +11,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   BrushCleaning,
   CalendarDays,
@@ -975,7 +976,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     if (!d) return false;
     // 읽는 사이 저장했거나 새 내용을 받았으면 읽은 것이 옛글일 수 있다
     const stale = before !== undefined && docsRef.current[path] && docsRef.current[path].doc.hash !== before;
-    if (!stale) updateDocs((s) => reloadDoc(s, d));
+    // 판이 바뀐 뒤 옛 편집기를 치우기 전에 친 글은 갈 곳이 없다 — 저장소와 화면을 한 번에 바꾼다
+    if (!stale) flushSync(() => updateDocs((s) => reloadDoc(s, d)));
     if (stale || d.cachedOffline) void noteRefresh.current.refresh([path]);
     closeRevisions(path);
     remember(path);
@@ -2116,7 +2118,6 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     renameDataFileOwner(from, to);
     // 이름을 바꾼(옮긴) 새 노트는 사람이 손댄 것이다
     createdRef.current.touched(from);
-    setAllLayouts((l) => renamePath(l, from, to));
     setRecent((r) => r.map((p) => (p === from ? to : p)));
     renameViewed(from, to, false);
     updatePins((p) => movePins(p, stripMd(from), stripMd(to), false));
@@ -2126,7 +2127,11 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     setTabMenu((m) => (m && m.path === from ? { ...m, path: to } : m));
     const opened = !!docsRef.current[from];
     // 내용이 그대로면(상대 링크를 고치지 않았으면) 에디터를 다시 만들지 않는다. 응답을 기다리는 동안 친 글은 남긴다(openDocs.ts 의 serverWrote)
-    updateDocs((s) => renameDoc(s, from, to, (d) => (content === null || hash === null ? d : serverWrote(d, content, hash))));
+    // 옛 경로의 편집기에 친 글은 갈 곳이 없으므로 탭과 문서와 화면을 한 번에 바꾼다
+    flushSync(() => {
+      setAllLayouts((l) => renamePath(l, from, to));
+      updateDocs((s) => renameDoc(s, from, to, (d) => (content === null || hash === null ? d : serverWrote(d, content, hash))));
+    });
     if (opened && (content === null || hash === null)) await load(to);
   };
 

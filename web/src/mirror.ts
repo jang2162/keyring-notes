@@ -31,13 +31,16 @@ export function mirrorSpec(state: EditorState, changes: ChangeSet, fallback: str
   return diff ? { changes: diff, annotations } : null;
 }
 
+/** docKey(경로#판)의 경로 */
+const pathOfKey = (key: string): string => key.slice(0, key.lastIndexOf("#"));
+
 /**
  * 뷰 업데이트 하나에서 밖(초안·다른 칸)으로 내보낼 변경. 초안은 이 칸에서 친 변경으로만 고친다 —
- * 다른 칸에서 받은 변경(mirrored)은 원본(저장소)에 이미 들어 있고, 낡은 뷰(만든 docKey ≠ 지금 docKey:
- * 칸의 문서가 바뀐 뒤 다시 만들기 전)의 콜백은 새 문서에 묶여 있어 부르면 다른 문서의 초안을 덮는다
+ * 다른 칸에서 받은 변경(mirrored)은 원본(저장소)에 이미 들어 있고, 낡은 뷰(같은 문서의 판이 바뀐 뒤 다시 만들기 전)의 글은
+ * 방금 받은 새 판을 덮는다. 칸이 다른 문서로 바뀐 뒤 치우기 전의 뷰에 친 글은 그 뷰의 문서 것이다 — 버리면 사라진다
  */
 export function outgoingChanges(transactions: readonly Transaction[], createdKey: string, currentKey: string): ChangeSet[] {
-  if (createdKey !== currentKey) return [];
+  if (createdKey !== currentKey && pathOfKey(createdKey) === pathOfKey(currentKey)) return [];
   return transactions.filter((tr) => tr.docChanged && tr.annotation(mirrored) !== true).map((tr) => tr.changes);
 }
 

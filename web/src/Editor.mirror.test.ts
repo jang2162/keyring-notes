@@ -45,10 +45,10 @@ describe("두 칸 사이 변경 전달", () => {
       expect(mirrorSpec(tr.state, other.changes, "hello world")).toBeNull();
     });
 
-    it("낡은 뷰(만든 docKey ≠ 지금 docKey)의 변경은 전부 막는다", () => {
+    it("같은 문서의 판이 바뀐 낡은 뷰의 변경은 막고, 칸이 다른 문서로 바뀌었으면 앞 문서로 내보낸다", () => {
       const tr = typed(EditorState.create({ doc: "hello" }), "!");
       expect(outgoingChanges([tr], "x.md#3", "x.md#4")).toEqual([]);
-      expect(outgoingChanges([tr], "x.md#3", "y.md#1")).toEqual([]);
+      expect(outgoingChanges([tr], "x.md#3", "y.md#1")).toEqual([tr.changes]);
       expect(outgoingChanges([tr], "x.md#3", "x.md#3")).toEqual([tr.changes]);
     });
 
