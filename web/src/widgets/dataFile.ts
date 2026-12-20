@@ -504,9 +504,14 @@ export function renameDataFileOwner(from: string, to: string): void {
   }
 }
 
+/** 쓰지 않은 바이트(쓰는 중 포함)나 사본 대기가 남은 파일과, 그것을 고쳤거나 열고 있는 노트들 */
+export function unsavedDataFileOwners(): { path: string; owners: string[] }[] {
+  return [...writers.values()].filter((w) => w.hasUnsaved()).map((w) => ({ path: w.path, owners: [...w.contributors, ...[...w.handles].map((h) => h.owner)] }));
+}
+
 /** 쓰지 않은 바이트(쓰는 중 포함)나 사본 대기가 남은 경로 */
 export function unsavedDataFiles(): string[] {
-  return [...writers.values()].filter((w) => w.hasUnsaved()).map((w) => w.path);
+  return unsavedDataFileOwners().map((f) => f.path);
 }
 
 /** unsavedDataFiles() 가 바뀔 수 있을 때마다 — useSyncExternalStore 용 */

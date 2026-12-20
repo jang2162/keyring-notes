@@ -38,7 +38,7 @@ The big title field at the top of a note is the file name. Edit it and press Ent
 - Click a note to open it in a new tab, or go to its tab if it is already open. A note used as a folder expands or collapses instead (see [Use a note as a folder](#use-a-note-as-a-folder)).
 - Drag and drop to move. Hovering over a collapsed node expands it.
 - Keyboard: ↑↓ move, ←→ collapse and expand, Enter open (`Ctrl/Cmd+Enter` also opens a note used as a folder), F2 rename, Delete delete.
-- The right-click menu has **New child note**, rename, move to another note, duplicate, pin, and delete (with children). You can also open in a new tab or the other pane, copy the path or link, and change the icon. For the order and role of sub-notes it has **Sort sub-notes**, **Use as folder**, **Move up** and **Move down**.
+- The right-click menu has **New child note**, rename, move to another note, duplicate, pin, **Export as ZIP**, and delete (with children). You can also open in a new tab or the other pane, copy the path or link, and change the icon. For the order and role of sub-notes it has **Sort sub-notes**, **Use as folder**, **Move up** and **Move down**.
 - The toolbar above the tree has **New note**, **Reveal current note**, **Collapse all** and display options (show or hide the "N files" rows, **Sort notes**).
 - The workspace's attachment folder is hidden from the tree.
 - Notes sort by name unless you choose another order (see [Sort child notes](#sort-child-notes)). Inside the daily folder, the newest comes first (configurable) until you choose an order for it. Its sort menu shows this as **Name** and **Descending**.
@@ -176,6 +176,15 @@ Right-click an attachment in a node's "N files" row in the tree, or in the Files
 - **Delete** first lists the notes that link to the attachment (wikilinks, Markdown links and embeds), because those links break. On a server, the deleted attachment goes to the trash. So do attachments kept in S3, while S3 is on. There an image shows as a preview, and **Restore** brings it back byte for byte.
 - If another window or device changed the attachment after you chose the action, nothing is changed and you are asked to try again.
 - In the desktop and mobile app, both work too, but the app does not keep attachment content in its history. Only **Undo** on the notice brings back the old content. If the app syncs with a server, the change reaches the server at the next sync. The server keeps the old content in its history and trash.
+
+## Export notes as a ZIP file
+
+Choose **Export as ZIP** in the tree's right-click menu, in the **Note menu** (⋯) at the top of a note, or in the command palette. You get the note, its child notes and their attachments. To export a whole workspace, use the menu of the workspace in the tree.
+
+- Files keep their paths in the vault, so the ZIP file starts at the workspace folder.
+- Attachments elsewhere in the vault, such as the workspace's attachment folder, are included when one of these notes links to or embeds them. This includes attachments named only in a code example. Linked notes outside the node are not included.
+- Notes are saved first, and changes you made offline are sent to the server. If a note can't be saved or sent, nothing is exported and a notice names the note.
+- On a server, exporting needs a connection. The desktop app asks where to save the file.
 
 ## Clean up unused attachments
 

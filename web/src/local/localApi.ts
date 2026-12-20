@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, KeyedError, NotFoundError, type LocalVault } from "@keyring-notes/core";
+import { ConflictError, ForbiddenError, KeyedError, NotFoundError, zipChunks, type LocalVault } from "@keyring-notes/core";
 import { ApiError, type VaultApi } from "../api";
 import { t } from "../i18n";
 import { bumpRawVersion, swapImageSrc, versioned } from "../rawVersion";
@@ -106,6 +106,7 @@ export function createLocalApi(vault: LocalVault): VaultApi {
           )
         ).deleted.map((d) => d.path),
       })),
+    nodeZip: (path) => wrap(async () => zipChunks(await vault.exportNode(path))),
     restoreFiles: (files) => wrap(() => vault.restoreFiles(files)),
     moveFiles: (pairs, message) => wrap(() => vault.moveFiles(pairs, message)),
     writeMany: (files, message) => wrap(() => vault.writeMany(files, message)),

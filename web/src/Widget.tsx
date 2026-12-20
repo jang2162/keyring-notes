@@ -578,10 +578,12 @@ type PluginModule = { default?: { render?: (el: HTMLElement, data: unknown, api:
 function PluginWidget({ result, onOpen }: { result: Extract<WidgetResult, { type: "plugin" }>; onOpen: (path: string) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(true);
   useEffect(() => {
     let cleanup: void | (() => void);
     let alive = true;
     setError(null);
+    setBusy(!appMode.local);
     if (appMode.local) {
       // 플러그인 모듈은 서버의 plugins 폴더에 있다. 기기 볼트에서는 쿼리 결과만 표로 보여 준다.
       setError(t("widget.pluginLocal", { name: result.plugin, count: result.total }));
@@ -599,7 +601,8 @@ function PluginWidget({ result, onOpen }: { result: Extract<WidgetResult, { type
           { open: onOpen, h },
         );
       })
-      .catch((e) => alive && setError(t("widget.pluginError", { name: result.plugin, error: errorText(e) })));
+      .catch((e) => alive && setError(t("widget.pluginError", { name: result.plugin, error: errorText(e) })))
+      .finally(() => alive && setBusy(false));
     return () => {
       alive = false;
       try {
@@ -612,7 +615,7 @@ function PluginWidget({ result, onOpen }: { result: Extract<WidgetResult, { type
   return (
     <>
       {error && <div className="widget-error">{error}</div>}
-      <div ref={host} className="plugin-host" />
+      <div ref={host} className="plugin-host" aria-busy={busy} />
     </>
   );
 }
