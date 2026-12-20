@@ -1,4 +1,4 @@
-import { LocalVault, MemoryStore } from "@keyring-notes/core";
+import { LocalVault, MemoryStore, sha256Hex } from "@keyring-notes/core";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../api";
 import { createLocalApi } from "./localApi";
@@ -18,5 +18,18 @@ describe("로컬 볼트 노드 삭제", () => {
     expect(await store.read("N.md")).not.toBeNull();
     await api.deleteNode("N", [{ path: "N.md", hash: (await api.read("N.md")).hash }]);
     expect(await store.read("N.md")).toBeNull();
+  });
+
+  it("지우기 전에 노트와 첨부의 해시를 한 번에 준다. 없는 것은 null 이다", async () => {
+    const store = new MemoryStore();
+    store.touch("N.md", "노드");
+    const vault = new LocalVault(store, { author: "A" });
+    await vault.open();
+    const api = createLocalApi(vault);
+    await vault.putFile("N/그림.png", new Uint8Array([1, 2, 3]));
+    const states = await api.fileStates(["N.md", "N/그림.png", "N/없음.md", "N/없음.png"]);
+    expect(states.map((s) => s.hash)).toEqual([(await api.read("N.md")).hash, await sha256Hex(new Uint8Array([1, 2, 3])), null, null]);
+    const files = states.slice(0, 2).map((s) => ({ path: s.path, hash: s.hash! }));
+    expect((await api.deleteNode("N", files)).deleted.sort()).toEqual(["N.md", "N/그림.png"]);
   });
 });

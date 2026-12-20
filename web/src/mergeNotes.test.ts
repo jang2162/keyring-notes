@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mergeNotes } from "./mergeNotes";
+import { otherNote } from "./sameNote";
 
 const T1 = "2026-12-20T01:00:00Z";
 const T2 = "2026-12-20T02:00:00Z";
@@ -42,5 +43,50 @@ describe("노트의 3방향 병합", () => {
 
   it("같은 속성을 다르게 고쳤으면 합치지 않는다", () => {
     expect(mergeNotes(note("초안", T1), note("끝", T1), note("보류", T2))).toBeNull();
+  });
+});
+
+describe("그 자리에 다른 노트가 왔을 때", () => {
+  const A = "# 산행 기록\n\n산에 오르며 본 나무와 바위\n\n내려오는 길에 주운 도토리\n";
+  const B = "# 가계부\n\n장부에 적은 지출과 수입 내역\n\n이번 달에는 책을 많이 샀다\n";
+  const memo = (text: string) => text.replace(/\n$/, "\n\n## 메모\n");
+
+  it.each([
+    ["끝에 덧붙인 문단", A, `${A}\n친 글\n`, B],
+    ["맨 앞에 더한 줄", `---\nstatus: 가\n---\n\n${A}`, `---\nstatus: 가\n---\n친 글\n\n${A}`, `---\nstatus: 나\n---\n\n${B}`],
+    ["제목만 같을 때 그 아래에 덧붙인 글", memo(A), `${memo(A)}\n친 글\n`, memo(B)],
+    ["같은 제목을 고친 것", memo(A), memo(A).replace("## 메모", "## 메모 더"), memo(B)],
+    ["앞머리만 고친 것", `---\nowner: old\n---\n${A}`, `---\nowner: new\n---\n${A}`, `---\nowner: old\n---\n${B}`],
+  ])("%s은 합치지 않는다", (_, base, mine, theirs) => {
+    expect(mergeNotes(base, mine, theirs)).toBeNull();
+  });
+
+  it("치던 줄이나 이웃한 글줄이 남았으면 나머지가 모두 다시 쓰였어도 합친다. 앞머리도 함께 합친다", () => {
+    // 빈 줄의 수가 다르면 merge3 이 맞닿은 변경으로 본다
+    const [base, theirs] = [`${A}\n끝줄:\n`, `${B}\n끝줄:\n`];
+    expect(otherNote(base, theirs)).toBe(true);
+    expect(mergeNotes(base, base.replace("끝줄:", "끝줄: 친 글"), theirs)).toBe(theirs.replace("끝줄:", "끝줄: 친 글"));
+    expect(mergeNotes(base, `${base}\n친 글\n`, theirs)).toBe(`${theirs}\n친 글\n`);
+    const head = (status: string, text: string) => `---\nstatus: ${status}\n---\n${text}`;
+    expect(mergeNotes(head("가", base), head("나", `${base}\n친 글\n`), head("가", theirs))).toBe(head("나", `${theirs}\n친 글\n`));
+  });
+
+  it("고친 곳이 둘인데 하나만 남았으면 합치지 않는다", () => {
+    const base = `끝줄:\n\n${A}`;
+    const theirs = `끝줄:\n\n${B}`;
+    expect(mergeNotes(base, base.replace("끝줄:", "끝줄: 친 글"), theirs)).toBe(theirs.replace("끝줄:", "끝줄: 친 글"));
+    expect(mergeNotes(base, `${base.replace("끝줄:", "끝줄: 친 글")}\n또 친 글\n`, theirs)).toBeNull();
+  });
+
+  it("글이 10% 넘게 남았으면 이웃을 보지 않고 겹치는지만 본다", () => {
+    const theirs = A.replace("내려오는 길에 주운 도토리", "에이전트가 다시 쓴 문단");
+    expect(mergeNotes(A, `${A}\n친 글\n`, theirs)).toBe(`${theirs}\n친 글\n`);
+  });
+
+  it("이쪽이 고친 것이 없으면 온 글이다. 빈 노트를 채웠거나 비운 것은 같은 노트다", () => {
+    expect(mergeNotes(A, A, B)).toBe(B);
+    const [empty, full] = ["---\nowner: old\n---\n", "---\nowner: old\n---\n채운 본문\n"];
+    expect(mergeNotes(empty, empty.replace("old", "new"), full)).toBe(full.replace("old", "new"));
+    expect(mergeNotes(full, full.replace("old", "new"), empty)).toBe(empty.replace("old", "new"));
   });
 });

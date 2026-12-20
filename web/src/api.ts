@@ -109,17 +109,19 @@ function rememberRev(data: unknown): void {
 
 /** limit(ms): 이 안에 답이 없으면 끊고 연결이 없는 것으로 친다. 서버는 그 요청을 받았을 수 있다 */
 async function request<T>(method: string, url: string, body?: unknown, limit?: number): Promise<T> {
-  const signal = limit === undefined ? undefined : AbortSignal.timeout(limit);
+  const stop = limit === undefined ? null : new AbortController();
+  const timer = stop && setTimeout(() => stop.abort(), limit);
   const silent = (e: unknown) => {
-    throw signal?.aborted ? new TypeError("no answer") : e;
+    throw stop?.signal.aborted ? new TypeError("no answer") : e;
   };
   const res = await fetch(url, {
     method,
     headers: body === undefined ? undefined : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
-    ...(signal ? { signal } : {}),
+    ...(stop ? { signal: stop.signal } : {}),
   }).catch(silent);
-  const data = await res.json().catch((e) => (signal?.aborted ? silent(e) : {}));
+  const data = await res.json().catch((e) => (stop?.signal.aborted ? silent(e) : {}));
+  if (timer) clearTimeout(timer);
   if (res.status === 401 && !url.startsWith("/api/auth/")) {
     window.dispatchEvent(new Event("keyring:unauthorized"));
   }

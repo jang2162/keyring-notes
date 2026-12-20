@@ -317,6 +317,15 @@ describe("POST /api/file/state", () => {
     ]);
   });
 
+  it("첨부도 지금 해시를 준다. 없으면 null", async () => {
+    const { owner } = env;
+    const a = await owner.putAttachment("W/a/그림.png", new Uint8Array([1, 2, 3]));
+    expect(await files(["W/a/그림.png", "W/a/없음.png"])).toEqual([
+      { path: "W/a/그림.png", hash: a.hash },
+      { path: "W/a/없음.png", hash: null },
+    ]);
+  });
+
   it("서버 밖에서 고친 파일은 커밋 전에도 디스크의 해시로 답한다", async () => {
     const { owner, dir } = env;
     const a = await owner.write("W/a.md", "가", null);
