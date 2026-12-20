@@ -38,12 +38,11 @@ export interface Doc {
   cachedOffline?: boolean;
 }
 
-/** 열어 둔 노트의 지금 상태. hash 가 null 이면 없다 — movedTo 가 있으면 그리로 옮겨졌다. replaced: 이 화면이 읽은 뒤 그 자리에 다른 노트가 왔다 */
+/** 열어 둔 노트의 지금 상태. hash 가 null 이면 없다 — movedTo 가 있으면 그리로 옮겨졌다 */
 export interface FileState {
   path: string;
   hash: string | null;
   movedTo?: string;
-  replaced?: boolean;
 }
 
 export interface Topic {
@@ -501,8 +500,7 @@ const remoteApi = {
     }
   },
   /** hashes: 이 화면이 아는 해시(경로 → 해시) */
-  fileStates: (paths: string[], hashes: Record<string, string>) =>
-    request<{ files: FileState[] }>("POST", "/api/file/state", { paths, hashes }).then((r) => r.files),
+  fileStates: (paths: string[]) => request<{ files: FileState[] }>("POST", "/api/file/state", { paths }).then((r) => r.files),
   /** coalesce: 자동 저장. 서버가 같은 문서의 잇단 저장을 한 커밋으로 묶는다 */
   write: (path: string, content: string, baseHash: string | null, opts: { coalesce?: boolean } = {}) =>
     request<Doc>("PUT", "/api/file", { path, content, baseHash, ...(opts.coalesce ? { coalesce: true } : {}) }),

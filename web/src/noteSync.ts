@@ -10,6 +10,10 @@ import type { RefreshDeps } from "./noteRefresh";
 import { outboxFailure, saveFailedOffline, type offline } from "./offline";
 import { isDirty, isUnsaved, patchDoc, serverWrote, setConflict, setSave, syncDoc, unqueued, type DocStore, type OpenDoc } from "./openDocs";
 import { carries, type NamedItem } from "./outbox";
+import { sameNote } from "./sameNote";
+
+/** 열린 노트에 넣을 글. draft: 합친 글처럼 저장본과 다르면 준다 */
+export type Incoming = Parameters<typeof syncDoc>[2];
 
 export interface NoteSyncEnv {
   /** 기기 볼트(대기열이 없다) */
@@ -30,16 +34,16 @@ export interface NoteSyncEnv {
   api: {
     read(path: string, opts: { fresh: true }): Promise<Doc>;
     write(path: string, content: string, baseHash: string | null, opts?: { coalesce?: boolean }): Promise<{ hash: string }>;
-    fileStates(paths: string[], hashes: Record<string, string>): Promise<FileState[]>;
+    fileStates(paths: string[]): Promise<FileState[]>;
   };
-  outbox: Pick<typeof offline, "queue" | "done" | "fate" | "rename" | "pendingFor" | "saveDoc">;
+  outbox: Pick<typeof offline, "queue" | "done" | "fate" | "alone" | "rename" | "pendingFor" | "saveDoc">;
   /** 사본의 경로. offline: 대기열의 글이 겹쳤을 때 */
   copyPath(path: string, offline: boolean): string;
   errorText(e: unknown): string;
   /** 저장 안 한 글이 있는 노트가 이 자리에서 없어졌다(movedTo: 옮겨 갔지만 따라가지 못한다) */
   missing(path: string, movedTo?: string): void;
   /** 그 자리에 온 다른 노트로 바꾼다. 에디터를 새로 만든다(replaceDoc) */
-  replace(path: string, doc: Doc): void;
+  replace(path: string, next: Incoming): void;
   /** 탭·기록·고정까지 새 경로로 옮긴다(글은 renameDoc 과 moved) */
   afterMove(from: string, to: string, content: string | null, hash: string | null): Promise<void>;
   saved(before: OpenDoc, content: string, auto: boolean): void;
@@ -55,6 +59,7 @@ interface Version {
   hash: string;
 }
 type Merged = Version | { conflict: string | null };
+type Sent = { kind: "sent" | "merged" } | { kind: "copied"; copy: string };
 
 /** 합치는 사이 또 바뀌었을 때 다시 해 볼 횟수 */
 const MERGE_TRIES = 5;
@@ -92,11 +97,15 @@ export class NoteSync {
     return this.settling.has(path) || env.busy(path) || env.viewingRevision(path) || env.editors(path).some((h) => h.busy());
   }
 
-  /** 다른 곳에서 바뀐(합친) 내용을 넣는다. 에디터를 다시 만들지 않고 바뀐 줄만 갈아 끼워 커서·되돌리기 기록·읽던 자리를 지킨다 */
-  put(path: string, next: Parameters<typeof syncDoc>[2]): void {
+  /**
+   * 다른 곳에서 바뀐(합친) 내용을 넣는다. 에디터를 다시 만들지 않고 바뀐 줄만 갈아 끼워 커서·되돌리기 기록·읽던 자리를 지킨다.
+   * 그 자리에 다른 노트가 온 것으로 보일 때만(sameNote) 에디터를 새로 만든다
+   */
+  put(path: string, next: Incoming): void {
     const d = this.doc(path);
     if (!d) return;
     const draft = next.draft ?? next.saved;
+    if (!sameNote(d.draft, draft)) return this.env.replace(path, next);
     this.env.remapPosition(path, d.draft, draft);
     // 저장소만 바꾸면 에디터의 옛 글이 새 해시로 저장되어 남의 글을 지운다
     for (const h of this.env.editors(path)) h.syncContent(draft);
@@ -258,40 +267,45 @@ export class NoteSync {
 
   /**
    * 대기분 하나를 서버로 보낸다. 그사이 서버에서 바뀌었으면 합치고, 같은 곳이면 사본으로 남긴다. 그 밖의 실패는 던진다(대기열에 남는다).
-   * 저장하는 중이거나 이미 없으면 아무것도 하지 않고 null
+   * 저장하는 중이거나 다른 창이 보내는 중이거나 이미 없으면 아무것도 하지 않고 null
    */
-  async send(listed: NamedItem): Promise<{ kind: "sent" | "merged" } | { kind: "copied"; copy: string } | null> {
+  async send(listed: NamedItem): Promise<Sent | null> {
     const { env } = this;
     const { path } = listed;
     if (this.saving.has(path)) return null;
     this.saving.add(path);
     try {
-      // 목록을 읽은 뒤 다른 창이 보냈거나 바꿨을 수 있다
-      const item = await env.outbox.pendingFor(path);
-      if (!item) return null;
-      let v: Merged;
-      let kind: "sent" | "merged" = "sent";
-      try {
-        v = { text: item.content, hash: (await env.api.write(path, item.content, item.baseHash)).hash };
-      } catch (e) {
-        if (outboxFailure(e) !== "conflict") throw e;
-        kind = "merged";
-        v = conflictHash(e) === null ? { conflict: null } : await this.mergeOnServer(path, item.baseContent ?? null, item.content);
-      }
-      if (!("conflict" in v)) {
-        await env.outbox.done(item, { hash: v.hash, content: v.text });
-        void env.outbox.saveDoc({ path, content: v.text, hash: v.hash }).catch(() => undefined);
-        this.taken(item, v);
-        return item.copy ? { kind: "copied", copy: path } : { kind };
-      }
-      const copy = await this.writeCopy(path, item.content, true);
-      await env.outbox.done(item);
-      await this.copied(item).catch(() => undefined);
-      return { kind: "copied", copy: copy.path };
+      return await env.outbox.alone(path, () => this.sendQueued(path));
     } finally {
       this.saving.delete(path);
       this.resume(path);
     }
+  }
+
+  private async sendQueued(path: string): Promise<Sent | null> {
+    const { env } = this;
+    // 목록을 읽은 뒤 다른 창이 보냈거나 바꿨을 수 있다
+    const item = await env.outbox.pendingFor(path);
+    if (!item) return null;
+    let v: Merged;
+    let kind: "sent" | "merged" = "sent";
+    try {
+      v = { text: item.content, hash: (await env.api.write(path, item.content, item.baseHash)).hash };
+    } catch (e) {
+      if (outboxFailure(e) !== "conflict") throw e;
+      kind = "merged";
+      v = conflictHash(e) === null ? { conflict: null } : await this.mergeOnServer(path, item.baseContent ?? null, item.content);
+    }
+    if (!("conflict" in v)) {
+      await env.outbox.done(item, { hash: v.hash, content: v.text });
+      void env.outbox.saveDoc({ path, content: v.text, hash: v.hash }).catch(() => undefined);
+      this.taken(item, v);
+      return item.copy ? { kind: "copied", copy: path } : { kind };
+    }
+    const copy = await this.writeCopy(path, item.content, true);
+    await env.outbox.done(item, "copied");
+    await this.copied(item).catch(() => undefined);
+    return { kind: "copied", copy: copy.path };
   }
 
   /** 이 창이 쥔 글이 든 대기분을 서버가 받았다 */
@@ -455,10 +469,9 @@ export class NoteSync {
       busy: (p) => this.saving.has(p) || this.busy(p),
       renaming: env.renaming,
       fate: (p, id) => env.outbox.fate(p, id),
-      states: (paths) => env.api.fileStates(paths, Object.fromEntries(paths.flatMap((p) => (env.docs()[p]?.doc.hash ? [[p, env.docs()[p].doc.hash]] : [])))),
+      states: (paths) => env.api.fileStates(paths),
       read: (p) => env.api.read(p, { fresh: true }),
-      apply: (p, d, replaced) => {
-        if (replaced) return env.replace(p, d);
+      apply: (p, d) => {
         this.put(p, { saved: d.content, hash: d.hash, generated: d.generated === true });
         env.update((s) => setConflict(s, p, null));
       },

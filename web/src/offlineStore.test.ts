@@ -61,6 +61,35 @@ describe("창들이 함께 쓰는 대기열", () => {
     const id = await mine.queue({ ...note, content: "하나" }, copy);
     await other.done((await other.pendingFor(note.path))!);
     expect(await mine.fate(note.path, id)).toBe("gone");
+    const next = await mine.queue({ ...note, content: "둘" }, copy);
+    await other.done((await other.pendingFor(note.path))!, "copied");
+    expect(await mine.fate(note.path, next)).toBe("copied");
+    expect(await mine.pending()).toEqual([]);
+  });
+
+  it("한 경로의 대기분은 한 창만 보낸다. 잠금이 없는 브라우저(http)에서는 그냥 보낸다", async () => {
+    const held = new Set<string>();
+    const locks = {
+      request: async (name: string, _: object, run: (lock: object | null) => unknown) => {
+        if (held.has(name)) return run(null);
+        held.add(name);
+        try {
+          return await run({});
+        } finally {
+          held.delete(name);
+        }
+      },
+    };
+    vi.stubGlobal("navigator", { locks });
+    const [mine, other] = [await openWindow(), await openWindow()];
+    let finish = () => undefined as void;
+    const first = mine.alone(note.path, () => new Promise<string>((r) => void (finish = () => r("보냄"))));
+    expect(await other.alone(note.path, async () => "또 보냄")).toBeNull();
+    expect(await other.alone("W/b.md", async () => "다른 노트")).toBe("다른 노트");
+    finish();
+    expect(await first).toBe("보냄");
+    vi.stubGlobal("navigator", {});
+    expect(await other.alone(note.path, async () => "보냄")).toBe("보냄");
   });
 
   it("옛 판의 창이 글만 바꿔 놓은 대기분은 넣은 창의 글로 치지 않는다", async () => {

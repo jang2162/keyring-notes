@@ -213,6 +213,7 @@ export function PdfViewer({ path, page, from, resolver, onClose, onEditOpenDoc, 
   const companionTarget: CompanionTarget = {
     pdf: path,
     companion,
+    gone: !resolver.paths.includes(path),
     openDraft: companionIsOpen ? from!.draft : null,
     onEditOpenDoc,
     onWritten: (saved) => {

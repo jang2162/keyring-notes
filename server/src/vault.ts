@@ -859,12 +859,6 @@ export class Vault {
     return dest.spelled && (await this.readBuffer(dest.abs)) !== null ? to : null;
   }
 
-  /** 그 자리의 노트가 hash 를 읽은 뒤에 다른 노트로 바뀌었는가(GitHistory.replacedSince) */
-  async replacedSince(input: string, hash: string): Promise<boolean> {
-    const { rel, spelled } = await this.locate(input);
-    return spelled && this.git.replacedSince(rel, (data) => hashContent(data) === hash);
-  }
-
   async history(input: string): Promise<CommitInfo[]> {
     const { rel, spelled } = await this.locate(input);
     return spelled ? this.git.log(rel) : [];

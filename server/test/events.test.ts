@@ -60,8 +60,8 @@ async function setup() {
     return { cookie: res.headers.get("set-cookie")!.split(";")[0] };
   };
   const listen = async (headers: Record<string, string>) => reader(await app.request("/api/events", { headers }));
-  const states = async (headers: Record<string, string>, paths: unknown, hashes?: Record<string, string>) =>
-    app.request("/api/file/state", { method: "POST", headers: { ...json, ...headers }, body: JSON.stringify({ paths, hashes }) });
+  const states = async (headers: Record<string, string>, paths: unknown) =>
+    app.request("/api/file/state", { method: "POST", headers: { ...json, ...headers }, body: JSON.stringify({ paths }) });
   return { ...v, dir, config, feed, app, owner, login, listen, states, cleanup: t.cleanup };
 }
 
@@ -314,48 +314,6 @@ describe("POST /api/file/state", () => {
       { path: "W/a.md", hash: null, movedTo: "W/z.md" },
       { path: "W/a/b.md", hash: null, movedTo: "W/z/b.md" },
     ]);
-  });
-
-  describe("화면이 아는 해시를 함께 보내면 그 자리에 다른 노트가 왔는지 답한다", () => {
-    const replaced = async (path: string, hash: string) => (await (await env.states(await env.login(), [path], { [path]: hash })).json()).files[0].replaced;
-
-    it("고치기만 한 노트는 아니다. 자동 저장으로 묶여 이력에 없는 해시여도 같다", async () => {
-      const { owner } = env;
-      const a = await owner.write("W/a.md", "가", null, { coalesce: true });
-      const a2 = await owner.write("W/a.md", "가나", a.hash, { coalesce: true });
-      const a3 = await owner.write("W/a.md", "가나다", a2.hash, { coalesce: true });
-      await owner.write("W/a.md", "가나다라", a3.hash);
-      for (const h of [a.hash, a2.hash, a3.hash]) expect(await replaced("W/a.md", h)).toBeUndefined();
-    });
-
-    it("지우고 새로 만들었거나 다른 노트를 옮겨 왔으면 그렇다. 새 노트를 본 화면에는 아니다", async () => {
-      const { owner } = env;
-      const a = await owner.write("W/a.md", "가", null);
-      const c = await owner.write("W/c.md", "다", null);
-      await owner.delete("W/a.md", a.hash);
-      const moved = await owner.move("W/c.md", "W/a.md", c.hash);
-      expect(await replaced("W/a.md", a.hash)).toBe(true);
-      const next = await owner.write("W/a.md", "다라", moved.hash);
-      expect(await replaced("W/a.md", a.hash)).toBe(true);
-      expect(await replaced("W/a.md", moved.hash)).toBeUndefined();
-      expect(await replaced("W/a.md", next.hash)).toBeUndefined();
-    });
-
-    it("한 커밋에 자리를 맞바꾼 두 노트도 그렇다", async () => {
-      const { owner } = env;
-      const a = await owner.write("W/a.md", "가", null);
-      const b = await owner.write("W/b.md", "나", null);
-      await owner.batch(
-        [
-          { op: "move", from: "W/a.md", to: "W/t.md", baseHash: a.hash },
-          { op: "move", from: "W/b.md", to: "W/a.md", baseHash: b.hash },
-          { op: "move", from: "W/t.md", to: "W/b.md", baseHash: a.hash },
-        ],
-        "바꿈",
-      );
-      expect(await replaced("W/a.md", a.hash)).toBe(true);
-      expect(await replaced("W/b.md", b.hash)).toBe(true);
-    });
   });
 
   it("서버 밖에서 고친 파일은 커밋 전에도 디스크의 해시로 답한다", async () => {

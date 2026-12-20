@@ -167,6 +167,7 @@ import { followVault } from "./changeFeed";
 import { NoteRefresh } from "./noteRefresh";
 import { NoteSync, type NoteSyncEnv } from "./noteSync";
 import { currentWorkspace, holdsWorkspace } from "./heldWorkspace";
+import { holdNode, MoveTrail, type Held } from "./heldNode";
 import { remapPosition } from "./useReadPosition";
 import { canPrint, PrintStage, type PrintJob } from "./Print";
 import { exportNodeZip } from "./exportZip";
@@ -355,6 +356,13 @@ function nodeExists(node: string, paths: string[]): boolean {
     return l === `${lower}.md` || l.startsWith(lower + "/");
   });
 }
+
+/** 없는 노트가 옮겨 간 자리(옮긴 것이 아니거나 물을 수 없으면 undefined) */
+const movedElsewhere = (path: string): Promise<string | undefined> =>
+  api.fileStates([path]).then(
+    (s) => s[0]?.movedTo,
+    () => undefined,
+  );
 
 /** 「더 보기」 항목의 아이콘(레일과 같은 것) */
 const MORE_ICONS: Record<MoreEntryId, LucideIcon> = {
@@ -560,7 +568,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   const [palette, setPalette] = useState<
     "files" | "commands" | "templates" | "new-from-template" | "move" | "daily" | "daily-ws" | "search-folder" | "widgets" | null
   >(null);
-  const [moveTarget, setMoveTarget] = useState<{ path: string; kind: "node" | "file" } | null>(null);
+  const [moveTarget, setMoveTarget] = useState<{ held: Pick<Held, "at" | "now">; kind: "node" | "file" } | null>(null);
   const shared = useVaultSettings();
   const [propStats, setPropStats] = useState<PropertyStat[]>([]);
   const [pendingAnchor, setPendingAnchor] = useState<PendingAnchor | null>(null);
@@ -785,7 +793,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     if (doc && path === doc.path) return docIcon;
     return iconMap.get(path) ?? null;
   };
-  const [iconPick, setIconPick] = useState<{ x: number; y: number; node: string } | null>(null);
+  const [iconPick, setIconPick] = useState<{ x: number; y: number; held: Held } | null>(null);
 
   /** 문서 이름 보이기: 데일리 노트는 날짜를 흐리게·제목을 진하게. 설정이 켜져 있으면 날짜는 읽기 좋은 날짜(툴팁에 원래 날짜) */
   const docLabel = (path: string, opts: { plain?: boolean } = {}): ReactNode => {
@@ -940,10 +948,33 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     markViewed(path);
   };
 
-  /** 문서를 읽는다(저장소에는 넣지 않는다). 노트 없는 노드면 빈 노드로. 못 읽으면 알리고 null */
+  /** 이 창이 아는 옮김. 경로를 쥐고 기다렸으면 쓰기 전에 이것으로 지금 자리를 본다(heldNode.ts) */
+  const [trail] = useState(() => new MoveTrail());
+  const hold = (node: string): Held =>
+    holdNode(node, {
+      trail,
+      docs: () => docsRef.current,
+      states: (paths) => api.fileStates(paths),
+      refresh: (paths) => noteRefresh.current.refresh(paths),
+      exists: (n) => nodeExists(n, resolverRef.current.paths),
+      moved: (from, to) => afterMoveRef.current(from, to, null, null),
+    });
+  /** 쥐고 있던 노드의 지금 자리. 없어졌거나 다른 노트가 됐으면 알리고 null */
+  const still = async (held: Pick<Held, "now">): Promise<string | null> => {
+    const node = await held.now();
+    if (node === null) toast(t("node.changedRetry"), { kind: "error" });
+    return node;
+  };
+
+  /**
+   * 문서를 읽는다(저장소에는 넣지 않는다). 노트 없는 노드면 빈 노드로. 못 읽으면 알리고 null.
+   * 읽기 전이나 읽는 사이에 옮겨졌으면 탭을 새 자리로 돌리고 그 자리의 노트를 준다
+   */
   const fetchDoc = useCallback(async (path: string): Promise<NewDoc | null> => {
+    const follow = trail.follow();
     try {
       const d = await api.read(path);
+      if (follow(path) !== path) return fetchDoc(follow(path));
       return {
         path,
         saved: d.content,
@@ -954,6 +985,14 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         unsent: d.pending,
       };
     } catch (e) {
+      if (e instanceof ApiError && e.status === 404) {
+        const movedTo = follow(path) === path ? await movedElsewhere(path) : undefined;
+        if (movedTo && follow(path) === path) {
+          await afterMoveRef.current(path, movedTo, null, null);
+          void refreshTree();
+        }
+        if (follow(path) !== path) return fetchDoc(follow(path));
+      }
       // 노트 없는 노드(A/만 있음): 빈 노드로 연다. 내용을 쓰면 그때 A.md를 만든다
       if (e instanceof ApiError && e.status === 404 && /\.md$/i.test(path) && nodeExists(stripMd(path), resolverRef.current.paths)) {
         return { path, saved: "", hash: "", draft: "", generated: false, virtual: true };
@@ -976,13 +1015,15 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     const before = docsRef.current[path]?.doc.hash;
     const d = await fetchDoc(path).finally(() => loadingRef.current.delete(path));
     if (!d) return false;
+    // 읽는 사이 옮겨졌다. 이미 열린 글은 옮길 때 맞췄다
+    if (d.path !== path && docsRef.current[d.path]) return true;
     // 읽는 사이 저장했거나 새 내용을 받았으면 읽은 것이 옛글일 수 있다
     const stale = before !== undefined && docsRef.current[path] && docsRef.current[path].doc.hash !== before;
     // 판이 바뀐 뒤 옛 편집기를 치우기 전에 친 글은 갈 곳이 없다 — 저장소와 화면을 한 번에 바꾼다
     if (!stale) flushSync(() => updateDocs((s) => reloadDoc(s, d)));
     if (stale || d.cachedOffline) void noteRefresh.current.refresh([path]);
-    closeRevisions(path);
-    remember(path);
+    closeRevisions(d.path);
+    remember(d.path);
     return true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1021,15 +1062,15 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       // 탭이 있으면 배너가 알린다. 탭 없이 저장 안 한 글만 남은 노트는 트리에서도 사라져 다시 열 길이 없다
       if (openAnywhere(p, Object.values(layoutsRef.current))) return;
       const message = movedTo ? t("doc.movedUnsaved", { path: stripMd(movedTo) }) : t("doc.deletedElsewhere");
+      const follow = trail.follow();
       toast(`${stemOf(p)}: ${message}`, {
         kind: "warn",
         duration: 0,
-        action: { label: t("common.open"), run: () => void openRef.current(p, { newTab: true }) },
+        action: { label: t("common.open"), run: () => void openRef.current(follow(p), { newTab: true }) },
       });
     },
     // 앞 노트의 에디터에 친 글이 갈 곳을 잃지 않게 한 번에 바꾼다(load 와 같다)
-    replace: (path, d) =>
-      flushSync(() => updateDocs((s) => replaceDoc(s, { path, saved: d.content, draft: d.content, hash: d.hash, generated: d.generated === true }))),
+    replace: (path, next) => flushSync(() => updateDocs((s) => replaceDoc(s, { path, draft: next.saved, generated: false, ...next }))),
     afterMove: (from, to, content, hash) => afterMoveRef.current(from, to, content, hash),
     saved: (before, content, auto) => {
       // 노트 없는 노드에 처음 쓰면 노트가 생겼다(트리 아이콘·노드 모양)
@@ -1045,7 +1086,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     conflicted: () => toast(t("save.conflict"), { kind: "warn", duration: 8000 }),
     failed: (p, message, auto, again) => {
       // 자동 저장이 잇달아 실패하면 처음 한 번만 알린다(상태 표시줄에는 계속 보인다)
-      if (!auto || !again) toast(t("save.failed", { message }), { kind: "error", action: { label: t("common.retry"), run: () => void saveRef.current(p) } });
+      const follow = trail.follow();
+      if (!auto || !again)
+        toast(t("save.failed", { message }), { kind: "error", action: { label: t("common.retry"), run: () => void saveRef.current(follow(p)) } });
     },
     queueChanged: () =>
       void offline.pending().then(
@@ -1233,7 +1276,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
    * 다른 워크스페이스의 문서면(모든 워크스페이스 보기가 아닐 때) 그 워크스페이스로 바꾼다.
    */
   const open = useCallback(
-    async (path: string, opts: { newTab?: boolean; noHistory?: boolean; pane?: string } = {}): Promise<void> => {
+    async (path: string, opts: { newTab?: boolean; noHistory?: boolean; pane?: string; tabOnly?: boolean } = {}): Promise<void> => {
       // 화면의 모든 열기(트리·빠른 열기·검색·링크·주소·뒤로 가기)가 여기를 지난다 — 워크스페이스 루트 노트는 열지 않는다(workspaceNote.ts)
       if (isWorkspaceNote(path)) return void toast(t("ws.noteBlocked"));
       if (/\.pdf$/i.test(path)) return setPdfView({ path });
@@ -1253,6 +1296,11 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           : undefined;
       const pane = switching ? before.focused : (opts.pane ?? elsewhere ?? before.focused);
       if (!switching && pane === before.focused && paneOf(before, pane)?.active === path) return;
+      // 이미 있던 탭을 누른 것이면 기다리는 사이 그 탭이 닫혀도 지금 탭을 갈아 끼우지 않는다
+      const tabOnly = opts.tabOnly || !!paneOf(before, pane)?.tabs.includes(path);
+      if (opts.tabOnly && !paneOf(before, pane)?.tabs.includes(path)) return;
+      const turn = ++openTurn.current.last;
+      const follow = trail.follow();
       // 같은 탭에서 갈아 끼우면 앞 문서가 어느 칸에도 안 남을 수 있다 — 비어 있는 새 노트면 지운다
       const replaced = paneOf(before, pane)?.active;
       // 칸의 제목 칸은 이제 열 문서를 보인다 — 앞 문서에 입력해 두고 확정하지 않은 제목을 먼저 확정한다. 못 했으면 열지 않는다(titleEdit.ts).
@@ -1265,12 +1313,23 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       // 그림은 위젯이 사라지면 화면에 안 보이는 바이트만 남으므로 — 노트 선례가 아니라 코디네이터 결정의 새 규칙이다
       if (replaced && replaced !== path && !beforePanes.some((p) => p.id !== pane && p.tabs.includes(replaced)) && !(await flushDataFiles(replaced))) {
         if (!(await confirmDialog(t("kw.discardDrawingClose", { name: stemOf(replaced) }), t("tab.discardCloseButton")))) return;
-        discardDataFiles(replaced);
+        discardDataFiles(follow(replaced));
       }
       // 읽은 문서를 저장소와 배치에 같은 틈에 넣는다(안 쓰는 문서 정리가 그 사이에 치우지 않게)
       const fresh = docsRef.current[path] ? null : await fetchDoc(path);
       if (!docsRef.current[path] && !fresh) return;
-      if (fresh && !docsRef.current[path]) updateDocs((s) => upsertDoc(s, fresh));
+      if (fresh && !docsRef.current[fresh.path]) updateDocs((s) => upsertDoc(s, fresh));
+      // 기다리는 사이 이 노트가 옮겨졌다: 탭은 이미 새 경로다
+      if (follow(path) !== path) return openRef.current(follow(path), { ...opts, ...(tabOnly ? { pane, tabOnly } : {}) });
+      const now = paneOf(layoutsRef.current[key] ?? NO_PANES, pane);
+      if (tabOnly && !now?.tabs.includes(path)) return;
+      if (tabOnly || !opts.newTab) {
+        // 나중에 누른 것이 이미 열렸다
+        if ((openTurn.current.shown.get(pane) ?? 0) > turn) return;
+        // 갈아 끼울 탭이 그사이 바뀌었으면 그 탭을 두고 처음부터 다시 정한다
+        if (!tabOnly && now && now.active !== (replaced ? follow(replaced) : (replaced ?? null))) return openRef.current(path, opts);
+      }
+      openTurn.current.shown.set(pane, turn);
       if (switching) {
         setPrefs({ workspace: target! });
         scopeRef.current = { allWs: false, ws: target!, scopeKey: key };
@@ -1278,13 +1337,15 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       setLayoutFor(key, (l) => openIn(l, pane, path, { newTab: switching || opts.newTab, mode: l.root ? undefined : lastMode.current }));
       remember(path);
       if (!opts.noHistory) pushNav(path);
-      if (replaced && replaced !== path) void discardRef.current(replaced);
+      if (replaced && replaced !== path) void discardRef.current(follow(replaced));
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [fetchDoc],
   );
   const openRef = useRef(open);
   openRef.current = open;
+  /** 열기를 부른 순서와, 칸마다 마지막으로 보인 것의 순서. 늦게 온 응답이 나중에 누른 탭을 밀어내지 않게 한다 */
+  const openTurn = useRef({ last: 0, shown: new Map<string, number>() });
 
   /** 그 칸을 side 쪽으로 나눌 수 있는가: 칸의 지금 크기(그려진 요소)로 잰다 */
   const canSplitPane = (pane: string, side: Side) => {
@@ -1308,6 +1369,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     if (!docsRef.current[path]) {
       const fresh = await fetchDoc(path);
       if (!fresh) return;
+      path = fresh.path;
       if (!docsRef.current[path]) updateDocs((s) => upsertDoc(s, fresh));
     }
     splitWith(l.focused, "right", path);
@@ -1371,6 +1433,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   const closeTab = async (pane: string, tab: string) => {
     const path = titlePendingIn(titleHandles(), tab) ? await settleTitles(titleHandles(), tab) : tab;
     if (path === null) return;
+    const follow = trail.follow();
     const elsewhere = panesOf(curLayout()).some((p) => p.id !== pane && p.tabs.includes(path));
     let discard = false;
     let noteLeft = false;
@@ -1386,18 +1449,19 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       const ask = noteLeft ? t("tab.discardClose", { name: stemOf(path) }) : t("kw.discardDrawingClose", { name: stemOf(path) });
       if (!(await confirmDialog(ask, t("tab.discardCloseButton")))) return;
       discard = noteLeft;
-      if (drawingsLeft) discardDataFiles(path);
+      if (drawingsLeft) discardDataFiles(follow(path));
     }
-    closedTabs.current = [path, ...closedTabs.current.filter((p) => p !== path)].slice(0, 20);
-    setLayout((l) => closeIn(l, pane, path));
+    const closing = follow(path);
+    closedTabs.current = [closing, ...closedTabs.current.filter((p) => p !== closing)].slice(0, 20);
+    setLayout((l) => closeIn(l, pane, closing));
     // 버리기로 한 초안은 저장소에서도 지운다(남겨 두면 자동 저장이 되살린다)
     if (discard)
       updateDocs((s) => {
         const out = { ...s };
-        delete out[path];
+        delete out[closing];
         return out;
       });
-    void discardRef.current(path);
+    void discardRef.current(closing);
   };
 
   /**
@@ -2115,6 +2179,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       if (queueMoved) await offline.rename(to, from).catch(() => false);
       return void noteRefresh.current.refresh([from]);
     }
+    trail.add(from, to);
     moveFolds(from, to);
     readPositions().move(from, to);
     // 그 노트가 연 그림의 주인도 따라간다 — 안 하면 탭 닫기가 새 경로로 비우려 해 그림이 남는다
@@ -2127,7 +2192,11 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     nav.current.list = nav.current.list.map((p) => (p === from ? to : p));
     closedTabs.current = closedTabs.current.map((p) => (p === from ? to : p));
     // 열린 탭 메뉴도 따라간다 — 탭을 우클릭하면 제목 칸이 blur 되어 이름 바꾸기가 메뉴보다 먼저 끝난다(옛 경로로 닫기·새 창 열기를 하지 않게)
-    setTabMenu((m) => (m && m.path === from ? { ...m, path: to } : m));
+    const moved = <T extends { path: string }>(at: T | null): T | null => (at?.path === from ? { ...at, path: to } : at);
+    setTabMenu(moved);
+    setTabDrag(moved);
+    setPendingAnchor(moved);
+    setTitleFocus(moved);
     closeRevisions(from);
     closeRevisions(to);
     // 탭과 문서와 화면을 한 번에 바꾼다. 다시 그리기 전의 편집기는 옛 경로를 알고 있어 그사이 친 글과 저장이 갈 곳이 없고,
@@ -2143,20 +2212,21 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   afterMoveRef.current = afterMove;
 
   /** 첨부 하나 옮기기·이름 바꾸기. 이 첨부를 가리키던 링크는 서버가 같이 고친다 */
-  const moveAttachment = async (from: string, to: string, opts: { undo?: boolean } = {}): Promise<boolean> => {
+  const moveAttachment = async (from: string, to: string, opts: { undo?: boolean; base?: string | null } = {}): Promise<boolean> => {
     if (from === to) return true;
     if (resolver.paths.some((p) => p.toLowerCase() === to.toLowerCase())) {
       toast(t("node.exists", { name: to }), { kind: "error" });
       return false;
     }
     try {
-      const d = await api.move(from, to, await sha256Hex(await api.readBytes(from)));
+      const hash = opts.base ?? (await sha256Hex(await api.readBytes(from)));
+      const d = await api.move(from, to, hash);
       if (fileView === from) setFileView(d.path);
       vaultChanged();
       await refreshTree();
       toast([t("file.moved", { name: d.path.split("/").pop()! }), d.linkCount ? t("links.fixed", { count: d.linkCount }) : ""].filter(Boolean).join(" "), {
         kind: "success",
-        action: opts.undo === false ? undefined : { label: t("common.undo"), run: () => void moveAttachment(d.path, from, { undo: false }) },
+        action: opts.undo === false ? undefined : { label: t("common.undo"), run: () => void moveAttachment(d.path, from, { undo: false, base: hash }) },
       });
       return true;
     } catch (e) {
@@ -2217,6 +2287,11 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       await refreshTree();
       if (!opts.quiet) {
         const renamed = parentOf(from) === parentOf(to);
+        const held = hold(to);
+        const undo = async () => {
+          const at = await still(held);
+          if (at !== null) await moveNodeTo(at, from, { undo: false });
+        };
         toast(
           [
             renamed ? t("node.renamed", { name: stemOf(to) }) : t("node.moved", { parent: parentOf(to) }),
@@ -2224,7 +2299,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           ]
             .filter(Boolean)
             .join(" "),
-          { kind: "success", action: opts.undo === false ? undefined : { label: t("common.undo"), run: () => void moveNodeTo(to, from, { undo: false }) } },
+          { kind: "success", action: opts.undo === false ? undefined : { label: t("common.undo"), run: () => void undo() } },
         );
       }
       return true;
@@ -2338,9 +2413,11 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       counts.nodes || counts.attachments
         ? t("node.deleteAskChildren", { name, nodes: counts.nodes, attachments: counts.attachments })
         : t("node.deleteAsk", { name });
+    const held = hold(node);
     if (await unsavedBlocksDelete(node)) return;
     if (!(await confirmDialog(`${message}\n${node}`, t("common.delete")))) return;
-    await removeNode(node);
+    const at = await still(held);
+    if (at !== null) await removeNode(at);
   };
 
   /**
@@ -2401,8 +2478,12 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     const n = wsNode(name);
     const attachments = nodeFiles(name, resolver.paths).filter((p) => !/\.md$/i.test(p) && !isVaultSettingsPath(p)).length;
     const ask = t("ws.deleteAsk", { name, nodes: n ? countNode(n).nodes : 0, attachments });
+    const held = hold(name);
     if (await unsavedBlocksDelete(name)) return;
     if (!(await confirmDialog(ask, t("common.delete")))) return;
+    // 이름이 바뀌었으면 아래에서 걷을 설정과 배치도 다른 이름의 것이다
+    const at = await still(held);
+    if (at !== name) return void (at && toast(t("node.changedRetry"), { kind: "error" }));
     const wasCurrent = name === ws;
     const next = workspaceAfterDelete(wsNames, ws, name);
     const saved = workspaceRefs(getVaultSettings(), name);
@@ -2437,9 +2518,12 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   /** 첨부 하나 지우기: 가리키는 노트 수·이름을 보이고 확인받는다(서버는 휴지통으로, 기기 볼트는 되돌리기 알림만) */
   const deleteAttachment = async (path: string) => {
     const refs = await api.backlinks(path).catch(() => null);
+    // 물을 때의 내용을 지운다. 그사이 다른 첨부가 그 자리에 왔으면 서버가 거절한다
+    const asked = api.readBytes(path);
+    asked.catch(() => undefined);
     if (!(await confirmDialog(attachmentDeleteText(path.split("/").pop()!, refs, appMode.local), t("common.delete")))) return;
     try {
-      const data = await api.readBytes(path);
+      const data = await asked;
       await api.remove(path, await sha256Hex(data));
       vaultChanged();
       await refreshTree();
@@ -2559,9 +2643,24 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   /** 노드 아이콘: 노드 노트의 icon 속성. 노트가 없으면 그때 만든다 */
   const openIconPicker = (node: string) => {
     const r = document.querySelector(".title-icon")?.getBoundingClientRect();
-    setIconPick({ x: r ? r.left : Math.max(16, window.innerWidth / 2 - 160), y: r ? r.bottom + 4 : 96, node });
+    setIconPick({ x: r ? r.left : Math.max(16, window.innerWidth / 2 - 160), y: r ? r.bottom + 4 : 96, held: hold(node) });
   };
 
+  /** 고쳐 쓸 노트를 읽는다. 아직 없으면 null — 부르는 쪽이 새로 만든다. 다른 곳으로 옮긴 노트를 옛 자리에 다시 만들지는 않는다 */
+  const readOrNew = async (path: string): Promise<Awaited<ReturnType<typeof api.read>> | null> => {
+    try {
+      return await api.read(path, { fresh: true });
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 404)) throw e;
+      if (await movedElsewhere(path)) throw new Error(t("doc.changedRetry"));
+      return null;
+    }
+  };
+
+  const pickIcon = async (held: Held, icon: string | null) => {
+    const node = await still(held);
+    if (node !== null) await setIcon(node, icon);
+  };
   const setIcon = async (node: string, icon: string | null) => {
     const path = `${node}.md`;
     const cur = docRef.current;
@@ -2574,10 +2673,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       return;
     }
     try {
-      const d = await api.read(path, { fresh: true }).catch((e) => {
-        if (e instanceof ApiError && e.status === 404) return null;
-        throw e;
-      });
+      const d = await readOrNew(path);
       if (!d && !icon) return;
       await api.write(path, setFrontmatterField(d?.content ?? "", "icon", icon), d?.hash ?? null);
       vaultChanged();
@@ -2599,14 +2695,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     }
     try {
       const read = new Map<string, NoteState>();
-      for (const p of new Set(paths))
-        read.set(
-          p,
-          await api.read(p, { fresh: true }).catch((e) => {
-            if (e instanceof ApiError && e.status === 404) return null;
-            throw e;
-          }),
-        );
+      for (const p of new Set(paths)) read.set(p, await readOrNew(p));
       const writes = make((p) => read.get(p) ?? null);
       if (!writes.length) return true;
       const vt = vaultText(vaultLang()).commit;
@@ -2677,15 +2766,25 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       .then(() => toast(t(what === "path" ? "copy.path" : "copy.link", { text }), { kind: "success", duration: 2500 }))
       .catch(() => toast(t("copy.failed"), { kind: "error" }));
 
+  /** 옮길 곳을 고르는 첨부의 내용. 그사이 다른 첨부가 그 자리에 왔으면 서버가 거절한다 */
+  const fileBase = useRef<Promise<string | null>>(Promise.resolve(null));
   const startMove = (path: string, kind: "node" | "file") => {
-    setMoveTarget({ path, kind });
+    if (kind === "node") setMoveTarget({ held: hold(path), kind });
+    else {
+      const base = api.readBytes(path).then(sha256Hex);
+      base.catch(() => undefined);
+      fileBase.current = base.catch(() => null);
+      setMoveTarget({ held: { at: () => path, now: async () => path }, kind });
+    }
     setPalette("move");
   };
 
   const showRevision = async (commit: CommitInfo) => {
     if (!doc) return;
+    const follow = trail.follow();
     try {
-      setRevision({ path: doc.path, commit, content: await api.revision(doc.path, commit.rev) });
+      const content = await api.revision(doc.path, commit.rev);
+      setRevision({ path: follow(doc.path), commit, content });
     } catch (e) {
       toastError(e);
     }
@@ -2696,13 +2795,15 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     const rev = revisionOf(pane);
     const d = rev ? docsRef.current[rev.path]?.doc : undefined;
     if (!rev || !d) return;
+    const follow = trail.follow();
     if (isUnsaved(docsRef.current[d.path]) && !(await confirmDialog(t("history.discardRollback"), t("history.rollback")))) return;
     try {
-      await api.rollback(d.path, rev.commit.rev, d.hash);
+      const at = follow(d.path);
+      await api.rollback(at, rev.commit.rev, d.hash);
       vaultChanged();
-      closeRevisions(d.path);
+      closeRevisions(at);
       // 저장 안 한 변경은 위에서 버리기로 확인받았다
-      await noteSync.takeServer(d.path).catch(() => void noteRefresh.current.refresh([d.path]));
+      await noteSync.takeServer(at).catch(() => void noteRefresh.current.refresh([at]));
       toast(t("history.rolledBack"), { kind: "success" });
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) toast(t("doc.changedReload"), { kind: "error" });
@@ -2888,7 +2989,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     },
     remove: removeWorkspace,
     pickIcon(name, at) {
-      setIconPick({ ...at, node: name });
+      setIconPick({ ...at, held: hold(name) });
     },
   };
 
@@ -3206,7 +3307,14 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   /** 옮길 곳: 노드(워크스페이스 안의 노드와 워크스페이스 자체). 자기 자신·하위·지금 상위는 뺀다 */
   const moveItems: PaletteItem[] = useMemo(() => {
     if (!moveTarget) return [];
-    const { path, kind } = moveTarget;
+    const { held, kind } = moveTarget;
+    const path = held.at();
+    const move = async (target: string) => {
+      const from = await still(held);
+      if (from === null) return;
+      const to = join(target, from.split("/").pop()!);
+      await (kind === "node" ? moveNodeTo(from, to) : moveAttachment(from, to, { base: await fileBase.current }));
+    };
     const here = parentOf(path);
     const targets = flattenNodes(allWs ? orderRootNodes(nodeTree, wsNames) : wsNode(ws) ? [wsNode(ws)!] : []).map((n) => n.path);
     return targets
@@ -3214,7 +3322,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       .map((f) => ({
         id: f,
         label: f,
-        run: () => void (kind === "node" ? moveNodeTo(path, join(f, path.split("/").pop()!)) : moveAttachment(path, join(f, path.split("/").pop()!))),
+        run: () => void move(f),
       }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moveTarget, nodeTree, allWs, ws, wsNames]);
@@ -3253,7 +3361,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     open: (n, o) => void openNode(n, o),
     embedText: (p) => embedText(p),
     openAttachment: (p) => (/\.pdf$/i.test(p) ? setPdfView({ path: p }) : setFileView(p)),
-    newChild: (parent) => void createDoc(parent || currentParent()),
+    hold,
+    still,
+    newChild: (parent) => void (parent ? still(hold(parent)).then((p) => (p === null ? undefined : createDoc(p))) : createDoc(currentParent())),
     rename: (p, kind, name) => (kind === "node" ? renameNode(p, name) : moveAttachment(p, join(parentOf(p), name))),
     move: (p, kind, target) => void (kind === "node" ? moveNodeTo(p, join(target, p.split("/").pop()!)) : moveAttachment(p, join(target, p.split("/").pop()!))),
     moveTo: startMove,
@@ -3264,7 +3374,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     copyLink: (p) => void copyText(`[[${linkTo(p)}]]`, "link"),
     exportZip: (n) => void exportZip(n),
     openOther: (p) => void openOther(p),
-    pickIcon: (n, at) => setIconPick({ ...at, node: n.path }),
+    pickIcon: (n, at) => setIconPick({ ...at, held: hold(n.path) }),
     pinned: (n) => pins.includes(n),
     togglePin,
     setChildSort: (n, sort) => void setChildSort(n, sort),
@@ -3733,7 +3843,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
             stats={propStats}
             readOnly={doc.generated || !!revision}
             onChange={(next) => editorHandle.current?.setContent(next)}
-            onPickIcon={(at) => setIconPick({ ...at, node: docNode })}
+            onPickIcon={(at) => setIconPick({ ...at, held: hold(docNode) })}
           />
         )}
         {rightTab === "outline" && (
@@ -4073,7 +4183,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     renameNode: (node, name) => renameNode(node, name, { title: true }),
     typedNote: (path) => createdRef.current.typed(path),
     untypedNote: (path) => createdRef.current.untyped(path),
-    setIconPick,
+    pickIcon: (node, at) => setIconPick({ ...at, held: hold(node) }),
+    follow: () => trail.follow(),
     followLinkEl,
     onWidgetChanged,
     showRight,
@@ -4550,10 +4661,10 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         {iconPick && (
           <IconPicker
             at={iconPick}
-            title={t("icon.of", { name: stemOf(iconPick.node) })}
-            value={iconPick.node === docNode ? docIcon : iconMap.get(`${iconPick.node}.md`)}
+            title={t("icon.of", { name: stemOf(iconPick.held.at()) })}
+            value={iconPick.held.at() === docNode ? docIcon : iconMap.get(`${iconPick.held.at()}.md`)}
             onClose={() => setIconPick(null)}
-            onPick={(icon) => void setIcon(iconPick.node, icon)}
+            onPick={(icon) => void pickIcon(iconPick.held, icon)}
           />
         )}
         {migration && (
@@ -4615,7 +4726,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
                 : palette === "commands"
                   ? t("palette.commands")
                   : palette === "move"
-                    ? t("palette.move", { name: moveTarget ? moveTarget.path.split("/").pop()! : "" })
+                    ? t("palette.move", { name: moveTarget ? moveTarget.held.at().split("/").pop()! : "" })
                     : palette === "search-folder"
                       ? t("search.folderPick")
                       : palette === "daily"
