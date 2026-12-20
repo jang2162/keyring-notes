@@ -5,6 +5,7 @@ import { Modal, useCloseGuard } from "./Modal";
 import { promptDialog } from "./dialog";
 import { errorText } from "./toast";
 import { fmtDateTime, t } from "./i18n";
+import { UnusedAttachments } from "./UnusedAttachments";
 
 const msg = errorText;
 
@@ -207,13 +208,18 @@ function lintDetail(i: LintReport["issues"][number]): string {
 export function LintPanel({
   folders,
   initialFolder = "",
+  unsaved,
   onClose,
   onOpen,
+  onChanged,
 }: {
   folders: string[];
   initialFolder?: string;
+  /** 열어 둔 노트의 저장하지 않은 글(안 쓰는 첨부의 판정이 함께 본다) */
+  unsaved: () => string[];
   onClose: () => void;
   onOpen: (p: string) => void;
+  onChanged: () => void;
 }) {
   const [folder, setFolder] = useState(initialFolder);
   const [report, setReport] = useState<LintReport | null>(null);
@@ -257,6 +263,7 @@ export function LintPanel({
       }
     >
       <div className="admin-body">
+        <UnusedAttachments folder={folder} unsaved={unsaved} onOpen={onOpen} onChanged={onChanged} />
         {error && <p className="form-error">{error}</p>}
         {report && (
           <>

@@ -478,6 +478,69 @@ export class GitHistory {
     return (await this.catBatch(specs.map((s) => `${s.rev}:${s.path}`))).map((o) => (o?.type === "blob" ? o.data : null));
   }
 
+  /** 이력 속 파일들의 크기(파일이 아니거나 없으면 null). 내용은 읽지 않는다 */
+  async sizes(specs: { rev: string; path: string }[]): Promise<(number | null)[]> {
+    for (const s of specs) if (!/^[0-9a-f]{7,64}\^?$/i.test(s.rev)) throw new PathError("rev_invalid");
+    if (specs.length === 0) return [];
+    const out = await this.pipe(["cat-file", "--batch-check"], specs.map((s) => `${s.rev}:${s.path}\n`).join(""));
+    return out
+      .toString("utf8")
+      .split("\n")
+      .slice(0, specs.length)
+      .map((line) => {
+        const m = / blob (\d+)$/.exec(line);
+        return m ? Number(m[1]) : null;
+      });
+  }
+
+  /** 이력 속 파일 하나를 흘려 읽는다(큰 파일을 메모리에 올리지 않는다) */
+  async *stream(rev: string, relPath: string): AsyncGenerator<Uint8Array> {
+    if (!/^[0-9a-f]{7,64}\^?$/i.test(rev)) throw new PathError("rev_invalid");
+    const child = spawn("git", [...this.base, "cat-file", "blob", `${rev}:${relPath}`], { cwd: this.workTree, stdio: ["ignore", "pipe", "ignore"] });
+    const done = new Promise<number | null>((resolve, reject) => {
+      child.on("error", reject);
+      child.on("close", resolve);
+    });
+    done.catch(() => undefined);
+    try {
+      for await (const chunk of child.stdout) yield chunk as Buffer;
+      const code = await done;
+      if (code !== 0) throw new Error(`git cat-file failed: ${code}`);
+    } finally {
+      child.kill();
+    }
+  }
+
+  /**
+   * 지금 디스크의 내용이 HEAD 와 같다고 git 이 보는 경로와 그 객체 해시. 아직 커밋하지 않은 파일·변경은 빠진다.
+   * git 은 clean 필터를 거친 뒤에 견주므로, filteredPaths 의 경로는 이력에 다른 바이트로 들어 있을 수 있다
+   */
+  async intactPaths(): Promise<Map<string, string>> {
+    const listed = await this.run(["ls-tree", "-r", "-z", "HEAD"], { allowFail: true });
+    if (listed.code !== 0) return new Map();
+    // diff 가 인덱스를 새로 쓰면 동시에 도는 커밋과 잠금이 겹친다
+    const changed = await this.run(["diff", "--no-renames", "--no-ext-diff", "--name-only", "-z", "HEAD"], { env: { GIT_OPTIONAL_LOCKS: "0" } });
+    const out = new Map<string, string>();
+    for (const line of listed.stdout.split("\0")) {
+      const m = /^\d+ blob ([0-9a-f]+)\t([^]+)$/.exec(line);
+      if (m) out.set(m[2], m[1]);
+    }
+    for (const p of changed.stdout.split("\0")) out.delete(p);
+    return out;
+  }
+
+  /** 커밋할 때 내용이 바뀔 수 있는 경로(.gitattributes 의 줄 끝 맞추기·필터·인코딩, core.autocrlf) */
+  async filteredPaths(paths: string[]): Promise<Set<string>> {
+    if (paths.length === 0) return new Set();
+    const crlf = (await this.run(["config", "--get", "core.autocrlf"], { allowFail: true })).stdout.trim();
+    if (crlf && crlf !== "false") return new Set(paths);
+    const attrs = ["text", "crlf", "eol", "filter", "ident", "working-tree-encoding"];
+    const fields = (await this.pipe(["check-attr", "-z", "--stdin", ...attrs], paths.map((p) => `${p}\0`).join(""))).toString("utf8").split("\0");
+    const out = new Set<string>();
+    for (let i = 0; i + 2 < fields.length; i += 3) if (fields[i + 2] !== "unspecified" && fields[i + 2] !== "unset") out.add(fields[i]);
+    return out;
+  }
+
   /**
    * 특정 리비전의 파일 내용. 그 리비전에 파일이 없으면 null.
    * 리비전은 지금 이력(HEAD 와 그 조상)의 커밋만, 경로는 파일(blob)만 받는다. `git show <rev>:<폴더>` 는 폴더의 자식 이름을
