@@ -121,6 +121,10 @@ describe("고친 뒤를 다시 읽어 본다(verified)", () => {
     expect(kept("[[참고]] 글 %% 비밀 %% `코드`", "새 이름")).toBe(1);
   });
 
+  it("rewriteLinks 가 이 판정을 거친다: 한 이름의 백틱 둘은 링크를 코드로 가른다", () => {
+    expect(rename("[[W/참고]] 글", "W/a`b`c.md")).toBeNull();
+  });
+
   it("줄 끝의 주석 상태가 달라지면 버린다(다음 줄들이 숨는다)", () => {
     expect(kept("[[참고]]\n중요한 글", "a%%")).toBe(0);
   });
