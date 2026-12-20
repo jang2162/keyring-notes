@@ -31,20 +31,67 @@ interface Block {
   indent?: number;
 }
 
+/**
+ * one 이 이어진 끝. `(?:…|…)*` 로 적으면 되풀이마다 되돌아갈 자리를 쌓아, 표시만 이어진 아주 긴 줄에서 스택을 넘겨 던진다.
+ * one 은 `y` 정규식이고 빈 글에 맞지 않아야 한다
+ */
+function skip(one: RegExp, s: string, i: number): number {
+  for (one.lastIndex = i; one.test(s); one.lastIndex = i) i = one.lastIndex;
+  return i;
+}
+const testAt = (re: RegExp, s: string, i: number) => {
+  re.lastIndex = i;
+  return re.test(s);
+};
 /** 인용·목록 표시와 들여쓰기 */
-const PREFIX = /^(?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*/;
-/** 앞 문단을 끝내는 줄: 제목과 글머리 목록 */
-const BREAKS = /^(?: {0,3}>[ \t]?)* {0,3}(?:(#{1,6})(?:[ \t]|$)|[-*+][ \t]+\S)/;
+const MARK = /[ \t>]+|[-*+][ \t]|\d+[.)][ \t]/y;
+const QUOTE = /[ \t]*>[ \t]?/y;
+const SHALLOW_QUOTE = / {0,3}>[ \t]?/y;
+const ITEM = /(?:[-*+]|\d+[.)])[ \t]+/y;
+const SPACES = /[ \t]*/y;
+const endOfSpaces = (s: string, i: number) => {
+  SPACES.lastIndex = i;
+  SPACES.test(s);
+  return SPACES.lastIndex;
+};
+/** 앞 문단을 끝내는 줄(인용 표시 뒤): 제목과 글머리 목록 */
+const BREAKS = / {0,3}(?:(#{1,6})(?:[ \t]|$)|[-*+][ \t]+\S)/y;
 const TABLE_RULE = /^[ \t>]*[|:\- \t]*-[|:\- \t]*$/;
 /** 빈 줄까지 HTML 로 읽는 블록의 첫 줄: CommonMark 의 블록 태그, 주석·선언, 태그 하나만 있는 줄 */
 const HTML_BLOCK =
   /^<(?:[!?]|\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|pre|script|search|section|source|style|summary|table|tbody|td|textarea|tfoot|th|thead|title|tr|track|ul)(?:[\s/>]|$)|\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>\s*$)/i;
 
-/** 표를 끝내는 줄: 목록, 제목, 펜스, 가로줄 */
-const ENDS_TABLE = /^(?:[ \t]*>)*[ \t]*(?:[-*+][ \t]|\d+[.)][ \t]|#{1,6}(?:[ \t]|$)|`{3}|~{3}|([-*_])[ \t]*(?:\1[ \t]*){2,}$)/;
+/** 목록, 제목, 펜스를 여는 줄(인용 표시와 들여쓰기 뒤) */
+const OPENS = /[-*+][ \t]|\d+[.)][ \t]|#{1,6}(?:[ \t]|$)|`{3}|~{3}/y;
+/** i 부터 가로줄인가: `-`·`*`·`_` 하나가 셋 넘게, 사이에는 빈칸만 */
+function isRule(line: string, i: number): boolean {
+  const mark = line[i];
+  if (mark !== "-" && mark !== "*" && mark !== "_") return false;
+  let count = 0;
+  for (; i < line.length; i++) {
+    if (line[i] === mark) count++;
+    else if (line[i] !== " " && line[i] !== "\t") return false;
+  }
+  return count >= 3;
+}
+/** 표를 끝내는 줄 */
+const endsTable = (line: string) => {
+  const from = endOfSpaces(line, skip(QUOTE, line, 0));
+  return testAt(OPENS, line, from) || isRule(line, from);
+};
 const quotesOf = (line: string) => /^[ \t>]*/.exec(line)![0].split(">").length - 1;
 /** 인용 표시 뒤의 들여쓰기 */
-const indentOf = (line: string) => /^(?:[ \t]*>[ \t]?)*([ \t]*)/.exec(line)![1].length;
+const indentOf = (line: string) => {
+  const from = skip(QUOTE, line, 0);
+  return endOfSpaces(line, from) - from;
+};
+/** 목록 항목의 글이 시작하는 칸. 항목이 아니면 0 */
+const itemIndent = (line: string) => {
+  const from = skip(QUOTE, line, 0);
+  const mark = endOfSpaces(line, from);
+  const to = skip(ITEM, line, mark);
+  return to > mark ? to - from : 0;
+};
 
 /** 표 한 줄의 칸들. 양 끝의 세로줄 바깥은 칸이 아니다 */
 function cells(line: string, at: number): Block[] {
@@ -74,7 +121,7 @@ function blocks(text: string): Block[] {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const end = at + line.length;
-    const rest = line.replace(PREFIX, "");
+    const rest = line.slice(skip(MARK, line, 0));
     const start = at;
     at = end + 1;
     if (!rest.trim()) {
@@ -87,7 +134,7 @@ function blocks(text: string): Block[] {
       continue;
     }
     if (table >= 0) {
-      if (quotesOf(line) === table && !ENDS_TABLE.test(line) && !HTML_BLOCK.test(rest)) {
+      if (quotesOf(line) === table && !endsTable(line) && !HTML_BLOCK.test(rest)) {
         for (const c of cells(line, start)) out.push(c);
         continue;
       }
@@ -116,11 +163,10 @@ function blocks(text: string): Block[] {
       continue;
     }
     const html = HTML_BLOCK.test(rest);
+    BREAKS.lastIndex = skip(SHALLOW_QUOTE, line, 0);
     const breaks = BREAKS.exec(line);
-    const item = /^(?:[ \t]*>[ \t]?)*([ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)+)/.exec(line);
     const quote = open !== null && /^ {0,3}>/.test(line) && quotesOf(line) > open.quotes!;
-    if (!open || html || breaks || quote)
-      out.push((open = { start, end, kind: html ? "html" : "text", quotes: quotesOf(line), indent: item ? item[1].length : 0 }));
+    if (!open || html || breaks || quote) out.push((open = { start, end, kind: html ? "html" : "text", quotes: quotesOf(line), indent: itemIndent(line) }));
     else open.end = end;
     if (breaks?.[1]) open = null;
   }
@@ -128,10 +174,29 @@ function blocks(text: string): Block[] {
 }
 
 const NOWHERE: Place = { link: false, literal: true, strict: true, tex: false, dollar: false, closers: "", end: 0 };
-const ATTR = `\\s+[A-Za-z_:][\\w:.-]*(?:\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s"'=<>\`]+))?`;
-/** 온전한 태그나 `<주소>` */
-const TAG = new RegExp(`<(?:[A-Za-z][A-Za-z0-9-]*(?:${ATTR})*\\s*/?>|/[A-Za-z][A-Za-z0-9-]*\\s*>|[!?][^>]*>|[A-Za-z][\\w+.-]*:[^\\s<>]*>)`, "y");
-const DEFINITION = /(?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*\[(?!\^)(?:[^\][\\\n]|\\.)+\]:/y;
+/** 태그 이름 뒤의 속성 하나 */
+const ATTR = /\s+[A-Za-z_:][\w:.-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/y;
+const TAG_NAME = /<[A-Za-z][A-Za-z0-9-]*/y;
+const TAG_END = /\s*\/?>/y;
+/** 닫는 태그, 선언, `<주소>` */
+const OTHER_TAG = /<(?:\/[A-Za-z][A-Za-z0-9-]*\s*>|[!?][^>]*>|[A-Za-z][\w+.-]*:[^\s<>]*>)/y;
+/** i 에서 시작하는 온전한 태그나 `<주소>` 의 끝. 아니면 -1 */
+function tagEnd(s: string, i: number): number {
+  if (testAt(TAG_NAME, s, i) && testAt(TAG_END, s, skip(ATTR, s, TAG_NAME.lastIndex))) return TAG_END.lastIndex;
+  return testAt(OTHER_TAG, s, i) ? OTHER_TAG.lastIndex : -1;
+}
+/** 줄머리 i 에서 시작하는 링크 정의의 `[이름]:` 다음 자리. 아니면 -1 */
+function definitionEnd(s: string, i: number): number {
+  const from = skip(MARK, s, i) + 1;
+  if (s[from - 1] !== "[" || s[from] === "^") return -1;
+  let k = from;
+  for (; s[k] !== "]"; k++) {
+    if (s[k] === "[") return -1;
+    if (s[k] === "\\") k++;
+    if (k >= s.length || s[k] === "\n") return -1;
+  }
+  return k > from && s[k + 1] === ":" ? k + 2 : -1;
+}
 const isSpace = (s: string, i: number) => i >= s.length || isSpaceCode(s.charCodeAt(i));
 
 /** at(오름차순)의 자리마다 */
@@ -179,27 +244,73 @@ function scan(s: string, b: Block, at: number[], next: number, out: Place[]): nu
       next++;
     }
   };
-  /** 찾는 글이 from 뒤에 없으면 다시 찾지 않는다 */
-  const missing = new Set<string>();
-  const find = (what: string, from: number): number => {
-    if (missing.has(what)) return -1;
-    const i = s.indexOf(what, from);
-    if (i < 0) missing.add(what);
-    return i;
+  const open = (marks: string) => {
+    for (const c of marks) if (!closers.includes(c)) closers += c;
   };
-  const unescaped = (what: string, from: number): number => {
-    let i = find(what, from);
-    while (i > 0 && s[i - 1] === "\\") i = find(what, i + 1);
-    return i;
+  // 아래 셋은 같은 곳을 되풀이해 찾지 않게 한다 — 짝 없는 기호가 이어진 긴 줄에서 길이의 제곱이 된다
+  const found = new Map<string, { from: number; at: number }>();
+  const search = (key: string, from: number, run: () => number): number => {
+    const last = found.get(key);
+    if (last && from >= last.from && (last.at < 0 || last.at >= from)) return last.at;
+    const at = run();
+    found.set(key, { from, at });
+    return at;
+  };
+  const find = (what: string, from: number) => search(what, from, () => s.indexOf(what, from));
+  const unescaped = (what: string, from: number) =>
+    search(`\\${what}`, from, () => {
+      let i = s.indexOf(what, from);
+      while (i > 0 && s[i - 1] === "\\") i = s.indexOf(what, i + 1);
+      return i;
+    });
+  /** 백틱이 이어진 길이 → 그 길이로 이어진 것들의 자리(뒤에서부터) */
+  let ticks: Map<number, number[]> | null = null;
+  const closingTicks = (length: number, from: number): number => {
+    if (!ticks) {
+      ticks = new Map();
+      for (const m of [...s.matchAll(/`+/g)].reverse()) {
+        const same = ticks.get(m[0].length);
+        if (same) same.push(m.index);
+        else ticks.set(m[0].length, [m.index]);
+      }
+    }
+    const same = ticks.get(length) ?? [];
+    while (same.length && same[same.length - 1] < from) same.pop();
+    return same[same.length - 1] ?? -1;
   };
   const pass = (i: number) => {
     while (i < n && isSpace(s, i)) i++;
     return i;
   };
-  /** 주소의 끝(꺾쇠면 그 다음, 아니면 빈칸이나 짝 없는 `)`) */
-  const urlEnd = (i: number): number => {
+  /** `(` 나 빈칸 → 바로 뒤에서 시작한 주소의 끝 */
+  let parens: Map<number, number> | null = null;
+  const matchParens = () => {
+    const ends = new Map<number, number>();
+    let open: number[] = [];
+    for (let i = 0, before = -1; i <= n; i++) {
+      if (isSpace(s, i)) {
+        for (const p of open) ends.set(p, i);
+        if (!ends.has(before)) ends.set(before, i);
+        open = [];
+        before = i;
+      } else if (s[i] === "\\" && !isSpace(s, i + 1)) i++;
+      else if (s[i] === "(") open.push(i);
+      else if (s[i] === ")") {
+        const p = open.pop() ?? before;
+        if (!ends.has(p)) ends.set(p, i);
+      }
+    }
+    return ends;
+  };
+  /** 주소의 끝(꺾쇠면 그 다음, 아니면 빈칸이나 짝 없는 `)`). paren: 주소를 연 `(` 나 그 뒤 빈칸의 자리 */
+  const urlEnd = (i: number, paren?: number): number => {
     if (s[i] === "<") {
       for (let k = i + 1; k < n && s[k] !== "\n" && s[k] !== "<"; k++) if (s[k] === ">") return k + 1;
+    }
+    if (paren !== undefined) {
+      parens ??= matchParens();
+      const end = parens.get(paren);
+      if (end !== undefined) return end;
     }
     let depth = 0;
     for (; i < n && !isSpace(s, i); i++) {
@@ -212,12 +323,12 @@ function scan(s: string, b: Block, at: number[], next: number, out: Place[]): nu
   for (let i = 0; i < n && next < at.length;) {
     while (next < at.length && at[next] - b.start <= i) out[next++] = here(i);
     if (i === 0 || s[i - 1] === "\n") {
-      DEFINITION.lastIndex = i;
-      if (!html && DEFINITION.test(s)) {
-        const url = pass(DEFINITION.lastIndex);
+      const named = html ? -1 : definitionEnd(s, i);
+      if (named >= 0) {
+        const url = pass(named);
         strictTo = urlEnd(url);
         const title = pass(strictTo);
-        if (`"'(`.includes(s[title] ?? "x")) closers += s[title] === "(" ? ")" : s[title];
+        if (`"'(`.includes(s[title] ?? "x")) open(s[title] === "(" ? ")" : s[title]);
         i = url;
         continue;
       }
@@ -225,14 +336,13 @@ function scan(s: string, b: Block, at: number[], next: number, out: Place[]): nu
     const c = s[i];
     if (c === "<" && /[A-Za-z/!?]/.test(s[i + 1] ?? "")) {
       const comment = s.startsWith("<!--", i) ? find("-->", i + 4) : -1;
-      TAG.lastIndex = i;
-      const end = comment >= 0 ? comment + 3 : find(">", i) >= 0 && TAG.test(s) ? TAG.lastIndex : -1;
+      const end = comment >= 0 ? comment + 3 : find(">", i) >= 0 ? tagEnd(s, i) : -1;
       if (end >= 0) {
         inside(end, { strict: true, closers: `${closers}<>"'` });
         i = end;
         continue;
       }
-      closers += html || /^<(?:[!?]|[A-Za-z][\w+.-]*:)/.test(s.slice(i, i + 40)) ? `>"'` : `"'`;
+      open(html || /^<(?:[!?]|[A-Za-z][\w+.-]*:)/.test(s.slice(i, i + 40)) ? `>"'` : `"'`);
       if (html) inTag = true;
     }
     if (html) {
@@ -245,20 +355,12 @@ function scan(s: string, b: Block, at: number[], next: number, out: Place[]): nu
     } else if (c === "`") {
       let run = i;
       while (s[run] === "`") run++;
-      const ticks = s.slice(i, run);
-      let close = find(ticks, run);
-      // 길이가 같은 백틱만 닫는다
-      while (close >= 0) {
-        let to = close;
-        while (s[to] === "`") to++;
-        if (to - close === ticks.length) break;
-        close = find(ticks, to);
-      }
+      const close = closingTicks(run - i, run);
       if (close >= 0) {
         inside(close, { closers: `${closers}\`` });
-        i = close + ticks.length;
+        i = close + run - i;
       } else {
-        closers += "`";
+        open("`");
         i = run;
       }
     } else if (c === "$") {
@@ -279,7 +381,7 @@ function scan(s: string, b: Block, at: number[], next: number, out: Place[]): nu
       i = end;
     } else if (c === "]" && s[i + 1] === "(") {
       const url = pass(i + 2);
-      const to = urlEnd(url);
+      const to = urlEnd(url, url - 1);
       const title = pass(to);
       let end = s[title] === ")" ? title : -1;
       let quote = "";
@@ -294,7 +396,7 @@ function scan(s: string, b: Block, at: number[], next: number, out: Place[]): nu
         i = end + 1;
       } else {
         strictTo = Math.max(strictTo, to);
-        closers += quote;
+        open(quote);
         i += 2;
       }
     } else i++;

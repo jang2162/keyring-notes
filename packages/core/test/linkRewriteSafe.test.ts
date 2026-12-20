@@ -327,6 +327,26 @@ describe("긴 글", () => {
     expect(noteLocked(NOTE, `---\na: [1\n${"b: 1\n".repeat(200000)}locked: true\n---\n`)).toBe(true);
   }, 30000);
 
+  it("표시·속성·이름이 아주 길게 이어져도 던지지 않고 고친다", () => {
+    const c = ctx([["W/참고.md", "W/비용 $5 (안).md"]]);
+    const long = (s: string) => s.repeat(4_000_000);
+    const texts = {
+      "인용 표시": long("> "),
+      "목록 표시": long("- "),
+      "번호 표시": long("1. "),
+      "정의 이름": `[${long("a")}]: x`,
+      "태그 속성": `<a${long(" b")}>`,
+      "표 속 인용": `| a |\n| - |\n${long(">")}| b |`,
+      "표 뒤 가로줄": `| a |\n| - |\n${long("_ ")}`,
+      "짝 없는 괄호": long("](a ("),
+    };
+    for (const [name, text] of Object.entries(texts)) {
+      const t = performance.now();
+      expect(rewriteLinks(`${text}\n\n[글](참고.md)\n`, NOTE, NOTE, c)?.count, name).toBe(1);
+      expect(performance.now() - t, name).toBeLessThan(5000);
+    }
+  }, 60000);
+
   it("한 줄에 링크가 많거나 닫히지 않은 기호가 많아도 바로 끝난다", () => {
     const c = ctx([["W/참고.md", "W/비용 $5 (안).md"]]);
     for (const unit of ["[[W/참고]] ", "[글](참고.md) ", "[[W/참고]] ` $ < ", "[[W/참고]] ](a ", "[x]: [[W/참고]] ", "[[W/참고]]\n\n", "%% [[W/참고]] "]) {
