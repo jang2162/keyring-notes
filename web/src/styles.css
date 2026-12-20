@@ -529,6 +529,16 @@ button.on:not(.switch):disabled { background: var(--bg-soft); color: var(--muted
 .markdown-body .mermaid-slot { margin: 12px 0; }
 .markdown-body .mermaid-svg { overflow-x: auto; }
 .markdown-body .mermaid-svg svg { max-width: 100%; height: auto; }
+/* 「크게 보기」. 터치에서는 글자 크기는 두고 누르는 자리만 44px 로 넓힌다. 그림은 누르는 것이 아니라 아래로 조금 걸쳐도 된다 */
+.markdown-body .mermaid-bar { display: flex; justify-content: flex-end; }
+.markdown-body .mermaid-open { position: relative; font: inherit; font-family: var(--font-sans); font-size: var(--fs-xs); line-height: 24px; min-height: 24px; color: var(--muted); background: none; border: none; padding: 0 var(--sp-1); cursor: pointer; border-radius: var(--radius-sm); }
+.markdown-body .mermaid-open:hover { color: var(--accent-text); background: var(--hover); }
+.markdown-body .mermaid-open:focus-visible, .cm-editor .mermaid-open:focus-visible { outline: none; box-shadow: var(--focus); }
+@media (pointer: coarse) { .markdown-body .mermaid-open::after { content: ""; position: absolute; inset: -10px 0 -10px -12px; } }
+/* 다이어그램 확대 창(DiagramViewer.tsx): 끌기·확대는 스크립트가 하므로 브라우저의 스크롤·확대를 끈다 */
+.diagram-stage { flex: 1; min-height: 0; position: relative; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.diagram-stage:active { cursor: grabbing; }
+.diagram-stage svg { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 /* keyring-widget 호스트(widgets/mount.ts) — Live Preview·미리보기 공통 */
 .kw-root { position: relative; margin: var(--sp-1) 0; border-radius: var(--radius); }
 .kw-root:focus { outline: none; }

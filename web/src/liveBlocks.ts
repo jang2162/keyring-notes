@@ -82,6 +82,8 @@ class BlockWidget extends WidgetType {
     }
     paintBlock(el, this.src, ctx, () => el.isConnected || !view.dom.isConnected);
     el.addEventListener("mousedown", (e) => {
+      // 그림 위의 「크게 보기」(enhance.ts)는 단추가 처리한다. 포커스를 옮기지 않아 닫으면 편집기로 돌아온다
+      if ((e.target as HTMLElement).closest(".mermaid-open")) return e.preventDefault();
       const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[data-wikilink], a[href]");
       if (a && ctx.onLink && a.dataset.wikilink) {
         e.preventDefault();
