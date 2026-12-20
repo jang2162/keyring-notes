@@ -162,6 +162,7 @@ import { AttachmentList } from "./Attachments";
 import { mirrorTargets } from "./mirror";
 import { followVault } from "./changeFeed";
 import { NoteRefresh, type RefreshDeps } from "./noteRefresh";
+import { currentWorkspace, holdsWorkspace } from "./heldWorkspace";
 import { remapPosition } from "./useReadPosition";
 import { DocPane, docMeta, type PaneContext, type PaneHandle, type PendingAnchor, type RevisionView } from "./DocPane";
 import { settleTitles, titlePendingIn } from "./titleEdit";
@@ -577,13 +578,6 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
 
   // ── 워크스페이스: 볼트 루트 노드. 트리·빠른 열기·검색·태그·그래프·홈을 지금 워크스페이스로 좁힌다
   const wsNames = useMemo(() => orderWorkspaces(shared, workspacesOf(tree)), [shared, tree]);
-  const ws = wsNames.includes(prefs.workspace) ? prefs.workspace : (wsNames[0] ?? "");
-  const allWs = prefs.allWorkspaces || !ws;
-  const scope = allWs ? "" : ws;
-  const scopeKey = scopeKeyOf(allWs, ws);
-  const scopeRef = useRef({ allWs, ws, scopeKey });
-  scopeRef.current = { allWs, ws, scopeKey };
-  const inScope = (p: string) => !scope || inWorkspace(p, scope);
   /**
    * 워크스페이스마다 칸 배치(나눈 트리·칸마다 탭·보고 있는 문서·보기 모드·비율, 이 기기). 처음에는 옛 좌우 두 칸
    * 배치(keyring:panes, 두 칸 비율은 prefs.splitRatio)를, 그것도 없으면 더 옛 탭 목록(keyring:tabs)과 마지막 문서
@@ -604,6 +598,13 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     isRecordOf(isLayout),
     SOLO,
   );
+  const scopeRef = useRef({ allWs: true, ws: "", scopeKey: scopeKeyOf(true, "") });
+  const ws = currentWorkspace(wsNames, prefs.workspace, scopeRef.current.ws, (w) => holdsWorkspace(layoutByScope[w], docs));
+  const allWs = prefs.allWorkspaces || !ws;
+  const scope = allWs ? "" : ws;
+  const scopeKey = scopeKeyOf(allWs, ws);
+  scopeRef.current = { allWs, ws, scopeKey };
+  const inScope = (p: string) => !scope || inWorkspace(p, scope);
   useEffect(() => {
     // 새 창(solo)은 배치를 기억하지 않으므로 옮긴 결과도 남기지 않는다 — 여기서 지우면 원래 창의 옛 배치를 잃는다
     if (SOLO) return;
