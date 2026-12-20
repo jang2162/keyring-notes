@@ -47,7 +47,7 @@ export interface UnreadableFile {
 
 export interface UnusedDeleteResult {
   deleted: string[];
-  /** 그사이 쓰이게 됐거나 바뀌어 남긴 것 */
+  /** 그사이 쓰이게 됐거나 바뀌었거나 잠겨서 남긴 것 */
   kept: string[];
 }
 
@@ -68,8 +68,11 @@ export function isTextAttachment(path: string): boolean {
 
 const codePoint = (n: number, all: string) => (n <= 0x10ffff ? String.fromCodePoint(n) : all);
 
-/** HTML 엔티티(markdown-it 과 같은 표, 닫는 `;` 이 있는 것만)와 퍼센트 인코딩을 푼다 */
-function decoded(s: string): string {
+/** 주소에서 뜻이 있는 글자의 인코딩(decodeURI 가 풀지 않는 것) */
+const RESERVED = /%(?:2[346bcf]|3[abdf]|40)/i;
+
+/** HTML 엔티티(markdown-it 과 같은 표, 닫는 `;` 이 있는 것만)와 퍼센트 인코딩을 푼다. literal: RESERVED 는 글자 그대로 둔다 */
+function decoded(s: string, literal = false): string {
   if (s.includes("&"))
     s = s.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|[a-z][a-z0-9]{1,31});/gi, (all, hex?: string, dec?: string) =>
       hex || dec ? codePoint(parseInt((hex ?? dec)!, hex ? 16 : 10), all) : decodeHTMLStrict(all),
@@ -78,7 +81,7 @@ function decoded(s: string): string {
     // 글자 하나씩 푼다 — 이어진 것을 통째로 풀면 조각 경계에서 잘린 글자나 UTF-8 이 아닌 바이트 하나 때문에 나머지도 못 푼다
     s = s.replace(/%[0-7][0-9a-f]|%[cd][0-9a-f]%[89ab][0-9a-f]|%e[0-9a-f](?:%[89ab][0-9a-f]){2}|%f[0-7](?:%[89ab][0-9a-f]){3}/gi, (all) => {
       try {
-        return decodeURIComponent(all);
+        return literal && RESERVED.test(all) ? all : decodeURIComponent(all);
       } catch {
         return all;
       }
@@ -87,14 +90,14 @@ function decoded(s: string): string {
 }
 
 /** 마크다운·JSON 의 `\` 이스케이프까지 푼 글. 풀 것이 없으면 그대로 */
-function unescaped(s: string): string {
+function unescaped(s: string, literal = false): string {
   if (s.includes("\\"))
     s = s.replace(
       /\\(?:u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|([nrt])|([!-/:-@[-`{-~]))/g,
       (_, u: string | undefined, x: string | undefined, space: string | undefined, punct: string | undefined) =>
         u || x ? String.fromCharCode(parseInt((u ?? x)!, 16)) : space ? " " : punct!,
     );
-  return decoded(s);
+  return decoded(s, literal);
 }
 
 /** YAML 따옴표 안의 `''` 와 `\` 이스케이프(줄 잇기 포함)까지 푼 글. 마크다운과 뜻이 다른 것(`\_` 는 공백)이 있어 따로 푼다 */
@@ -294,7 +297,8 @@ export class AttachmentUse {
   /** 글 한 조각. lead: 앞에서 건너뛸 글자 수, last: 뒤에 글이 더 없는지 */
   private window(text: string, lead: number, last: boolean, yaml: boolean, self?: string) {
     const plain = unescaped(text);
-    const seen = new Set([text, plain, ...(yaml ? [yamlUnescaped(text)] : [])]);
+    // 이름에 `%23` 이 글자 그대로 든 이미지도 미리보기에서 열린다(web/src/safeDecode.ts 의 decodedPaths)
+    const seen = new Set([text, plain, ...(RESERVED.test(text) ? [unescaped(text, true)] : []), ...(yaml ? [yamlUnescaped(text)] : [])]);
     for (const s of seen) {
       const folded = fold(s);
       this.scan(folded, lead, last ? folded.length : folded.length - TAIL, self);

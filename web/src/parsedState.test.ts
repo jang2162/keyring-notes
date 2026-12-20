@@ -40,4 +40,19 @@ describe("parsed — 끝까지 파싱한 상태", () => {
     expect(liveBlockRanges(s).map((b) => b.kind)).toEqual(["keyring-widget"]);
     expect(tableRanges(s)).toHaveLength(1);
   });
+
+  it("시험에서는 고친 뒤의 파싱도 시간에 쫓기지 않는다(parseBudget.testsetup.ts)", () => {
+    const doc = "앞\n\n| a |\n|---|\n\n뒤";
+    const now = Date.now;
+    let t = now();
+    // vi 로 흉내 내면 예산을 보는 시험으로 여겨 그대로 둔다
+    Date.now = () => (t += 25);
+    try {
+      let s = EditorState.create({ doc, extensions: [markdown({ base: markdownLanguage }), tableEditor(() => null, { linkCandidates: () => [] })] });
+      s = s.update({ changes: { from: 0, insert: "더" } }).state;
+      expect(tableRanges(s)).toHaveLength(1);
+    } finally {
+      Date.now = now;
+    }
+  });
 });

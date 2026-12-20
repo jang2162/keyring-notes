@@ -113,6 +113,7 @@ export function PrintStage({ job, ctx, onDone }: { job: PrintJob; ctx: PaneConte
             drawnRef={drawn}
             foldVersion={0}
             onWrote={noop}
+            readOnly
             print={track.current}
           />
         </RenderBoundary>

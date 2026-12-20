@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyze, rewriteLinks, unlinkedMentions, wikilinkTargets } from "../src/index.js";
-import { angleRanges, inlineLinkRanges, mdlinkMatches, quotedValue, wikilinkLabels, wikilinkMatches } from "../src/linkScan.js";
+import { angleRanges, inlineLinkRanges, mdlinkMatches, wikilinkLabels, wikilinkMatches } from "../src/linkScan.js";
 
 /**
  * 스캐너(linkScan.ts)가 지켜야 하는 규칙을 정규식으로 적은 것. 구현에는 쓰지 않는다 — 닫는 짝이 없는 여는 괄호가 많은 줄에서
@@ -12,7 +12,6 @@ const LABEL_RE = /\[\[([^\]|]*\|)?([^\]]*)\]\]/g;
 const MDLINK_RE = /(!?)\[((?:[^\]\\\n]|\\.)*)\]\((<[^>\n]*>|[^)\s]+)((?:\s+(?:"[^"\n]*"|'[^'\n]*'))?)\)/g;
 const INLINE_LINK_RE = /!?\[[^\]\n]*\]\([^)\n]*\)/g;
 const ANGLE_RE = /<[^>\n]+>/g;
-const QUOTED_RE = /^(\s*)(["']?)(.*?)\2(\s*)$/;
 
 const ranges = (s: string, re: RegExp): [number, number][] => [...s.matchAll(re)].map((m) => [m.index, m.index + m[0].length]);
 
@@ -33,7 +32,13 @@ function differences(s: string): string[] {
     wiki.map((m) => [m.start, m.end]),
     ranges(s, MASKED_WIKILINK_RE),
   );
-  same("wikilinkLabels", wikilinkLabels(s), s.replace(LABEL_RE, "$2"));
+  same(
+    "wikilinkLabels",
+    wikilinkLabels(s)
+      .map((p) => p.text)
+      .join(""),
+    s.replace(LABEL_RE, "$2"),
+  );
   same(
     "mdlinkMatches",
     mdlinkMatches(s),
@@ -41,8 +46,6 @@ function differences(s: string): string[] {
   );
   same("inlineLinkRanges", inlineLinkRanges(s), ranges(s, INLINE_LINK_RE));
   same("angleRanges", angleRanges(s), ranges(s, ANGLE_RE));
-  const q = QUOTED_RE.exec(s);
-  same("quotedValue", quotedValue(s), q ? [q[1], q[2], q[3], q[4]] : null);
   return bad;
 }
 
@@ -233,23 +236,6 @@ describe("링크 스캐너는 규칙(정규식)과 같은 답을 낸다", () => 
     // 링크로 읽히는 것이 충분히 섞여 있어야 견준 것이다
     expect(linked).toBeGreaterThan(10000);
   });
-
-  it("따옴표 값: 공백·따옴표·줄 끝 글자로 만든 길이 6 이하의 모든 글", () => {
-    const chars = [" ", "\t", "\r", "\u2028", '"', "'", "a"];
-    let count = 0;
-    let failed: string[] = [];
-    const walk = (s: string, left: number) => {
-      if (failed.length) return;
-      count++;
-      const q = QUOTED_RE.exec(s);
-      const want = q ? [q[1], q[2], q[3], q[4]] : null;
-      if (JSON.stringify(quotedValue(s)) !== JSON.stringify(want)) failed = [JSON.stringify(s)];
-      if (left > 0) for (const ch of chars) walk(s + ch, left - 1);
-    };
-    walk("", 6);
-    expect(failed).toEqual([]);
-    expect(count).toBe(137257); // (7^7 - 1) / 6
-  });
 });
 
 /**
@@ -305,6 +291,7 @@ describe("괄호가 닫히지 않는 긴 한 줄도 바로 끝난다", () => {
     expect(rewriteLinks(`${noise}[[b]] 와 [글](../b.md)${noise}\n`, "x/old.md", "x/old.md", ctx)).toEqual({
       content: `${noise}[[c]] 와 [글](../c.md)${noise}\n`,
       count: 2,
+      left: false,
     });
     expect(wikilinkTargets(`${noise}[[b#제목|별칭]]${noise}`)).toEqual(["b"]);
   });

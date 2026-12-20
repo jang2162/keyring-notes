@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
 import { ApiError } from "./api";
 import { t } from "./i18n";
@@ -14,6 +14,8 @@ export interface ToastItem {
   id: number;
   kind: ToastKind;
   message: string;
+  /** message 를 요소로 나눠 그릴 것(글은 같다). 없으면 message 그대로 */
+  body?: ReactNode;
   action?: { label: string; run: () => void };
   /** ms. 0이면 닫을 때까지 */
   duration: number;
@@ -31,13 +33,13 @@ export function dismissToast(id: number) {
   emit();
 }
 
-export function toast(message: string, opts: { kind?: ToastKind; action?: ToastItem["action"]; duration?: number } = {}): number {
+export function toast(message: string, opts: { kind?: ToastKind; action?: ToastItem["action"]; duration?: number; body?: ReactNode } = {}): number {
   const kind = opts.kind ?? "info";
   // 같은 글이 이미 떠 있으면 하나만 둔다
   items = items.filter((x) => x.message !== message);
   const id = ++seq;
   const duration = opts.duration ?? (kind === "error" ? 8000 : opts.action ? 7000 : 4000);
-  items = [...items.slice(-4), { id, kind, message, action: opts.action, duration }];
+  items = [...items.slice(-4), { id, kind, message, body: opts.body, action: opts.action, duration }];
   emit();
   if (duration > 0) setTimeout(() => dismissToast(id), duration);
   return id;
@@ -79,7 +81,7 @@ export function Toasts() {
         return (
           <div key={item.id} className={`toast toast-${item.kind}`} role={item.kind === "error" ? "alert" : undefined}>
             <Icon size={16} aria-hidden className="toast-icon" />
-            <span className="toast-msg">{item.message}</span>
+            <span className="toast-msg">{item.body ?? item.message}</span>
             {item.action && (
               <button
                 className="toast-action"

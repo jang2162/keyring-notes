@@ -100,12 +100,12 @@ export function wikilinkMatches(s: string): WikilinkMatch[] {
 }
 
 /**
- * `s.replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2")` — 위키링크를 보이는 글로 바꾼다(`[[대상|별칭]]` → 별칭, `[[대상]]` → 대상).
- * 줄바꿈에서 멈추지 않는 것이 wikilinkMatches 와 다르다(요약은 한 덩어리 글이다).
+ * 위키링크를 보이는 글로 바꾼 조각들(`[[대상|별칭]]` → 별칭, `[[대상]]` → 대상). 이으면
+ * `s.replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2")` 과 같다. 줄바꿈에서 멈추지 않는 것이 wikilinkMatches 와 다르다(요약은 한 덩어리 글이다).
  */
-export function wikilinkLabels(s: string): string {
+export function wikilinkLabels(s: string): { text: string; link: boolean }[] {
   const close = stopFinder(s, (c) => c === RBRACKET);
-  let out = "";
+  const out: { text: string; link: boolean }[] = [];
   let last = 0;
   let from = 0;
   for (let p = s.indexOf("[[", from); p >= 0; p = s.indexOf("[[", from)) {
@@ -116,10 +116,11 @@ export function wikilinkLabels(s: string): string {
     }
     let bar = p + 2;
     while (bar < q && s[bar] !== "|") bar++;
-    out += s.slice(last, p) + s.slice(bar < q ? bar + 1 : p + 2, q);
+    out.push({ text: s.slice(last, p), link: false }, { text: s.slice(bar < q ? bar + 1 : p + 2, q), link: true });
     last = from = q + 2;
   }
-  return last === 0 ? s : out + s.slice(last);
+  out.push({ text: s.slice(last), link: false });
+  return out;
 }
 
 export interface MdlinkMatch {
@@ -260,31 +261,6 @@ export function angleRanges(s: string): [number, number][] {
   return out;
 }
 
-/**
- * `/^(\s*)(["']?)(.*?)\2(\s*)$/` 의 캡처 [앞 공백, 따옴표, 값, 뒤 공백]. 일치하지 않으면 null(값 안에 줄 끝 글자가 있을 때).
- * 앞뒤 공백을 떼고, 남은 것이 같은 따옴표로 감싸여 있으면 따옴표를 뗀다.
- */
-export function quotedValue(s: string): [string, string, string, string] | null {
-  const n = s.length;
-  let lead = 0;
-  while (lead < n && isSpaceCode(s.charCodeAt(lead))) lead++;
-  if (lead === n) return [s, "", "", ""];
-  let trail = n;
-  while (isSpaceCode(s.charCodeAt(trail - 1))) trail--;
-  // 값 안(앞뒤 공백 사이)에서 마지막 줄 끝 글자의 자리
-  let lineEnd = -1;
-  for (let i = trail - 1; i >= lead; i--)
-    if (isLineEndCode(s.charCodeAt(i))) {
-      lineEnd = i;
-      break;
-    }
-  const quote = s.charCodeAt(lead);
-  if ((quote === DQUOTE || quote === SQUOTE) && trail - 1 > lead && s.charCodeAt(trail - 1) === quote && lineEnd < 0)
-    return [s.slice(0, lead), s[lead], s.slice(lead + 1, trail - 1), s.slice(trail)];
-  if (lineEnd < 0) return [s.slice(0, lead), "", s.slice(lead, trail), s.slice(trail)];
-  return null;
-}
-
 /** 주소를 끊는 글자: 빈칸과 제어 글자(markdown-it 의 규칙). 전각 빈칸 같은 것은 주소의 글자다 */
 function endsUrl(c: number): boolean {
   return c <= SPACE || c === DELETE;
@@ -365,19 +341,21 @@ export function looseUrls(s: string): string[] {
 }
 
 /**
- * 미리보기가 위키링크로 읽는 글: `[[` 부터 처음 나오는 `]]` 까지이고 안에 `[[` 나 줄바꿈이 없다. `[[` 와 `]]` 를 뺀 안쪽을 준다.
- * wikilinkMatches 와 달리 안의 `]` 하나에서 멈추지 않는다(`[[그림[1].png]]`).
+ * 미리보기가 위키링크로 읽을 수 있는 자리 [`[[` 의 처음, `]]` 의 다음]: `[[` 부터 처음 나오는 `]]` 까지이고 안에 `[[` 나 줄바꿈이 없다.
+ * wikilinkMatches 와 달리 안의 `]` 하나에서 멈추지 않는다(`[[그림[1].png]]`). `[[[글]]` 처럼 겹치는 자리는 모두 준다
  */
-export function previewWikilinks(s: string): string[] {
-  const out: string[] = [];
+export function previewWikilinkSpans(s: string): [number, number][] {
+  const out: [number, number][] = [];
   let close = -1;
   for (let p = s.indexOf("[["); p >= 0; p = s.indexOf("[[", p + 1)) {
     if (close < p + 2) close = s.indexOf("]]", p + 2);
     if (close < 0) break;
     const inner = s.indexOf("[[", p + 2);
     if (inner >= 0 && inner + 2 <= close) continue;
-    const text = s.slice(p + 2, close);
-    if (text && !text.includes("\n")) out.push(text);
+    if (close > p + 2 && !s.slice(p + 2, close).includes("\n")) out.push([p, close + 2]);
   }
   return out;
 }
+
+/** 미리보기가 위키링크로 읽는 글(`[[` 와 `]]` 를 뺀 안쪽) */
+export const previewWikilinks = (s: string): string[] => previewWikilinkSpans(s).map(([from, to]) => s.slice(from + 2, to - 2));

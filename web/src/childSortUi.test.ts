@@ -5,7 +5,6 @@ import {
   childSortWrites,
   edgeDrop,
   fillBlankNote,
-  folderWrites,
   isAppField,
   isGeneratedNote,
   planWritable,
@@ -400,25 +399,7 @@ describe("순서를 못 바꿀 때의 안내", () => {
   });
 });
 
-describe("폴더로 쓰기를 적을 쓰기 목록", () => {
-  it("켜면 folder: true 를 적고, 노트가 없으면 만든다", () => {
-    const [w] = folderWrites("W/A.md", { content: "본문\n", hash: "h" }, true);
-    expect(w).toMatchObject({ path: "W/A.md", baseHash: "h" });
-    expect(fm(w.content)).toEqual({ folder: true });
-    expect(w.content.endsWith("본문\n")).toBe(true);
-    const [made] = folderWrites("W/B.md", null, true);
-    expect(made.baseHash).toBeNull();
-    expect(fm(made.content)).toEqual({ folder: true });
-  });
-
-  it("끄면 folder 를 지우고, 노트가 없거나 내용이 그대로면 쓰지 않는다", () => {
-    const [w] = folderWrites("W/A.md", { content: "---\nfolder: true\nicon: 📁\n---\n본문\n", hash: "h" }, false);
-    expect(fm(w.content)).toEqual({ icon: "📁" });
-    expect(folderWrites("W/B.md", null, false)).toEqual([]);
-    expect(folderWrites("W/C.md", { content: "본문\n", hash: "h" }, false)).toEqual([]);
-    expect(folderWrites("W/D.md", { content: "---\nfolder: true\n---\n본문\n", hash: "h" }, true)).toEqual([]);
-  });
-
+describe("폴더로 쓰기 속성", () => {
   it("folder 는 앱이 적는 속성이라 속성 패널·개수에서 뺀다", () => {
     expect(isAppField("folder")).toBe(true);
   });

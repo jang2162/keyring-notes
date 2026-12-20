@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("./persist", () => ({ requestPersist: vi.fn(async () => null) }));
 
 const { ApiError } = await import("./api");
-const { offline, outboxFailure, rejectionsToClear, saveFailedOffline, searchFailedOffline } = await import("./offline");
+const { offline, NoAnswer, outboxFailure, rejectionsToClear, saveFailedOffline, searchFailedOffline } = await import("./offline");
 const { requestPersist } = await import("./persist");
 
 describe("검색이 연결이 없어 실패했는지", () => {
@@ -54,6 +54,11 @@ describe("대기열 항목을 보내다 실패했을 때", () => {
     for (const status of [502, 503, 504]) expect(outboxFailure(new ApiError(status, "error", "x"))).toBe("stop");
   });
 
+  it("시간 안에 답이 없으면 연결 실패로 치지만, 보내기는 다음 항목으로 간다", () => {
+    expect(outboxFailure(new NoAnswer())).toBe("late");
+    expect(saveFailedOffline(false, new NoAnswer())).toBe(true);
+  });
+
   it("그 밖의 서버 거절은 그 항목만 건너뛴다 — 뒤 항목을 막지 않는다", () => {
     for (const status of [400, 403, 404, 413, 422, 500, 501]) expect(outboxFailure(new ApiError(status, "error", "x"))).toBe("skip");
   });
@@ -81,7 +86,7 @@ describe("오프라인 대기열에 넣기", () => {
         return req;
       },
     });
-    await offline.queue("a.md", "x", null).catch(() => undefined);
+    await offline.queue({ path: "a.md", content: "x", baseHash: null, baseContent: null }, (p) => p).catch(() => undefined);
     expect(requestPersist).toHaveBeenCalledTimes(1);
   });
 });

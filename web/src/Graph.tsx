@@ -11,8 +11,10 @@ import {
 } from "d3-force";
 import { Modal } from "./Modal";
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type WheelEvent } from "react";
+import { linkParts } from "@keyring-notes/core";
 import { api, type GraphData } from "./api";
 import { t } from "./i18n";
+import { LinkText } from "./LinkText";
 import { useAppliedTheme } from "./theme/apply";
 import { errorText } from "./toast";
 
@@ -59,6 +61,15 @@ function neighborhood(data: GraphData, center: string, depth: number): Set<strin
   }
   return seen;
 }
+
+/**
+ * 캔버스에 그릴 이름. 캔버스에는 요소가 없어 방향 격리 문자를 쓴다. 이 문자는 여기서만 쓴다 — DOM·응답·파일에 들어가면 복사나 에이전트를
+ * 거쳐 볼트에 남는다(server/test/isolates.test.ts 가 다른 자리에 생기는 것을 막는다)
+ */
+const canvasText = (s: string) =>
+  linkParts(s)
+    .map((p) => (p.link ? `\u2066${p.text}\u2069` : p.text))
+    .join("");
 
 /** initialFolder: 처음 볼 범위(지금 워크스페이스, ""면 볼트 전체) */
 export function GraphView({
@@ -183,7 +194,7 @@ export function GraphView({
         if (!show) continue;
         ctx.globalAlpha = hoverId && !near.has(n.id) ? 0.3 : 1;
         ctx.fillStyle = n.id === current || near.has(n.id) ? textColor : mutedText;
-        ctx.fillText(n.title.length > 24 ? n.title.slice(0, 23) + "…" : n.title, n.x!, n.y! + n.r + 13 / k);
+        ctx.fillText(canvasText(n.title.length > 24 ? n.title.slice(0, 23) + "…" : n.title), n.x!, n.y! + n.r + 13 / k);
       }
       ctx.globalAlpha = 1;
     };
@@ -327,7 +338,9 @@ export function GraphView({
         />
         {hover && (
           <div className="chart-tooltip graph-tooltip" style={{ left: hover.x, top: hover.y + 14 }}>
-            <div>{hover.node.title}</div>
+            <div>
+              <LinkText text={hover.node.title} />
+            </div>
             <div className="chart-tooltip-label">
               {hover.node.id} · {t("graph.degree", { count: hover.node.degree })}
             </div>

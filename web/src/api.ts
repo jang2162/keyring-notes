@@ -11,6 +11,8 @@ export interface TreeNode {
   rank?: string;
   /** 수정 시각(ms): 프런트매터 edited, 없으면 파일 시각 */
   edited?: number;
+  /** 스스로 잠긴 노트(프런트매터 locked) */
+  locked?: true;
 }
 
 import {
@@ -23,7 +25,7 @@ import {
   type UnusedDeleteResult,
   type UnusedReport,
 } from "@keyring-notes/core";
-import { isNetworkError, offline } from "./offline";
+import { isNetworkError, NoAnswer, offline } from "./offline";
 import { bumpRawVersion, versioned } from "./rawVersion";
 
 export interface Doc {
@@ -32,10 +34,19 @@ export interface Doc {
   hash: string;
   /** 서버가 만드는 문서(위키 index·log). 고칠 수 없다. */
   generated?: boolean;
-  /** 오프라인에서 저장해 아직 서버로 보내지 못한 내용 */
-  pendingOffline?: boolean;
+  /** 오프라인에서 저장해 아직 서버로 보내지 못한 내용이다: 대기열에서의 이름과 hash 버전의 서버 글(openDocs.ts 의 unsent) */
+  pending?: { id: string; base: string | null };
   /** 연결이 없어 이 기기에 남은 사본을 보여 주는 중 */
   cachedOffline?: boolean;
+}
+
+/** 열어 둔 노트의 지금 상태. hash 가 null 이면 없다 — movedTo 가 있으면 그리로 옮겨졌다 */
+export interface FileState {
+  path: string;
+  hash: string | null;
+  movedTo?: string;
+  /** 이 노트를 잠근 노트(맨 위 것). 없으면 잠기지 않았다 */
+  locked?: string;
 }
 
 export interface Topic {
@@ -90,17 +101,36 @@ export function apiErrorOf(
   return new ApiError(status, data.error ?? "error", data.message ?? fallback, data.currentHash, data.code, data.params);
 }
 
-async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+/** 이 창이 만든 커밋(최근 것만). 서버의 변경 알림에서 내 쓰기를 가린다(changeFeed.ts) */
+const ownRevs = new Set<string>();
+export const isOwnRev = (rev: string): boolean => ownRevs.has(rev);
+function rememberRev(data: unknown): void {
+  const rev = (data as { rev?: unknown } | null)?.rev;
+  if (typeof rev !== "string") return;
+  ownRevs.add(rev);
+  if (ownRevs.size > 200) ownRevs.delete(ownRevs.values().next().value!);
+}
+
+/** limit(ms): 이 안에 답이 없으면 끊고 연결이 없는 것으로 친다. 서버는 그 요청을 받았을 수 있다 */
+async function request<T>(method: string, url: string, body?: unknown, limit?: number): Promise<T> {
+  const stop = limit === undefined ? null : new AbortController();
+  const timer = stop && setTimeout(() => stop.abort(), limit);
+  const silent = (e: unknown) => {
+    throw stop?.signal.aborted ? new NoAnswer() : e;
+  };
   const res = await fetch(url, {
     method,
     headers: body === undefined ? undefined : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = await res.json().catch(() => ({}));
+    ...(stop ? { signal: stop.signal } : {}),
+  }).catch(silent);
+  const data = await res.json().catch((e) => (stop?.signal.aborted ? silent(e) : {}));
+  if (timer) clearTimeout(timer);
   if (res.status === 401 && !url.startsWith("/api/auth/")) {
     window.dispatchEvent(new Event("keyring:unauthorized"));
   }
   if (!res.ok) throw apiErrorOf(res.status, data, res.statusText);
+  if (method !== "GET") rememberRev(data);
   return data as T;
 }
 
@@ -145,6 +175,8 @@ export interface WidgetRow {
   /** 문서 해시(위젯에서 프런트매터를 고칠 때 baseHash) */
   hash: string;
   summary?: string;
+  /** summary 에서 노트 이름이 든 자리 [처음, 다음] */
+  summaryLinks?: [number, number][];
 }
 
 /** 문서 목록 위젯(query·table·cards·kanban) */
@@ -466,13 +498,12 @@ const remoteApi = {
       throw e;
     }
   },
-  /** 오프라인 저장 대기 내용이 있으면 그것을, 연결이 없으면 이 기기의 사본을 돌려준다. */
-  /** fresh: 오프라인 대기분을 건너뛰고 서버 것을 읽는다(병합할 때) */
-  async read(path: string, opts: { fresh?: boolean } = {}): Promise<Doc> {
+  /** 오프라인 저장 대기 내용이 있으면 그것을, 연결이 없으면 이 기기의 사본을 돌려준다. fresh: 대기분을 건너뛰고 서버 것을 읽는다(병합할 때) */
+  async read(path: string, opts: { fresh?: boolean; limit?: number } = {}): Promise<Doc> {
     const pending = opts.fresh ? undefined : await offline.pendingFor(path).catch(() => undefined);
-    if (pending) return { path, content: pending.content, hash: pending.baseHash ?? "", pendingOffline: true };
+    if (pending) return { path, content: pending.content, hash: pending.baseHash ?? "", pending: { id: pending.id, base: pending.baseContent ?? null } };
     try {
-      const d = await request<Doc>("GET", `/api/file?path=${q(path)}`);
+      const d = await request<Doc>("GET", `/api/file?path=${q(path)}`, undefined, opts.limit);
       void offline.saveDoc(d).catch(() => undefined);
       return d;
     } catch (e) {
@@ -481,16 +512,23 @@ const remoteApi = {
       throw e;
     }
   },
+  /** 노트와 첨부가 지금 있는지, 어느 판인지, 어디로 옮겨졌는지(500개까지) */
+  fileStates: (paths: string[]) => request<{ files: FileState[] }>("POST", "/api/file/state", { paths }).then((r) => r.files),
   /** coalesce: 자동 저장. 서버가 같은 문서의 잇단 저장을 한 커밋으로 묶는다 */
-  write: (path: string, content: string, baseHash: string | null, opts: { coalesce?: boolean } = {}) =>
-    request<Doc>("PUT", "/api/file", { path, content, baseHash, ...(opts.coalesce ? { coalesce: true } : {}) }),
+  write: (path: string, content: string, baseHash: string | null, opts: { coalesce?: boolean; limit?: number } = {}) =>
+    request<Doc>("PUT", "/api/file", { path, content, baseHash, ...(opts.coalesce ? { coalesce: true } : {}) }, opts.limit),
   remove: (path: string, baseHash: string) => request<unknown>("DELETE", "/api/file", { path, baseHash }),
-  /** 이동·이름 바꾸기. 기본으로 이 문서를 가리키던 링크도 같이 고친다(linksUpdated: 고친 문서, linkCount: 고친 링크 수) */
+  /** 이동·이름 바꾸기. 기본으로 이 문서를 가리키던 링크도 같이 고친다(linksUpdated: 고친 문서, linkCount: 고친 링크 수, linksLeft: 옛 이름의 링크가 남은 문서) */
   move: (from: string, to: string, baseHash: string, opts: { updateLinks?: boolean } = {}) =>
-    request<Doc & { linksUpdated?: string[]; linkCount?: number }>("POST", "/api/move", { from, to, baseHash, updateLinks: opts.updateLinks }),
+    request<Doc & { linksUpdated?: string[]; linkCount?: number; linksLeft?: string[] }>("POST", "/api/move", {
+      from,
+      to,
+      baseHash,
+      updateLinks: opts.updateLinks,
+    }),
   /** 노드 옮기기·이름 바꾸기: 노드 노트(A.md)와 하위(A/ 아래 문서·첨부)를 한 커밋으로(링크도 같이 고친다) */
   moveNode: (from: string, to: string) =>
-    request<{ moved: [string, string][]; linksUpdated: string[]; linkCount: number }>("POST", "/api/move", { from, to, node: true }),
+    request<{ moved: [string, string][]; linksUpdated: string[]; linkCount: number; linksLeft?: string[] }>("POST", "/api/move", { from, to, node: true }),
   /**
    * 노드 삭제: 노드 노트와 하위 전체를 한 커밋으로. files(지우기 전에 읽은 경로와 해시)가 그 사이 바뀌었으면 409.
    * 되살릴 수 있게 지운 내용을 돌려준다(부르는 쪽이 미리 읽어 넘긴다)
@@ -515,7 +553,7 @@ const remoteApi = {
     return Promise.all(files.map(async (f) => ({ path: f.path, hash: hashes.get(f.path) ?? (await sha256Hex(f.content)) })));
   },
   /** 여러 문서를 한 커밋으로 옮긴다(링크 자동 갱신). 데일리 노트 형식 옮기기 */
-  async moveFiles(pairs: [string, string][], message: string): Promise<{ linksUpdated: string[]; linkCount: number }> {
+  async moveFiles(pairs: [string, string][], message: string): Promise<{ linksUpdated: string[]; linkCount: number; linksLeft?: string[] }> {
     const operations = [];
     for (const [from, to] of pairs) operations.push({ op: "move", from, to, baseHash: (await remoteApi.read(from, { fresh: true })).hash });
     return request("POST", "/api/batch", { operations, message });
@@ -642,7 +680,29 @@ export function setLocalBackend(backend: VaultApi) {
   appMode.local = true;
 }
 
+/** 이 창이 쓴 것 하나: base 판(없던 파일이면 null) 위에 써서 hash 판이 됐다 */
+export interface OwnWrite {
+  path: string;
+  base: string | null;
+  hash: string;
+}
+const writeListeners = new Set<(w: OwnWrite) => void>();
+/** 이 창이 쓸 때마다 부른다. 돌려주는 함수를 부르면 그만 듣는다 */
+export function onOwnWrite(heard: (w: OwnWrite) => void): () => void {
+  writeListeners.add(heard);
+  return () => void writeListeners.delete(heard);
+}
+const wrote = <T extends { hash: string | null }>(path: string, base: string | null, done: T): T => {
+  if (done.hash !== null) for (const heard of writeListeners) heard({ path, base, hash: done.hash });
+  return done;
+};
+
+const telling: Partial<VaultApi> = {
+  write: async (path, content, base, opts) => wrote(path, base, await active.write(path, content, base, opts)),
+  replaceAttachment: async (path, file, base) => wrote(path, base, await active.replaceAttachment(path, file, base)),
+};
+
 /** 지금 쓰는 백엔드로 넘겨 주는 대리자. 화면 코드는 어느 쪽인지 몰라도 된다. */
 export const api: VaultApi = new Proxy({} as VaultApi, {
-  get: (_t, key) => active[key as keyof VaultApi],
+  get: (_t, key) => telling[key as keyof VaultApi] ?? active[key as keyof VaultApi],
 });

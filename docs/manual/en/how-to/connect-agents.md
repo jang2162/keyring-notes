@@ -80,8 +80,11 @@ The tool list is in [Reference](../reference.md#mcp-tools). Agents can also read
 - **Change long notes in parts.** `edit_document` replaces one piece of text or edits one section, so the agent does not send the whole note again. On a conflict, read only that section again and retry. See [Edit part of a note](../reference.md#edit-part-of-a-note).
 - **Change related notes together.** `batch_write` applies several operations in one commit, all or nothing.
 - **Expect review.** Writes into a review-target folder return `pending` until a person approves them. See [Review agent changes](review-agent-changes.md).
+- **Leave locked notes alone.** You can [lock a note](organize-notes.md#lock-a-note) with everything under it. Every write there returns `forbidden` with `code` `locked`, whatever the permission. The agent can't change the `locked` field either. It should tell you instead of writing a copy elsewhere.
 
 Commits made by an agent are recorded with the agent's name as author.
+
+If you have the note open, the agent's change appears on your screen by itself. See [When someone else changed the note](edit-notes.md#when-someone-else-changed-the-note).
 
 ## Use the REST API instead
 

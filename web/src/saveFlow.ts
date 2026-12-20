@@ -30,7 +30,8 @@ export function unsavedInNode(dirty: string[], node: string): string | undefined
   const inside = node.normalize("NFC");
   return dirty.find((p) => {
     const path = p.normalize("NFC");
-    return path === `${inside}.md` || path.startsWith(inside + "/");
+    // 앱 밖에서 만든 노트는 확장자가 대문자일 수 있다(`글.MD`)
+    return (/\.md$/i.test(path) && path.slice(0, -3) === inside) || path.startsWith(inside + "/");
   });
 }
 
@@ -100,7 +101,7 @@ export interface ExportSteps {
 }
 
 /**
- * 노드를 내보내기 전: 노트와 그림을 저장하고 대기열을 보낸 뒤, 옛 내용으로 담길 파일 하나와 그 까닭(없으면 undefined).
+ * 노드를 내보내거나 잠그기 전: 노트와 그림을 저장하고 대기열을 보낸 뒤, 옛 내용으로 담길 파일 하나와 그 까닭(없으면 undefined).
  * 그림은 노드 안에 있거나 노드 안의 노트가 연 것만 막는다 — 다른 노트의 그림이 저장되지 않아도 이 ZIP 은 온전하다
  */
 export async function exportBlocker(node: string, s: ExportSteps, limit = SETTLE_LIMIT): Promise<{ path: string; why: "unsaved" | "unsent" } | undefined> {

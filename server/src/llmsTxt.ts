@@ -62,6 +62,7 @@ Each token has a per-path permission table: \`hidden\` < \`read\` < \`append\` <
 - A wiki topic's \`SCHEMA.md\` and the vault's \`keyring-settings.md\` are read-only for agents.
 - Call \`whoami\` (MCP) or \`GET /api/whoami\` first to see your table.
 - Marketplace endpoints (\`/api/market/*\`) are owner only: agent tokens get 403 \`market_owner_only\`. Packages are installed by editing the lock in \`keyring-settings.md\`, which agents cannot write. \`GET /api/market/index?repo=\` is cached for 5 minutes; \`&fresh=1\` skips that cache, at most once per 10 seconds per repository.
+- The change feed (\`GET /api/events\`, Server-Sent Events) and \`POST /api/file/state\` keep the owner's open screens current. They are owner only: agent tokens get 403 \`events_owner_only\`. Agents are notified through webhooks, which the owner sets up.
 
 ## Main tasks
 
@@ -79,6 +80,7 @@ Each token has a per-path permission table: \`hidden\` < \`read\` < \`append\` <
 ## Rules to follow
 
 - Optimistic concurrency: pass the \`hash\` you last read as \`base_hash\` (REST: \`baseHash\`) when you write; use \`null\` for a new note. On a mismatch you get 409 / \`conflict\` with the current hash (\`current_hash\` in MCP, \`currentHash\` in REST) and nothing is written. Read again, merge, retry.
+- Locked notes: a person can lock a note, which also locks everything under it. Every write there (edit, append, move, delete, new notes, attachments) and every move or delete of a node that contains it fails with 403 and \`code\` \`locked\`. Only people lock and unlock: a write that adds, changes or removes the frontmatter field \`locked\` fails with \`lock_person_only\`. Do not retry or work around it with a copy or another path; tell the user. Reading and searching still work.
 - For long notes, read \`read_outline\` first and then only the sections you need. Change them with \`edit_document\` instead of sending the whole note again.
 - In a wiki topic, read \`<topic>/SCHEMA.md\` first and follow it; start from \`<topic>/wiki/index.md\`.
 - Prefer \`batch_write\` when several notes must change together.

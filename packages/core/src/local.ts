@@ -7,6 +7,7 @@ import { linkingDocs, rewriteLinks, type LinkRewriteContext } from "./links.js";
 import { ConflictError, ForbiddenError, NotFoundError, PathError } from "./errors.js";
 import { fromUtf8, sha256Hex, utf8 } from "./hash.js";
 import { analyze, anchorExists, parseFrontmatter, resolveLink, setTaskState, sourceRefs } from "./markdown.js";
+import { assertUnlocked, lockedBy, noteLocked, sameLock, type LockStep } from "./noteLock.js";
 import { isMarkdown, normalizeFolder, normalizeVaultPath } from "./paths.js";
 import { hasAllTags, parseSearchQuery, searchHit } from "./search.js";
 import type { CommitInfo, DocMeta, LinkRow, SearchHit, TaskRow, TreeNode } from "./types.js";
@@ -132,6 +133,13 @@ function score(terms: string[], title: string, path: string, body: string): numb
   return s;
 }
 
+/** 이 경로들의 상위 노드마다 그 노트 */
+function nodeNotesAbove(paths: string[]): Set<string> {
+  const out = new Set<string>();
+  for (const p of paths) for (let i = p.lastIndexOf("/"); i > 0; i = p.lastIndexOf("/", i - 1)) out.add(`${p.slice(0, i)}.md`);
+  return out;
+}
+
 /**
  * 로컬 우선 볼트: 기기의 마크다운 파일이 원본이고, 서버 없이 읽기·쓰기·검색·위젯·이력이 모두 된다.
  * 색인은 메모리에 두고(열 때 전체를 읽는다), 쓰기는 서버처럼 baseHash가 맞을 때만 한다.
@@ -248,11 +256,13 @@ export class LocalVault {
       path: entry.path,
       title: a.title,
       summary: a.summary,
+      ...(a.summaryLinks ? { summaryLinks: a.summaryLinks } : {}),
       hash: entry.hash!,
       mtime: entry.mtime,
       size: entry.size,
       frontmatter: a.frontmatter,
       tags: a.tags,
+      ...(noteLocked(entry.path, content) ? { locked: true as const } : {}),
     };
     entry.links = [
       ...a.links.map((t) => ({ src: entry.path, target: t, kind: "link" as const })),
@@ -421,7 +431,7 @@ export class LocalVault {
         path: p,
         type: "file",
         // 저장소 시각을 모르는 파일(refreshFiles 가 -1 로 둔 것)은 시각을 싣지 않는다
-        ...(meta ? noteTreeMeta(meta.frontmatter, meta.mtime >= 0 ? meta.mtime : null) : {}),
+        ...(meta ? noteTreeMeta(meta.frontmatter, meta.mtime >= 0 ? meta.mtime : null, meta.locked) : {}),
       });
     }
     const sort = (nodes: TreeNode[]) => {
@@ -761,6 +771,35 @@ export class LocalVault {
     if (this.opened) this.emit(changed, "external");
   }
 
+  /**
+   * 잠긴 노트를 바꾸는 쓰기면 거부한다(core assertUnlocked — 서버의 Vault.batch 와 같은 판정). 사람의 쓰기(source "local")는 모두
+   * 파일을 건드리기 전에 부른다. 동기화로 받은 것(applySync)과 링크 고쳐 쓰기는 막지 않는다.
+   * 다른 창이 방금 잠갔을 수 있어 상위 노드의 노트를 저장소에서 다시 본다
+   */
+  private async checkLocks(steps: LockStep[]) {
+    await this.refreshFiles(nodeNotesAbove(steps.map((s) => s.path)));
+    const locked = this.lockedNotes();
+    if (locked.length) for (const s of steps) assertUnlocked(s, locked, "person");
+  }
+
+  /** 이 경로를 잠근 노트(맨 위 것). 안 잠겼으면 null */
+  lockOf(path: string): string | null {
+    return lockedBy(path, this.lockedNotes());
+  }
+
+  /** 색인이 아는 잠긴 노트 */
+  private lockedNotes(): string[] {
+    return this.mdEntries()
+      .filter((e) => e.meta!.locked)
+      .map((e) => e.path);
+  }
+
+  /** 노트를 이 내용으로 쓰는 일(checkLocks 용) */
+  private writeStep(path: string, after: string): LockStep {
+    const original = this.files.get(path)?.content ?? null;
+    return { path, text: { original, before: original, after } };
+  }
+
   private check(rel: string, baseHash: string | null) {
     const cur = this.files.get(rel);
     const curHash = cur ? cur.hash : null;
@@ -835,6 +874,7 @@ export class LocalVault {
     return this.exclusive(async () => {
       const rel = this.requireWritable(input);
       await this.refreshFiles([rel]);
+      await this.checkLocks([this.writeStep(rel, content)]);
       this.check(rel, baseHash);
       const cur = this.files.get(rel);
       if (cur && cur.content === content) return { path: rel, content, hash: cur.hash! };
@@ -850,6 +890,7 @@ export class LocalVault {
     return this.exclusive(async () => {
       const list = files.map((f) => ({ ...f, path: this.requireWritable(f.path) }));
       await this.refreshFiles(list.map((f) => f.path));
+      await this.checkLocks(list.map((f) => this.writeStep(f.path, f.content)));
       for (const f of list) this.check(f.path, f.baseHash);
       const changes = list.filter((f) => this.files.get(f.path)?.content !== f.content).map((f) => ({ path: f.path, content: f.content }));
       if (changes.length) await this.apply(changes, this.author, message, "local");
@@ -863,6 +904,7 @@ export class LocalVault {
     return this.exclusive(async () => {
       const rel = this.requireWritable(input);
       await this.refreshFiles([rel]);
+      await this.checkLocks([{ path: rel, leaves: true }]);
       this.check(rel, baseHash);
       await this.apply([{ path: rel, content: null }], this.author, this.text().commit.delete(rel), "local");
     });
@@ -870,19 +912,20 @@ export class LocalVault {
 
   /**
    * 이동·이름 바꾸기(문서·첨부). updateLinks(기본 켬)면 이 파일을 가리키던 링크(다른 문서와 이 문서 자신의 상대 링크)를
-   * 같은 기록 안에서 함께 고친다. linksUpdated: 링크를 고친 문서(이동한 문서 포함), linkCount: 고친 링크 수.
+   * 같은 기록 안에서 함께 고친다. linksUpdated: 링크를 고친 문서(이동한 문서 포함), linkCount: 고친 링크 수,
+   * linksLeft: 새 이름을 안전하게 적을 수 없어 옛 이름의 링크가 남은 문서.
    */
   async move(
     fromInput: string,
     toInput: string,
     baseHash: string,
     opts: { updateLinks?: boolean } = {},
-  ): Promise<LocalDoc & { linksUpdated: string[]; linkCount: number }> {
+  ): Promise<LocalDoc & { linksUpdated: string[]; linkCount: number; linksLeft: string[] }> {
     const from = normalizeVaultPath(fromInput);
     const r = await this.moveMany([[from, normalizeVaultPath(toInput), baseHash]], opts, null);
     const to = r.moved[0][1];
     const e = this.files.get(to)!;
-    return { path: to, content: e.content ?? "", hash: e.hash ?? "", linksUpdated: r.linksUpdated, linkCount: r.linkCount };
+    return { path: to, content: e.content ?? "", hash: e.hash ?? "", linksUpdated: r.linksUpdated, linkCount: r.linkCount, linksLeft: r.linksLeft };
   }
 
   /**
@@ -894,7 +937,7 @@ export class LocalVault {
     fromInput: string,
     toInput: string,
     opts: { updateLinks?: boolean } = {},
-  ): Promise<{ moved: [string, string][]; linksUpdated: string[]; linkCount: number }> {
+  ): Promise<{ moved: [string, string][]; linksUpdated: string[]; linkCount: number; linksLeft: string[] }> {
     const from = normalizeVaultPath(fromInput).replace(/\.md$/i, "");
     const to = normalizeVaultPath(toInput).replace(/\.md$/i, "");
     if (from === to) throw new PathError("same_path");
@@ -906,7 +949,7 @@ export class LocalVault {
     const pairs: [string, string, null][] = files.map((p) => [p, moveNodePath(p, from, to), null]);
     // 다른 부모 안으로 옮기면 노드 노트의 rank(옛 부모 안의 순서)를 같은 기록에서 지운다 → 새 부모에서 rank 없는 노드로 맨 뒤
     const dropRank = parentNode(from) !== parentNode(to) ? `${from}.md` : null;
-    return this.moveMany(pairs, opts, this.text().commit.nodeMove(from, to), dropRank);
+    return this.moveMany(pairs, opts, this.text().commit.nodeMove(from, to), dropRank, from);
   }
 
   /**
@@ -922,6 +965,7 @@ export class LocalVault {
       const files = nodeFiles(node, this.files.keys());
       if (files.length === 0) throw new NotFoundError("node_missing", { path: node });
       for (const p of files) if (this.isGenerated(p)) throw new ForbiddenError("generated_delete");
+      await this.checkLocks([`${node}.md`, ...files].map((path) => ({ path, leaves: true })));
       // 서버(scoped.ts deleteNode)와 같은 계약: 화면이 지우기 전에 읽은 파일 목록·해시와 디스크가 다르면(다른 창·동기화가 그 사이
       // 쓰거나 하위를 만들었으면) 지우지 않는다. 화면이 모르는 것을 지우면 되돌리기 알림도 그것을 되살리지 못한다.
       // 생성 문서(위키 index·log)는 트리에 있어 화면 목록에 끼지만 파일이 아니라 지우지도 않으므로 대지 않는다
@@ -962,6 +1006,7 @@ export class LocalVault {
       const md: { path: string; content: string }[] = [];
       const attachments: string[] = [];
       await this.refreshFiles(files.map((f) => normalizeVaultPath(f.path)));
+      await this.checkLocks(files.map((f) => ({ path: normalizeVaultPath(f.path) })));
       // 되살린 뒤의 토픽(지금 토픽 + 함께 되살리는 SCHEMA.md)의 생성 문서(위키 index·log)는 쓰지 않는다. 화면이 지우기 전에
       // 트리의 생성 문서까지 읽어 넘기는데, 그대로 쓰면 저장소에 실제 파일로 남아 토픽이 다시 사라질 때 유령 노트가 된다
       const topics = new Set([...this.topicSet, ...files.map((f) => schemaTopic(normalizeVaultPath(f.path))).filter((t) => t !== null)]);
@@ -989,7 +1034,7 @@ export class LocalVault {
     pairs: [string, string][],
     message: string,
     opts: { updateLinks?: boolean } = {},
-  ): Promise<{ moved: [string, string][]; linksUpdated: string[]; linkCount: number }> {
+  ): Promise<{ moved: [string, string][]; linksUpdated: string[]; linkCount: number; linksLeft: string[] }> {
     return this.moveMany(
       pairs.map(([f, t]) => [normalizeVaultPath(f), normalizeVaultPath(t), null]),
       opts,
@@ -997,17 +1042,22 @@ export class LocalVault {
     );
   }
 
-  /** dropRank: 이 노트(옮기기 전 경로)의 rank 를 함께 지운다(다른 부모로 옮긴 노드의 노트) */
+  /** dropRank: 이 노트(옮기기 전 경로)의 rank 를 함께 지운다(다른 부모로 옮긴 노드의 노트). node: 통째로 옮기는 노드 */
   private moveMany(
     pairs: [string, string, string | null][],
     opts: { updateLinks?: boolean },
     message: string | null,
     dropRank: string | null = null,
-  ): Promise<{ moved: [string, string][]; linksUpdated: string[]; linkCount: number }> {
+    node: string | null = null,
+  ): Promise<{ moved: [string, string][]; linksUpdated: string[]; linkCount: number; linksLeft: string[] }> {
     return this.exclusive(async () => {
       // 링크를 고칠 다른 문서는 아래에서 다시 댄다. 여기서는 새로 생긴 파일·링크를 보고(scan) 옮길 파일을 내용으로 대 본다
       await this.scan();
       await this.refreshFiles(pairs.flatMap(([f, t]) => [f, t]));
+      await this.checkLocks([
+        ...(node === null ? [] : [{ path: `${node}.md`, leaves: true }]),
+        ...pairs.flatMap(([f, t]) => [{ path: f, leaves: true }, { path: t }]),
+      ]);
       const targets = new Set<string>();
       for (const [from, to, baseHash] of pairs) {
         if (from === to) throw new PathError("same_path");
@@ -1027,20 +1077,27 @@ export class LocalVault {
       const changes: { path: string; content: string | null; from?: string }[] = [];
       const linksUpdated: string[] = [];
       let linkCount = 0;
+      const linksLeft: string[] = [];
       if (opts.updateLinks !== false) {
         const generated = [...this.topicSet].flatMap(generatedPaths);
         const before = [...this.files.keys(), ...generated];
         const ctx: LinkRewriteContext = { moves, before, after: [...before.filter((p) => !moves.has(p)), ...targets], daily: this.daily() };
         // 링크를 고쳐 쓸 문서는 메모리 본문으로 고치므로 그 문서들을 내용으로 다시 대 본 뒤 고친다
-        await this.refreshFiles(
-          this.mdEntries()
-            .filter((e) => !moves.has(e.path) && rewriteLinks(e.content!, e.path, e.path, ctx))
-            .map((e) => e.path),
-        );
+        const linking = this.mdEntries()
+          .filter((e) => !moves.has(e.path) && rewriteLinks(e.content!, e.path, e.path, ctx))
+          .map((e) => e.path);
+        await this.refreshFiles([...linking, ...nodeNotesAbove(linking)]);
+        // 잠긴 것은 옮길 수도 그 아래로 옮겨 올 수도 없어, 옮긴 뒤에도 잠긴 노트는 그대로다
+        const locked = this.lockedNotes();
         for (const e of this.mdEntries()) {
           const to = moves.get(e.path) ?? e.path;
-          const r = rewriteLinks(e.content!, e.path, to, ctx);
+          let r = rewriteLinks(e.content!, e.path, to, ctx);
+          if (r && lockedBy(to, locked) !== null) r = rewriteLinks(e.content!, e.path, to, ctx, true);
           if (!r) continue;
+          // 서버의 Vault.batch 와 같은 안전망: 잠금이 달라지면 이 노트는 고치지 않는다
+          const same = sameLock(e.content!, r.content);
+          if (r.left || !same) linksLeft.push(to);
+          if (!r.count || !same) continue;
           if (moves.has(e.path)) contents.set(e.path, r.content);
           else changes.push({ path: e.path, content: r.content });
           linksUpdated.push(to);
@@ -1065,7 +1122,7 @@ export class LocalVault {
       const msg = message ?? (pairs.length === 1 ? this.text().commit.move(pairs[0][0], pairs[0][1]) : this.text().commit.batch(pairs.length));
       if (md.length || changes.length) await this.apply([...md, ...changes], this.author, msg, "local");
       this.emit(attachments, "local");
-      return { moved: pairs.map(([f, t]) => [f, t] as [string, string]), linksUpdated, linkCount };
+      return { moved: pairs.map(([f, t]) => [f, t] as [string, string]), linksUpdated, linkCount, linksLeft };
     });
   }
 
@@ -1079,6 +1136,7 @@ export class LocalVault {
       if (isMarkdown(rel)) throw new PathError("markdown_use_write");
       if (this.isGenerated(rel)) throw new ForbiddenError("generated_path");
       await this.refreshFiles([rel]);
+      await this.checkLocks([{ path: rel }]);
       if (this.files.has(rel)) throw new ConflictError(this.files.get(rel)!.hash, "file_exists", { path: rel });
       const st = await this.store.write(rel, data);
       const hash = await sha256Hex(data);
@@ -1105,6 +1163,7 @@ export class LocalVault {
       await this.refreshFiles([rel]);
       const cur = this.files.get(rel);
       if (!cur) throw new NotFoundError("file_missing", { path: rel });
+      await this.checkLocks([{ path: rel }]);
       const hash = cur.hash ?? (await sha256Hex((await this.store.read(rel)) ?? new Uint8Array()));
       cur.hash = hash;
       if (hash !== baseHash) throw new ConflictError(hash, "conflict_path", { path: rel });
@@ -1297,6 +1356,7 @@ export class LocalVault {
         targets = restoreTargets(item.notes, item.node, taken);
       }
       const changes = item.notes.map((p) => ({ path: targets.get(p)!, content: contents.get(p)! }));
+      await this.checkLocks(changes.map((c) => ({ path: c.path })));
       await this.apply(changes, this.author, this.text().commit.restoreDeleted(item.node ?? item.notes[0].replace(/\.md$/i, "")), "local");
       return { restored: item.notes.map((p) => [p, targets.get(p)!] as [string, string]), lost: item.lost };
     });
@@ -1347,9 +1407,12 @@ export class LocalVault {
 
   private unusedIn(use: AttachmentUse, folder: string): UnusedAttachment[] {
     const now = Date.now();
+    const locked = this.lockedNotes();
     const out: UnusedAttachment[] = [];
     for (const { path, size, mtime } of this.files.values()) {
       if (use.has(path) || !isCleanupCandidate({ path, size, mtime: Math.max(mtime, this.arrived.get(path) ?? mtime) }, { folder, now, wiki: this })) continue;
+      // 잠긴 노드의 것은 지울 수 없다
+      if (lockedBy(path, locked) !== null) continue;
       // 첨부는 변경 기록에 내용을 남기지 않는다
       out.push({ path, size, mtime, restorable: false });
     }
@@ -1375,8 +1438,19 @@ export class LocalVault {
       const kept: string[] = [];
       for (const f of new Map(files.map((x) => [x.path, x])).values()) {
         const cur = now.get(f.path);
-        if (cur && sameAttachment(cur, f)) await this.store.remove(f.path).catch(() => undefined);
-        if (!cur || !sameAttachment(cur, f) || (await this.store.read(f.path)) !== null) {
+        // 훑거나 앞의 것을 지우는 사이 다른 창이 잠갔을 수 있다
+        const free =
+          cur !== undefined &&
+          sameAttachment(cur, f) &&
+          (await this.checkLocks([{ path: f.path, leaves: true }]).then(
+            () => true,
+            (e) => {
+              if (e instanceof ForbiddenError) return false;
+              throw e;
+            },
+          ));
+        if (free) await this.store.remove(f.path).catch(() => undefined);
+        if (!free || (await this.store.read(f.path)) !== null) {
           kept.push(f.path);
           continue;
         }

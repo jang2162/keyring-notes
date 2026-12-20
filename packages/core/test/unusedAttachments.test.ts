@@ -10,6 +10,7 @@ import {
   UNUSED_MIN_AGE_MS,
 } from "../src/index.js";
 
+const LOCKED = "---\nlocked: true\n---\n";
 const IMG = "W/_첨부/그림 1.png";
 const rest = async () => undefined;
 /** 바이트를 size 개씩 잘라 흘린다(받는 쪽이 조각을 붙들고 있지 않은지 보려고 같은 버퍼를 다시 쓴다) */
@@ -53,6 +54,10 @@ describe("쓰는 첨부의 판정", () => {
     ["확장자 없는 링크", "![[그림 1]]"],
     ["macOS 화면 캡처의 좁은 공백", "![[그림\u202f1.png]]"],
   ])("%s", (_name, text) => expect(used(text)).toEqual([IMG]));
+
+  it("이름에 퍼센트 꼴이 글자 그대로 들고 빈칸만 인코딩한 주소", () => {
+    expect(used("![](가%2Fb%20c.png)", ["W/가%2Fb c.png"])).toHaveLength(1);
+  });
 
   it("이스케이프한 글자와 엔티티가 든 이름", () => {
     expect(used("![](my\\_file\\(1\\).png)", ["W/my_file(1).png"])).toHaveLength(1);
@@ -352,5 +357,34 @@ describe("기기 볼트의 안 쓰는 첨부", () => {
     vi.setSystemTime(Date.now() + UNUSED_MIN_AGE_MS);
     expect(await v.deleteUnusedAttachments(items)).toEqual({ deleted: ["W/c.png"], kept: ["W/a.png", "W/b.png"] });
     expect([...store.files.keys()].sort()).toEqual(["W/a.png", "W/b.png", "W/n.md"]);
+  });
+
+  it("잠긴 노드의 첨부는 목록에 나오지 않고, 풀면 나온다", async () => {
+    await open({ "W/A.md": LOCKED, "W/A/a.png": "1", "w/a/속/b.png": "1", "W/z.png": "1" });
+    expect(await paths()).toEqual(["W/z.png"]);
+    await v.write("W/A.md", "", (await v.read("W/A.md")).hash);
+    expect(await paths()).toEqual(["W/A/a.png", "W/z.png", "w/a/속/b.png"]);
+  });
+
+  it("찾은 뒤 잠긴 것만 남기고 나머지는 지운다", async () => {
+    await open({ "W/A.md": "", "W/A/a.png": "1", "W/z.png": "1" });
+    const { items } = await v.unusedAttachments();
+    expect(items).toHaveLength(2);
+    await v.write("W/A.md", LOCKED, (await v.read("W/A.md")).hash);
+    expect(await v.deleteUnusedAttachments(items)).toEqual({ deleted: ["W/z.png"], kept: ["W/A/a.png"] });
+    expect(store.files.has("W/A/a.png")).toBe(true);
+  });
+
+  it("지우는 도중에 다른 창이 잠가도 그 뒤의 것은 남긴다", async () => {
+    await open({ "W/A.md": "", "W/A/a.png": "1", "W/b.png": "1", "W/z.png": "1" });
+    const by = new Map((await v.unusedAttachments()).items.map((i) => [i.path, i]));
+    const remove = store.remove.bind(store);
+    store.remove = async (p) => {
+      await remove(p);
+      if (p === "W/b.png") store.touch("W/A.md", LOCKED);
+    };
+    const files = ["W/b.png", "W/A/a.png", "W/z.png"].map((p) => by.get(p)!);
+    expect(await v.deleteUnusedAttachments(files)).toEqual({ deleted: ["W/b.png", "W/z.png"], kept: ["W/A/a.png"] });
+    expect(store.files.has("W/A/a.png")).toBe(true);
   });
 });

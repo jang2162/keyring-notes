@@ -133,3 +133,15 @@ it("볼트마다 따로 둔다: 서버 주소, 기기 폴더, 브라우저 볼�
   ];
   expect(new Set(keys).size).toBe(keys.length);
 });
+
+it("ReadPositions.remap 은 모든 칸의 자리와 마지막 자리를 옮긴다", () => {
+  const p = new ReadPositions(null, "k");
+  p.set("p1", "a.md", { line: 10, ratio: 0.5 });
+  p.set("p2", "a.md", { line: 20, ratio: 0 });
+  p.set("p1", "b.md", { line: 5, ratio: 0 });
+  p.remap("a.md", (a) => ({ ...a, line: a.line + 2 }));
+  expect(p.get("p1", "a.md")).toEqual({ line: 12, ratio: 0.5 });
+  expect(p.get("p2", "a.md")).toEqual({ line: 22, ratio: 0 });
+  expect(p.get("새 칸", "a.md")).toEqual({ line: 22, ratio: 0 });
+  expect(p.get("p1", "b.md")).toEqual({ line: 5, ratio: 0 });
+});

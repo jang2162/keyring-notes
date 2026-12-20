@@ -8,14 +8,25 @@ It is for everyone who writes in Keyring Notes.
 
 - Notes save 1.5 seconds after you stop typing, and when you switch tabs or the window loses focus. Turn autosave off or change the delay in Settings → **Editor**.
 - `Ctrl/Cmd+S` saves right away, as a separate commit.
-- With autosave off, an action that would replace or remove a note's unsaved text does not run. A notice asks you to save that note first. This applies to moving a note up or down, **Sort sub-notes**, **Use as folder**, renaming or deleting a workspace, and deleting a note. The same applies while a save has failed or is in conflict.
+- With autosave off, an action that would replace or remove a note's unsaved text does not run. A notice asks you to save that note first. This applies to moving a note up or down, **Sort sub-notes**, renaming or deleting a workspace, and deleting a note. The same applies while a save has failed or is in conflict.
 - On the server, consecutive autosaves of the same note by the same person are grouped into one commit for 10 minutes. Another commit or a backup in between starts a new commit. Agent writes are never grouped.
 
 ## When someone else changed the note
 
-The note can change elsewhere (another tab, an agent, app sync) before you save. Keyring Notes then merges your changes with theirs against the version you started from. Changes to different parts are combined and saved automatically.
+A note you have open can change elsewhere: in another tab or window, through an agent, or through app sync. If you have no unsaved text, the new content appears by itself, usually within a second. Your cursor, undo history and reading position stay where they were.
 
-Only when the same line was changed differently are you asked to **Save my changes as a copy** or **Load server version**. Autosave pauses until you choose. The same applies when saves made offline are sent after reconnecting.
+- Unsaved text is never replaced. Text you saved offline that has not been sent yet counts as unsaved. The note also waits while you are composing a character, editing a widget or a property, or viewing a past version.
+- If the note was moved, your tab follows it to the new place. If you have unsaved text both in the moved note and in a note already open at the new place, the tab stays and a notice appears. Save or discard one of them first, or save your text as a copy.
+- If the note was deleted, the tab stays open with a notice. You can save the text as a copy. The tab then shows the copy.
+- Deleting, locking, unlocking, **Change icon** and **Use as folder** apply only to the note as it was when you opened the menu or pressed the key. If it changed or moved in the meantime, nothing is done and a notice asks you to try again.
+- In the note you have open, **Change icon** and **Use as folder** are written into the note as if you had typed them. `Ctrl/Cmd+Z` undoes them, and they also work when the note has unsaved text. With autosave off, an icon is saved when you save the note. If the note's properties (YAML) contain an error, the error is shown and nothing is written.
+- Updates arrive while the tab is visible. When you return to a hidden tab, open notes are checked once. With five or more windows visible in one browser, the four most recently connected ones receive updates, and the others catch up when you click them. If nothing arrives, see [Changes from other places do not appear by themselves](../troubleshooting.md#changes-from-other-places-do-not-appear-by-themselves).
+
+If you have unsaved text, Keyring Notes merges when you save. It merges your changes with theirs against the version you started from. Changes to different parts are combined and saved automatically.
+
+If the note at that path was replaced by a different note while you were typing, your text is not merged into it. You choose what to do, as with a conflict.
+
+Otherwise, only when the same line was changed differently are you asked to **Save my changes as a copy** or **Load server version**. Autosave pauses until you choose. **Save my changes as a copy** also keeps what you type while the copy is being saved. **Load server version** asks first, then discards your unsaved text in that note. The same applies when saves made offline are sent after reconnecting.
 
 ## Live Preview
 
@@ -42,7 +53,7 @@ A note opens where you last read it, also after you restart the app. This works 
 - The position is a line of the note, not a distance in pixels. It stays right when the window width or font size changes. If the note got shorter and the line is gone, the note opens at the end.
 - When a note is open in two panes, each pane keeps its own position.
 - A link to a heading or block, or a search result, goes to its own place instead.
-- The position follows the note when you move or rename it in this app. A new note opens at the top.
+- The position follows the note when you move or rename it in this app, and when lines are added or removed above it. A new note opens at the top.
 - Positions of the 300 notes you read most recently are kept on this device, separately for each vault. The note file is unchanged.
 
 ## Edit tables

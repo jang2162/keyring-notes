@@ -72,7 +72,7 @@ describe("정리 점검의 「안 쓰는 첨부」", () => {
     vi.mocked(api.deleteUnusedAttachments).mockResolvedValue({ deleted: ["W/a.png"], kept: [] });
     await press("Delete 2 selected");
     expect(api.deleteUnusedAttachments).toHaveBeenCalledWith([items[0]]);
-    expect(vi.mocked(toast).mock.calls[0][0]).toBe("Deleted 1 attachment · 1 was kept: it is now in use, has changed or could not be deleted");
+    expect(vi.mocked(toast).mock.calls[0][0]).toBe("Deleted 1 attachment · 1 was kept: it is now in use or locked, has changed or could not be deleted");
     expect(rows().map((r) => r[0])).toEqual(["c.png"]);
     expect(onChanged).toHaveBeenCalled();
   });

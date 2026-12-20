@@ -101,7 +101,7 @@ Tool descriptions and error text follow the server's **Agent language** setting 
 | `my_proposals` | Results of the change proposals you submitted |
 | `write_document` / `append_document` | Write / append to the end |
 | `edit_document` | Change parts of an existing note without sending the rest. Needs `write`. See [Edit part of a note](#edit-part-of-a-note) |
-| `move_document` / `delete_document` | Move / delete. Moving updates links to the note in the same commit (turn off with `update_links: false`). Results include `linksUpdated` and `linkCount` |
+| `move_document` / `delete_document` | Move / delete. Moving updates links to the note in the same commit (turn off with `update_links: false`). Results include `linksUpdated`, `linkCount` and `linksLeft` (see [Links left behind](#links-left-behind)) |
 | `batch_write` | Several write, edit, append, delete and move operations in one commit. If any fails, none is applied. Moves update links too (`update_links`) |
 | `issue_token` | Issue a token `<your name>-<name>` with `name` and `rules` (needs `issue`). Returns `{name, token, mcp}` once. See [Issued tokens](#issued-tokens) |
 | `list_issued_tokens` | Your issued tokens, as an array of `{name, rules, createdAt, lastUsed}`. No token values |
@@ -192,8 +192,8 @@ The result has the new `hash` and `changed`, the line ranges that changed (`[{st
 | POST | `/api/append` | `{path, content, baseHash?}` | Append to the end |
 | POST | `/api/edit` | `{path, baseHash, edits: [...]}` | Edit part of a note, as in [Edit part of a note](#edit-part-of-a-note). An edit is `{oldText, newText}` or `{heading, action, content?}`. Needs `write`. 404 if the note is missing → the note, `changed[{startLine, endLine}]` |
 | DELETE | `/api/file` | `{path, baseHash}` | Delete, attachments included. For attachments `baseHash` is the sha256 of the bytes |
-| POST | `/api/move` | `{from, to, baseHash, updateLinks?}` | Move or rename a note or attachment. Links update by default → `linksUpdated` (updated notes), `linkCount` |
-| POST | `/api/move` | `{from, to, node: true, updateLinks?}` | Move or rename a node: `A.md` and everything in `A/` in one commit → `moved[[from, to]]`, `linksUpdated`, `linkCount` |
+| POST | `/api/move` | `{from, to, baseHash, updateLinks?}` | Move or rename a note or attachment. Links update by default → `linksUpdated` (updated notes), `linkCount`, `linksLeft` (see [Links left behind](#links-left-behind)) |
+| POST | `/api/move` | `{from, to, node: true, updateLinks?}` | Move or rename a node: `A.md` and everything in `A/` in one commit → `moved[[from, to]]`, `linksUpdated`, `linkCount`, `linksLeft` |
 | POST | `/api/node/delete` | `{path, files[{path, baseHash}]}` | Delete a node with its children in one commit. 409 if the files differ from the list and hashes the client saw |
 | GET | `/api/node/zip?path=` | | Download a node as a ZIP file: the note, everything under it, and the attachments its notes link to or embed elsewhere in the vault. Entry names are vault paths. Only what you can read is included. 404 for a node you can't see |
 | POST | `/api/batch` | `{message?, operations: [{op, ...}], updateLinks?}` | Batch write. `op` is `write`, `edit` (`edits` as in `/api/edit`), `append`, `delete`, `move` or `put` (`data` in base64; with `baseHash` it replaces an existing attachment). Chained moves (A→B→C) in one batch are combined for link updates. `files` lists only files that changed |
@@ -208,8 +208,8 @@ The result has the new `hash` and `changed`, the line ranges that changed (`[{st
 | GET | `/api/trash/preview?id=&path=` | | A deleted note's content just before the delete. Owner only |
 | GET | `/api/trash/raw?id=&path=` | | A deleted attachment's bytes just before the delete, with the same headers as `/api/raw`. Owner only |
 | POST | `/api/trash/restore` | `{id, paths?}` | Restore one delete in one commit. A taken path gets ` 2` instead of being overwritten → `restored[[from, to]]`, `lost` (attachments that could not be restored). Owner only |
-| GET | `/api/unused-attachments` | `?folder=` | Attachments nothing uses, largest first, owner only → `checkedAt`, `folder`, `items[{path, size, mtime, restorable}]`, `unreadable[{path, reason, code?}]` (files that could not be read, `reason` is `permission`, `trash` or `failed`; if there are any, `items` is empty). `folder` limits what is listed, not where uses are looked for |
-| POST | `/api/unused-attachments/delete` | `{files: [{path, size, mtime, restorable}]}` | Check the listed items again and move the ones still unused to the trash, up to 500 per commit → `deleted`, `kept` (now in use, changed or could not be deleted). Owner only |
+| GET | `/api/unused-attachments` | `?folder=` | Attachments nothing uses, largest first, without those under a locked note, owner only → `checkedAt`, `folder`, `items[{path, size, mtime, restorable}]`, `unreadable[{path, reason, code?}]` (files that could not be read, `reason` is `permission`, `trash` or `failed`; if there are any, `items` is empty). `folder` limits what is listed, not where uses are looked for |
+| POST | `/api/unused-attachments/delete` | `{files: [{path, size, mtime, restorable}]}` | Check the listed items again and move the ones still unused to the trash, up to 500 per commit → `deleted`, `kept` (now in use, locked, changed or could not be deleted). Owner only |
 | GET · POST | `/api/topics` | `{name}` | List topics / create a wiki topic (owner) |
 | POST | `/api/ingest` | `{kind: url\|html\|text, topic, ...}` | Collect a source |
 | POST | `/api/ingest/file?topic=&name=` | file bytes, header `x-keyring-upload: 1` | Collect an uploaded file |
@@ -217,11 +217,22 @@ The result has the new `hash` and `changed`, the line ranges that changed (`[{st
 | GET | `/api/review` · `/api/review/:id` | `?status=pending` | Proposal list / details with diff (owner) |
 | POST | `/api/review/:id/approve` · `/api/review/:id/reject` | `{reason?}` | Approve / reject (owner). Approval checks the agent's current permission again |
 | GET | `/api/sync/manifest` | | File list for sync, `{files: [{path, hash, size}]}`. Owner and devices. Leaves out the server-generated wiki index and log |
+| GET | `/api/events` | | Change feed as Server-Sent Events. `hello` (`{rev}`, the current commit) when connected, `change` (`{revs, paths, all?}`) after commits, `ping` every 25 seconds. With `all: true` the paths are left out, because there were too many or they are not known. Changes that follow each other are sent together. A session can hold four connections. When a fifth opens, the oldest receives `full` and is closed, and it should not reconnect by itself. The connection also closes when the session ends, the password changes or the device is removed. Owner and devices. Agents get 403 `events_owner_only` |
+| POST | `/api/file/state` | `{paths}` (up to 500) | The current hash of each note or attachment → `{files: [{path, hash, movedTo?, locked?}]}`. `hash: null` means the file is gone. `movedTo` is its new path if it was moved through Keyring Notes. `locked` is the note that holds the lock: this one or one above it. Owner and devices |
 | GET | `/api/plugins` · `/plugins/<name>.js` | | Widget plugin list / module (owner login) |
 | GET | `/api/market/index?repo=` | | A marketplace repository's `index.json`, downloaded and checked by the server → `{repo, index, ignored, error?}`. Cached for 5 minutes, failures for 30 seconds. With `&fresh=1` the server skips that cache, but downloads each repository at most once per 10 seconds. Owner and devices |
 | POST | `/api/market/ensure` | `{id, entry: {version, repo, sha256}, sizes?}` | Make the server download one package version into its cache and check every file's sha256 → `{ok: true}`. It does not change the lock. Owner and devices |
 | GET | `/api/market/file?id=&version=&path=&sha256=` | | A cached package file, only when `sha256` matches. Sent as `application/octet-stream` with `content-disposition: attachment` and a sandbox CSP, so the browser never runs it. Owner and devices |
 | GET | `/api/market/status` | | Cache state per locked package → `{<id>: {state: ready\|fetching\|error, version, error?}}`. Entries the server cannot read show as `error` with `market_lock_invalid`. A cached file whose bytes no longer match turns its package to `error` until the server downloads it again. Owner and devices |
+
+### Links left behind
+
+`linksLeft` lists the notes you can read that still link to the old name after a move. A link is left when:
+
+- The new name can't be written there safely, for example a name with `|` or `%%`, or special characters in a locked note.
+- You can't write the note.
+
+Some links are not updated and not listed: `[[note\|alias]]` in a table, wikilinks to names with brackets such as `[[[Done] Plan]]`, reference definitions (`[ref]: note.md`), Markdown links with a title in parentheses or with brackets in their text, and wikilinks in properties other than `sources`. The structure check (`/api/lint`) doesn't report these reliably either, so check them yourself after a move.
 
 ### Errors
 
@@ -234,6 +245,15 @@ The result has the new `hash` and `changed`, the line ranges that changed (`[{st
 | `421` | The request's host name is not accepted (see `KEYRING_PUBLIC_URL` and `KEYRING_ALLOWED_HOSTS`) |
 
 The error body is `{error, code, params, message}`. A `421` response is plain text, not this JSON body. `code` is a language-independent message key (`error.<code>`), `params` are the values to interpolate, and `message` is the text in the server language.
+
+A write to a [locked note](how-to/organize-notes.md#lock-a-note) returns `403` with one of these codes. The error names only the path you asked for, not the note that holds the lock.
+
+| `code` | Meaning |
+| --- | --- |
+| `locked` | The note or file is locked, or the node you move or delete contains a locked note. This also applies to the owner, except for a write that only changes `locked` |
+| `lock_person_only` | An agent's write would add, change or remove the `locked` field |
+
+Writes made by device sync are not refused, because the device already checked the lock.
 
 ## Widget syntax
 
@@ -432,6 +452,7 @@ The search index and the wiki index and log are not included, because the server
 | `vault/keyring-settings.md` | Settings shared by all devices (see [Shared settings file](#shared-settings-file)) |
 | `vault/.history/` | The Git repository (`--git-dir`). The work tree is the vault itself, so no `.git` shows up in other editors |
 | `vault/.keyring/index.db` | SQLite index: body full-text search (FTS5 trigram), tags, links, tasks, frontmatter. Not tracked by Git |
+| `vault/.keyring/tmp/` | New note text while it is being written. The server then swaps it in, so a reader never gets a half-written note. Cleared at startup. Not tracked by Git. Because the file is replaced, its hard links, Finder tags, ACLs, and creation date are not kept |
 | `vault/.keyring-app/` | Desktop and mobile app metadata: change journal (`journal.jsonl`), content snapshots (`objects/`) and sync baseline (`sync.json`) |
 | `config/keyring.json` | File mode 0600. Passwords as scrypt hashes, tokens as sha256 hashes, passkeys as public keys only |
 | `packages/@<scope>/<name>/<version>/` | Downloaded marketplace packages, checked against the lock's sha256 (`KEYRING_PACKAGES_DIR`). A cache: delete it and the server downloads the locked packages again |

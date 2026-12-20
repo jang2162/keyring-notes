@@ -236,7 +236,7 @@ export class ReviewQueue {
   /**
    * 승인: 저장해 둔 연산을 그대로(같은 baseHash로) 적용한다. 그 사이 문서가 바뀌었으면 충돌로 거부된다.
    * 권한은 승인 시점의 설정으로 다시 판정한다(하위 토큰이면 발급자의 지금 규칙에 깎인 정책) — 제안 뒤에 줄었으면 거부되고
-   * 제안은 pending 으로 남아 소유자가 거절할 수 있다
+   * 제안은 pending 으로 남아 소유자가 거절할 수 있다. 제안 뒤에 잠긴 노트도 같다(승인해도 에이전트의 쓰기다)
    */
   async approve(id: string, approver: string): Promise<Proposal> {
     const p = await this.get(id);
@@ -264,7 +264,13 @@ export class ReviewQueue {
       ops,
       { name: p.agent, email: p.agentEmail },
       // 승인해 적용하는 것도 에이전트의 쓰기다 — 승인한 때의 시각을 적는다
-      { message: `${p.message}\n\n${this.vault.text().commit.approved(approver, p.id)}`, guard: opGuard(level), links, edited: editedStamp(new Date()) },
+      {
+        message: `${p.message}\n\n${this.vault.text().commit.approved(approver, p.id)}`,
+        guard: opGuard(level),
+        links,
+        edited: editedStamp(new Date()),
+        lock: "agent",
+      },
     );
     p.status = "approved";
     p.decidedAt = new Date().toISOString();

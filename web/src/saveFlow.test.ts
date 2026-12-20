@@ -205,6 +205,13 @@ describe("대기열에 남은 글을 먼저 보내기(unsentAfterSending)", () =
   });
 });
 
+describe("잠금을 푼 뒤", () => {
+  it("확장자가 대문자인 노드 노트도 그 노드의 글이다", () => {
+    expect(unsavedInNode(["W/글.MD"], "W/글")).toBe("W/글.MD");
+    expect(unsavedInNode(["W/글자.md"], "W/글")).toBeUndefined();
+  });
+});
+
 describe("내보내도 되는지(exportBlocker)", () => {
   const clean: ExportSteps = {
     notes: { dirty: () => [], saving: () => [], flush: async () => true },

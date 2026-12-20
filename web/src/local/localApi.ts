@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, KeyedError, NotFoundError, zipChunks, type LocalVault } from "@keyring-notes/core";
+import { ConflictError, ForbiddenError, isMarkdown, KeyedError, NotFoundError, sha256Hex, zipChunks, type LocalVault } from "@keyring-notes/core";
 import { ApiError, type VaultApi } from "../api";
 import { t } from "../i18n";
 import { bumpRawVersion, swapImageSrc, versioned } from "../rawVersion";
@@ -81,6 +81,19 @@ export function createLocalApi(vault: LocalVault): VaultApi {
     logout: async () => ({ ok: true as const }),
     tree: () => wrap(() => vault.tree()),
     read: (path) => wrap(() => vault.read(path)),
+    fileStates: (paths) =>
+      Promise.all(
+        paths.map(async (path) => {
+          const lock = vault.lockOf(path);
+          const locked = lock === null ? {} : { locked: lock };
+          try {
+            return { path, hash: isMarkdown(path) ? (await vault.read(path)).hash : await sha256Hex(await vault.readBytes(path)), ...locked };
+          } catch (e) {
+            if (e instanceof NotFoundError) return { path, hash: null, ...locked };
+            throw e;
+          }
+        }),
+      ),
     write: (path, content, baseHash) => wrap(() => vault.write(path, content, baseHash)),
     remove: (path, baseHash) => wrap(() => vault.remove(path, baseHash)),
     move: (from, to, baseHash, opts) => wrap(() => vault.move(from, to, baseHash, opts)),

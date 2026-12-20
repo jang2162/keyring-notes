@@ -18,6 +18,7 @@ import { classHighlighter } from "@lezer/highlight";
 import { headingStyle, insertLink, wikilinkSource, wrapSelection } from "./editorCommands";
 import { t } from "./i18n";
 import type { LiveRenderContext } from "./liveBlocks";
+import { bidiLinks } from "./bidiLinks";
 import { codeFont } from "./livePreview";
 import { diffChange } from "./mirror";
 import {
@@ -171,15 +172,19 @@ export interface ActiveCell {
   insert(text: string): void;
   /** 칸 편집기를 닫고 본문 커서를 표 끝(마지막 줄 끝)에 둔다. 그 위치를 돌려준다 */
   exitAfterTable(): number;
+  composing(): boolean;
 }
 
 const plugins = new WeakMap<EditorView, CellPlugin>();
+
+/** 한글 등을 조합하는 중인가(첫 글자가 아직 들어오지 않은 때까지) */
+export const isComposing = (view: EditorView | undefined): boolean => !!view && (view.composing || view.compositionStarted);
 
 /** 이 본문 뷰에 열린 칸 편집기. 없으면 null(Editor.tsx 의 insertText 가 칸으로 보낼지 정한다) */
 export function activeCell(view: EditorView): ActiveCell | null {
   const p = plugins.get(view);
   if (!p?.cell) return null;
-  return { insert: (text) => p.insert(text), exitAfterTable: () => p.exitAfterTable() };
+  return { insert: (text) => p.insert(text), exitAfterTable: () => p.exitAfterTable(), composing: () => isComposing(p.cell?.view) };
 }
 
 interface Open {
@@ -428,6 +433,7 @@ class CellPlugin {
       syntaxHighlighting(classHighlighter),
       autocompletion({ override: [wikilinkSource(() => this.opts.linkCandidates())], icons: false }),
       codeFont(),
+      bidiLinks,
       drawSelection(),
       EditorView.lineWrapping,
       keymap.of([

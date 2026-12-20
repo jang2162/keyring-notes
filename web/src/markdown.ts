@@ -3,10 +3,10 @@ import MarkdownIt from "markdown-it";
 import type { StateBlock, StateCore, StateInline, Token } from "markdown-it";
 import footnote from "markdown-it-footnote";
 import mark from "markdown-it-mark";
-import { frontmatterBlock, LinkIndex, stripComments, type DailyLookup } from "@keyring-notes/core";
+import { frontmatterBlock, LinkIndex, linkParts, stripComments, type DailyLookup } from "@keyring-notes/core";
 import { api, type TreeNode } from "./api";
 import { t } from "./i18n";
-import { safeDecode } from "./safeDecode";
+import { decodedPaths, safeDecode } from "./safeDecode";
 import { headingName, tocEntries, tocLabel, tocPlugin, tocRow, type TocEntry } from "./toc";
 import { isKeyringFence, keyringSlotHtml, markClosedFences } from "./widgets/slot";
 
@@ -284,14 +284,9 @@ md.renderer.rules.image = (tokens, idx, opts, env, self) => {
   const token = tokens[idx];
   const src = String(token.attrGet("src") ?? "");
   if (src && !/^[a-z]+:|^\/\//i.test(src)) {
-    let decoded = src;
-    try {
-      decoded = decodeURI(src);
-    } catch {
-      /* 잘못된 퍼센트 인코딩은 그대로 둔다 */
-    }
-    const rel = vaultRelative(docPath, decoded);
-    token.attrSet("src", api.rawUrl(resolver.resolve(rel, docPath) ?? rel));
+    const rels = decodedPaths(src).map((path) => vaultRelative(docPath, path));
+    const found = rels.map((rel) => resolver.resolve(rel, docPath)).find((path) => path !== null);
+    token.attrSet("src", api.rawUrl(found ?? rels[0]));
   }
   return defaultImage(tokens, idx, opts, env, self);
 };
@@ -592,6 +587,12 @@ export interface RenderOptions extends RenderContext {
   tocSource?: string;
 }
 
+/** 원문을 글자 그대로 보일 HTML. 위키링크마다 방향을 격리한다(LinkText.tsx 와 같다) */
+const linkTextHtml = (s: string) =>
+  linkParts(s)
+    .map((p) => (p.link ? `<bdi dir="ltr">${escapeHtml(p.text)}</bdi>` : escapeHtml(p.text)))
+    .join("");
+
 export function renderMarkdown(content: string, ctx: RenderOptions): Rendered {
   const split = bodyOf(content);
   const frontmatter = ctx.hideFrontmatter ? null : split.frontmatter;
@@ -599,7 +600,7 @@ export function renderMarkdown(content: string, ctx: RenderOptions): Rendered {
   const body = stripComments(split.body);
   let html = "";
   if (frontmatter !== null) {
-    html += `<pre class="frontmatter">${escapeHtml(frontmatter)}</pre>`;
+    html += `<pre class="frontmatter">${linkTextHtml(frontmatter)}</pre>`;
   }
   const lineOffset = (ctx.lineBase ?? 0) + split.lineOffset;
   const env: RenderEnv = { ...ctx, widgets: [], keyringWidgets: [], lineOffset, docId: ctx.docId ?? "d" };

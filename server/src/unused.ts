@@ -16,7 +16,7 @@ import {
 import { BLOB_INDEX, type BlobEntry } from "./blobs.js";
 import type { Author } from "./git.js";
 import { isMarkdown } from "./paths.js";
-import { ConflictError, NotFoundError, type Op, type TreeNode, type Vault } from "./vault.js";
+import { ConflictError, ForbiddenError, NotFoundError, type Op, type TreeNode, type Vault } from "./vault.js";
 import type { Wiki } from "./wiki.js";
 
 /** 한 커밋에 지우는 첨부 수(일괄 쓰기 한도)와 바이트(지울 때와 되살릴 때 모두 메모리에 올린다) */
@@ -124,8 +124,8 @@ export class UnusedCleaner {
         await this.vault.batch(ops, author, { message: this.vault.text().commit.cleanAttachments(ops.length), guard });
       } catch (e) {
         if (e instanceof VaultMoved) continue;
-        // 잠금 밖에서 읽은 뒤 서버 밖에서 바뀌었거나 사라진 파일: 그것만 남기고 다시 한다
-        const bad = e instanceof ConflictError || e instanceof NotFoundError ? e.params.path : undefined;
+        // 쓰기 잠금 밖에서 읽은 뒤 서버 밖에서 바뀌었거나 사라졌거나 노트 잠금이 걸린 파일: 그것만 남기고 다시 한다
+        const bad = e instanceof ConflictError || e instanceof NotFoundError || e instanceof ForbiddenError ? e.params.path : undefined;
         if (typeof bad !== "string" || !left.includes(bad)) throw e;
         left = left.filter((p) => p !== bad);
         continue;
@@ -222,7 +222,7 @@ export class UnusedCleaner {
     return unreadable.sort((a, b) => (a.path < b.path ? -1 : 1));
   }
 
-  /** paths 가운데 안 쓰이고 정리 대상이 되는 것 */
+  /** paths 가운데 안 쓰이고 정리 대상이 되는 것. 잠긴 노드의 것은 지울 수 없으므로 뺀다 */
   private async candidates(judged: Judged, paths: string[], folder: string): Promise<AttachmentStat[]> {
     const now = Date.now();
     const out: AttachmentStat[] = [];
@@ -235,7 +235,8 @@ export class UnusedCleaner {
       if (!isCleanupCandidate({ path: p, size: st.size, mtime: changed }, { folder, now, wiki: this.sources.wiki })) continue;
       out.push({ path: p, size: st.size, mtime: Math.floor(st.mtimeMs) });
     }
-    return out;
+    const locked = await this.vault.lockedAmong(out.map((f) => f.path));
+    return out.filter((f) => !locked.has(f.path));
   }
 
   /**

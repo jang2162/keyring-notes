@@ -102,7 +102,7 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | `my_proposals` | 내가 올린 변경 제안의 처리 결과 |
 | `write_document` / `append_document` | 쓰기 / 끝에 덧붙이기 |
 | `edit_document` | 있는 노트의 일부만 고치기. 나머지는 보내지 않아도 됩니다. `write` 권한이 필요합니다. [노트 일부만 고치기](#노트-일부만-고치기)를 보세요 |
-| `move_document` / `delete_document` | 옮기기 / 지우기. 옮기면 이 노트를 가리키는 링크를 같은 커밋에서 고칩니다(`update_links: false` 로 끔). 결과에 `linksUpdated` 와 `linkCount` 가 붙습니다 |
+| `move_document` / `delete_document` | 옮기기 / 지우기. 옮기면 이 노트를 가리키는 링크를 같은 커밋에서 고칩니다(`update_links: false` 로 끔). 결과에 `linksUpdated`, `linkCount`, `linksLeft`([남은 링크](#남은-링크) 참고)가 붙습니다 |
 | `batch_write` | 쓰기·일부 고치기·덧붙이기·지우기·옮기기 여럿을 한 커밋으로. 하나라도 실패하면 아무것도 반영하지 않습니다. 옮기기는 링크도 고칩니다(`update_links`) |
 | `issue_token` | `name` 과 `rules` 로 토큰 `<내 이름>-<name>` 을 발급(`issue` 필요). `{name, token, mcp}` 를 한 번만 돌려줍니다. [하위 토큰](#하위-토큰)을 보세요 |
 | `list_issued_tokens` | 내가 발급한 하위 토큰. `{name, rules, createdAt, lastUsed}` 의 배열이고 토큰 값은 없습니다 |
@@ -193,8 +193,8 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | POST | `/api/append` | `{path, content, baseHash?}` | 끝에 덧붙이기 |
 | POST | `/api/edit` | `{path, baseHash, edits: [...]}` | 노트 일부만 고치기([노트 일부만 고치기](#노트-일부만-고치기)). 편집은 `{oldText, newText}` 또는 `{heading, action, content?}`. `write` 권한이 필요합니다. 노트가 없으면 404 → 노트, `changed[{startLine, endLine}]` |
 | DELETE | `/api/file` | `{path, baseHash}` | 지우기(첨부 포함). 첨부의 `baseHash` 는 바이트의 sha256 |
-| POST | `/api/move` | `{from, to, baseHash, updateLinks?}` | 노트·첨부 옮기기·이름 바꾸기. 링크는 기본으로 고칩니다 → `linksUpdated`(고친 노트), `linkCount` |
-| POST | `/api/move` | `{from, to, node: true, updateLinks?}` | 노드 옮기기·이름 바꾸기: `A.md` 와 `A/` 안 전체를 한 커밋으로 → `moved[[from, to]]`, `linksUpdated`, `linkCount` |
+| POST | `/api/move` | `{from, to, baseHash, updateLinks?}` | 노트·첨부 옮기기·이름 바꾸기. 링크는 기본으로 고칩니다 → `linksUpdated`(고친 노트), `linkCount`, `linksLeft`([남은 링크](#남은-링크) 참고) |
+| POST | `/api/move` | `{from, to, node: true, updateLinks?}` | 노드 옮기기·이름 바꾸기: `A.md` 와 `A/` 안 전체를 한 커밋으로 → `moved[[from, to]]`, `linksUpdated`, `linkCount`, `linksLeft` |
 | POST | `/api/node/delete` | `{path, files[{path, baseHash}]}` | 노드를 하위째 한 커밋으로 지우기. 클라이언트가 본 파일 목록·해시와 다르면 409 |
 | GET | `/api/node/zip?path=` | | 노드를 ZIP 파일로 받기: 노트와 그 아래 전체, 그리고 그 노트들이 링크하거나 임베드한 볼트 다른 곳의 첨부. 파일 이름은 볼트 경로입니다. 읽을 수 있는 것만 들어갑니다. 볼 수 없는 노드면 404 |
 | POST | `/api/batch` | `{message?, operations: [{op, ...}], updateLinks?}` | 일괄 쓰기. `op` 는 `write`, `edit`(`edits` 는 `/api/edit` 와 같음), `append`, `delete`, `move`, `put`(`data` 는 base64, `baseHash` 를 주면 있는 첨부의 내용 교체). 같은 일괄 쓰기의 연쇄 이동(A→B→C)은 합쳐서 링크를 고칩니다. `files` 에는 실제로 바뀐 파일만 |
@@ -209,8 +209,8 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | GET | `/api/trash/preview?id=&path=` | | 지운 노트의 지우기 직전 내용(소유자만) |
 | GET | `/api/trash/raw?id=&path=` | | 지운 첨부의 지우기 직전 바이트. 머리는 `/api/raw` 와 같습니다(소유자만) |
 | POST | `/api/trash/restore` | `{id, paths?}` | 한 번의 삭제를 한 커밋으로 되살리기. 자리에 파일이 있으면 덮어쓰지 않고 ` 2` 를 붙임 → `restored[[from, to]]`, `lost`(되살리지 못한 첨부 수). 소유자만 |
-| GET | `/api/unused-attachments` | `?folder=` | 어디에서도 쓰지 않는 첨부를 큰 것부터(소유자만) → `checkedAt`, `folder`, `items[{path, size, mtime, restorable}]`, `unreadable[{path, reason, code?}]`(읽지 못한 파일. `reason` 은 `permission`·`trash`·`failed`. 하나라도 있으면 `items` 는 비어 있음). `folder` 는 보일 범위만 줄이고, 쓰는지는 볼트 전체에서 봄 |
-| POST | `/api/unused-attachments/delete` | `{files: [{path, size, mtime, restorable}]}` | 받은 항목을 다시 판정해 여전히 안 쓰는 것만 휴지통으로. 한 커밋에 500개까지 → `deleted`, `kept`(그사이 쓰이게 됐거나 바뀌었거나 지우지 못한 것). 소유자만 |
+| GET | `/api/unused-attachments` | `?folder=` | 어디에서도 쓰지 않는 첨부를 큰 것부터, 잠긴 노트 아래의 것은 빼고(소유자만) → `checkedAt`, `folder`, `items[{path, size, mtime, restorable}]`, `unreadable[{path, reason, code?}]`(읽지 못한 파일. `reason` 은 `permission`·`trash`·`failed`. 하나라도 있으면 `items` 는 비어 있음). `folder` 는 보일 범위만 줄이고, 쓰는지는 볼트 전체에서 봄 |
+| POST | `/api/unused-attachments/delete` | `{files: [{path, size, mtime, restorable}]}` | 받은 항목을 다시 판정해 여전히 안 쓰는 것만 휴지통으로. 한 커밋에 500개까지 → `deleted`, `kept`(그사이 쓰이게 됐거나 잠겼거나 바뀌었거나 지우지 못한 것). 소유자만 |
 | GET · POST | `/api/topics` | `{name}` | 토픽 목록 / 위키 토픽 만들기(소유자) |
 | POST | `/api/ingest` | `{kind: url\|html\|text, topic, ...}` | 원본 수집 |
 | POST | `/api/ingest/file?topic=&name=` | 파일 바이트, 헤더 `x-keyring-upload: 1` | 올린 파일 수집 |
@@ -218,11 +218,22 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | GET | `/api/review` · `/api/review/:id` | `?status=pending` | 제안 목록 / diff 포함 상세(소유자) |
 | POST | `/api/review/:id/approve` · `/api/review/:id/reject` | `{reason?}` | 승인 / 거절(소유자). 승인할 때 에이전트의 지금 권한으로 다시 확인합니다 |
 | GET | `/api/sync/manifest` | | 동기화용 파일 목록 `{files: [{path, hash, size}]}`. 소유자와 기기. 서버가 만드는 위키 index·log 는 뺍니다 |
+| GET | `/api/events` | | 변경 알림(Server-Sent Events). 이어지면 `hello`(`{rev}`, 지금 커밋), 커밋 뒤에 `change`(`{revs, paths, all?}`), 25초마다 `ping` 을 보냅니다. `all: true` 면 경로가 너무 많거나 알 수 없어 싣지 않은 것입니다. 이어진 변경은 모아서 보냅니다. 한 세션은 연결을 네 개까지 가집니다. 다섯째가 이어지면 가장 오래된 연결에 `full` 을 보내고 닫으며, 그 연결은 스스로 다시 잇지 않아야 합니다. 세션이 끝나거나 비밀번호를 바꾸거나 기기를 끊어도 연결을 닫습니다. 소유자와 기기. 에이전트는 403 `events_owner_only` |
+| POST | `/api/file/state` | `{paths}`(500개까지) | 노트나 첨부마다 지금 해시 → `{files: [{path, hash, movedTo?, locked?}]}`. `hash: null` 은 파일이 없다는 뜻입니다. Keyring Notes 에서 옮긴 파일이면 `movedTo` 가 새 경로입니다. `locked` 는 잠근 노트입니다(이 노트나 상위 노트). 소유자와 기기 |
 | GET | `/api/plugins` · `/plugins/<이름>.js` | | 위젯 플러그인 목록 / 모듈(소유자 로그인) |
 | GET | `/api/market/index?repo=` | | 서버가 받아 검사한 마켓 저장소의 `index.json` → `{repo, index, ignored, error?}`. 5분 동안 캐시하고, 실패는 30초 동안 다시 묻지 않습니다. `&fresh=1` 을 붙이면 그 캐시를 건너뛰되 저장소마다 10초에 한 번까지만 새로 받습니다. 소유자와 기기 |
 | POST | `/api/market/ensure` | `{id, entry: {version, repo, sha256}, sizes?}` | 패키지 판 하나를 서버 캐시에 받게 하고 파일마다 sha256 을 확인합니다 → `{ok: true}`. 잠금은 바꾸지 않습니다. 소유자와 기기 |
 | GET | `/api/market/file?id=&version=&path=&sha256=` | | 캐시의 패키지 파일. `sha256` 이 맞을 때만 줍니다. 브라우저가 실행하지 않게 `application/octet-stream`, `content-disposition: attachment`, sandbox CSP 로 보냅니다. 소유자와 기기 |
 | GET | `/api/market/status` | | 잠금의 패키지별 캐시 상태 → `{<id>: {state: ready\|fetching\|error, version, error?}}`. 서버가 읽지 못한 항목은 `market_lock_invalid` 인 `error` 로 보입니다. 캐시 파일의 바이트가 맞지 않으면 다시 받을 때까지 그 패키지가 `error` 입니다. 소유자와 기기 |
+
+### 남은 링크
+
+`linksLeft` 는 옮긴 뒤에도 옛 이름의 링크가 남은 노트 가운데 읽을 수 있는 것입니다. 이럴 때 남습니다.
+
+- 새 이름을 그 자리에 안전하게 적을 수 없을 때. 이름에 `|` 나 `%%` 가 있거나, 잠긴 노트인데 이름에 특수 글자가 있을 때가 그렇습니다.
+- 그 노트에 쓸 권한이 없을 때.
+
+고치지도 않고 여기에 나오지도 않는 링크가 있습니다. 표 안의 `[[노트\|별칭]]`, `[[[완료] 계획]]` 처럼 이름에 대괄호가 든 위키링크, 참조 정의(`[ref]: 노트.md`), 제목을 괄호로 적었거나 글에 대괄호가 든 마크다운 링크, `sources` 말고 다른 속성에 적은 위키링크입니다. 정리 점검(`/api/lint`)도 이런 링크는 제대로 찾지 못하니, 옮긴 뒤에 직접 확인하세요.
 
 ### 오류
 
@@ -235,6 +246,15 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | `421` | 받지 않는 호스트 이름으로 온 요청(`KEYRING_PUBLIC_URL`, `KEYRING_ALLOWED_HOSTS` 참고) |
 
 오류 본문은 `{error, code, params, message}` 입니다. `421` 응답은 이 JSON 이 아니라 평문입니다. `code` 는 언어와 상관없는 메시지 키(`error.<code>`), `params` 는 끼워 넣을 값, `message` 는 서버 언어의 글입니다.
+
+[잠긴 노트](how-to/organize-notes.md#노트-잠그기)에 쓰면 `403` 과 다음 코드 중 하나를 돌려줍니다. 오류에는 요청한 경로만 있고, 잠근 노트의 이름은 없습니다.
+
+| `code` | 뜻 |
+| --- | --- |
+| `locked` | 노트나 파일이 잠겼거나, 옮기거나 지우려는 노드 아래에 잠긴 노트가 있습니다. 소유자도 같습니다. `locked` 만 바꾸는 쓰기는 됩니다 |
+| `lock_person_only` | 에이전트의 쓰기가 `locked` 필드를 더하거나 바꾸거나 지웁니다 |
+
+기기 동기화로 온 쓰기는 거부하지 않습니다. 기기가 이미 잠금을 확인했습니다.
 
 ## 위젯 문법
 
@@ -433,6 +453,7 @@ marketplace:
 | `vault/keyring-settings.md` | 모든 기기 공통 설정([공통 설정 파일](#공통-설정-파일) 참고) |
 | `vault/.history/` | Git 저장소(`--git-dir`). 작업 트리가 볼트 자체라서 다른 편집기에서 `.git` 이 보이지 않습니다 |
 | `vault/.keyring/index.db` | SQLite 인덱스: 본문 전체 텍스트 검색(FTS5 trigram), 태그, 링크, 할 일, 프런트매터. Git 이 추적하지 않습니다 |
+| `vault/.keyring/tmp/` | 쓰는 중인 노트의 새 글. 다 쓴 뒤 원래 파일과 바꿔 끼우므로, 읽는 쪽이 반만 쓴 노트를 받지 않습니다. 서버가 켜질 때 비웁니다. Git 이 추적하지 않습니다. 파일을 바꿔 끼우는 것이라 하드 링크, Finder 태그, ACL, 만든 날짜는 이어지지 않습니다 |
 | `vault/.keyring-app/` | 데스크톱·모바일 앱 메타데이터: 변경 기록(`journal.jsonl`), 내용 스냅샷(`objects/`), 동기화 기준점(`sync.json`) |
 | `config/keyring.json` | 파일 권한 0600. 비밀번호는 scrypt 해시, 토큰은 sha256 해시, 패스키는 공개 키만 |
 | `packages/@<scope>/<name>/<version>/` | 받은 마켓 패키지. 잠금의 sha256 과 대조한 것입니다(`KEYRING_PACKAGES_DIR`). 캐시라서 지우면 서버가 잠금에 있는 패키지를 다시 받습니다 |

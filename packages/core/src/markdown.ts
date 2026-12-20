@@ -2,6 +2,7 @@ import { parse as parseYaml } from "yaml";
 import { PathError } from "./errors.js";
 import { dailyLinkDate, dailyNotesOn, type DailyLookup } from "./daily.js";
 import { widgetFileRefs } from "./keyringWidget.js";
+import { hasRtl, linkParts } from "./bidi.js";
 import { wikilinkLabels, wikilinkMatches } from "./linkScan.js";
 
 export interface Heading {
@@ -374,23 +375,30 @@ export function commentSpans(line: string, state: CommentState): [number, number
   const spans: [number, number][] = [];
   let start = 0;
   let pos = 0;
+  // 앞서 찾은 자리가 아직 앞에 있으면 다시 찾지 않는다 — 주석마다 줄 끝까지 백틱을 찾으면 긴 한 줄에서 길이의 제곱이 된다
+  const from = (known: number, mark: string) => {
+    if (known >= pos) return known;
+    const at = line.indexOf(mark, pos);
+    return at < 0 ? Infinity : at;
+  };
+  let tick = -1;
+  let pct = -1;
   while (pos < line.length) {
+    pct = from(pct, "%%");
+    if (pct === Infinity) break;
     if (state.inComment) {
-      const end = line.indexOf("%%", pos);
-      if (end < 0) break;
       state.inComment = false;
-      pos = end + 2;
+      pos = pct + 2;
       spans.push([start, pos]);
       continue;
     }
-    const tick = line.indexOf("`", pos);
-    const pct = line.indexOf("%%", pos);
-    if (pct < 0) break;
-    if (tick >= 0 && tick < pct) {
+    tick = from(tick, "`");
+    if (tick < pct) {
       // 인라인 코드: 같은 길이의 백틱까지 그대로
-      const run = /^`+/.exec(line.slice(tick))![0];
-      const close = line.indexOf(run, tick + run.length);
-      pos = close < 0 ? tick + run.length : close + run.length;
+      let open = tick;
+      while (line[open] === "`") open++;
+      const close = line.indexOf(line.slice(tick, open), open);
+      pos = close < 0 ? open : close + open - tick;
       continue;
     }
     state.inComment = true;
@@ -581,6 +589,8 @@ export interface Analysis {
   title: string;
   /** 한 줄 요약: 프런트매터 summary/description, 없으면 본문 첫 문단. */
   summary: string;
+  /** summary 에서 위키링크였던 자리 [처음, 다음](summaryOf). 화면이 방향을 격리해 그린다 */
+  summaryLinks?: [number, number][];
   frontmatter: Record<string, unknown> | null;
   tags: string[];
   links: string[];
@@ -607,6 +617,31 @@ function collectTags(fm: Record<string, unknown> | null, bodyLines: string[], fe
   });
   out.delete("");
   return [...out].sort();
+}
+
+/** 요약: 링크는 글만, 강조 기호는 빼고, 120자까지. summaryLinks 는 오른쪽에서 왼쪽으로 쓰는 글자가 든 요약에만 있다(linkParts 와 같은 까닭) */
+function summaryOf(raw: string): Pick<Analysis, "summary" | "summaryLinks"> {
+  let summary = "";
+  const links: [number, number][] = [];
+  const add = (part: string, link: boolean) => {
+    const from = summary.length;
+    summary += part.replace(/[*_`]/g, "");
+    if (link && summary.length > from) links.push([from, summary.length]);
+  };
+  const rtl = hasRtl(raw);
+  // 글로 풀리지 않고 남는 링크(`[[그림[1].png]]`)도 링크로 센다
+  for (const p of wikilinkLabels(raw))
+    if (p.link || !rtl) add(p.text, p.link);
+    else for (const q of linkParts(p.text)) add(q.text, !!q.link);
+  const chars = [...summary];
+  let end = summary.length;
+  if (chars.length > 120) {
+    const cut = chars.slice(0, 119).join("");
+    end = cut.length;
+    summary = cut + "…";
+  }
+  const kept = links.filter(([from]) => from < end).map(([from, to]): [number, number] => [from, Math.min(to, end)]);
+  return { summary, ...(rtl && kept.length ? { summaryLinks: kept } : {}) };
 }
 
 /** 인덱스에 넣을 문서 정보를 한 번에 뽑는다. */
@@ -649,11 +684,9 @@ export function analyze(relPath: string, content: string): Analysis {
       break;
     }
   }
-  summary = wikilinkLabels(summary).replace(/[*_`]/g, "");
-  if ([...summary].length > 120) summary = [...summary].slice(0, 119).join("") + "…";
   return {
     title: fmTitle || h1 || fileName,
-    summary,
+    ...summaryOf(summary),
     sources: sourceTargets(fm.data),
     frontmatter: fm.data,
     tags: collectTags(fm.data, bodyLines, fenced),

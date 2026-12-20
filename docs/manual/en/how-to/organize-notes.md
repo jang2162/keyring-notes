@@ -55,7 +55,26 @@ Some notes only hold other notes. Right-click such a note in the tree, or open t
 - The note shows a folder icon. An icon you picked for the note takes its place.
 - Search, the command palette, links and the path above a note still open it.
 
-The choice is saved in the note (the `folder` field), so every device that uses the vault shows the same thing. Turning it on for a folder without a note creates the note.
+The choice is saved in the note (the `folder` field), so every device that uses the vault shows the same thing. Turning it on or off saves the note right away, even with autosave off. Unsaved text in the note you have open is saved with it. Turning it on for a folder without a note creates the note.
+
+## Lock a note
+
+Lock a note to keep agents, and yourself, from changing it by accident. Right-click it in the tree, or open it and click **Note menu** (⋯) above it, and choose **Lock**. The tree shows a lock next to its name.
+
+- The lock covers the note and everything under it: child notes and the files in its folder. Files in the workspace's attachments folder are not covered. To cover those too, lock the whole workspace: turn on **All workspaces** and right-click the workspace in the tree.
+- You can't edit, rename, move or delete anything that is locked, check off its tasks, or add notes or files there. You also can't move or delete a note that has a locked note under it.
+- You can still read, search, copy, duplicate and pin locked notes, and view their history.
+- To unlock, click **Unlock** in the bar above the note, or choose **Unlock** in the menus. If a note above holds the lock, the bar names it and unlocks that one.
+- If the note changes or moves while the menu is open, it is neither locked nor unlocked, and a notice tells you. Open the menu again and retry.
+- Agents can't lock or unlock. Their writes to a locked note are refused, whatever their permission.
+- If a note you have open is locked or unlocked elsewhere, the bar appears or disappears by itself, usually within a second. If you were typing, your text stays in the editor. Unlock the note to save it, or click **Save my changes as a copy**.
+- When another note is renamed or moved, links to it are still updated inside locked notes. If the new name has characters other than letters, numbers, emoji, spaces, `/ . _ - ,` and matching `( )`, a wikilink or source in a locked note keeps the old name, and a notice names the note.
+- Restoring a backup also replaces locked notes.
+
+The lock is saved in the note (the `locked` field), so it applies on every device that uses the vault. Locking a folder without a note creates the note.
+
+> [!WARNING]
+> The lock works inside Keyring Notes. It can't stop another editor or program from changing the files directly, and it doesn't encrypt or hide anything.
 
 ## Sort child notes
 
@@ -92,12 +111,13 @@ Usually only the moved note changes, so two devices can reorder different notes 
 
 ### Fields the app writes
 
-The app keeps the sort and **Use as folder** in these frontmatter fields. The Properties tab hides them.
+The app keeps the sort, **Use as folder** and **Lock** in these frontmatter fields. The Properties tab hides them.
 
 - `edited`: when the note last changed through Keyring Notes, in UTC. The app writes it when it saves, renames or moves a note, and when an agent writes through MCP or the REST API. Changes made in another editor don't update it.
 - `sort`: how the note sorts its child notes: `modified`, `viewed` or `custom`, or `name-desc`, `modified-asc` or `viewed-asc` for the reverse direction. Choosing **Name** ascending removes the field. Inside the daily folder, which shows newest first by default, it writes `name` instead.
 - `rank`: the note's place in its parent's custom order.
 - `folder`: `true` when the note is used as a folder (see [Use a note as a folder](#use-a-note-as-a-folder)). Turning it off removes the field.
+- `locked`: `true` when the note is locked (see [Lock a note](#lock-a-note)). Unlocking removes the field. If you type it by hand, `yes`, `on`, `y` and `1` also lock the note.
 
 A note without `edited` sorts by its file time. In the desktop and mobile app, that time can differ between devices until the note changes in the app.
 
@@ -126,7 +146,11 @@ When you move or rename a note, links pointing to it are updated in the same com
 
 `#heading`, `#^block` and `|alias` are kept. Links that used the full path keep the full path; links that used only the name get the shortest name that still resolves. Code blocks and inline code are left untouched. The moved note can become a shallower note with the same name and would then capture other links. Those links are rewritten to keep their original targets.
 
+Only the link target changes. If the new name has characters that would change the text around a link, such as `]]`, `|` or `%%`, that link keeps the old name and no longer works. The notice names the notes that still have such links and stays until you close it. Markdown links percent-encode such characters, so they keep working in most cases.
+
 When an agent moves a note, only paths the agent can see are used, and only notes it can write are updated. Links are written with full paths.
+
+A delete removes only what was there when the app asked you to confirm. If a note or an attachment in it changes or moves before you confirm, nothing is deleted and a notice tells you. Look at the note and delete again.
 
 ## Undo a delete or move
 
@@ -199,10 +223,11 @@ A file counts as used when its name appears anywhere in a note, in a text file s
 
 - A file that only an older version of a note used is listed.
 - Files added or changed in the last 24 hours are left out, because unsaved text on another device may use them. So are wiki sources under `raw/`.
+- Files under a [locked note](#lock-a-note) are left out, because they can't be deleted. Unlock the note to list them.
 - In the desktop and mobile app, a file copied into the vault folder while the app was closed is judged by its own modified time. An old file copied in that way can be listed right away. It is not selected at first.
 - Unsaved text in another window or on another device is not seen. Save it first.
 - **Can't be restored** marks a file whose content is not in history. These are not selected at first. In the desktop and mobile app this is every attachment, because the app does not keep attachment content in its history.
-- Files are checked again just before they are deleted. Any that are now in use or have changed are kept, and a notice says how many.
+- Files are checked again just before they are deleted. Any that are now in use, locked or changed are kept, and a notice says how many.
 - If a file can't be read, nothing is listed, because what it uses is unknown. The file's name and the reason are shown. Make the file readable or move it out of the vault, then select **Find** again.
 
 Agents can't clean up attachments.

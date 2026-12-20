@@ -1,14 +1,18 @@
 import { createHash } from "node:crypto";
 import { serverText } from "./lang.js";
 import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
-import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir } from "node:fs/promises";
 import path from "node:path";
 import {
   applyDocEdits,
+  assertUnlocked,
   chainMoves,
   dailyLookup,
+  lockedBy,
+  noteLocked,
   parseVaultSettings,
   rewriteLinks,
+  sameLock,
   shiftForStamp,
   stampEdited,
   vaultLanguage,
@@ -19,14 +23,18 @@ import {
   type DailyLookup,
   type DocEdit,
   type LineRange,
+  type LockRole,
+  type LockStep,
   type VaultLang,
   type VaultSettings,
   type VaultText,
   type ZipSource,
 } from "@keyring-notes/core";
 import { foldPath } from "./access.js";
+import type { VaultChange } from "./events.js";
 import { GitHistory, moveTrailer, SYSTEM_AUTHOR, type Author, type CommitInfo } from "./git.js";
 import { isHiddenSegment, isMarkdown, normalizeVaultPath, PathError, resolveInVault } from "./paths.js";
+import { clearTmp, replaceFile } from "./replaceFile.js";
 
 export interface TreeNode {
   name: string;
@@ -38,6 +46,7 @@ export interface TreeNode {
   sort?: ChildSort;
   rank?: string;
   folder?: true;
+  locked?: true;
   /** 수정 시각(ms): 프런트매터 edited, 없으면 색인의 파일 시각 */
   edited?: number;
 }
@@ -126,6 +135,8 @@ export interface BatchResult {
   /** 이동 때 링크를 고친 문서(이동한 문서 자신 포함)와 고친 링크 수 */
   linksUpdated: string[];
   linkCount: number;
+  /** 새 이름을 안전하게 적을 수 없거나 고칠 권한이 없어 옛 이름의 링크가 남은 노트(읽을 수 없는 노트는 넣지 않는다) */
+  linksLeft: string[];
   /** dryRun일 때: 실제로 바뀔 파일별 전후 내용 */
   preview?: FilePreview[];
 }
@@ -149,6 +160,16 @@ interface Slot {
  */
 export type Listings = Map<string, string[] | null>;
 
+/** 잠금 판정 한 번(묶음 하나) 동안 기억하는 것 */
+interface LockCache {
+  listings: Listings;
+  /** 폴더(절대 경로) → 접은 이름 → 실제 이름들. 파일마다 폴더의 모든 이름을 다시 접으면 한 폴더의 파일 수의 제곱이 된다 */
+  folded: Map<string, Map<string, string[]>>;
+  /** 노트 → 스스로 잠겼는지 */
+  seen: Map<string, boolean>;
+}
+const lockCache = (listings: Listings = new Map()): LockCache => ({ listings, folded: new Map(), seen: new Map() });
+
 /** 자동 저장을 한 커밋으로 묶는 최대 시간(묶음의 첫 저장부터) */
 export const COALESCE_WINDOW_MS = 10 * 60 * 1000;
 
@@ -169,6 +190,7 @@ export class Vault {
   private queue: Promise<unknown> = Promise.resolve();
   private realRoot = "";
   private listeners: ((paths: string[]) => Promise<void> | void)[] = [];
+  private watchers: ((change: VaultChange) => void)[] = [];
   /**
    * 커밋 직전에 부른다(첨부를 S3에 올리고 이력에서 빼는 등). 바뀐 경로(볼트 전체면 undefined)를 받아
    * 실제로 git에 넣을 경로를 돌려준다.
@@ -279,6 +301,7 @@ export class Vault {
   async init(): Promise<void> {
     await mkdir(this.root, { recursive: true });
     this.realRoot = await realpath(this.root);
+    await clearTmp(this.root);
     await this.git.init();
     await this.exclusive(() => this.commitChanges(this.text().commit.outside, SYSTEM_AUTHOR));
   }
@@ -313,7 +336,23 @@ export class Vault {
   absorbOutsideChanges(): Promise<string | null> {
     // 백업 직전에도 부른다: 백업에 들어간 커밋은 이후 자동 저장이 고쳐 쓰지 않게 묶음을 끊는다
     this.amendable = null;
-    return this.exclusive(() => this.commitChanges(this.text().commit.outside, SYSTEM_AUTHOR));
+    return this.exclusive(async () => {
+      const rev = await this.commitChanges(this.text().commit.outside, SYSTEM_AUTHOR);
+      if (rev && this.watchers.length > 0) this.announce({ rev, paths: await this.git.pathsOf(rev).catch(() => null) });
+      return rev;
+    });
+  }
+
+  /**
+   * 볼트가 바뀐 것을 열린 화면에 알릴 때 듣는다(events.ts). onChange 의 일(인덱스·위키)이 끝난 뒤에 부른다.
+   * 서버 밖 변경도 서버가 커밋하는 때에 알린다 — onChange 는 이 서버의 쓰기만 듣는다
+   */
+  onAnnounce(fn: (change: VaultChange) => void): void {
+    this.watchers.push(fn);
+  }
+
+  announce(change: VaultChange): void {
+    for (const fn of this.watchers) fn(change);
   }
 
   /** 그 경로들의 지금 디스크 내용만 커밋한다. 서버 밖에서 넣은 파일은 이력에 없어 그대로 지우면 되살릴 수 없고 커밋도 실패한다 */
@@ -504,13 +543,117 @@ export class Vault {
   }
 
   /**
+   * 이 경로의 쓰기를 막을 수 있는 잠긴 노트(디스크의 지금 내용): 상위 노드의 노트와 그 노트 자신, below 면 그 노드 아래의 노트도.
+   * 상위는 대소문자·정규화만 다른 이름을 모두 따라간다 — 폴더와 노드 노트의 철자가 서로 다를 수 있다.
+   * 색인을 쓰지 않고 파일을 읽는다: 서버 밖에서 방금 잠근 노트를 색인은 모른다
+   */
+  private async lockedAround(rel: string, below: boolean, { listings, folded, seen }: LockCache): Promise<string[]> {
+    const out = new Set<string>();
+    const check = async (note: string) => {
+      let on = seen.get(note);
+      if (on === undefined) {
+        const buf = await this.readBuffer(path.join(this.root, note));
+        seen.set(note, (on = buf !== null && noteLocked(note, buf.toString("utf8"))));
+      }
+      if (on) out.add(note);
+    };
+    const named = async (dir: string, name: string): Promise<string[]> => {
+      const abs = path.join(this.root, dir);
+      let table = folded.get(abs);
+      if (!table) {
+        let names = listings.get(abs);
+        if (names === undefined) listings.set(abs, (names = await readdir(abs).catch(() => null)));
+        table = new Map();
+        for (const n of names ?? []) {
+          const key = foldPath(n);
+          const same = table.get(key);
+          if (same) same.push(n);
+          else table.set(key, [n]);
+        }
+        folded.set(abs, table);
+      }
+      return (table.get(name) ?? []).map((n) => (dir ? `${dir}/${n}` : n));
+    };
+    const segs = foldPath(rel).split("/");
+    let dirs = [""];
+    for (const [i, seg] of segs.entries()) {
+      const next: string[] = [];
+      for (const dir of dirs) {
+        for (const note of await named(dir, i < segs.length - 1 ? `${seg}.md` : seg)) if (isMarkdown(note)) await check(note);
+        next.push(...(await named(dir, seg)));
+      }
+      dirs = next;
+    }
+    if (below && isMarkdown(rel)) {
+      const node = rel.slice(0, -3);
+      const walk = async (dir: string) => {
+        for (const e of await readdir(path.join(this.root, dir), { withFileTypes: true }).catch(() => [])) {
+          if (isHiddenSegment(e.name)) continue;
+          const child = `${dir}/${e.name}`;
+          // 심볼릭 링크는 따라가지 않는다(tree 와 같다)
+          if (e.isDirectory()) await walk(child);
+          else if (e.isFile() && isMarkdown(e.name)) await check(child);
+        }
+      };
+      await walk(node);
+    }
+    return [...out];
+  }
+
+  /**
+   * 잠긴 노트를 바꾸는 연산이면 거부한다(core assertUnlocked). 판정은 이 묶음이 시작되기 전의 디스크로 한다.
+   * 경로가 볼트 안의 다른 파일을 가리키는 심볼릭 링크를 지나면 실제 파일의 잠금도 본다
+   */
+  private async checkLock(step: LockStep, role: LockRole, cache: LockCache): Promise<void> {
+    if (role === "device") return;
+    assertUnlocked(step, await this.lockedAround(step.path, step.leaves === true, cache), role);
+    // 아직 없는 파일이면 있는 가장 가까운 상위까지 실제 경로를 따라간다
+    let real: string | null = null;
+    for (let at = step.path, rest = ""; real === null && at !== "."; rest = path.posix.join(path.posix.basename(at), rest), at = path.posix.dirname(at)) {
+      real = await realpath(path.join(this.root, at)).then(
+        (r) => path.join(r, rest),
+        () => null,
+      );
+    }
+    const target = real === null ? step.path : path.relative(this.realRoot, real).split(path.sep).join("/");
+    if (foldPath(target) === foldPath(step.path)) return;
+    if ((await this.lockedAround(target, false, cache)).length) throw new ForbiddenError("locked", { path: step.path });
+  }
+
+  /** 그 가운데 잠겨서 지울 수 없는 경로. batch 와 같은 판정을 지금 디스크로 한다 */
+  async lockedAmong(paths: string[]): Promise<Set<string>> {
+    const cache = lockCache();
+    const out = new Set<string>();
+    for (const p of paths) {
+      try {
+        await this.checkLock({ path: p, leaves: true }, "agent", cache);
+      } catch (e) {
+        if (!(e instanceof ForbiddenError)) throw e;
+        out.add(p);
+      }
+    }
+    return out;
+  }
+
+  /**
    * 여러 연산을 하나의 커밋으로 적용한다. 하나라도 실패하면(충돌, 권한, 파일 오류, 커밋 오류)
    * 아무것도 바뀌지 않는다. 연산은 앞 연산의 결과 위에서 차례로 검사된다.
+   * lock: 누구의 쓰기인가(잠긴 노트의 판정, checkLock). 주지 않으면 가장 엄한 에이전트로 본다.
+   * nodes: 통째로 옮기거나 지우는 노드(노트가 없거나 부르는 이에게 보이지 않는 하위가 잠겨 있어도 거부하게)
    */
   async batch(
     ops: Op[],
     author: Author,
-    opts: { message?: string; guard?: Guard; dryRun?: boolean; links?: LinkUpdateOptions; coalesce?: boolean; edited?: string } = {},
+    opts: {
+      message?: string;
+      guard?: Guard;
+      dryRun?: boolean;
+      links?: LinkUpdateOptions;
+      coalesce?: boolean;
+      edited?: string;
+      lock?: LockRole;
+      nodes?: string[];
+    } = {},
   ): Promise<BatchResult> {
     if (ops.length === 0) throw new PathError("ops_empty");
     // 편집은 하나하나 문서를 다시 훑으므로 연산 하나가 아니라 편집 수로 센다
@@ -576,6 +719,10 @@ export class Vault {
       // 1) 계획: 가상의 상태 위에서 모든 연산을 검사한다. 디스크는 아직 그대로다.
       // 연산마다 종류와 커밋 메시지 줄(볼트 언어). 자동 저장 묶기는 종류로 판단한다(메시지 글로 판단하지 않는다)
       const T = this.text().commit;
+      const locks = lockCache(listings);
+      const lock = (step: LockStep) => this.checkLock(step, opts.lock ?? "agent", locks);
+      const textOf = (s: Slot, after: string) => ({ original: s.original?.toString("utf8") ?? null, before: s.content, after });
+      for (const node of opts.nodes ?? []) await lock({ path: `${node}.md`, leaves: true });
       const verbs: { kind: "create" | "modify" | "append" | "delete" | "move" | "attach"; text: string }[] = [];
       const moveList: [string, string][] = [];
       for (const op of ops) {
@@ -587,6 +734,8 @@ export class Vault {
           if (a.hash === null) throw new NotFoundError(isMarkdown(from) ? "doc_missing" : "file_missing", { path: from });
           guard("delete", from);
           guard("create", to);
+          await lock({ path: from, leaves: true });
+          await lock({ path: to });
           if (a.hash !== op.baseHash) throw new ConflictError(a.hash, "conflict_path", { path: from });
           if (from === to) continue;
           if (b.hash !== null) throw new ConflictError(b.hash, "file_exists", { path: to });
@@ -606,10 +755,12 @@ export class Vault {
         if (op.op === "put") {
           if (op.baseHash === undefined) {
             guard("create", rel);
+            await lock({ path: rel });
             if (s.hash !== null) throw new ConflictError(s.hash, "file_exists", { path: rel });
           } else {
             if (s.hash === null) throw new NotFoundError("file_missing", { path: rel });
             guard("modify", rel);
+            await lock({ path: rel });
             if (s.hash !== op.baseHash) throw new ConflictError(s.hash, "conflict_path", { path: rel });
           }
           s.bytes = op.data;
@@ -620,6 +771,7 @@ export class Vault {
         if (op.op === "write") {
           const action: Action = s.content === null ? "create" : op.content.startsWith(s.content) ? "append" : "modify";
           guard(action, rel);
+          await lock({ path: rel, text: textOf(s, op.content) });
           if (s.hash !== op.baseHash) {
             throw new ConflictError(s.hash, s.hash === null ? "conflict_gone_path" : "conflict_path", { path: rel });
           }
@@ -627,20 +779,26 @@ export class Vault {
           set(s, op.content);
         } else if (op.op === "append") {
           guard(s.content === null ? "create" : "append", rel);
+          const next = s.content === null ? op.content : appendText(s.content, op.content);
+          await lock({ path: rel, text: textOf(s, next) });
           if (op.baseHash !== undefined && s.hash !== op.baseHash) throw new ConflictError(s.hash, "conflict_path", { path: rel });
           verbs.push(s.content === null ? { kind: "create", text: T.create(rel) } : { kind: "append", text: T.append(rel) });
-          set(s, s.content === null ? op.content : appendText(s.content, op.content), s.changed);
+          set(s, next, s.changed);
         } else if (op.op === "edit") {
           // 중간에 넣는 것도 수정이라 결과가 덧붙이기와 같아도 modify 다
           guard("modify", rel);
           if (s.content === null) throw new NotFoundError("doc_missing", { path: rel });
+          // 잠긴 노트면 충돌보다 먼저 알린다(다시 읽고 또 시도하지 않게). 고친 결과가 locked 를 건드리는지는 아래에서 본다
+          await lock({ path: rel, text: textOf(s, s.content) });
           if (s.hash !== op.baseHash) throw new ConflictError(s.hash, "conflict_path", { path: rel });
           const r = applyDocEdits(s.content, op.edits, { path: rel, prior: s.changed });
+          await lock({ path: rel, text: textOf(s, r.content) });
           verbs.push({ kind: "modify", text: T.modify(rel) });
           set(s, r.content, r.changed);
         } else {
           if (s.hash === null) throw new NotFoundError(isMarkdown(rel) ? "doc_missing" : "file_missing", { path: rel });
           guard("delete", rel);
+          await lock({ path: rel, leaves: true });
           if (s.hash !== op.baseHash) throw new ConflictError(s.hash, "conflict_path", { path: rel });
           verbs.push({ kind: "delete", text: T.delete(rel) });
           set(s, null);
@@ -666,6 +824,7 @@ export class Vault {
       // 1-2) 이동한 문서를 가리키던 링크를 고친다(모든 연산을 적용한 가상 상태 위에서)
       const linksUpdated: string[] = [];
       let linkCount = 0;
+      const linksLeft: string[] = [];
       const relinkListings: Listings = new Map();
       const moves = chainMoves(moveList);
       if (moves.size > 0 && opts.links?.enabled !== false) {
@@ -678,22 +837,35 @@ export class Vault {
         }
         const ctx = { moves, before, after: [...after], fullPaths: opts.links?.fullPaths, daily: this.daily() };
         const origin = new Map([...moves].map(([from, to]) => [to, from]));
+        // 잠긴 노트에는 허용한 글자만 적는다. 거부하는 판정(checkLock)과 달리 이 묶음이 끝난 뒤의 상태로 본다
+        // 링크를 고친 노트도 slots 에 들어가므로 이 묶음이 바꾼 노트를 지금 붙잡아 둔다 — 안 그러면 상위의 링크가 먼저 고쳐진 하위를
+        // 잠그지 않은 것으로 본다
+        const given = new Set(slots.keys());
+        const inBatch = [...slots].filter(([rel, s]) => s.content !== null && noteLocked(rel, s.content)).map(([rel]) => rel);
+        const lockedAfter = async (rel: string) =>
+          lockedBy(rel, [...(await this.lockedAround(rel, false, locks)).filter((note) => !given.has(note)), ...inBatch]) !== null;
         for (const rel of [...after].sort()) {
           if (!isMarkdown(rel) || this.readOnly(rel)) continue;
           if (opts.links?.only && !opts.links.only.has(rel)) continue;
           const existing = slots.get(rel);
           const content = existing ? existing.content : ((await this.readBuffer(path.join(this.root, rel)))?.toString("utf8") ?? null);
           if (content === null) continue;
-          const r = rewriteLinks(content, origin.get(rel) ?? rel, rel, ctx);
+          let r = rewriteLinks(content, origin.get(rel) ?? rel, rel, ctx);
+          if (r && (await lockedAfter(rel))) r = rewriteLinks(content, origin.get(rel) ?? rel, rel, ctx, true);
           if (!r) continue;
-          // 이동 대상 문서는 이미 create 검사를 받았다. 나머지는 고칠 권한이 없으면 조용히 건너뛴다.
+          // 이동 대상 문서는 이미 create 검사를 받았다. 나머지는 고칠 권한이 없으면 두고 알린다(볼 수 없는 문서는 after 에 없다)
           if (!origin.has(rel)) {
             try {
               guard("modify", rel);
             } catch {
+              linksLeft.push(rel);
               continue;
             }
           }
+          // rewriteLinks 는 링크의 대상만 바꾼다. 그래도 잠금이 달라졌으면 이 노트는 고치지 않는다
+          const same = sameLock(content, r.content);
+          if (r.left || !same) linksLeft.push(rel);
+          if (!r.count || !same) continue;
           if (!existing) resolvedAbs.set(rel, (await this.resolve(rel, relinkListings)).abs);
           const target = await slot(rel);
           // 링크 고치기는 줄 안에서만 일어나 줄 번호가 그대로다
@@ -732,9 +904,9 @@ export class Vault {
             binary,
           };
         });
-        return { rev: null, files, preview, linksUpdated, linkCount };
+        return { rev: null, files, preview, linksUpdated, linkCount, linksLeft };
       }
-      if (changed.length === 0) return { rev: null, files, linksUpdated, linkCount };
+      if (changed.length === 0) return { rev: null, files, linksUpdated, linkCount, linksLeft };
 
       // 2) 적용: 실패하면 원래 바이트로 되돌린다.
       const written: [string, Slot][] = [];
@@ -743,13 +915,13 @@ export class Vault {
           written.push([rel, s]);
           if (s.bytes) {
             await mkdir(path.dirname(s.abs), { recursive: true });
-            await writeFile(s.abs, s.bytes);
+            await replaceFile(this.root, s.abs, s.bytes);
           } else if (s.hash === null) {
             await rm(s.abs, { force: true });
             await this.pruneEmptyDirs(path.dirname(s.abs));
           } else {
             await mkdir(path.dirname(s.abs), { recursive: true });
-            await writeFile(s.abs, s.content ?? "", "utf8");
+            await replaceFile(this.root, s.abs, s.content ?? "");
           }
         }
         // 제목은 연산만으로 정한다(볼트 언어). 링크 갱신은 본문에. 숨김 경로 가리기는 메시지가 아니라
@@ -771,14 +943,15 @@ export class Vault {
             console.error(serverText("server.log.change_listener_failed"), err);
           }
         }
-        return { rev, files, linksUpdated, linkCount };
+        this.announce({ rev, paths: changed.map(([rel]) => rel) });
+        return { rev, files, linksUpdated, linkCount, linksLeft };
       } catch (e) {
         for (const [, s] of written.reverse()) {
           try {
             if (s.original === null) await rm(s.abs, { force: true });
             else {
               await mkdir(path.dirname(s.abs), { recursive: true });
-              await writeFile(s.abs, s.original);
+              await replaceFile(this.root, s.abs, s.original);
             }
           } catch (restoreErr) {
             console.error(serverText("server.log.batch_restore_failed"), restoreErr);
@@ -827,6 +1000,15 @@ export class Vault {
       }
       dir = path.dirname(dir);
     }
+  }
+
+  /** 지금 없는 문서가 옮겨 간 자리. 옮긴 것이 아니거나(지움) 그 자리에도 없으면 null */
+  async movedTo(input: string): Promise<string | null> {
+    const { rel, spelled } = await this.locate(input);
+    const to = spelled ? await this.git.movedTo(rel) : null;
+    if (to === null) return null;
+    const dest = await this.locate(to);
+    return dest.spelled && (await this.readBuffer(dest.abs)) !== null ? to : null;
   }
 
   async history(input: string): Promise<CommitInfo[]> {

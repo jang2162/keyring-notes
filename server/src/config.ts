@@ -297,6 +297,8 @@ export class ConfigStore {
   private mtime = -1;
   /** 에이전트별 마지막 접속 시각(서버가 켜진 뒤부터, 저장하지 않음) */
   readonly lastUsed = new Map<string, Date>();
+  /** 이 서버가 설정을 바꾼 뒤 부른다. 파일을 밖에서 고친 것(관리 CLI)은 부르지 않는다 */
+  onSave: (() => void) | null = null;
 
   constructor(readonly file: string) {}
 
@@ -333,6 +335,7 @@ export class ConfigStore {
     renameSync(tmp, this.file);
     this.cached = c;
     this.mtime = statSync(this.file).mtimeMs;
+    this.onSave?.();
   }
 
   // ── 사람(소유자) 로그인 ──

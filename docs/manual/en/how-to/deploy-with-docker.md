@@ -50,7 +50,7 @@ Then:
    ```
 
 3. Check the merged result with `docker compose config --no-interpolate`. The `keyring` service must have no `ports` and two networks, `default` and `proxy`.
-4. In your proxy, forward to `keyring:8787` and pass `Host` through unchanged. The server rejects host names it does not accept with 421. Also send `X-Forwarded-Proto: https`, because the login cookie's `Secure` flag and passkey checks depend on it.
+4. In your proxy, forward to `keyring:8787` and pass `Host` through unchanged. The server rejects host names it does not accept with 421. Also send `X-Forwarded-Proto: https`, because the login cookie's `Secure` flag and passkey checks depend on it. Do not buffer or compress `/api/events`, and keep its read timeout above 25 seconds. nginx needs no extra setting for this.
 
 > [!WARNING]
 > Without `--no-interpolate`, `docker compose config` prints every value from `.env`, including the S3 secret key and the encryption key. Do not paste that output anywhere.
