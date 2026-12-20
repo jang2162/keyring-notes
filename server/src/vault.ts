@@ -982,4 +982,11 @@ export class Vault {
     const content = await this.git.show(rev, rel);
     return { path: rel, rev, content: spelled ? content : null };
   }
+
+  /** rev 가 바꾸기 바로 앞의 내용(GitHistory.previous) */
+  async previousRevision(input: string, rev: string): Promise<{ path: string; content: string | null }> {
+    const { rel, spelled } = await this.locate(input);
+    if (!spelled) throw new NotFoundError("rev_missing", { rev });
+    return this.git.previous(rev, rel);
+  }
 }

@@ -663,6 +663,39 @@ export class LocalVault {
     return content;
   }
 
+  /**
+   * 그 기록이 바꾸기 바로 앞의 내용과 그때의 경로. 이름이 바뀐 기록이면 옛 경로의 것이다. 앞 버전이 없으면(첫 버전) content 가 null.
+   * 앞 버전이 있었는데 내용이 남아 있지 않으면 rev_content_gone — 없다고 하면 전부 새로 쓴 것으로 보인다
+   */
+  async previousRevision(input: string, rev: string): Promise<{ path: string; content: string | null }> {
+    const rel = normalizeVaultPath(input);
+    const at = this.journal.findIndex((j) => j.id === rev);
+    if (at < 0) throw new NotFoundError("rev_missing", { rev });
+    const { files } = this.journal[at];
+    const f = files.find((x) => x.path === rel);
+    if (!f && !files.some((x) => x.from === rel)) throw new NotFoundError("rev_doc_missing", { path: rel });
+    const last = new Map<string, { hash: string; key: string } | null>();
+    for (const e of this.journal.slice(0, at))
+      for (const x of e.files) {
+        if (x.from) last.set(x.from, null);
+        last.set(x.path, x.hash === null ? null : { hash: x.hash, key: x.body ?? x.hash });
+      }
+    let path = f?.from ?? rel;
+    if (f?.status === "A" && f.hash && !last.get(rel)) {
+      // 동기화로 받은 이름 바꾸기·앱 밖 이름 바꾸기: 한 기록 안의 지우기와 만들기(deletions 와 같은 짝짓기)
+      const key = f.body ?? f.hash;
+      const sorted = (l: JournalFile[]) => l.map((x) => x.path).sort((a, b) => a.localeCompare(b));
+      const added = sorted(files.filter((x) => x.status === "A" && (x.body ?? x.hash) === key));
+      const deleted = sorted(files.filter((x) => x.status === "D" && last.get(x.path)?.key === key));
+      if (key !== EMPTY_HASH) path = deleted[added.indexOf(rel)] ?? rel;
+    }
+    const hash = last.get(path)?.hash;
+    if (!hash && f?.status === "A") return { path: rel, content: null };
+    const content = hash ? await this.store.readMeta(objectName(hash)) : null;
+    if (content === null) throw new NotFoundError("rev_content_gone");
+    return { path, content };
+  }
+
   /** 기록 전체(오래된 것부터). */
   entries(): readonly JournalEntry[] {
     return this.journal;

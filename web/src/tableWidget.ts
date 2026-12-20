@@ -4,6 +4,7 @@ import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemir
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { LinkCandidate } from "./Editor";
+import { drawnBlocks } from "./drawnBlocks";
 import { enhance } from "./enhance";
 import { t } from "./i18n";
 import type { LiveRenderContext } from "./liveBlocks";
@@ -553,7 +554,7 @@ function tableField(getCtx: GetCtx) {
       tr.docChanged || tr.state.field(rawField) !== tr.startState.field(rawField, false) || syntaxTree(tr.state) !== syntaxTree(tr.startState)
         ? buildTables(tr.state, getCtx)
         : deco,
-    provide: (f) => EditorView.decorations.from(f),
+    provide: (f) => [EditorView.decorations.from(f), drawnBlocks.of(tableRanges)],
   });
 }
 

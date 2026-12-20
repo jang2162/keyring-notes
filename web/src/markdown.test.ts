@@ -161,3 +161,17 @@ describe("renderMarkdown: 정화", () => {
     expect(slot?.dataset.src).toBe("%");
   });
 });
+
+describe("읽던 자리에 쓰는 줄 범위(data-lines)", () => {
+  const ranges = (src: string) => {
+    const el = document.createElement("div");
+    el.innerHTML = html(src);
+    return [...el.querySelectorAll("[data-lines]")].map((e) => `${e.tagName.toLowerCase()} ${e.getAttribute("data-lines")}`);
+  };
+
+  it("문단·제목·표·코드에 첫 줄과 다음 줄을 문서 전체 기준으로 단다", () => {
+    const body = "# 제목\n\n두 줄\n문단\n\n| a |\n|---|\n| 1 |\n\n```js\nx\n```\n";
+    expect(ranges(body)).toEqual(["h1 1-2", "p 3-5", "table 6-9", "code 10-13"]);
+    expect(ranges(`---\na: 1\n---\n${body}`)).toEqual(["h1 4-5", "p 6-8", "table 9-12", "code 13-16"]);
+  });
+});

@@ -1,6 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { mkdir, writeFile, access } from "node:fs/promises";
 import path from "node:path";
+import { NotFoundError } from "@keyring-notes/core";
 import { PathError } from "./paths.js";
 
 export interface Author {
@@ -397,6 +398,15 @@ export class GitHistory {
     return out;
   }
 
+  /**
+   * rev 가 그 경로를 바꿨는가(만들기·지우기·권한까지). 내용을 글로 풀어 견주면 글자가 깨지는 바이트만 다른 것을 놓친다.
+   * 맨 처음 커밋은 빈 트리와, 병합 커밋은 첫 부모와 견준다 — 이력과 바로 앞 내용(`rev^`)이 보는 것과 같다
+   */
+  private async touches(rev: string, relPath: string): Promise<boolean> {
+    const args = ["diff-tree", "-r", "-z", "--root", "--no-commit-id", "--name-only", "--no-renames", "--diff-merges=first-parent"];
+    return (await this.run(["--literal-pathspecs", ...args, rev, "--", relPath])).stdout.split("\0").includes(relPath);
+  }
+
   /** git 명령에 stdin 을 넣고 stdout 바이트를 받는다 */
   private pipe(args: string[], input: string): Promise<Buffer> {
     return new Promise((resolve, reject) => {
@@ -519,5 +529,27 @@ export class GitHistory {
     if (!(await this.isAncestor(rev))) return null;
     const [object] = await this.catBatch([`${rev}:${relPath}`]);
     return object?.type === "blob" ? object.data.toString("utf8") : null;
+  }
+
+  /**
+   * rev 가 바꾸기 바로 앞의 내용과 그때의 경로. 이름이 바뀐 커밋이면 옛 경로의 것이고, 앞 버전이 없으면(첫 버전) content 가 null.
+   * rev 가 이력에 없으면(자동 저장이 amend 로 합쳐진 커밋) rev_missing — 첫 버전이라고 하면 전부 새로 쓴 것으로 보인다.
+   * 이 노트를 바꾸지 않은 커밋도 같은 답이다. 다르면 볼 수 없는 노트의 커밋이 있는지를 이것으로 알 수 있다
+   * 이동은 트레일러로 가르고, 트레일러가 없는 커밋만 git 의 이름 바꾸기 짝짓기(-M)로 찾는다(describeDeletions 와 같은 순서)
+   */
+  async previous(rev: string, relPath: string): Promise<{ path: string; content: string | null }> {
+    const none = { path: relPath, content: null };
+    const missing = () => new NotFoundError("rev_missing", { rev });
+    if (!/^[0-9a-f]{7,64}$/i.test(rev) || !(await this.isAncestor(rev))) throw missing();
+    const commit = (await this.readCommits([rev])).get(rev);
+    if (!commit || !(await this.touches(rev, relPath))) throw missing();
+    let from = relPath;
+    // 한 커밋 안에서 이어 옮긴 것(A→B→C)도 처음 경로까지 거슬러 간다
+    for (const [f, t] of [...(commit.moves ?? [])].reverse()) if (t === from) from = f;
+    const content = await this.show(`${rev}^`, from);
+    if (content !== null || commit.moves !== null) return content === null ? none : { path: from, content };
+    const [changes = []] = (await this.changedPaths([rev], true)).values();
+    const renamed = changes.find(([status, , to]) => status === "R" && to === relPath)?.[1];
+    return renamed ? { path: renamed, content: await this.show(`${rev}^`, renamed) } : none;
   }
 }

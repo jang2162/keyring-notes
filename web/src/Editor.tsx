@@ -1,7 +1,7 @@
 import { autocompletion, completionKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { codeFolding, foldCode, foldedRanges, foldGutter, foldNodeProp, syntaxHighlighting, unfoldCode, unfoldEffect } from "@codemirror/language";
+import { codeFolding, foldCode, foldedRanges, foldGutter, foldNodeProp, syntaxHighlighting, syntaxTree, unfoldCode, unfoldEffect } from "@codemirror/language";
 import { classHighlighter } from "@lezer/highlight";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorSelection, EditorState, type ChangeSet, type StateEffect } from "@codemirror/state";
@@ -13,11 +13,12 @@ import { activeCell } from "./cellEditor";
 import { findBar, findKeymap } from "./findBar";
 import { bodyStart, codeFont, frontmatterFold, livePreview } from "./livePreview";
 import type { LiveRenderContext } from "./liveBlocks";
+import { drawnRanges, overlaps } from "./drawnBlocks";
 import { paragraphFocus } from "./paragraphFocus";
 import { typewriter } from "./typewriter";
 import { inDrawnTable, type TableOptions } from "./tableWidget";
 import { headingGutterClass } from "./foldGutterClass";
-import { foldAllParsed, foldedLineNumbers, foldLevel, foldMemory } from "./editorFolds";
+import { foldAllParsed, foldedLineNumbers, foldLevel, foldMemory, parseView } from "./editorFolds";
 import { CODE_FOLD_MIN_LINES, onFoldsChange } from "./folds";
 import { t } from "./i18n";
 import { lineNumberGutter } from "./lineSelect";
@@ -33,6 +34,7 @@ import {
   widgetGoneNow,
   type WidgetDraftChange,
 } from "./widgets/blockEdit";
+import { editorSide, restPosition, restsInView, type AnchorSide } from "./scrollAnchor";
 import { previewTaskToggle, previewWidgetWrite } from "./previewSource";
 import { toast } from "./toast";
 
@@ -74,6 +76,12 @@ export interface EditorHandle {
   /** 본문 바깥을 눌렀을 때: 본문 위쪽이면 아무것도 안 하고 false. 본문 아래면 끝에, 옆이면 그 줄에 커서를 두고 포커스 */
   focusAt(x: number, y: number): boolean;
   hasFocus(): boolean;
+  /** 스크롤 자리 재기·되돌리기(scrollAnchor.ts). scroller: 이 에디터를 담은 스크롤 칸 */
+  anchorSide(scroller: HTMLElement): AnchorSide;
+  /** 여는 동안 파싱해 둔 것을 화면에 싣는다. 늦게 실리면 표·그림이 그때 그려져 자리가 밀린다 */
+  drawParsed(): void;
+  /** 막 연 노트(사람이 커서를 옮기거나 고친 적 없음)면 커서를 화면에 보이는 글 줄에 둔다(scrollAnchor.ts restPosition). scrollTop: 화면이 갈 자리 */
+  restCursor(scroller: HTMLElement, scrollTop: number): void;
   /** 접기: 지금 위치 접기·펴기, 모두 접기·펴기, 이 수준 제목만 보기, 그 줄(1부터) 접기 바꾸기 */
   fold(what: "here" | "unfold-here" | "all" | "unfold-all" | "level"): void;
   toggleFoldLine(line: number): void;
@@ -139,8 +147,8 @@ interface Props {
   typewriter?: boolean;
   /** 문단 집중(paragraphFocus.ts) */
   paragraphFocus?: boolean;
-  /** 커서 위치(줄·열, 1부터)가 바뀔 때 */
-  onCursor?: (line: number, col: number) => void;
+  /** 커서 위치(줄·열, 1부터)가 바뀔 때. rested: 사람이 옮긴 것이 아니라 restCursor 가 둔 것 */
+  onCursor?: (line: number, col: number, rested: boolean) => void;
   /** 에디터에서 포커스가 빠질 때(자동 저장) */
   onBlur?: () => void;
   /** 프런트매터를 한 줄로 접는다("속성 N개 — 오른쪽 패널에서 보기") */
@@ -257,6 +265,34 @@ export function Editor({
     /** 이 뷰를 만든 문서. 다시 그려 docKey 가 바뀌면 이 뷰는 곧 없어질 낡은 뷰다 */
     const createdKey = docKey;
     const folds = foldMemory(() => foldKeyRef.current);
+    /** 커서를 옮겼거나 내용이 바뀌었다(restCursor 가 둔 것은 빼고) */
+    let touched = false;
+    let resting = false;
+    /** 파싱이 닿지 않은 줄에 임시로 둔 커서. 닿으면 그려질 블록 안인지 보고 다시 정한다 */
+    let unsettled: HTMLElement | null = null;
+    const rest = (scroller: HTMLElement, scrollTop: number) => {
+      const at = restPosition(view, scroller, scrollTop);
+      if (at === null) return;
+      unsettled = drawnRanges(view.state) && syntaxTree(view.state).length < view.state.doc.lineAt(at).to ? scroller : null;
+      if (at === view.state.selection.main.head) return;
+      resting = true;
+      view.dispatch({ selection: { anchor: at } });
+      // Chromium 은 빈 줄의 DOM 이 새 커서 줄로 다시 쓰일 때 실제 선택을 글 맨 앞으로 옮기고, CodeMirror 는 그것을 사람이 옮긴 것으로 읽는다
+      if (view.hasFocus) {
+        const d = view.domAtPos(view.state.selection.main.head);
+        view.dom.ownerDocument.getSelection()?.collapse(d.node, d.offset);
+      }
+      resting = false;
+    };
+    /** 임시로 둔 자리가 그려질 블록 안이면 그 자리에서 가까운 줄로 옮긴다. 안 옮기면 블록이 원문으로 펴진 채 남는다 */
+    const settle = (scroller: HTMLElement) => {
+      const { head } = view.state.selection.main;
+      if (viewRef.current !== view || touched || !overlaps(drawnRanges(view.state) ?? [], head, head)) return;
+      const block = view.lineBlockAt(head);
+      const top = view.documentTop - scroller.getBoundingClientRect().top + scroller.scrollTop;
+      rest(scroller, top + (block.top + block.bottom - scroller.clientHeight) / 2);
+    };
+    const measured = new Set<() => void>();
     const view = new EditorView({
       parent: host.current!,
       state: EditorState.create({
@@ -331,10 +367,18 @@ export function Editor({
             }
             // 접은 것을 이 기기에 기억한다(내용이 바뀌어 줄이 밀리면 새 줄로)
             folds.update(u);
+            if (u.geometryChanged) measured.forEach((fn) => fn());
             if (u.selectionSet || u.docChanged) {
+              if (!resting) touched = true;
               const head = u.state.selection.main.head;
               const line = u.state.doc.lineAt(head);
-              callbacks.current.onCursor?.(line.number, head - line.from + 1);
+              callbacks.current.onCursor?.(line.number, head - line.from + 1, resting);
+            }
+            if (unsettled && !touched && syntaxTree(u.state).length >= u.state.doc.lineAt(u.state.selection.main.head).to) {
+              const scroller = unsettled;
+              unsettled = null;
+              // 업데이트 안에서는 dispatch 하지 않는다. 마이크로태스크는 그리기 전에 돈다
+              queueMicrotask(() => settle(scroller));
             }
             if (u.focusChanged && !u.view.hasFocus) callbacks.current.onBlur?.();
           }),
@@ -454,6 +498,19 @@ export function Editor({
         },
         hasFocus() {
           return view.hasFocus;
+        },
+        anchorSide(scroller) {
+          return editorSide(view, scroller, (fn) => {
+            measured.add(fn);
+            return () => void measured.delete(fn);
+          });
+        },
+        drawParsed() {
+          parseView(view, 100);
+        },
+        restCursor(scroller, scrollTop) {
+          if (touched || (!unsettled && restsInView(view, scroller))) return;
+          rest(scroller, scrollTop);
         },
         fold(what) {
           if (what === "here") foldCode(view);

@@ -13,7 +13,7 @@ From then on, changes that **agents** write under those folders are not applied 
 ## Approve or reject a proposal
 
 1. Open **Review** and pick a proposal.
-2. Read the diff.
+2. Read the diff. If the two versions differ too much to compare line by line, the whole old text is shown as removed and the whole new text as added.
 3. Click **Approve** to commit the change under the agent's name, with you as approver in the commit body. Or reject it with a reason. If you locked the note after the proposal, unlock it before you approve.
 
 Permission and conflict checks run when the agent submits. If the note changed in the meantime, the proposal is marked as changed since, and approval is rejected as a conflict.

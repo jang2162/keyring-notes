@@ -104,6 +104,7 @@ export function createLocalApi(vault: LocalVault): VaultApi {
     restoreTrash: (id, paths) => wrap(() => vault.restoreTrash(id, paths)),
     history: (path) => wrap(() => vault.history(path)),
     revision: (path, rev) => wrap(() => vault.revision(path, rev)),
+    previousRevision: (path, rev) => wrap(() => vault.previousRevision(path, rev)),
     rollback: (path, rev, baseHash) => wrap(() => vault.rollback(path, rev, baseHash)),
     search: (q, opts = {}) => wrap(() => vault.search(q, { ...opts, limit: 50 })),
     backlinks: (path) => wrap(() => vault.backlinks(path)),

@@ -25,12 +25,14 @@ import { applyPreviewFolds, revealInPreview, togglePreviewFold } from "./preview
 import { selectPreviewBody, takesPreviewSelectAll } from "./previewSelect";
 import { previewFoldSource, previewPlan, usePreviewSource } from "./previewSource";
 import { RenderBoundary } from "./RenderBoundary";
+import { RevisionDiff, type RevisionCompare } from "./RevisionDiff";
 import { safeDecode } from "./safeDecode";
 import { formatCombo } from "./shortcuts";
 import { tipProps } from "./Tooltip";
 import { crumbNodes } from "./topbar";
 import { invalidNameReason, stemOf } from "./Tree";
 import { IconButton, Segmented } from "./ui";
+import { useReadPosition } from "./useReadPosition";
 import { Widget } from "./Widget";
 import { withoutWorkspaceBacklinks } from "./workspaceNote";
 import { isAppField } from "./childSortUi";
@@ -61,6 +63,8 @@ const NO_PREVIEW: Rendered = { html: "", widgets: [], keyringWidgets: [] };
 /** 칸이 밖(링크 따라가기·개요, 탭 닫기 전 제목 확정)에 내주는 동작 */
 export interface PaneHandle extends TitleHandle {
   scrollToAnchor(anchor: LinkAnchor): void;
+  /** 원본 줄로 간다(검색 결과). text 가 있으면 편집기에서 그 글을 고른다 */
+  goToLine(line: number, text?: string): void;
 }
 
 /** 문서 초안의 속성(프런트매터)·속성 개수·아이콘 */
@@ -433,11 +437,17 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
   const live = prefs.live;
   const previewRef = useRef<HTMLDivElement>(null);
   const previewPaneRef = useRef<HTMLDivElement>(null);
+  const editPaneRef = useRef<HTMLDivElement>(null);
   /** 제목 칸의 확정(InlineTitle 이 채운다) */
   const titleHandle = useRef<TitleHandle | null>(null);
   /** 접힌 상태가 바뀔 때 올린다(미리보기를 다시 맞춘다) */
   const [foldVersion, setFoldVersion] = useState(0);
   const [refs, setRefs] = useState<SourcesInfo | null>(null);
+  /** 과거 판의 변경점 보기(끔이면 null). 다른 판을 골라도 이어지고, 과거 판 보기를 닫으면 꺼진다 */
+  const [compare, setCompare] = useState<RevisionCompare | null>(null);
+  useEffect(() => {
+    if (!revision) setCompare(null);
+  }, [revision]);
   const docRef = useRef(doc);
   docRef.current = doc;
   const stateRef = useRef({ mode, revision });
@@ -491,6 +501,24 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
   const drawnRef = useRef("");
   drawnRef.current = previewFoldSource(previewSource, doc.draft);
 
+  const reading = useReadPosition({
+    pane,
+    path: doc.path,
+    docKey: docKeyOf(doc),
+    mode: shownMode,
+    paused: !!revision,
+    editor: handle,
+    editScroller: editPaneRef,
+    previewScroller: previewPaneRef,
+    previewBody: previewRef,
+    drawn: drawnRef,
+  });
+  const goToLine = (line: number, text?: string) => {
+    reading.release();
+    handle.current?.gotoLine(line, text);
+    if (shownMode !== "edit" && !revision) reading.showPreviewLine(line);
+  };
+
   /**
    * [[문서#제목]]·[[문서#^블록]]: 그 위치로 가서 잠깐 표시한다. 접혀 있으면 편다.
    * 편집 화면이면 에디터의 그 줄로, 미리보기면 미리보기의 그 블록으로.
@@ -509,6 +537,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
     const cur = docRef.current;
     let el = find();
     if (!el) return;
+    reading.release();
     // 접힌 곳 안이면 편다(겹쳐 접힌 것까지)
     for (let i = 0; i < 6 && !stateRef.current.revision && revealInPreview(el, cur.path, drawnRef.current); i++) {
       applyPreviewFolds(root, cur.path, drawnRef.current);
@@ -520,6 +549,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
   };
   paneApi.current = {
     scrollToAnchor,
+    goToLine,
     titlePending: () => titleHandle.current?.titlePending() ?? null,
     commitTitle: (p) => titleHandle.current?.commitTitle(p) ?? Promise.resolve({ kind: "none", path: p }),
   };
@@ -574,7 +604,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
     ctx.setPendingAnchor(null);
     // 그린 직후(임베드·다이어그램이 자리를 잡을 틈을 조금 두고)
     setTimeout(() => {
-      if (anchor.line) handle.current?.gotoLine(anchor.line, anchor.text);
+      if (anchor.line) goToLine(anchor.line, anchor.text);
       else scrollToAnchor(anchor);
     }, 80);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -732,6 +762,20 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
       {revision && (
         <div className="banner revision">
           {t("history.viewing", { rev: revision.commit.rev.slice(0, 7), author: revision.commit.author, date: fmtDateTime(revision.commit.date) })}
+          <button className={compare ? "on" : ""} aria-pressed={!!compare} onClick={() => setCompare(compare ? null : "own")}>
+            {t("history.changes")}
+          </button>
+          {compare && (
+            <Segmented
+              label={t("history.compare")}
+              value={compare}
+              onChange={setCompare}
+              options={[
+                { value: "own", label: t("history.compareOwn") },
+                { value: "now", label: t("history.compareNow") },
+              ]}
+            />
+          )}
           {revision.content !== null && !lockNote && <button onClick={() => void ctx.rollback(pane)}>{t("history.rollbackThis")}</button>}
           <button onClick={() => ctx.setRevision(pane, null)}>{t("common.close")}</button>
         </div>
@@ -744,6 +788,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
         >
           <div
             className="pane edit-pane"
+            ref={editPaneRef}
             onMouseDown={(e) => {
               // 제목·본문 바깥(본문 아래 여백, 좌우 여백)을 눌러도 본문에 커서를 둔다. 안 그러면 포커스가 칸으로 가서 친 글이 사라진다
               if (e.button !== 0 || (e.target as HTMLElement).closest(".inline-title-wrap, .cm-editor, .properties, button, input, a")) return;
@@ -789,7 +834,10 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
                 renderContext={() => ({ resolver: ctx.resolverRef.current, docPath: docRef.current.path, onLink: ctx.followLinkEl })}
                 readOnly={readOnly}
                 autoFocus={editorAutoFocus({ touch: isTouch(), focused })}
-                onCursor={(line, col) => ctx.setCursor(pane, { line, col })}
+                onCursor={(line, col, rested) => {
+                  if (!rested) reading.editorMoved();
+                  ctx.setCursor(pane, { line, col });
+                }}
                 onBlur={() => ctx.onEditorBlur(pane, doc.path)}
               />
             </div>
@@ -809,21 +857,25 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
                   {ctx.docLabel(doc.path, { plain: true })}
                 </h1>
               )}
-              <RenderBoundary resetKey={doc.path} source={previewSource ?? ""}>
-                <PreviewBody
-                  source={previewSource}
-                  doc={doc}
-                  mode={mode}
-                  revision={revision}
-                  handle={handle}
-                  ctx={ctx}
-                  bodyRef={previewRef}
-                  drawnRef={drawnRef}
-                  foldVersion={foldVersion}
-                  onWrote={previewWrote}
-                  readOnly={readOnly}
-                />
-              </RenderBoundary>
+              {revision && compare ? (
+                <RevisionDiff path={doc.path} rev={revision.commit.rev} content={revision.content} current={doc.draft} compare={compare} />
+              ) : (
+                <RenderBoundary resetKey={doc.path} source={previewSource ?? ""}>
+                  <PreviewBody
+                    source={previewSource}
+                    doc={doc}
+                    mode={mode}
+                    revision={revision}
+                    handle={handle}
+                    ctx={ctx}
+                    bodyRef={previewRef}
+                    drawnRef={drawnRef}
+                    foldVersion={foldVersion}
+                    onWrote={previewWrote}
+                    readOnly={readOnly}
+                  />
+                </RenderBoundary>
+              )}
               {prefs.backlinksInDoc && !revision && refs && (
                 <References
                   refs={refs}
