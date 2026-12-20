@@ -148,6 +148,7 @@ import {
 import { SettingsModal, KeySettings, type SettingsSection, type WorkspaceOps } from "./Settings";
 import { setMarketFocus } from "./MarketSettings";
 import { attemptCloseTopModal, Modal } from "./Modal";
+import { newestAnswer } from "./newestAnswer";
 import {
   ensureVaultSettings,
   reloadVaultSettings,
@@ -830,21 +831,19 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     );
   };
 
-  const treeAsked = useRef(0);
-  const treeShown = useRef(0);
+  const [askTree] = useState(newestAnswer);
   const refreshTree = useCallback(() => {
-    const asked = ++treeAsked.current;
+    const usable = askTree();
     return api
       .tree()
       .then((tr) => {
         // 먼저 물은 답이 늦게 오면 옛 잠금이 다시 보인다
-        if (asked < treeShown.current) return;
-        treeShown.current = asked;
+        if (!usable()) return;
         setTree(tr);
         setTreeLoaded(true);
       })
       .catch(toastError);
-  }, []);
+  }, [askTree]);
 
   const vaultChanged = useCallback(() => {
     invalidateWidgets();
