@@ -5,20 +5,24 @@ import { renderTocRows } from "./markdown";
 import { t } from "./i18n";
 import { tocDepths } from "./toc";
 
-/** 편집 중인 글의 제목 하나. name 은 블록 ID 를 뺀 원문(toc.ts headingName) */
+/** 편집 중인 글의 제목 하나. name 은 주석과 블록 ID 를 뺀 원문(toc.ts headingName) */
 export interface LiveHeading {
   from: number;
   to: number;
   level: number;
   name: string;
+  /** 이름이 부르는 각주·참조 링크 중 노트에 정의가 있는 것(markdown.ts renderTocRows). 없으면 비워 둔다 */
+  defs?: string[];
 }
 
 interface Row {
   depth: number;
   name: string;
+  defs: readonly string[];
 }
 
-const sameRow = (a: Row, b: Row) => a.depth === b.depth && a.name === b.name;
+const NO_DEFS: readonly string[] = [];
+const sameRow = (a: Row, b: Row) => a.depth === b.depth && a.name === b.name && (a.defs === b.defs || a.defs.join("\n") === b.defs.join("\n"));
 
 /**
  * 그 DOM 을 마지막으로 그린 위젯. 편집기는 위젯이 바뀌어도 DOM 을 다시 쓰므로(updateDOM) 누름 처리는 만든 위젯이 아니라 이것을 본다.
@@ -47,7 +51,7 @@ export class TocWidget extends WidgetType {
   ) {
     super();
     const depths = tocDepths(headings.map((h) => h.level));
-    this.rows = headings.map((h, i) => ({ depth: depths[i]!, name: h.name }));
+    this.rows = headings.map((h, i) => ({ depth: depths[i]!, name: h.name, defs: h.defs ?? NO_DEFS }));
   }
 
   eq(o: TocWidget) {

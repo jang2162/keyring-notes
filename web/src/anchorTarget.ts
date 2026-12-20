@@ -1,4 +1,5 @@
-import { blockRange, headings } from "@keyring-notes/core";
+import { blockRange, headings, stripComments } from "@keyring-notes/core";
+import { bodyOf } from "./markdown";
 
 /** 문서 안에서 갈 자리. headingLine 은 같은 이름의 제목을 가르는 줄 번호(목차 링크가 준다) */
 export interface LinkAnchor {
@@ -20,9 +21,11 @@ export function anchorOf(a: HTMLElement): LinkAnchor | null {
 export function anchorLine(content: string, anchor: LinkAnchor): number {
   if (anchor.block) return blockRange(content, anchor.block)?.start ?? 0;
   const want = (anchor.heading ?? "").toLowerCase();
-  // core 의 headings 는 `#` 제목만 본다. 목차에는 밑줄 제목도 있으므로 줄 번호가 있으면 그 줄의 글로 확인한다
+  // core 의 headings 는 `#` 제목만 본다. 목차에는 밑줄 제목도 있으므로 줄 번호가 있으면 그 줄의 글로 확인한다.
+  // 목차의 이름은 주석을 뺀 것이라 줄도 주석을 빼고 견준다
   if (anchor.headingLine) {
-    const line = content.split("\n")[anchor.headingLine - 1]?.toLowerCase();
+    const { body, lineOffset } = bodyOf(content);
+    const line = stripComments(body).split("\n")[anchor.headingLine - 1 - lineOffset]?.toLowerCase();
     if (line?.includes(want.split("\n")[0])) return anchor.headingLine;
   }
   if (!want) return 0;

@@ -219,6 +219,9 @@ function anchorAttrs(heading?: string): string {
   return heading.startsWith("^") ? ` data-block="${escapeHtml(heading.slice(1))}"` : ` data-heading="${escapeHtml(heading.toLowerCase())}"`;
 }
 
+/** 참조 링크 정의의 이름을 견주는 꼴(대소문자·공백 무시) */
+export const referenceKey = (label: string): string => md.utils.normalizeReference(label);
+
 /** 위키링크에 보일 글 */
 function wikiLabel({ target, heading, alias }: WikiMeta): string {
   return alias || (heading ? `${target}${target ? " › " : ""}${heading.replace(/^\^/, "")}` : target);
@@ -545,7 +548,7 @@ function noteTocEntries(content: string, ctx: RenderContext): TocEntry[] {
 const TokenCtor = new md.core.State("", md, {}).Token;
 
 /** 프런트매터를 뗀 본문과 그 앞의 줄 수 */
-function bodyOf(content: string): { body: string; lineOffset: number; frontmatter: string | null } {
+export function bodyOf(content: string): { body: string; lineOffset: number; frontmatter: string | null } {
   const { body, frontmatter } = splitFrontmatter(content);
   return { body, frontmatter, lineOffset: content.slice(0, content.length - body.length).split("\n").length - 1 };
 }
@@ -609,13 +612,24 @@ export function renderInlineMarkdown(raw: string, ctx: RenderContext): string {
 
 /**
  * Live Preview 의 목차 줄들(`<li>` 를 이은 것). 제목 원문을 미리보기의 목차와 같은 조각으로 그리고 같은 설정으로 정화한다.
- * 줄 번호는 비워 둔다(0) — 글을 칠 때마다 밀리므로 누를 때 채운다(liveToc.ts)
+ * 줄 번호는 비워 둔다(0) — 글을 칠 때마다 밀리므로 누를 때 채운다(liveToc.ts).
+ * defs: 제목이 부르는 이름 중 노트에 정의가 있는 것(각주는 ^ 로 시작). 정의 없이 제목만 읽으면 각주·참조 링크가 글자로 남는다
  */
-export function renderTocRows(rows: readonly { depth: number; name: string }[], ctx: RenderContext): string {
-  const env = { ...ctx, widgets: [], keyringWidgets: [], lineOffset: 0, docId: "toc" } as unknown as Record<string, unknown>;
-  const html = rows.map(({ depth, name }) => {
-    // 각주는 정의가 있어야 조각이 된다. 제목 하나만 읽으면 글자로 남으므로 먼저 뺀다
-    const inline = md.parseInline(name.replace(/\[\^[^\]\s]+\]/g, ""), env)[0];
+export function renderTocRows(rows: readonly { depth: number; name: string; defs: readonly string[] }[], ctx: RenderContext): string {
+  const html = rows.map(({ depth, name, defs }) => {
+    const notes = defs.filter((d) => d.startsWith("^")).map((d) => [`:${d.slice(1)}`, -1]);
+    // 목차에는 글자만 남으므로 주소는 비운다
+    const links = defs.filter((d) => !d.startsWith("^")).map((d) => [d, { href: "", title: "" }]);
+    const env: Record<string, unknown> = {
+      ...ctx,
+      widgets: [],
+      keyringWidgets: [],
+      lineOffset: 0,
+      docId: "toc",
+      footnotes: { refs: Object.fromEntries(notes) },
+      references: Object.fromEntries(links),
+    };
+    const inline = md.parseInline(name, env)[0];
     const label = tocLabel(inline?.children ?? [], TokenCtor, tocLinkText);
     return tocRow({ depth, line: 0, name, html: md.renderer.renderInline(label, md.options, env) }, ctx.docPath, escapeHtml);
   });

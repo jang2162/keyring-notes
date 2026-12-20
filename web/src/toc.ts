@@ -11,6 +11,9 @@ type MarkdownIt = InstanceType<typeof MarkdownItClass>;
  */
 export const TOC_TEXT = /^\[toc\]$/i;
 
+/** 한 노트에서 그리는 목차 수. 나머지 [TOC] 는 글 그대로다 — 목차마다 제목 전부를 그리므로 둘이 함께 많으면 작은 노트로도 화면이 멈춘다 */
+export const MAX_TOCS = 10;
+
 const HEADING_BLOCK_ID = /[ \t]\^[A-Za-z0-9-]+[ \t]*$/;
 
 /** 제목 원문에서 끝의 블록 ID 를 뺀 것. 제목을 찾는 이름(data-heading)과 목차가 같이 쓴다 */
@@ -100,7 +103,8 @@ export function tocPlugin(md: MarkdownIt, opts: TocOptions) {
   md.core.ruler.push("toc", (state: StateCore) => {
     const tokens = state.tokens;
     let entries: TocEntry[] | null = null;
-    for (let i = 0; i + 2 < tokens.length; i++) {
+    let drawn = 0;
+    for (let i = 0; i + 2 < tokens.length && drawn < MAX_TOCS; i++) {
       const open = tokens[i];
       if (open.type !== "paragraph_open" || open.level !== 0 || !open.map) continue;
       if (tokens[i + 1].type !== "inline" || !TOC_TEXT.test(tokens[i + 1].content.trim())) continue;
@@ -116,6 +120,7 @@ export function tocPlugin(md: MarkdownIt, opts: TocOptions) {
       // 다음 줄의 ^id 가 이 문단에 단 위치(data-block)를 옮긴다
       toc.attrs = open.attrs;
       tokens.splice(i, 3, toc);
+      drawn++;
     }
   });
 

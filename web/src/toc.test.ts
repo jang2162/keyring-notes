@@ -93,6 +93,13 @@ describe("[TOC] 를 목차로 그리는 자리(미리보기)", () => {
   it("[TOC] 가 둘이면 둘 다 그린다", () => {
     expect(dom("[TOC]\n\n# 가\n\n[TOC]").querySelectorAll(".toc")).toHaveLength(2);
   });
+
+  it("앞의 10개까지만 그리고 나머지는 글 그대로다", () => {
+    const el = dom("# 가\n\n" + "[TOC]\n\n".repeat(12));
+    expect(el.querySelectorAll(".toc")).toHaveLength(10);
+    expect([...el.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["[TOC]", "[TOC]"]);
+    expect(el.lastElementChild!.textContent).toBe("[TOC]");
+  });
 });
 
 describe("목차에 넣는 제목의 글", () => {
@@ -159,6 +166,8 @@ describe("목차 링크가 가는 자리", () => {
     expect(anchorLine(src, { heading: "밑줄", headingLine: 5 })).toBe(5);
     expect(anchorLine(src, { heading: "같은", headingLine: 5 })).toBe(1);
     expect(anchorLine(src, { heading: "없음", headingLine: 1 })).toBe(0);
+    // 목차의 이름은 주석을 뺀 것이다
+    expect(anchorLine("---\na: 1\n---\n\n# 공개 %%메모%% 끝", { heading: "공개  끝", headingLine: 5 })).toBe(5);
   });
 });
 
@@ -182,6 +191,12 @@ describe("임베드한 노트의 [TOC]", () => {
       ["끝", "toc-d1", 10],
     ]);
     expect(tocTarget(links(el)[2]!)).toBe(el.querySelector(".note-embed h2:last-of-type"));
+  });
+
+  it("목차 수의 한도는 임베드한 노트마다 따로 센다", async () => {
+    const el = await embedded("# 가\n\n" + "[TOC]\n\n".repeat(11) + "![[book]]");
+    expect(el.querySelectorAll(".toc")).toHaveLength(11);
+    expect(el.querySelectorAll(".note-embed-body .toc")).toHaveLength(1);
   });
 
   it("한 부분만 임베드해도 노트 전체의 제목이다. 임베드에 없는 제목은 그 노트를 연다", async () => {
@@ -219,6 +234,67 @@ describe("Live Preview 의 [TOC]", () => {
     ]);
     expect(bare(view.dom)).toEqual(bare(dom(DOC)));
     view.destroy();
+  });
+
+  /** 목차 줄의 글과 들여쓰기. 없으면 null */
+  const tocOf = (root: HTMLElement) => (root.querySelector(".toc") ? rows(root).map((r) => r.slice(0, 2)) : null);
+
+  it.each([
+    ["주석이 든 제목", "# 공개 %%비밀메모%% 끝", ["공개  끝"]],
+    ["코드 안의 [^…]", "# 정규식 `[^a-z]` 설명", ["정규식 [^a-z] 설명"]],
+    ["참조 링크", "# [글][r] 참조 [R]\n\n[r]: https://a.b", ["글 참조 R"]],
+    ["정의 없는 참조 링크", "# [글][r] 참조", ["[글][r] 참조"]],
+    ["각주", "# 제목[^1] 끝\n\n[^1]: 내용", ["제목 끝"]],
+    ["정의 없는 각주", "# 배열[^x]", ["배열[^x]"]],
+    ["다른 이름만 정의한 각주", "# 배열[^x]\n\n[^y]: 내용", ["배열[^x]"]],
+    ["정의가 코드 안", "# 배열[^x]\n\n```\n[^x]: 내용\n```", ["배열[^x]"]],
+    ["정의가 주석 안", "# 배열[^x]\n\n%%\n[^x]: 내용\n%%", ["배열[^x]"]],
+    ["정의가 수식 안", "# 배열[^x]\n\n$$\n[^x]: 내용\n$$", ["배열[^x]"]],
+    ["정의가 목록·인용 안", "# 배열[^x] 줄[^y]\n\n- [^x]: 내용\n\n> [^y]: 내용", ["배열 줄"]],
+    ["줄 안 각주", "# 제목^[메모] 끝", ["제목 끝"]],
+    ["주석뿐인 제목", "# 가\n\n# %%x%%\n\n## 나", ["가", "나"]],
+    ["제목이 주석뿐인 것 하나", "# %%x%%", null],
+    ["여러 줄 주석 안의 제목", "# 가\n\n%%\n# 숨김\n%%\n\n# 나", ["가", "나"]],
+    ["글 가운데서 열리고 닫히는 주석", "# 가\n\n글 %%열고\n\n# 숨김\n\n닫고%% 글\n\n# 나", ["가", "나"]],
+    ["제목에서 열려 다음 제목에서 닫히는 주석", "# 가 %%열고\n\n# 숨김 %% 끝\n\n# 나", ["가", "나"]],
+    ["닫히지 않은 주석", "# 가\n\n글 %%열림\n\n# 숨김", ["가"]],
+    ["닫는 %% 뒤에 글이 있는 주석 다음", "# 가\n\n%% 열고\n닫고 %% 글\n\n# 나\n\n글 %%", ["가", "나"]],
+    ["코드 안의 %%", "# 가 `%%` 나\n\n# 다 %%x%%", ["가 %% 나", "다"]],
+    ["펜스 안의 %%", "# 가\n\n```\n%%\n```\n\n# 나", ["가", "나"]],
+    ["닫는 # 뒤의 주석", "# 가 ## %%x%%", ["가"]],
+    ["블록 ID 뒤의 주석", "# 가 ^id %%x%%", ["가"]],
+    ["주석이 든 밑줄 제목", "가 %%x%% 나\n---", ["가  나"]],
+    ["주석 줄 아래의 밑줄 제목", "가\n%%x%%\n나\n---", ["나"]],
+    ["주석뿐인 밑줄 제목", "# 가\n\n%%x%%\n===", ["가"]],
+  ])("미리보기와 같은 제목을 보인다: %s", (_, body, want) => {
+    const doc = `[TOC]\n\n${body}\n\n끝`;
+    const view = editor(doc);
+    const preview = tocOf(dom(doc));
+    expect(preview?.map((r) => r[0]) ?? null).toEqual(want);
+    expect(tocOf(view.dom)).toEqual(preview);
+    view.destroy();
+  });
+
+  it("각주 정의를 더하고 지우면 그 제목의 목차 줄이 따라 바뀐다", () => {
+    const view = editor("[TOC]\n\n# 배열[^x]\n\n끝");
+    const text = () => links(view.dom).map((a) => a.textContent);
+    expect(text()).toEqual(["배열[^x]"]);
+    const end = view.state.doc.length;
+    view.dispatch({ changes: { from: end, insert: "\n\n[^x]: 내용" } });
+    expect(text()).toEqual(["배열"]);
+    view.dispatch({ changes: { from: end + 2, to: end + 3 } });
+    expect(text()).toEqual(["배열[^x]"]);
+    view.destroy();
+  });
+
+  it("앞의 10개까지만 그린다(미리보기와 같다). 주석 안의 것은 세지 않는다", () => {
+    const doc = "# 가\n\n%%\n\n[TOC]\n\n%%\n\n" + "[TOC]\n\n".repeat(12) + "끝";
+    // 편집기는 화면 밖의 블록을 그리지 않으므로 찾은 블록을 센다
+    const scan = liveBlockScan(parsed(EditorState.create({ doc, extensions: [markdown({ base: markdownLanguage }), widgetEditField] })));
+    const at = scan.blocks.filter((b) => b.kind === "toc").map((b) => b.from);
+    const all = [...doc.matchAll(/\[TOC\]/g)].map((m) => m.index);
+    expect(at).toEqual(all.slice(1, 11));
+    expect(dom(doc).querySelectorAll(".toc")).toHaveLength(10);
   });
 
   it("커서를 그 줄에 두면 원문이 보인다", () => {
