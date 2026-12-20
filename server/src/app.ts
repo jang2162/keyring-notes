@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { PLUGIN_NAME_RE, WIDGET_FRAME_SCRIPT_HASH, type LockEntry } from "@keyring-notes/core";
+import { PLUGIN_NAME_RE, WIDGET_FRAME_SCRIPT_HASH, zipChunks, type LockEntry } from "@keyring-notes/core";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -112,6 +112,26 @@ function rawResponse(c: Context<Env>, path: string, data: Uint8Array) {
     "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
     "x-content-type-options": "nosniff",
   });
+}
+
+/** 받는 쪽이 끊으면 chunks 도 끝내 열어 둔 파일을 닫는다. 도중에 던지면 연결이 끊겨, 받는 쪽이 잘린 파일을 다 받은 것으로 알지 않는다 */
+function streamOf(chunks: AsyncGenerator<Uint8Array, void>): ReadableStream<Uint8Array<ArrayBuffer>> {
+  return new ReadableStream({
+    async pull(controller) {
+      const step = await chunks.next();
+      if (step.done) controller.close();
+      else controller.enqueue(step.value as Uint8Array<ArrayBuffer>);
+    },
+    async cancel() {
+      await chunks.return();
+    },
+  });
+}
+
+/** 한글 등 ASCII 밖의 이름은 filename* 로 준다(RFC 6266) */
+function attachmentNamed(name: string): string {
+  const encoded = encodeURIComponent(name.normalize("NFC")).replace(/['()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename*=UTF-8''${encoded}`;
 }
 
 function requireHash(value: unknown): string {
@@ -675,6 +695,17 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
   api.get("/raw", async (c) => {
     const { path, data } = await c.var.scoped.readRaw(requirePath(c.req.query("path")));
     return rawResponse(c, path, data);
+  });
+
+  // 노드를 ZIP 으로(노트·하위·첨부와 가리키는 노드 밖 첨부). 내용은 읽는 대로 흘려보낸다
+  api.get("/node/zip", async (c) => {
+    const { node, entries } = await c.var.scoped.exportNode(requirePath(c.req.query("path")));
+    return c.body(streamOf(zipChunks(entries)), 200, {
+      "content-type": "application/zip",
+      "content-disposition": attachmentNamed(`${node.split("/").pop()}.zip`),
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    });
   });
 
   // 휴지통(소유자만): 지운 노트 목록(folder: 워크스페이스, cursor: 앞 쪽의 next)·지우기 직전 내용·되살리기

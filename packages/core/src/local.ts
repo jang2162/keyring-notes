@@ -14,9 +14,11 @@ import { parseWidget, runWidget, type WidgetResult } from "./widget.js";
 import { generatedKind, generatedPaths, isTopicName, renderWikiIndex, renderWikiLog, schemaTemplate, schemaTopic, topicCandidate } from "./wiki.js";
 import { dailyLookup, isVaultSettingsPath, parseVaultSettings, vaultLanguage, VAULT_SETTINGS_PATH, type VaultSettings } from "./settings.js";
 import type { DailyLookup } from "./daily.js";
+import { nodeExportPaths } from "./nodeExport.js";
 import { moveNodePath, nodeFiles, noteTreeMeta, parentNode, workspaceOf } from "./nodes.js";
 import { vaultText, type VaultText } from "./vaultText.js";
 import { inTrashScope, restoreTargets, trashHead, trashKey, trashOrder, TRASH_PAGE, type TrashItem, type TrashPage } from "./trash.js";
+import type { ZipEntry } from "./zip.js";
 
 export interface FileEntry {
   /** 볼트 상대 경로("/" 구분) */
@@ -434,6 +436,24 @@ export class LocalVault {
     const data = this.files.has(rel) ? await this.store.read(rel) : null;
     if (data === null) throw new NotFoundError("file_missing", { path: rel });
     return data;
+  }
+
+  /** 노드를 ZIP 으로 내보낼 때 담을 것(서버의 ScopedVault.exportNode 와 같은 규칙). 파일은 차례가 왔을 때 하나씩 읽는다 */
+  async exportNode(input: string): Promise<AsyncIterable<ZipEntry>> {
+    const node = normalizeVaultPath(input).replace(/\.md$/i, "");
+    const generated = [...this.topicSet].flatMap(generatedPaths);
+    const content = async (p: string) => (this.isGenerated(p) ? this.renderGenerated(p) : (this.files.get(p)?.content ?? null));
+    const paths = await nodeExportPaths(node, new Set([...this.files.keys(), ...generated]), content, this.daily());
+    if (!paths.length) throw new NotFoundError("node_missing", { path: node });
+    const entry = async (p: string): Promise<ZipEntry> =>
+      this.isGenerated(p)
+        ? { path: p, mtime: Date.now(), data: utf8(this.renderGenerated(p)) }
+        : // 저장소는 「없음」 과 「읽지 못함」 을 가르지 않는다. 건너뛰면 빠진 줄 모르는 ZIP 이 되므로 멈춘다
+          { path: p, mtime: this.files.get(p)?.mtime, data: await this.readBytes(p) };
+    async function* entries() {
+      for (const p of paths) yield await entry(p);
+    }
+    return entries();
   }
 
   private renderGenerated(rel: string): string {
