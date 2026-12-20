@@ -120,6 +120,12 @@ describe("창들이 함께 쓰는 대기열", () => {
     await vi.waitFor(() => expect(inOther).toHaveBeenCalledTimes(1));
     expect(inMine).not.toHaveBeenCalled();
     stop();
+    const after = vi.fn();
+    other.onSettled(after);
+    await mine.queue({ ...note, content: "둘" }, copy);
+    await mine.done((await mine.pendingFor(note.path))!, "copied");
+    await vi.waitFor(() => expect(after).toHaveBeenCalledTimes(1));
+    expect(inOther).toHaveBeenCalledTimes(1);
   });
 
   it("옛 판의 창이 글만 바꿔 놓은 대기분은 넣은 창의 글로 치지 않는다", async () => {

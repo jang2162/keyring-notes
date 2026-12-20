@@ -924,6 +924,20 @@ describe("충돌을 정리하기", () => {
     s.check();
   });
 
+  it("목록을 읽은 뒤 그 자리가 다른 대기분이 됐으면 보내지 않는다. 그 대기분은 다른 창이 보내는 중일 수 있다", async () => {
+    const w = world({ [A]: "글" });
+    const s = await screen(w, [A]);
+    w.down.write = true;
+    s.type(A, " 하나");
+    await s.sync.save(A);
+    const [listed] = w.items();
+    w.box.set(A, { ...w.box.get(A)!, id: "다른 대기분", after: [], mark: undefined });
+    w.down.write = false;
+    expect(await s.sync.send(named(listed))).toBeNull();
+    expect(w.notes.get(A)).toBe("글");
+    expect(w.items()).toHaveLength(1);
+  });
+
   it("이 기기의 사본으로 열었던 노트도 사본으로 저장하면 서버에 있는 노트가 된다", async () => {
     const { w, s } = await conflicted();
     s.docs[A].doc = { ...s.docs[A].doc, cachedOffline: true };
