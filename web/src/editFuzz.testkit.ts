@@ -65,6 +65,8 @@ const LINES = [
   "| a | b |",
   "|---|---|",
   "- [ ] 할 일",
+  "[TOC]",
+  "[toc]",
 ];
 
 const CHARS = ["$", "$$", "%", "%%", "`", "```", "\n", "\n\n", "#", "# ", ">", "> ", "-", " ", "~~~", "<", "!", "[", "]", "x", "가"];
@@ -74,7 +76,7 @@ export function pick<T>(r: () => number, xs: readonly T[]): T {
 }
 
 /** 드문 문서에 섞는 줄: 수식·주석의 여닫는 줄과, 그 사이를 가르는 코드·콜아웃 */
-const SPARSE = ["%%", "끝 %%", "$$", "x $$ y", "```", "> [!note] 콜아웃", "- 목록", "  ```py", "# 제목"];
+const SPARSE = ["%%", "끝 %%", "$$", "x $$ y", "```", "> [!note] 콜아웃", "- 목록", "  ```py", "# 제목", "[TOC]"];
 
 /** sparse: 대부분 글 줄 — $$·%% 의 짝이 수백 줄 떨어지게(줄 루프가 멀리 내다보는 경우) */
 export function randomLines(r: () => number, n: number, sparse = false): string {

@@ -66,6 +66,7 @@ import { notePathOfHash, replaceSettingsSection, settingsBack, settingsCloseTarg
 import { isNetworkError, offline, outboxFailure, rejectionsToClear, saveFailedOffline, searchFailedOffline, type OutboxItem } from "./offline";
 import { CreatedNotes, dropFromNav, hasNodeChildren, isBlankNote, openAnywhere } from "./emptyNote";
 import { LinkResolver } from "./markdown";
+import { anchorOf, type LinkAnchor } from "./anchorTarget";
 import { invalidateEmbeds } from "./enhance";
 import { Palette, type PaletteItem } from "./Palette";
 import { dailyTarget } from "./dailyPick";
@@ -2636,9 +2637,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     }
   };
 
-  const followLinkRef = useRef<(target: string, anchor: { heading?: string; block?: string } | null, other: boolean, page?: string) => void>(() => undefined);
+  const followLinkRef = useRef<(target: string, anchor: LinkAnchor | null, other: boolean, page?: string) => void>(() => undefined);
   /** 링크 대상 열기: Mod+클릭이면 다른 칸 */
-  const followLink = (target: string, anchor: { heading?: string; block?: string } | null, other: boolean, page?: string) => {
+  const followLink = (target: string, anchor: LinkAnchor | null, other: boolean, page?: string) => {
     if (target.toLowerCase().endsWith(".md")) {
       if (other) {
         if (anchor) setPendingAnchor({ path: target, ...anchor });
@@ -2660,7 +2661,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   /** 그린 블록·미리보기의 링크 하나를 따라간다(없는 문서면 만들지 묻는다: 링크를 쓴 문서의 워크스페이스에) */
   const followLinkEl = (a: HTMLAnchorElement, mod: boolean) => {
     const target = a.dataset.wikilink!;
-    const anchor = a.dataset.block ? { block: a.dataset.block } : a.dataset.heading ? { heading: a.dataset.heading } : null;
+    const anchor = anchorOf(a);
     if (a.dataset.resolved === "1") return followLinkRef.current(target, anchor, mod, a.dataset.heading);
     void confirmDialog(t("link.createAsk", { name: target }), t("common.create")).then((yes) => {
       if (!yes) return;

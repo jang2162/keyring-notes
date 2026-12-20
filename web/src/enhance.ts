@@ -1,5 +1,5 @@
 import DOMPurify from "dompurify";
-import { blockText, section } from "@keyring-notes/core";
+import { blockRange, blockText, section } from "@keyring-notes/core";
 import { api } from "./api";
 import { renderMarkdown, SAFE_URI, splitFrontmatter, type LinkResolver } from "./markdown";
 import { safeDecode } from "./safeDecode";
@@ -126,10 +126,16 @@ async function fillEmbed(el: HTMLElement, ctx: EnhanceContext, alive: () => bool
   }
   if (!alive()) return;
   let text: string | null = splitFrontmatter(content).body;
-  if (anchor?.startsWith("^")) text = blockText(content, anchor.slice(1));
-  else if (anchor) {
+  // 임베드 안의 줄 번호는 원본 노트 기준이다 — 목차 링크로 원본 노트를 열 때도 같은 줄을 쓴다
+  let lineBase = content.slice(0, content.length - text.length).split("\n").length - 1;
+  if (anchor?.startsWith("^")) {
+    text = blockText(content, anchor.slice(1));
+    lineBase = (blockRange(content, anchor.slice(1))?.start ?? 1) - 1;
+  } else if (anchor) {
     try {
-      text = section(content, { heading: anchor }).content;
+      const part = section(content, { heading: anchor });
+      text = part.content;
+      lineBase = part.startLine - 1;
     } catch {
       text = null;
     }
@@ -140,7 +146,14 @@ async function fillEmbed(el: HTMLElement, ctx: EnhanceContext, alive: () => bool
     el.title = t("embed.missingAnchor");
     return;
   }
-  const r = renderMarkdown(text, { resolver: ctx.resolver, docPath: path, docId: `e${depth + 1}`, hideFrontmatter: true });
+  const r = renderMarkdown(text, {
+    resolver: ctx.resolver,
+    docPath: path,
+    docId: `e${depth + 1}`,
+    hideFrontmatter: true,
+    lineBase,
+    tocSource: anchor ? content : undefined,
+  });
   const head = el.querySelector("a")?.outerHTML ?? "";
   el.innerHTML = `<div class="note-embed-head">${head}</div><div class="note-embed-body">${r.html}</div>`;
   const body = el.querySelector<HTMLElement>(".note-embed-body")!;

@@ -5,7 +5,7 @@ import { history } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { EditorView, type DecorationSet } from "@codemirror/view";
 import { liveBlockRanges, liveBlocks, liveBlockScan, shouldDrawBlock, updateLiveBlockScan, type BlockScan, type LiveRenderContext } from "./liveBlocks";
-import { CALLOUT_LINE } from "./liveSyntax";
+import { CALLOUT_LINE, frontmatterEnd } from "./liveSyntax";
 import { isCommentBlock } from "./liveImage";
 import { widgetBlockOfNode, widgetEditField } from "./widgets/blockEdit";
 import { FUZZ_TIMEOUT, randomEdit, randomLines, rng } from "./editFuzz.testkit";
@@ -163,6 +163,18 @@ function referenceBlocks(state: EditorState): { from: number; to: number; kind: 
       out.push({ from: line.from, to: line.to, kind: target === undefined || /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(target) ? "image" : "embed" });
     }
   }
+  // 목차: 최상위 문단이 [TOC] 뿐이고, 보이는 제목이 있을 때. 프런트매터·수식·주석 블록 안은 뺀다
+  const fm = frontmatterEnd(state);
+  const shown = (pos: number) => (fm === null || pos > doc.line(fm).to) && !out.some((b) => !tree.includes(b) && pos >= b.from && pos <= b.to);
+  let titled = false;
+  const tocs: typeof out = [];
+  for (let n = syntaxTree(state).topNode.firstChild; n; n = n.nextSibling) {
+    const text = doc.sliceString(n.from, n.to);
+    if (!shown(n.from)) continue;
+    if (/Heading/.test(n.name) && text.replace(/^#+|#+\s*$|\n\s*(?:=+|-+)\s*$/g, "").trim()) titled = true;
+    if (n.name === "Paragraph" && text.trim().toLowerCase() === "[toc]") tocs.push({ from: doc.lineAt(n.from).from, to: doc.lineAt(n.to).to, kind: "toc" });
+  }
+  if (titled) out.push(...tocs);
   return out.sort((a, b) => a.from - b.from);
 }
 
@@ -171,7 +183,7 @@ const fuzzExtensions: Extension = [markdown({ base: markdownLanguage }), widgetE
 /** 증분 결과가 전체 재계산·기준 구현과 같은가. 다르면 씨앗·단계와 함께 던진다 */
 function sameScan(scan: BlockScan, state: EditorState, where: string) {
   // 옮겨 가는 중간 결과까지 같아야 다음 갱신도 맞다(doc·chunks 는 상태에서 그대로 얻는 것이라 뺀다)
-  const pick = (x: BlockScan) => ({ tree: x.tree, lines: x.lines, blocks: x.blocks, frontmatter: x.frontmatter });
+  const pick = (x: BlockScan) => ({ tree: x.tree, lines: x.lines, blocks: x.blocks, frontmatter: x.frontmatter, toc: x.toc });
   const full = pick(liveBlockScan(state));
   const got = pick(scan);
   if (JSON.stringify(got) !== JSON.stringify(full)) expect(got, where).toEqual(full);

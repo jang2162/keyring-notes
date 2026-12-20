@@ -1453,6 +1453,7 @@
   "title.dailyWarn": "Removing or changing the date makes this note stop being that day's daily note (a different date makes it that day's note, and the date properties follow).",
   "title.label": "Note title (node name)",
   "title.removeIcon": "Remove icon",
+  "toc.label": "Table of contents",
   "tool.device": "This device · server sync (optional)",
   "tool.graph": "Graph view",
   "tool.ingest": "Import sources",

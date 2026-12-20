@@ -1418,6 +1418,7 @@
   "title.dailyWarn": "날짜를 지우거나 바꾸면 이 노트는 그날 데일리 노트가 아니게 됩니다(다른 날짜면 그날 노트가 되고 날짜 속성도 따라 고칩니다).",
   "title.label": "노트 제목(노드 이름)",
   "title.removeIcon": "아이콘 지우기",
+  "toc.label": "목차",
   "tool.device": "이 기기 · 서버 동기화(선택)",
   "tool.graph": "그래프 뷰",
   "tool.ingest": "자료 가져오기",
