@@ -228,6 +228,9 @@ describe("블록 ID 편집은 그 블록만 건드린다", () => {
       }
     }
     expect(around("할 일:\n- 하나\n- 둘\n^x\n").delete).toBe("할 일:\n");
+    // 빈 줄 없이 붙은 종류가 다른 목록은 남는다. 안에 든 목록은 종류가 달라도 함께 간다
+    expect(around("- 앞\n1. 하나\n   - 안\n2. 둘\n\n^x\n").delete).toBe("- 앞\n");
+    expect(around("- 앞\n* 하나\n* 둘\n^x\n").delete).toBe("- 앞\n");
   });
 
   it("코드 블록에 append 하면 ID 줄 뒤에 넣는다: ID 가 넣은 글의 것이 되지 않는다", () => {

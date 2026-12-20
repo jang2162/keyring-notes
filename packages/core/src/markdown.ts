@@ -243,8 +243,20 @@ export function blockRange(content: string, id: string): { start: number; end: n
     }
   }
   if (whole) {
-    // 목록이면 첫 항목부터(목록을 여는 글은 다른 블록이다). 항목이 없으면 들여 쓴 코드 블록만
-    for (let i = start; i <= at; i++) if (!code.has(i) && item(i)) return { start: i + 1, end: end + 1 };
+    // 목록이면 첫 항목부터(목록을 여는 글은 다른 블록이다). 빈 줄 없이 붙어도 표시(`-`·`*`·`1.`·`1)`)가 다르면 다른 목록이라 마지막 목록만 고른다.
+    // 항목이 없으면 들여 쓴 코드 블록만
+    let first = -1;
+    let kind = "";
+    let width = 0;
+    for (let i = start; i <= at; i++) {
+      const m = !code.has(i) && item(i) ? /^(\s*)(\d*)([-*+.)])\s/.exec(lines[i]) : null;
+      // 앞 항목의 글 자리보다 깊이 들여 썼으면 그 항목에 든 목록이다
+      if (!m || (first >= 0 && m[1].length >= width)) continue;
+      if (kind !== m[3]) first = i;
+      kind = m[3];
+      width = m[0].length;
+    }
+    if (first >= 0) return { start: first + 1, end: end + 1 };
     return { start: (inCode?.start ?? start) + 1, end: end + 1 };
   }
   while (end + 1 < lines.length && !blank(end + 1) && !own.test(lines[end + 1]) && !code.has(end + 1) && !atxHeading(lines[end + 1]) && !begins(end + 1)) {
