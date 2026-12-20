@@ -133,7 +133,7 @@ export interface BatchResult {
   /** 이동 때 링크를 고친 문서(이동한 문서 자신 포함)와 고친 링크 수 */
   linksUpdated: string[];
   linkCount: number;
-  /** 고쳐야 하지만 새 이름을 안전하게 적을 수 없어 옛 이름의 링크가 남은 노트 */
+  /** 새 이름을 안전하게 적을 수 없거나 고칠 권한이 없어 옛 이름의 링크가 남은 노트(읽을 수 없는 노트는 넣지 않는다) */
   linksLeft: string[];
   /** dryRun일 때: 실제로 바뀔 파일별 전후 내용 */
   preview?: FilePreview[];
@@ -818,9 +818,12 @@ export class Vault {
         const ctx = { moves, before, after: [...after], fullPaths: opts.links?.fullPaths, daily: this.daily() };
         const origin = new Map([...moves].map(([from, to]) => [to, from]));
         // 잠긴 노트에는 허용한 글자만 적는다. 거부하는 판정(checkLock)과 달리 이 묶음이 끝난 뒤의 상태로 본다
+        // 링크를 고친 노트도 slots 에 들어가므로 이 묶음이 바꾼 노트를 지금 붙잡아 둔다 — 안 그러면 상위의 링크가 먼저 고쳐진 하위를
+        // 잠그지 않은 것으로 본다
+        const given = new Set(slots.keys());
         const inBatch = [...slots].filter(([rel, s]) => s.content !== null && noteLocked(rel, s.content)).map(([rel]) => rel);
         const lockedAfter = async (rel: string) =>
-          lockedBy(rel, [...(await this.lockedAround(rel, false, locks)).filter((note) => !slots.has(note)), ...inBatch]) !== null;
+          lockedBy(rel, [...(await this.lockedAround(rel, false, locks)).filter((note) => !given.has(note)), ...inBatch]) !== null;
         for (const rel of [...after].sort()) {
           if (!isMarkdown(rel) || this.readOnly(rel)) continue;
           if (opts.links?.only && !opts.links.only.has(rel)) continue;
@@ -830,11 +833,12 @@ export class Vault {
           let r = rewriteLinks(content, origin.get(rel) ?? rel, rel, ctx);
           if (r && (await lockedAfter(rel))) r = rewriteLinks(content, origin.get(rel) ?? rel, rel, ctx, true);
           if (!r) continue;
-          // 이동 대상 문서는 이미 create 검사를 받았다. 나머지는 고칠 권한이 없으면 조용히 건너뛴다.
+          // 이동 대상 문서는 이미 create 검사를 받았다. 나머지는 고칠 권한이 없으면 두고 알린다(볼 수 없는 문서는 after 에 없다)
           if (!origin.has(rel)) {
             try {
               guard("modify", rel);
             } catch {
+              linksLeft.push(rel);
               continue;
             }
           }

@@ -331,13 +331,102 @@ describe("잠긴 노트: 에이전트의 모든 길", () => {
     expect([await body(under[0]), await body(under[2])]).toEqual(["[[R&D]]\n", "[[R&D]]\n"].map((s) => s.replace("R&D", "업무/R&D")));
   });
 
-  it("링크가 남은 노트 가운데 숨긴 노트와 고칠 수 없는 노트는 알리지 않는다", async () => {
+  it("상위의 링크가 먼저 고쳐져도 하위는 잠긴 노트다", async () => {
+    const free = "업무/자유.md";
+    const top = "업무/규정.md";
+    const under = ["업무/규정/속.md", "업무/규정/속/더 속.md", "업무/규정/속/더 속/끝.md"];
+    const text = "본문 [[업무/자유#기밀]] 끝\n";
+    await owner.batch([
+      { op: "write", path: "업무/미끼.md", content: "", baseHash: null },
+      { op: "write", path: top, content: `${LOCKED}[글](자유.md) [글](미끼.md)\n`, baseHash: null },
+      // 가운데의 노트도 링크가 고쳐진다(잠금은 맨 위에만)
+      { op: "write", path: under[0], content: `[글](../자유.md)\n${text}`, baseHash: null },
+      { op: "write", path: under[1], content: text, baseHash: null },
+      { op: "write", path: under[2], content: text, baseHash: null },
+    ]);
+    const tags = () => JSON.stringify(index.tagRows());
+    const before = tags();
+    const check = async (res: { data: { linksUpdated: string[]; linksLeft: string[] } }, url: string) => {
+      expect(res.data.linksLeft.sort()).toEqual([A, ...under].sort());
+      expect(res.data.linksUpdated).toContain(top);
+      expect(await disk(top)).toContain(`[글](${url})`);
+      for (const p of under) expect(withoutEdited((await disk(p))!), p).toContain(text);
+      expect(tags()).toBe(before);
+    };
+    // 이동 한 번: 상위의 주소는 퍼센트 인코딩이라 고쳐지고, 하위의 위키링크에는 적을 수 없다
+    const to = "업무/a\u{E0061}\u200B\u00ADb.md";
+    await check(await rest("POST", "/api/move", { from: free, to, baseHash: await hash(free) }), "a%F3%A0%81%A1%E2%80%8B%C2%ADb.md");
+    await device.batch([{ op: "move", from: to, to: free, baseHash: await hash(to) }], undefined, { updateLinks: false });
+    await device.batch([{ op: "write", path: top, content: `${LOCKED}[글](자유.md) [글](미끼.md)\n`, baseHash: await hash(top) }]);
+    await device.batch([{ op: "write", path: under[0], content: `[글](../자유.md)\n${text}`, baseHash: await hash(under[0]) }]);
+    // 묶음: 상위는 다른 노트의 이동을 따라 고쳐진다
+    const operations = [
+      { op: "move", from: free, to: "업무/참고 (.md", baseHash: await hash(free) },
+      { op: "move", from: "업무/미끼.md", to: "업무/미끼2.md", baseHash: await hash("업무/미끼.md") },
+    ];
+    await check(await rest("POST", "/api/batch", { operations }), "미끼2.md");
+  });
+
+  it("상위 노드가 같은 묶음에서 잠기거나 풀리거나 옮겨져도 묶음이 끝난 뒤의 잠금으로 본다", async () => {
+    const free = "업무/자유.md";
+    const to = "업무/R&D.md";
+    const link = "[[업무/자유]]\n";
+    const moved = "[[업무/R&D]]\n";
+    /** 상위의 마크다운 링크는 늘 고쳐져 하위보다 먼저 묶음에 든다 */
+    const top = "[글](자유.md)\n";
+    for (const p of ["업무/위.md", "업무/위/속.md", "업무/위/속/끝.md"]) await owner.write(p, p === "업무/위.md" ? top : link, null);
+    const relink = async () => ({ op: "move" as const, from: free, to, baseHash: await hash(free) });
+    const body = async (...ps: string[]) => Promise.all(ps.map(async (p) => withoutEdited((await disk(p))!)));
+    const steps: { name: string; who: ScopedVault; ops: () => Promise<Op[]>; under: string[]; locked: boolean }[] = [
+      {
+        name: "잠근다",
+        who: owner,
+        ops: async () => [{ op: "write", path: "업무/위.md", content: LOCKED + top, baseHash: await hash("업무/위.md") }, await relink()],
+        under: ["업무/위/속.md", "업무/위/속/끝.md"],
+        locked: true,
+      },
+      {
+        name: "잠긴 채 옮긴다(기기)",
+        who: device,
+        ops: async () => [
+          { op: "move", from: "업무/위.md", to: "업무/새 위.md", baseHash: await hash("업무/위.md") },
+          { op: "move", from: "업무/위/속.md", to: "업무/새 위/속.md", baseHash: await hash("업무/위/속.md") },
+          { op: "move", from: "업무/위/속/끝.md", to: "업무/새 위/속/끝.md", baseHash: await hash("업무/위/속/끝.md") },
+          await relink(),
+        ],
+        under: ["업무/새 위/속.md", "업무/새 위/속/끝.md"],
+        locked: true,
+      },
+      {
+        name: "푼다",
+        who: owner,
+        ops: async () => [
+          { op: "write", path: "업무/새 위.md", content: setLocked((await disk("업무/새 위.md"))!, false), baseHash: await hash("업무/새 위.md") },
+          await relink(),
+        ],
+        under: ["업무/새 위/속.md", "업무/새 위/속/끝.md"],
+        locked: false,
+      },
+    ];
+    for (const s of steps) {
+      const r = await s.who.batch(await s.ops());
+      expect(await body(...s.under), s.name).toEqual(s.under.map(() => (s.locked ? link : moved)));
+      expect(
+        r.linksLeft.filter((p) => s.under.includes(p)),
+        s.name,
+      ).toEqual(s.locked ? s.under : []);
+      await device.batch([{ op: "move", from: to, to: free, baseHash: await hash(to) }], undefined, { updateLinks: false });
+    }
+  });
+
+  it("읽을 수만 있는 노트의 링크가 남으면 알리고, 숨긴 노트는 이름도 수도 알리지 않는다", async () => {
     await owner.batch([
       { op: "write", path: "업무/비밀.md", content: LOCKED + "[[업무/자유]]\n", baseHash: null },
       { op: "write", path: "업무/읽기.md", content: LOCKED + "[[업무/자유]]\n", baseHash: null },
     ]);
     const partial = new ScopedVault(vault, agentPrincipal("부분", { 업무: "delete", "업무/비밀": "hidden", "업무/읽기": "read" }), index, undefined, review);
-    expect((await partial.move("업무/자유.md", "업무/R&D.md", await hash("업무/자유.md"))).linksLeft).toEqual([A]);
+    const visible = [A, "업무/읽기.md"];
+    expect((await partial.move("업무/자유.md", "업무/R&D.md", await hash("업무/자유.md"))).linksLeft.sort()).toEqual(visible);
     const back = await owner.move("업무/R&D.md", "업무/자유.md", await hash("업무/R&D.md"));
     expect(back.linksLeft).toEqual([]);
     expect((await owner.move("업무/자유.md", "업무/R&D.md", await hash("업무/자유.md"))).linksLeft.sort()).toEqual([A, "업무/비밀.md", "업무/읽기.md"].sort());
@@ -346,7 +435,12 @@ describe("잠긴 노트: 에이전트의 모든 길", () => {
       c.reviewPaths = ["개인"];
     });
     await owner.move("업무/R&D.md", "업무/자유.md", await hash("업무/R&D.md"));
-    expect((await partial.move("업무/자유.md", "업무/R&D.md", await hash("업무/자유.md"))).linksLeft).toEqual([A]);
+    expect((await partial.move("업무/자유.md", "업무/R&D.md", await hash("업무/자유.md"))).linksLeft.sort()).toEqual(visible);
+    // 안전하게 적을 수 있는 이름이어도 고칠 권한이 없으면 링크가 남는다. 링크를 고치지 않는 이동에는 알릴 것이 없다
+    await owner.move("업무/R&D.md", "업무/자유.md", await hash("업무/R&D.md"));
+    const plain = await partial.move("업무/자유.md", "업무/옮긴 자유.md", await hash("업무/자유.md"));
+    expect([plain.linksUpdated, plain.linksLeft]).toEqual([[A], ["업무/읽기.md"]]);
+    expect((await partial.move("업무/옮긴 자유.md", "업무/끝.md", await hash("업무/옮긴 자유.md"), { updateLinks: false })).linksLeft).toEqual([]);
   });
 
   it("거부 메시지에 잠근 상위 노드의 이름이 없다", async () => {
