@@ -1171,6 +1171,7 @@
   "save.copySaved": "Your changes were saved to \"{path}\".",
   "save.failed": "Could not save: {message}",
   "save.merged": "Merged with changes made elsewhere and saved (different parts were edited). You can undo it from the history.",
+  "save.waiting": "Waiting for your changes to be saved…",
   "search.addTag": "Add tag",
   "search.allFolders": "All folders",
   "search.beyondLines#one": "{count} more line not listed. Find it in the note",

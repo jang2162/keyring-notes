@@ -125,7 +125,7 @@ import { mentionTarget, References, UnlinkedMentions } from "./Links";
 import { LogoMark } from "./Logo";
 import { DEFAULT_PREFS, setPrefs, usePrefs, type Prefs } from "./prefs";
 import { dismissToast, errorText, toast, toastError, Toasts } from "./toast";
-import { flushDocs, logoutLoss, unsavedAfterSaving, unsavedInNode, unsentAfterSending } from "./saveFlow";
+import { exportBlocker, flushDocs, logoutLoss, settleGate, unsavedAfterSaving, unsavedInNode } from "./saveFlow";
 import { commandKey, formatCombo, keyCapture, matchCommand, type Command } from "./shortcuts";
 import { IconButton, Menu, Resizer, Segmented, type MenuEntry } from "./ui";
 import { childSortItems, folderMenuItem, invalidNameReason, parentOf, stemOf, Tree, type TreeActions, type TreeDecor, type TreeHandle } from "./Tree";
@@ -153,6 +153,7 @@ import {
   onDataFilesChange,
   renameDataFileOwner,
   setDataFileOptions,
+  unsavedDataFileOwners,
   unsavedDataFiles,
 } from "./widgets/dataFile";
 import { apiDataFileIO } from "./widgets/dataFileIo";
@@ -1114,15 +1115,23 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     });
   const flushRef = useRef(flush);
   flushRef.current = flush;
+  const savingSteps = { dirty: () => dirtyPaths(docsRef.current), saving: () => [...savingRef.current], flush };
+  const [whileSaving] = useState(() =>
+    settleGate(() => {
+      const id = toast(t("save.waiting"), { duration: 0 });
+      return () => dismissToast(id);
+    }),
+  );
   /**
-   * 노드를 지우거나 내보내기 전: 저장해 보고(진행 중인 저장은 끝나기를 기다린다), 그 안에 저장 안 한 초안이 남았으면(자동 저장 끔·충돌·저장 실패) 먼저 저장하라고 알리고 true.
+   * 노드를 지우기 전: 저장해 보고(진행 중인 저장은 끝나기를 기다린다), 그 안에 저장 안 한 초안이 남았으면(자동 저장 끔·충돌·저장 실패) 먼저 저장하라고 알리고 true.
    * 지우면 초안도 사라지고 「되돌리기」 는 저장된 내용만 되살린다. 삭제 확인을 묻기 전에 부른다 — 확인한 뒤에 거절하지 않게
    */
-  const unsavedBlocksDelete = async (node: string): Promise<boolean> => {
-    const left = await unsavedAfterSaving(node, { dirty: () => dirtyPaths(docsRef.current), saving: () => [...savingRef.current], flush });
-    if (left) toast(t("doc.saveFirst", { name: stemOf(left) }), { kind: "error" });
-    return !!left;
-  };
+  const unsavedBlocksDelete = (node: string): Promise<boolean> =>
+    whileSaving(node, async () => {
+      const left = await unsavedAfterSaving(node, savingSteps);
+      if (left) toast(t("doc.saveFirst", { name: stemOf(left) }), { kind: "error" });
+      return !!left;
+    });
 
   /** 창 닫기 물음이 떠 있거나 닫기로 정해 창이 사라지는 중이다(그동안 자동 저장을 멈춘다. 아래 「창 닫기」) */
   const closeHold = useRef<SaveHold>({ asking: false, closing: false });
@@ -2147,11 +2156,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     }
     await flush();
     const inside = (p: string) => p === `${from}.md` || p.startsWith(from + "/");
-    const dirtyDoc = Object.values(docsRef.current)
-      .map((e) => e.doc)
-      .find((d) => inside(d.path) && d.draft !== d.saved);
-    if (dirtyDoc) {
-      toast(t("doc.saveFirst", { name: stemOf(dirtyDoc.path) }), { kind: "error" });
+    const unsaved = unsavedInNode(dirtyPaths(docsRef.current), from);
+    if (unsaved) {
+      toast(t("doc.saveFirst", { name: stemOf(unsaved) }), { kind: "error" });
       return false;
     }
     const files = nodeFiles(from, resolver.paths);
@@ -2481,23 +2488,26 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     }
   };
 
-  /** 저장하지 않았거나 아직 서버로 보내지 못한 노트가 있으면 내보내지 않는다 — 빠진 글이 있는 ZIP 을 모르고 쓰게 된다 */
+  /** 저장하지 않았거나 아직 서버로 보내지 못한 노트·그림이 있으면 내보내지 않는다 — 옛 내용이 든 ZIP 을 모르고 쓰게 된다 */
   const exportZip = async (node: string) => {
-    if (await unsavedBlocksDelete(node)) return;
-    const unsent =
-      !appMode.local &&
-      (await unsentAfterSending(node, {
-        pending: async () => (await offline.pending().catch(() => [])).map((i) => i.path),
-        sending: () => flushing.current,
-        send: () => flushOutbox(),
-      }));
-    if (unsent) {
-      toast(t("export.unsent", { name: stemOf(unsent) }), { kind: "error" });
-      return;
-    }
+    const blocked = await whileSaving(node, async () => {
+      const left = await exportBlocker(node, {
+        notes: savingSteps,
+        drawings: { flush: () => flushDataFiles(), unsaved: unsavedDataFileOwners },
+        outbox: appMode.local
+          ? null
+          : {
+              pending: async () => (await offline.pending().catch(() => [])).map((i) => i.path),
+              sending: () => flushing.current,
+              send: () => flushOutbox(),
+            },
+      });
+      if (left) toast(t(left.why === "unsent" ? "export.unsent" : "doc.saveFirst", { name: stemOf(left.path) }), { kind: "error" });
+      return !!left;
+    });
+    if (blocked) return;
     const making = appMode.local ? toast(t("export.making"), { duration: 0 }) : null;
     try {
-      await flushDataFiles();
       const r = await exportNodeZip(node);
       if (r === "saved") toast(t("export.done", { name: stemOf(node) }), { kind: "success" });
     } catch (e) {

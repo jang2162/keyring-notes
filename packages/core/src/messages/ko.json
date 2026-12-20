@@ -1140,6 +1140,7 @@
   "save.copySaved": "내 변경은 \"{path}\"에 저장했습니다.",
   "save.failed": "저장하지 못했습니다: {message}",
   "save.merged": "다른 곳에서 바뀐 내용과 자동으로 합쳐 저장했습니다(서로 다른 부분을 고쳤습니다). 이력에서 되돌릴 수 있습니다.",
+  "save.waiting": "저장이 끝나기를 기다리는 중…",
   "search.addTag": "태그 추가",
   "search.allFolders": "모든 폴더",
   "search.beyondLines#other": "나머지 {count}줄은 노트에서 찾으세요",

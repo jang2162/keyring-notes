@@ -22,9 +22,16 @@ export async function flushDocs(paths: string[], s: FlushSteps): Promise<boolean
   return !list.some(s.dirty);
 }
 
-/** 그 노드(노드 노트와 하위) 안의 저장 안 한 문서 하나. dirty: 저장 안 한 문서 경로. 없으면 undefined */
+/**
+ * 그 노드(노드 노트와 하위) 안의 저장 안 한 문서 하나. dirty: 저장 안 한 문서 경로. 없으면 undefined.
+ * 정규화는 맞춰 견준다 — 열린 문서의 경로는 주소에 적힌 대로(NFC), 트리의 노드는 디스크의 이름대로(NFD 일 수 있다)다
+ */
 export function unsavedInNode(dirty: string[], node: string): string | undefined {
-  return dirty.find((p) => p === `${node}.md` || p.startsWith(node + "/"));
+  const inside = node.normalize("NFC");
+  return dirty.find((p) => {
+    const path = p.normalize("NFC");
+    return path === `${inside}.md` || path.startsWith(inside + "/");
+  });
 }
 
 /** 진행 중인 저장·전송을 기다리는 한도(ms). 저장 요청에는 시간 제한이 없어, 답이 오지 않으면 내보내기·삭제가 영영 묶인다 */
@@ -82,6 +89,50 @@ export async function unsentAfterSending(
     if ((await until(() => !s.sending())) && (await left())) await s.send();
   });
   return left();
+}
+
+export interface ExportSteps {
+  notes: Parameters<typeof unsavedAfterSaving>[1];
+  /** 그림(데이터 파일). unsaved: 저장 안 한 파일과 그것을 연 노트들 */
+  drawings: { flush: () => Promise<unknown>; unsaved: () => { path: string; owners: string[] }[] };
+  /** 오프라인 대기열. 기기 볼트는 null */
+  outbox: Parameters<typeof unsentAfterSending>[1] | null;
+}
+
+/**
+ * 노드를 내보내기 전: 노트와 그림을 저장하고 대기열을 보낸 뒤, 옛 내용으로 담길 파일 하나와 그 까닭(없으면 undefined).
+ * 그림은 노드 안에 있거나 노드 안의 노트가 연 것만 막는다 — 다른 노트의 그림이 저장되지 않아도 이 ZIP 은 온전하다
+ */
+export async function exportBlocker(node: string, s: ExportSteps, limit = SETTLE_LIMIT): Promise<{ path: string; why: "unsaved" | "unsent" } | undefined> {
+  const note = await unsavedAfterSaving(node, s.notes, limit);
+  if (note) return { path: note, why: "unsaved" };
+  await settle(limit, async () => void (await s.drawings.flush()));
+  const drawing = s.drawings.unsaved().find((f) => unsavedInNode([f.path, ...f.owners], node) !== undefined);
+  if (drawing) return { path: drawing.path, why: "unsaved" };
+  const unsent = s.outbox ? await unsentAfterSending(node, s.outbox, limit) : undefined;
+  return unsent ? { path: unsent, why: "unsent" } : undefined;
+}
+
+/**
+ * 노드마다 저장을 기다리는 일(check)을 한 번에 하나만 받는다. 이미 기다리는 노드면 check 를 부르지 않고 true(그만둔다)다 —
+ * 두 번 누른 삭제가 확인 창을 둘 띄우지 않게. slow(ms) 넘게 걸리면 notice 로 알리고, 끝나면 notice 가 준 함수로 걷는다
+ */
+export function settleGate(notice: () => () => void, slow = 1000): (node: string, check: () => Promise<boolean>) => Promise<boolean> {
+  const busy = new Set<string>();
+  return async (node, check) => {
+    const key = node.normalize("NFC");
+    if (busy.has(key)) return true;
+    busy.add(key);
+    let close = () => {};
+    const timer = setTimeout(() => (close = notice()), slow);
+    try {
+      return await check();
+    } finally {
+      clearTimeout(timer);
+      close();
+      busy.delete(key);
+    }
+  };
 }
 
 /**
