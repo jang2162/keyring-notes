@@ -305,7 +305,7 @@ export class ScopedVault {
       throw e;
     };
     const content = (p: string) => (this.generatedDoc(p) !== null ? this.read(p) : this.vault.read(this.requireRead(p), listings)).then((d) => d.content, gone);
-    const paths = await nodeExportPaths(node, await this.visibleFiles(), content, this.vault.daily());
+    const paths = await nodeExportPaths(node, await this.visibleFiles(), content);
     if (!paths.length) throw new NotFoundError("node_missing", { path: node });
     const entry = async (p: string): Promise<ZipEntry> =>
       this.generatedDoc(p) !== null

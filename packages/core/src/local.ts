@@ -443,7 +443,7 @@ export class LocalVault {
     const node = normalizeVaultPath(input).replace(/\.md$/i, "");
     const generated = [...this.topicSet].flatMap(generatedPaths);
     const content = async (p: string) => (this.isGenerated(p) ? this.renderGenerated(p) : (this.files.get(p)?.content ?? null));
-    const paths = await nodeExportPaths(node, new Set([...this.files.keys(), ...generated]), content, this.daily());
+    const paths = await nodeExportPaths(node, new Set([...this.files.keys(), ...generated]), content);
     if (!paths.length) throw new NotFoundError("node_missing", { path: node });
     const entry = async (p: string): Promise<ZipEntry> =>
       this.isGenerated(p)

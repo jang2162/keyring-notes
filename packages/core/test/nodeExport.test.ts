@@ -81,7 +81,87 @@ describe("linkedAttachments", () => {
     expect(of("---\nurl: https://e.com/a.png\nnote: 파일은 다음에 올린다. a.png 아님\n---\n")).toEqual([]);
   });
 
-  it("코드와 주석 안의 링크, 노트 링크는 세지 않는다", () => {
-    expect(of("`![[a.png]]` `![x](../a.png)` %% ![[a.png]] %%\n```\n![[a.png]]\n![x](../a.png)\n```\n[[n]]")).toEqual([]);
+  it("노트 링크는 세지 않는다", () => {
+    expect(of("[[n]] [x](n.md) [y](../n.md)")).toEqual([]);
+  });
+
+  it.each([
+    ["줄 안 코드", "`![[a.png]]`"],
+    ["코드 블록", "```\n![](../a.png)\n```"],
+    ["주석", "%% ![[a.png]] %%"],
+    ["목록 안 펜스 뒤", "- ```\n  x\n  ```\n\n![[a.png]]"],
+    ["줄 첫머리의 한 줄 코드 뒤", "```npm i```\n\n![[a.png]]"],
+    ["펜스 안의 ```js 뒤", "```\n```js\n```\n\n![[a.png]]"],
+    ["목록 안 펜스 속의 %% 뒤", "- ```bat\n  for %%i in (*) do x\n  ```\n\n![[a.png]]"],
+    ["줄 안 코드의 [[ 뒤", "`[[` 로 열고 `|` 로 가른다 ![[a.png]]"],
+    ["줄 안 코드의 ]( 뒤", "`](`![](../a.png)"],
+    ["줄 안 코드의 ](< 뒤", "`](<` 다음 ![](../a.png) 과 `>`"],
+    ["닫지 않은 따옴표 뒤", '`a href="` 다음 <img src="../a.png">'],
+    ["주소 앞의 줄바꿈", "![](\n../a.png)"],
+    ["인용 안의 참조 정의", "> ![그림][1]\n>\n> [1]: <../a.png>"],
+  ])("코드와 주석 안도 보고, 거기 적은 여는 괄호가 뒤의 첨부를 삼키지 않는다: %s", (_name, content) => {
+    expect(of(content)).toEqual(["w/a.png"]);
+  });
+
+  it.each([
+    ["블록", "%s"],
+    ["한 줄 코드 뒤", "```npm i```\n\n%s"],
+    ["목록 안", "- 그림\n\n  %s"],
+  ])("위젯의 데이터 파일: %s", (_name, around) => {
+    const block = '```keyring-widget\n{"widget":"keyring/excalidraw@1","state":{"file":"w/그림 \\"판\\".json"}}\n```';
+    const widget = new LinkIndex(['w/그림 "판".json']);
+    expect(linkedAttachments({ path: "w/sub/n.md", content: around.replace("%s", () => block) }, widget)).toEqual(['w/그림 "판".json']);
+  });
+
+  it("상대 주소는 정규화만 다른 이름도 찾는다. 주는 것은 목록에 있는 그대로의 이름이다", () => {
+    const [nfc, nfd] = [(s: string) => s.normalize("NFC"), (s: string) => s.normalize("NFD")];
+    const find = (url: string, paths: string[]) => linkedAttachments({ path: "w/n.md", content: `![](${url})` }, new LinkIndex(paths));
+    expect(find(nfc("첨부/사진.png"), [nfd("w/첨부/사진.png")])).toEqual([nfd("w/첨부/사진.png")]);
+    expect(find(encodeURI(nfd("첨부/사진.png")), [nfc("w/첨부/사진.png")])).toEqual([nfc("w/첨부/사진.png")]);
+    expect(find(nfc("첨부/사진.png"), [nfd("w/첨부/다른 사진.png")])).toEqual([]);
+  });
+});
+
+/** 200KB 한 줄. 길이의 제곱이면 수 초~수십 초, 선형이면 수십 ms 다 — 느린 기계에서도 갈리게 넉넉히 잡는다 */
+describe("linkedAttachments: 되풀이되는 여는 괄호가 많은 줄도 바로 끝난다", () => {
+  const index = new LinkIndex(["w/a.png"]);
+  const unclosed = [
+    "](<",
+    "]( <",
+    "](",
+    "](x](a)",
+    "](a(",
+    "](a()",
+    "](<\\",
+    "]:",
+    "]: ",
+    "]:<",
+    "]: <",
+    "[[",
+    "[[[[a]]",
+    ' src="',
+    " src='",
+    " src = ",
+    '"file":"',
+    '"file" ',
+    "`",
+    "- ```\n",
+    "%%",
+  ];
+  it.each(unclosed)("%j", (unit) => {
+    for (const [before, after] of [
+      ["", ""],
+      ["](<", ">)"],
+      ['"file":"', '"'],
+    ]) {
+      const content = before + unit.repeat(Math.floor(200_000 / unit.length)) + after + "\n![[a.png]]";
+      const t = performance.now();
+      expect(linkedAttachments({ path: "w/n.md", content }, index)).toContain("w/a.png");
+      expect(performance.now() - t).toBeLessThan(1500);
+    }
+  });
+
+  it("수 MB 짜리 값에도 던지지 않는다", () => {
+    expect(linkedAttachments({ path: "w/n.md", content: `"file":"${"x".repeat(9_000_000)}" ![[a.png]]` }, index)).toEqual(["w/a.png"]);
   });
 });
