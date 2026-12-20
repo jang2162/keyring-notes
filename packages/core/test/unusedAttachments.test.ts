@@ -203,6 +203,9 @@ describe("기기 볼트의 안 쓰는 첨부", () => {
     const { items } = await v.unusedAttachments();
     await v.write("W/n.md", "![[a.png]]", (await v.read("W/n.md")).hash);
     store.touch("W/b.png", "달라짐");
+    // 바뀐 것을 알아챈 지 24시간이 지나 다시 정리 대상이 되어도, 화면이 본 그 파일이 아니다
+    await v.unusedAttachments();
+    vi.setSystemTime(Date.now() + UNUSED_MIN_AGE_MS);
     expect(await v.deleteUnusedAttachments(items)).toEqual({ deleted: ["W/c.png"], kept: ["W/a.png", "W/b.png"] });
     expect([...store.files.keys()].sort()).toEqual(["W/a.png", "W/b.png", "W/n.md"]);
   });
