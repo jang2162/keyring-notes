@@ -83,6 +83,8 @@ The tool list is in [Reference](../reference.md#mcp-tools). Agents can also read
 
 Commits made by an agent are recorded with the agent's name as author.
 
+If you have the note open, the agent's change appears on your screen by itself. See [When someone else changed the note](edit-notes.md#when-someone-else-changed-the-note).
+
 ## Use the REST API instead
 
 The same vault is available under `/api/*` with the same token in `Authorization: Bearer <token>`. Every mutating request must be `Content-Type: application/json`. The endpoints are in [Reference](../reference.md#rest-api).

@@ -13,7 +13,14 @@ It is for everyone who writes in Keyring Notes.
 
 ## When someone else changed the note
 
-The note can change elsewhere (another tab, an agent, app sync) before you save. Keyring Notes then merges your changes with theirs against the version you started from. Changes to different parts are combined and saved automatically.
+A note you have open can change elsewhere: in another tab or window, through an agent, or through app sync. If you have no unsaved text, the new content appears by itself, usually within a second. Your cursor, undo history and reading position stay where they were.
+
+- Unsaved text is never replaced. The note also waits while you are composing a character, editing a widget or a property, or viewing a past version.
+- If the note was moved, your tab follows it to the new place.
+- If the note was deleted, the tab stays open with a notice. You can save the text as a copy.
+- Updates arrive while the tab is visible. When you return to a hidden tab, open notes are checked once. If nothing arrives, see [Changes from other places do not appear by themselves](../troubleshooting.md#changes-from-other-places-do-not-appear-by-themselves).
+
+If you have unsaved text, Keyring Notes merges when you save. It merges your changes with theirs against the version you started from. Changes to different parts are combined and saved automatically.
 
 Only when the same line was changed differently are you asked to **Save my changes as a copy** or **Load server version**. Autosave pauses until you choose. The same applies when saves made offline are sent after reconnecting.
 
@@ -42,7 +49,7 @@ A note opens where you last read it, also after you restart the app. This works 
 - The position is a line of the note, not a distance in pixels. It stays right when the window width or font size changes. If the note got shorter and the line is gone, the note opens at the end.
 - When a note is open in two panes, each pane keeps its own position.
 - A link to a heading or block, or a search result, goes to its own place instead.
-- The position follows the note when you move or rename it in this app. A new note opens at the top.
+- The position follows the note when you move or rename it in this app, and when lines are added or removed above it. A new note opens at the top.
 - Positions of the 300 notes you read most recently are kept on this device, separately for each vault. The note file is unchanged.
 
 ## Edit tables

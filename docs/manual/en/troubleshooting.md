@@ -45,6 +45,21 @@ The editor, the other tabs, and the sidebar keep working. The same message can a
 2. Change or remove the part you added last, or a part that looks unusual, such as a broken link or raw HTML. The preview is drawn again when the text changes.
 3. If the text looks correct, select **Try again**. If it still fails, open the browser console and copy the line that starts with `keyring: note render failed`. Include that line and the text of the note when you report the problem.
 
+## Changes from other places do not appear by themselves
+
+**Symptom.** An agent or another tab changed a note. Your open tab shows the old text until you hide the tab and return to it, or reload.
+
+**Cause.** The browser keeps one connection open to `/api/events` while the tab is visible. Something between the browser and the server closes that connection or holds its data back. Everything else keeps working, and saving still merges changes.
+
+**Fix.**
+
+1. Open the browser's developer tools, then **Network**, and look for `events`. Its status must be 200, and its type `text/event-stream`.
+2. In your reverse proxy, turn off response buffering and compression for `/api/events`. The server already sends `X-Accel-Buffering: no` and `Cache-Control: no-transform`, which nginx follows without extra settings.
+3. Set the proxy's idle or read timeout above 25 seconds. The server sends a signal at that interval.
+4. If many windows of the same server are visible side by side, close some. Over HTTP/1.1 a browser opens at most six connections per host, and each visible window uses one. HTTP/2 at the proxy removes this limit.
+
+A file you change directly in the server's vault folder is noticed when you return to the tab, or when the server next records outside changes.
+
 ## Next steps
 
 - [Getting started](getting-started.md)
