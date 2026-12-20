@@ -128,6 +128,16 @@ The right panel's **Properties** tab shows frontmatter fields as inputs that mat
 
 Template variables are listed in [Reference](../reference.md#template-variables).
 
+## Print or save as PDF
+
+Choose **Print / Save as PDF** in the **Note menu** (⋯) at the top of a note, or in the command palette. To get a PDF, pick the PDF option in your system's print dialog.
+
+- The preview is printed, even while you are in the editor. Unsaved text is included. If you are viewing an old version, that version is printed.
+- The page is always printed in light colors. Folded headings, lists and callouts are printed open.
+- Printing starts after images, formulas, diagrams and widgets have loaded, for up to 20 seconds. If something did not load in time, a notice tells you and the note is printed without it.
+- Long code lines wrap, and wide tables and formulas are fitted to the page.
+- The mobile app has no printing. Open the note in a browser instead.
+
 ## Edit offline
 
 The web app can be installed to your home screen. The installed app keeps the whole vault on the device and syncs it with the server. Every note opens and search works without a connection. On its first launch it opens **Settings** → **This device & sync** with the server address filled in. It keeps opening there while the vault on the device is empty and not connected. Enter the server password to download the vault. If the app started at a note, closing Settings opens that note. The **Vault on this device** section says whether the browser keeps this storage. If it doesn't, the browser may delete the notes on this device when space runs low, including changes not yet synced.

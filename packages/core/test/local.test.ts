@@ -689,3 +689,22 @@ describe("기기 볼트: 첨부 지우기·바꾸기", () => {
     expect(v.backlinks("W/그림.png").map((x) => x.path)).toEqual(["W/sub/링크.md", "W/임베드.md"]);
   });
 });
+
+describe("노드 내보내기", () => {
+  it("노트·하위·첨부와 가리키는 노드 밖 첨부를 하나씩 읽어 건넨다. 없는 노드와 읽지 못하는 파일은 오류", async () => {
+    const { store, v } = await vault({ "W/a.md": "![[그림.png]]", "W/a/b.md": "하위", "W/첨부/그림.png": "png", "W/첨부/딴것.png": "x", "W/c.md": "" });
+    const all = async () => {
+      const out: [string, string][] = [];
+      for await (const e of await v.exportNode("W/a")) out.push([e.path, new TextDecoder().decode(e.data as Uint8Array)]);
+      return out;
+    };
+    expect(await all()).toEqual([
+      ["W/a.md", "![[그림.png]]"],
+      ["W/a/b.md", "하위"],
+      ["W/첨부/그림.png", "png"],
+    ]);
+    await expect(v.exportNode("W/없음")).rejects.toThrow(NotFoundError);
+    await store.remove("W/첨부/그림.png");
+    await expect(all()).rejects.toThrow(NotFoundError);
+  });
+});

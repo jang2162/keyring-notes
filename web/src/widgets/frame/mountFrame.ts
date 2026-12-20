@@ -9,6 +9,7 @@ import { frameSrcdoc } from "./bootstrap";
 import { FrameHost } from "./host";
 import {
   frameFocusInside,
+  frameDrawnDelay,
   frameGuard,
   frameHeight,
   frameLoadFailedKey,
@@ -69,6 +70,8 @@ export function mountFrame(
     focusOut?(): void;
     /** iframe 이 올린 상태(받은 위젯의 migrate) — session.adoptMigrated */
     migrated?(state: unknown): void;
+    /** 다 그린 것으로 보인다(frameDrawnDelay) */
+    drawn?(): void;
   },
 ): { destroy(): void } {
   const id = crypto.randomUUID();
@@ -84,6 +87,7 @@ export function mountFrame(
   let lastPx = FRAME_MIN_HEIGHT;
   let dead = false;
   let draining = false;
+  let drawnTimer: ReturnType<typeof setTimeout> | undefined;
   const guard = frameGuard();
 
   const applyHeight = () => {
@@ -191,7 +195,13 @@ export function mountFrame(
     if (r.kind === "kill") return kill();
     // 지운 iframe 이 이미 보낸 쓰기만 받는다 — 답은 보내지 않는다(받을 문서가 없다)
     if (r.kind === "drainWrite") return void o.file?.write(r.msg.bytes, r.msg.baseHash).catch(() => {});
-    if (r.kind === "receive") host?.receive(r.msg);
+    if (r.kind !== "receive") return;
+    const wait = frameDrawnDelay(r.msg);
+    if (wait !== null) {
+      clearTimeout(drawnTimer);
+      drawnTimer = setTimeout(() => !dead && o.drawn?.(), wait);
+    }
+    host?.receive(r.msg);
   }
 
   /** 그 자리를 오류로(key 가 없으면 kw.loadFailed) — iframe 을 치우고 더 답하지 않는다 */

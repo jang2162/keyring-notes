@@ -5,7 +5,7 @@ import { renderMarkdown, SAFE_URI, splitFrontmatter, type LinkResolver } from ".
 import { safeDecode } from "./safeDecode";
 import { t } from "./i18n";
 import { paintCode, pieceCache } from "./codeHighlight";
-import { openDiagram } from "./DiagramViewer";
+import { openDiagram, withOwnIds } from "./DiagramViewer";
 
 /**
  * 미리보기를 그린 뒤 채우는 것들: 수식(KaTeX), 다이어그램(Mermaid), 문서 임베드(![[문서]]).
@@ -19,6 +19,10 @@ export interface EnhanceContext {
   depth?: number;
   /** 임베드 경로(순환 막기) */
   chain?: string[];
+  /** 인쇄할 종이(Print.tsx): 다이어그램을 화면 테마와 상관없이 밝게, 「크게 보기」 단추 없이 그린다 */
+  print?: boolean;
+  /** 늦게 끝나는 일(불러오기·그리기)을 하나씩 건넨다. 실패해도 이행하고, 임베드 안의 일은 그 임베드가 끝나기 전에 건넨다 */
+  track?: (work: Promise<unknown>) => void;
 }
 
 const MAX_EMBED_DEPTH = 3;
@@ -29,7 +33,7 @@ const mermaidCache = new Map<string, string>();
 const embedCache = new Map<string, Promise<string>>();
 const codeCache = pieceCache(300);
 
-function paintCodes(root: HTMLElement, alive: () => boolean) {
+function paintCodes(root: HTMLElement, alive: () => boolean, track: (work: Promise<unknown>) => void) {
   for (const el of root.querySelectorAll<HTMLElement>("pre > code[class*='language-']:not([data-done])")) {
     if (el.closest(".mermaid-slot")) continue;
     const lang = /(?:^|\s)language-(\S+)/.exec(el.className)?.[1];
@@ -41,7 +45,7 @@ function paintCodes(root: HTMLElement, alive: () => boolean) {
       if (cached) paintCode(el, cached);
       continue;
     }
-    void codeCache.load(code, lang).then(
+    const work = codeCache.load(code, lang).then(
       (pieces) => {
         // 늦게 끝났을 때 그 자리 글이 바뀌었으면 칠하지 않는다(모르는 언어면 글자 그대로)
         if (pieces && alive() && el.textContent === code) paintCode(el, pieces);
@@ -49,6 +53,7 @@ function paintCodes(root: HTMLElement, alive: () => boolean) {
       // 파서를 불러오지 못하면(오프라인) 글자 그대로 둔다. 기억하지 않으므로 다음에 그릴 때 다시 시도한다
       () => {},
     );
+    track(work);
   }
 }
 
@@ -82,7 +87,12 @@ function fillMath(el: HTMLElement) {
 }
 
 /** 그린 다이어그램과 「크게 보기」 단추. 단추는 정화한 그림 밖에 따로 단다. html 은 cleanSvg 를 지난 것 */
-function fillDiagram(el: HTMLElement, html: string) {
+function fillDiagram(el: HTMLElement, html: string, print?: boolean) {
+  if (print) {
+    // 화면의 같은 그림은 인쇄할 때 숨는다 — id 를 나눠 쓰면 숨은 쪽의 화살촉을 가리켜 화살촉이 빠진다
+    el.innerHTML = withOwnIds(html, "print");
+    return;
+  }
   el.innerHTML = html;
   const bar = document.createElement("div");
   bar.className = "mermaid-bar";
@@ -166,7 +176,7 @@ async function fillEmbed(el: HTMLElement, ctx: EnhanceContext, alive: () => bool
     box.removeAttribute("data-task-line");
     box.disabled = true;
   }
-  enhance(body, { resolver: ctx.resolver, docPath: path, depth: depth + 1, chain: [...chain, key] }, alive);
+  enhance(body, { ...ctx, docPath: path, depth: depth + 1, chain: [...chain, key] }, alive);
 }
 
 /**
@@ -175,33 +185,35 @@ async function fillEmbed(el: HTMLElement, ctx: EnhanceContext, alive: () => bool
 export function enhance(root: HTMLElement, ctx: EnhanceContext, parentAlive?: () => boolean): () => void {
   let live = true;
   const alive = () => live && (parentAlive ? parentAlive() : true);
+  const track = ctx.track ?? (() => {});
 
   const maths = [...root.querySelectorAll<HTMLElement>(".math[data-tex]:not([data-done])")];
   const pending = maths.filter((el) => !fillMath(el));
   if (pending.length) {
     katexLoading ??= import("./render/katex");
-    void katexLoading.then((m) => {
+    const work = katexLoading.then((m) => {
       katexMod = m;
       if (alive()) for (const el of pending) fillMath(el);
     });
+    if (ctx.track) track(work.catch(() => {}));
   }
 
-  const dark = isDark();
+  const dark = !ctx.print && isDark();
   for (const el of root.querySelectorAll<HTMLElement>(".mermaid-slot[data-src]:not([data-done])")) {
     const src = safeDecode(el.dataset.src ?? "");
     const key = `${dark ? "d" : "l"}:${src}`;
     el.dataset.done = "1";
     const cached = mermaidCache.get(key);
     if (cached !== undefined) {
-      fillDiagram(el, cached);
+      fillDiagram(el, cached, ctx.print);
       continue;
     }
-    void import("./render/mermaid")
+    const work = import("./render/mermaid")
       .then((m) => m.renderMermaid(src, dark))
       .then((svg) => {
         const clean = `<div class="mermaid-svg">${cleanSvg(svg)}</div>`;
         mermaidCache.set(key, clean);
-        if (alive()) fillDiagram(el, clean);
+        if (alive()) fillDiagram(el, clean, ctx.print);
       })
       .catch((e) => {
         if (!alive()) return;
@@ -210,13 +222,14 @@ export function enhance(root: HTMLElement, ctx: EnhanceContext, parentAlive?: ()
         pre.textContent = t("embed.diagramError", { message: e instanceof Error ? e.message : String(e) });
         el.prepend(pre);
       });
+    track(work);
   }
 
   for (const el of root.querySelectorAll<HTMLElement>(".note-embed[data-embed]:not([data-done])")) {
-    void fillEmbed(el, ctx, alive);
+    track(fillEmbed(el, ctx, alive));
   }
 
-  paintCodes(root, alive);
+  paintCodes(root, alive, track);
 
   return () => {
     live = false;

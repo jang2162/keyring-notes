@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { serverText } from "./lang.js";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
 import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -22,6 +22,7 @@ import {
   type VaultLang,
   type VaultSettings,
   type VaultText,
+  type ZipSource,
 } from "@keyring-notes/core";
 import { foldPath } from "./access.js";
 import { GitHistory, moveTrailer, SYSTEM_AUTHOR, type Author, type CommitInfo } from "./git.js";
@@ -150,6 +151,9 @@ export type Listings = Map<string, string[] | null>;
 
 /** 자동 저장을 한 커밋으로 묶는 최대 시간(묶음의 첫 저장부터) */
 export const COALESCE_WINDOW_MS = 10 * 60 * 1000;
+
+/** openRaw 가 이보다 큰 파일은 조각으로 읽는다 */
+const STREAM_FROM = 1024 * 1024;
 
 function appendText(current: string, addition: string): string {
   if (current.length === 0 || current.endsWith("\n")) return current + addition;
@@ -480,6 +484,23 @@ export class Vault {
       if ((e as NodeJS.ErrnoException).code === "ENOENT") throw new NotFoundError("file_missing", { path: rel });
       throw e;
     }
+  }
+
+  /** 파일을 조각으로 읽을 준비(크기·시각·읽기). 작은 파일은 바로 읽어 건네고, 큰 파일은 통째로 올리지 않는다 */
+  async openRaw(input: string, listings?: Listings): Promise<{ mtime: number; data: Uint8Array | ZipSource }> {
+    const { rel, abs, spelled } = await this.locate(input, listings);
+    const missing = () => new NotFoundError("file_missing", { path: rel });
+    if (!spelled) throw missing();
+    const st = await lstat(abs).catch((e: NodeJS.ErrnoException) => {
+      throw e.code === "ENOENT" || e.code === "ENOTDIR" ? missing() : e;
+    });
+    if (!st.isFile()) throw missing();
+    if (st.size <= STREAM_FROM) {
+      const data = await this.readBuffer(abs);
+      if (data === null) throw missing();
+      return { mtime: st.mtimeMs, data };
+    }
+    return { mtime: st.mtimeMs, data: { size: st.size, read: () => createReadStream(abs, { highWaterMark: 256 * 1024 }) } };
   }
 
   /**
