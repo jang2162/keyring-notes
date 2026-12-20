@@ -3831,8 +3831,10 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           <Properties
             content={revision ? (revision.content ?? "") : doc.draft}
             stats={propStats}
-            readOnly={doc.generated || !!docLock || !!revision}
-            onChange={(next) => editorHandle.current?.setContent(next)}
+            readOnly={doc.generated || !!revision}
+            locked={!!docLock}
+            note={doc.id}
+            onChange={(next) => editorHandle.current?.setContent(next, { locked: true })}
             onPickIcon={(at) => setIconPick({ ...at, node: docNode })}
           />
         )}

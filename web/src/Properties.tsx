@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import {
   BUILTIN_FIELDS,
   convertProperty,
@@ -31,11 +31,33 @@ interface Props {
   onChange: (next: string) => void;
   stats: PropertyStat[];
   readOnly?: boolean;
+  /** 잠긴 노트인가. 값을 치던 중에 잠기면 그 값을 넘긴 뒤에 읽기 전용이 된다 */
+  locked?: boolean;
+  /** 어느 노트인지(openDocs.ts 의 id, 옮겨져도 같다). 다른 노트로 바뀌었으면 기다리지 않고 읽기 전용이 된다 */
+  note?: number;
   /** 주면 icon 속성 값을 이모지 고르기 단추로 보인다(누른 자리 아래에 고르기 창) */
   onPickIcon?: (at: { x: number; y: number }) => void;
 }
 
-export function Properties({ content, onChange, stats, readOnly, onPickIcon }: Props) {
+/** 포커스를 떠나거나 Enter 를 쳐야 값을 넘기는 칸인가 */
+const isTyped = (el: EventTarget) => el instanceof HTMLInputElement && el.type !== "checkbox";
+
+export function Properties({ content, onChange, stats, readOnly: fixed = false, locked = false, note, onPickIcon }: Props) {
+  // 치던 값은 칸을 떠날 때 넘긴다. 그 전에 칸을 막으면 값이 초안에 들어가지 않는다(Chromium 은 막힌 칸의 blur 를 보내지 않고, 목록의 칸은 없어진다)
+  const typing = useRef(false);
+  const [seen, setSeen] = useState({ locked, note });
+  const [held, setHeld] = useState(false);
+  if (seen.locked !== locked || seen.note !== note) {
+    setSeen({ locked, note });
+    setHeld(locked && !seen.locked && seen.note === note && typing.current);
+  }
+  const readOnly = fixed || (locked && !held);
+  const onFocus = (e: FocusEvent) => void (typing.current = isTyped(e.target));
+  const onBlur = () => {
+    typing.current = false;
+    setHeld(false);
+  };
+
   const fm = useMemo(() => parseFrontmatter(content), [content]);
   const [error, setError] = useState<string | null>(null);
   // 값이 비어 종류를 알 수 없는 필드에 사람이 고른 종류
@@ -50,6 +72,8 @@ export function Properties({ content, onChange, stats, readOnly, onPickIcon }: P
       const next = fn(content);
       setError(null);
       if (next !== content) onChange(next);
+      // 잠긴 뒤에 값을 넘겼으면 칸에 포커스가 남아 있어도 막는다
+      setHeld(false);
     } catch (e) {
       setError(errorText(e));
     }
@@ -95,7 +119,7 @@ export function Properties({ content, onChange, stats, readOnly, onPickIcon }: P
   }
 
   return (
-    <div className="properties">
+    <div className="properties" onFocus={onFocus} onBlur={onBlur}>
       {entries.length > 0 && (
         <table>
           <tbody>

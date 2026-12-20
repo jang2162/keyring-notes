@@ -71,8 +71,11 @@ export interface EditorHandle {
   gotoLine(line: number, text?: string): void;
   /** 커서 자리에 글을 넣는다(템플릿 넣기). keepSelection이면 고른 글을 지우지 않고 그 뒤에 넣는다(첨부 넣기) */
   insertText(text: string, opts?: { keepSelection?: boolean; ownLine?: boolean }): void;
-  /** 내용을 바꾼다(속성 입력 화면). 달라진 부분만 바꿔 커서·실행 취소 기록을 지킨다 */
-  setContent(next: string): void;
+  /**
+   * 내용을 바꾼다(속성 입력 화면). 달라진 부분만 바꿔 커서·실행 취소 기록을 지킨다. 읽기 전용이면 바꾸지 않는다.
+   * locked: 잠기기 전에 치던 값이면 잠긴 뒤에도 초안에 받는다(Properties.tsx). 저장은 풀린 뒤에 된다
+   */
+  setContent(next: string, opts?: { locked?: boolean }): void;
   /** 같은 문서를 연 다른 칸의 변경을 받는다. 이 칸의 실행 취소 기록에는 남기지 않는다. 길이가 어긋나면 fallback 내용으로 맞춘다 */
   applyChanges(changes: ChangeSet, fallback: string): void;
   /** 다른 곳에서 바뀐 내용으로 바뀐 줄만 갈아 끼운다(contentSync.ts). 커서·실행 취소 기록·보던 자리를 지킨다 */
@@ -501,8 +504,8 @@ export function Editor({
           });
           view.focus();
         },
-        setContent(next) {
-          if (view.state.readOnly) return;
+        setContent(next, opts) {
+          if (view.state.readOnly && !opts?.locked) return;
           const changes = diffChange(view.state.doc.toString(), next);
           if (changes) view.dispatch({ changes });
         },
