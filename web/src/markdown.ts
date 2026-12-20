@@ -7,6 +7,7 @@ import { frontmatterBlock, LinkIndex, stripComments, type DailyLookup } from "@k
 import { api, type TreeNode } from "./api";
 import { t } from "./i18n";
 import { safeDecode } from "./safeDecode";
+import { headingName, tocEntries, tocLabel, tocPlugin, tocRow, type TocEntry } from "./toc";
 import { isKeyringFence, keyringSlotHtml, markClosedFences } from "./widgets/slot";
 
 /**
@@ -124,6 +125,8 @@ interface RenderEnv extends RenderContext {
   lineOffset: number;
   /** 각주 id 앞붙임(임베드한 문서의 각주가 본문 것과 겹치지 않게) */
   docId: string;
+  /** [TOC] 가 쓸 제목을 본문 말고 이 노트 전체에서 찾는다(노트의 한 부분만 임베드했을 때) */
+  tocSource?: string;
 }
 
 const ctxOf = (env: unknown) => env as RenderEnv;
@@ -216,11 +219,20 @@ function anchorAttrs(heading?: string): string {
   return heading.startsWith("^") ? ` data-block="${escapeHtml(heading.slice(1))}"` : ` data-heading="${escapeHtml(heading.toLowerCase())}"`;
 }
 
+/** 참조 링크 정의의 이름을 견주는 꼴(대소문자·공백 무시) */
+export const referenceKey = (label: string): string => md.utils.normalizeReference(label);
+
+/** 위키링크에 보일 글 */
+function wikiLabel({ target, heading, alias }: WikiMeta): string {
+  return alias || (heading ? `${target}${target ? " › " : ""}${heading.replace(/^\^/, "")}` : target);
+}
+
 md.renderer.rules.wikilink = (tokens, idx, _opts, env) => {
   const { resolver, docPath } = ctxOf(env);
-  const { target, heading, alias } = tokens[idx].meta as unknown as WikiMeta;
+  const meta = tokens[idx].meta as unknown as WikiMeta;
+  const { target, heading } = meta;
   const resolved = target ? resolver.resolve(target, docPath) : docPath;
-  const label = alias || (heading ? `${target}${target ? " › " : ""}${heading.replace(/^\^/, "")}` : target);
+  const label = wikiLabel(meta);
   const cls = resolved ? "wikilink" : "wikilink unresolved";
   return `<a href="#" class="${cls}" data-wikilink="${escapeHtml(resolved ?? target)}" data-resolved="${resolved ? 1 : 0}"${anchorAttrs(heading)}>${escapeHtml(label)}</a>`;
 };
@@ -440,7 +452,7 @@ md.core.ruler.push("blocks", (state: StateCore) => {
     const t = tokens[i];
     // 제목: 위치 이동용 속성
     if (t.type === "heading_open" && tokens[i + 1]?.type === "inline") {
-      t.attrSet("data-heading", tokens[i + 1].content.replace(BLOCK_ID_RE, "").trim().toLowerCase());
+      t.attrSet("data-heading", headingName(tokens[i + 1].content).toLowerCase());
       continue;
     }
     if (t.type !== "inline" || !t.children?.length || tokens[i - 1]?.type !== "paragraph_open") continue;
@@ -509,6 +521,38 @@ md.core.ruler.push("tasks", (state) => {
   }
 });
 
+// [TOC] 한 줄 → 그 노트의 제목 목차
+const tocLinkText = (token: Token) => {
+  const meta = token.meta as unknown as WikiMeta;
+  // 이미지 임베드의 별칭은 크기다(![[img.png|300]])
+  return token.type === "wikiembed" && /^\d+$/.test(meta.alias ?? "") ? meta.target : wikiLabel(meta);
+};
+md.use(tocPlugin, {
+  linkText: tocLinkText,
+  context: (env: unknown) => {
+    const { lineOffset, docPath, tocSource } = ctxOf(env);
+    return { lineOffset, docPath, headings: tocSource === undefined ? undefined : () => noteTocEntries(tocSource, ctxOf(env)) };
+  },
+  label: () => t("toc.label"),
+});
+
+/** 노트 전체의 제목(줄 번호는 노트 전체 기준) */
+function noteTocEntries(content: string, ctx: RenderContext): TocEntry[] {
+  const { body, lineOffset } = bodyOf(content);
+  const env: RenderEnv = { resolver: ctx.resolver, docPath: ctx.docPath, widgets: [], keyringWidgets: [], lineOffset, docId: "toc" };
+  const tokens = md.parse(stripComments(body), env as unknown as Record<string, unknown>);
+  return tocEntries(tokens, lineOffset, TokenCtor, tocLinkText);
+}
+
+/** markdown-it 은 Token 을 규칙의 state 로만 준다 */
+const TokenCtor = new md.core.State("", md, {}).Token;
+
+/** 프런트매터를 뗀 본문과 그 앞의 줄 수 */
+export function bodyOf(content: string): { body: string; lineOffset: number; frontmatter: string | null } {
+  const { body, frontmatter } = splitFrontmatter(content);
+  return { body, frontmatter, lineOffset: content.slice(0, content.length - body.length).split("\n").length - 1 };
+}
+
 /**
  * 맨 앞 YAML 프런트매터를 본문과 분리한다. 어디까지가 프런트매터인지는 core 의 frontmatterBlock 이 정한다 —
  * 색인·속성 패널(parseFrontmatter)과 다른 줄에서 끊으면 한쪽이 속성으로 읽은 줄을 미리보기가 본문으로 그린다.
@@ -531,8 +575,17 @@ export interface Rendered {
   keyringWidgets: { body: string; line: number }[];
 }
 
-export function renderMarkdown(content: string, ctx: RenderContext & { docId?: string; hideFrontmatter?: boolean }): Rendered {
-  const split = splitFrontmatter(content);
+export interface RenderOptions extends RenderContext {
+  docId?: string;
+  hideFrontmatter?: boolean;
+  /** 노트의 한 부분을 그릴 때 그 앞의 줄 수. 줄 번호를 노트 전체 기준으로 맞춘다 */
+  lineBase?: number;
+  /** 노트의 한 부분을 그릴 때 그 노트 전체. [TOC] 가 노트 전체의 제목을 쓴다 */
+  tocSource?: string;
+}
+
+export function renderMarkdown(content: string, ctx: RenderOptions): Rendered {
+  const split = bodyOf(content);
   const frontmatter = ctx.hideFrontmatter ? null : split.frontmatter;
   // 주석 %%…%%은 미리보기에서 숨긴다(줄 수는 그대로라 할 일 줄 번호가 맞는다)
   const body = stripComments(split.body);
@@ -540,7 +593,7 @@ export function renderMarkdown(content: string, ctx: RenderContext & { docId?: s
   if (frontmatter !== null) {
     html += `<pre class="frontmatter">${escapeHtml(frontmatter)}</pre>`;
   }
-  const lineOffset = content.slice(0, content.length - split.body.length).split("\n").length - 1;
+  const lineOffset = (ctx.lineBase ?? 0) + split.lineOffset;
   const env: RenderEnv = { ...ctx, widgets: [], keyringWidgets: [], lineOffset, docId: ctx.docId ?? "d" };
   html += md.render(body, env as unknown as Record<string, unknown>);
   // DOMPurify 기본 설정(HTML·SVG·MathML, data-* 허용)에 링크 target과 앱 첨부 URL(asset:·blob:)만 더한다.
@@ -555,4 +608,30 @@ export function renderMarkdown(content: string, ctx: RenderContext & { docId?: s
 export function renderInlineMarkdown(raw: string, ctx: RenderContext): string {
   const env: RenderEnv = { ...ctx, widgets: [], keyringWidgets: [], lineOffset: 0, docId: "lp" };
   return DOMPurify.sanitize(md.renderInline(raw, env as unknown as Record<string, unknown>), { ADD_ATTR: ["target"], ALLOWED_URI_REGEXP: SAFE_URI });
+}
+
+/**
+ * Live Preview 의 목차 줄들(`<li>` 를 이은 것). 제목 원문을 미리보기의 목차와 같은 조각으로 그리고 같은 설정으로 정화한다.
+ * 줄 번호는 비워 둔다(0) — 글을 칠 때마다 밀리므로 누를 때 채운다(liveToc.ts).
+ * defs: 제목이 부르는 이름 중 노트에 정의가 있는 것(각주는 ^ 로 시작). 정의 없이 제목만 읽으면 각주·참조 링크가 글자로 남는다
+ */
+export function renderTocRows(rows: readonly { depth: number; name: string; defs: readonly string[] }[], ctx: RenderContext): string {
+  const html = rows.map(({ depth, name, defs }) => {
+    const notes = defs.filter((d) => d.startsWith("^")).map((d) => [`:${d.slice(1)}`, -1]);
+    // 목차에는 글자만 남으므로 주소는 비운다
+    const links = defs.filter((d) => !d.startsWith("^")).map((d) => [d, { href: "", title: "" }]);
+    const env: Record<string, unknown> = {
+      ...ctx,
+      widgets: [],
+      keyringWidgets: [],
+      lineOffset: 0,
+      docId: "toc",
+      footnotes: { refs: Object.fromEntries(notes) },
+      references: Object.fromEntries(links),
+    };
+    const inline = md.parseInline(name, env)[0];
+    const label = tocLabel(inline?.children ?? [], TokenCtor, tocLinkText);
+    return tocRow({ depth, line: 0, name, html: md.renderer.renderInline(label, md.options, env) }, ctx.docPath, escapeHtml);
+  });
+  return DOMPurify.sanitize(`<ul>${html.join("")}</ul>`, { ADD_ATTR: ["target"], ALLOWED_URI_REGEXP: SAFE_URI });
 }

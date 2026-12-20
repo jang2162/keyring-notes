@@ -1,10 +1,11 @@
 import DOMPurify from "dompurify";
-import { blockText, section } from "@keyring-notes/core";
+import { blockRange, blockText, section } from "@keyring-notes/core";
 import { api } from "./api";
 import { renderMarkdown, SAFE_URI, splitFrontmatter, type LinkResolver } from "./markdown";
 import { safeDecode } from "./safeDecode";
 import { t } from "./i18n";
 import { paintCode, pieceCache } from "./codeHighlight";
+import { openDiagram } from "./DiagramViewer";
 
 /**
  * 미리보기를 그린 뒤 채우는 것들: 수식(KaTeX), 다이어그램(Mermaid), 문서 임베드(![[문서]]).
@@ -80,6 +81,20 @@ function fillMath(el: HTMLElement) {
   return true;
 }
 
+/** 그린 다이어그램과 「크게 보기」 단추. 단추는 정화한 그림 밖에 따로 단다. html 은 cleanSvg 를 지난 것 */
+function fillDiagram(el: HTMLElement, html: string) {
+  el.innerHTML = html;
+  const bar = document.createElement("div");
+  bar.className = "mermaid-bar";
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "mermaid-open";
+  open.textContent = t("diagram.open");
+  open.addEventListener("click", () => openDiagram(html));
+  bar.append(open);
+  el.prepend(bar);
+}
+
 async function fillEmbed(el: HTMLElement, ctx: EnhanceContext, alive: () => boolean) {
   const path = el.dataset.embed!;
   const anchor = el.dataset.anchor;
@@ -111,10 +126,16 @@ async function fillEmbed(el: HTMLElement, ctx: EnhanceContext, alive: () => bool
   }
   if (!alive()) return;
   let text: string | null = splitFrontmatter(content).body;
-  if (anchor?.startsWith("^")) text = blockText(content, anchor.slice(1));
-  else if (anchor) {
+  // 임베드 안의 줄 번호는 원본 노트 기준이다 — 목차 링크로 원본 노트를 열 때도 같은 줄을 쓴다
+  let lineBase = content.slice(0, content.length - text.length).split("\n").length - 1;
+  if (anchor?.startsWith("^")) {
+    text = blockText(content, anchor.slice(1));
+    lineBase = (blockRange(content, anchor.slice(1))?.start ?? 1) - 1;
+  } else if (anchor) {
     try {
-      text = section(content, { heading: anchor }).content;
+      const part = section(content, { heading: anchor });
+      text = part.content;
+      lineBase = part.startLine - 1;
     } catch {
       text = null;
     }
@@ -125,7 +146,14 @@ async function fillEmbed(el: HTMLElement, ctx: EnhanceContext, alive: () => bool
     el.title = t("embed.missingAnchor");
     return;
   }
-  const r = renderMarkdown(text, { resolver: ctx.resolver, docPath: path, docId: `e${depth + 1}`, hideFrontmatter: true });
+  const r = renderMarkdown(text, {
+    resolver: ctx.resolver,
+    docPath: path,
+    docId: `e${depth + 1}`,
+    hideFrontmatter: true,
+    lineBase,
+    tocSource: anchor ? content : undefined,
+  });
   const head = el.querySelector("a")?.outerHTML ?? "";
   el.innerHTML = `<div class="note-embed-head">${head}</div><div class="note-embed-body">${r.html}</div>`;
   const body = el.querySelector<HTMLElement>(".note-embed-body")!;
@@ -165,7 +193,7 @@ export function enhance(root: HTMLElement, ctx: EnhanceContext, parentAlive?: ()
     el.dataset.done = "1";
     const cached = mermaidCache.get(key);
     if (cached !== undefined) {
-      el.innerHTML = cached;
+      fillDiagram(el, cached);
       continue;
     }
     void import("./render/mermaid")
@@ -173,7 +201,7 @@ export function enhance(root: HTMLElement, ctx: EnhanceContext, parentAlive?: ()
       .then((svg) => {
         const clean = `<div class="mermaid-svg">${cleanSvg(svg)}</div>`;
         mermaidCache.set(key, clean);
-        if (alive()) el.innerHTML = clean;
+        if (alive()) fillDiagram(el, clean);
       })
       .catch((e) => {
         if (!alive()) return;

@@ -9,6 +9,8 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 - Focus mode (`Ctrl/Cmd+.`) hides the panels, tabs, status bar and bottom bar and leaves only the note. Save problems and conflicts in any open note, and the offline state, still show.
 - Typewriter mode keeps the line you are writing in the middle of the editor, and paragraph focus dims everything except the current paragraph. Both are off by default in Settings → Editor.
 - Quick open, moving a note, `[[` suggestions and the file list now find Korean names by initial consonants, such as `ㅎㅇㄹ` for "회의록".
+- A paragraph with only `[TOC]` now shows a table of contents of the note's headings, in the preview and Live Preview. Click a heading to go to it. Up to 10 are drawn per note.
+- Mermaid diagrams have an **Enlarge** button that opens them in a window where you can zoom and move them.
 
 ### Changed
 
@@ -19,6 +21,7 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ### Fixed
 
+- Links to a heading or block no longer stop at an earlier link to the same heading or block in the preview.
 - Desktop app: a failed update now says why and what to do, for example to move the app to the Applications folder, instead of showing the raw error.
 - The server no longer fails to start when it cannot create or read the marketplace package folder (`KEYRING_PACKAGES_DIR`). Notes work as usual, only marketplace packages are unavailable, and the log says why.
 - Agents that are given only the server address now find the usage guide: the root page points to `/llms.txt`, and requests that prefer Markdown or plain text over HTML get the guide directly.
