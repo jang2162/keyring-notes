@@ -35,6 +35,13 @@ describe("보여 줄 워크스페이스", () => {
     expect(currentWorkspace([], "업무", "", none)).toBe("");
   });
 
+  it("트리를 받기 전에는 주소로 들어온 노트의 워크스페이스이고, 받은 뒤에도 그대로다", () => {
+    expect(currentWorkspace(null, "", "", none, "업무")).toBe("업무");
+    expect(currentWorkspace(null, "개인", "", none, "업무")).toBe("업무");
+    expect(currentWorkspace(null, "개인", "", none)).toBe("");
+    expect(currentWorkspace(["개인", "업무"], "", "업무", none, "업무")).toBe("업무");
+  });
+
   it("고른 적이 없을 때 앞서는 이름이 생겨도 보던 것을 바꾸지 않는다", () => {
     expect(currentWorkspace(["가계부", "개인"], "", "개인", none)).toBe("개인");
   });

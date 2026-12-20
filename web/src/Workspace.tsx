@@ -601,7 +601,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     SOLO,
   );
   const scopeRef = useRef({ allWs: true, ws: "", scopeKey: scopeKeyOf(true, "") });
-  const ws = currentWorkspace(wsNames, prefs.workspace, scopeRef.current.ws, (w) => holdsWorkspace(layoutByScope[w], docs));
+  /** 주소로 들어온 노트의 워크스페이스. 새 창(solo)은 트리를 받은 뒤에 연다 */
+  const [bootWs] = useState(() => (SOLO ? "" : workspaceOf(pathFromLocation() ?? "")) ?? "");
+  const ws = currentWorkspace(treeLoaded ? wsNames : null, prefs.workspace, scopeRef.current.ws, (w) => holdsWorkspace(layoutByScope[w], docs), bootWs);
   const allWs = prefs.allWorkspaces || !ws;
   const scope = allWs ? "" : ws;
   const scopeKey = scopeKeyOf(allWs, ws);
@@ -1526,7 +1528,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     if (initial && boot === "open") {
       setLayout((l) => openIn(l, l.focused, initial, { newTab: true, mode: l.root ? undefined : lastMode.current }));
       pushNav(initial);
-      void load(initial);
+      // 고른 워크스페이스와 다르면 open 처럼 그 노트의 워크스페이스로 바꾼다
+      void load(initial).then((ok) => ok && bootWs && setPrefs({ workspace: bootWs }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshTree, load]);
