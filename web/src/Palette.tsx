@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Modal } from "./Modal";
+import { TitleMatcher } from "./titleMatch";
 import { t } from "./i18n";
 
 /** 빠른 전환(문서)·명령 팔레트 공용 항목 */
@@ -14,34 +15,6 @@ export interface PaletteItem {
   display?: ReactNode;
   /** Enter(또는 Ctrl/Cmd+Enter면 alt=true) */
   run: (alt: boolean) => void;
-}
-
-/**
- * 순서를 지키는 부분 일치(띄어 쓴 단어는 각각) 점수. 낮을수록 좋다. 맞지 않으면 null.
- * 앞쪽·연속으로 맞을수록, 파일 이름에서 맞을수록 높게 친다.
- */
-export function fuzzyScore(query: string, text: string): number | null {
-  const q = query.toLowerCase().trim();
-  if (!q) return 0;
-  const t = text.toLowerCase();
-  let total = 0;
-  for (const word of q.split(/\s+/)) {
-    const direct = t.indexOf(word);
-    if (direct >= 0) {
-      total += direct;
-      continue;
-    }
-    let pos = -1;
-    let gaps = 0;
-    for (const ch of word) {
-      const next = t.indexOf(ch, pos + 1);
-      if (next < 0) return null;
-      if (pos >= 0) gaps += next - pos - 1;
-      pos = next;
-    }
-    total += 50 + gaps * 3;
-  }
-  return total;
 }
 
 /**
@@ -80,15 +53,14 @@ export function Palette({
   const [sel, setSel] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
 
+  const matcher = useMemo(() => new TitleMatcher(items), [items]);
   const shown = useMemo(() => {
     if (!query.trim()) return items.slice(0, 200);
-    return items
-      .map((it) => ({ it, s: fuzzyScore(query, `${it.label} ${it.detail ?? ""}`), n: fuzzyScore(query, it.label) }))
-      .filter((x) => x.s !== null)
-      .sort((a, b) => (a.n ?? 999) - (b.n ?? 999) || a.s! - b.s! || a.it.label.length - b.it.label.length)
+    return matcher
+      .rank(query)
       .slice(0, 200)
-      .map((x) => x.it);
-  }, [items, query]);
+      .map((x) => x.item);
+  }, [items, matcher, query]);
 
   useEffect(() => setSel(0), [query]);
   useEffect(() => {

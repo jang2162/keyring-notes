@@ -82,6 +82,9 @@ English terms used in the manual and the Korean terms used in the Korean manual 
 | Outline · Links · Properties · History | 개요 · 연결 · 속성 · 변경 이력 |
 | Edit · Side by side · Preview | 편집 · 나란히 · 미리보기 |
 | Live Preview | Live Preview |
+| focus mode | 집중 모드 |
+| typewriter mode | 타자기 모드 |
+| paragraph focus | 문단 집중 |
 | Settings | 설정 |
 | General · Language · Editor · Files & links · Workspaces · Shortcuts | 일반 · 언어 · 편집기 · 파일·링크 · 워크스페이스 · 단축키 |
 | This device & sync | 이 기기·동기화 |

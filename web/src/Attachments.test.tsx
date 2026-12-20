@@ -47,6 +47,20 @@ describe("「파일」 패널에서 메뉴 띄우기", () => {
   const item = (name: string) => [...host.querySelectorAll<HTMLElement>(".attachment-item")].find((el) => el.textContent?.includes(name))!;
   const menuButton = (label: string) => [...document.querySelectorAll<HTMLButtonElement>(".menu .menu-item")].find((b) => b.textContent === label);
 
+  it("거르기: 파일 이름의 초성으로도 찾고, 글자 그대로 맞은 것이 먼저다", () => {
+    const paths = ["W/회의.png", "W/나중 ㅎㅇ.png", "W/일기.png"];
+    act(() => root.render(<AttachmentList paths={paths} embedText={(p) => p} onOpen={() => undefined} />));
+    const input = host.querySelector<HTMLInputElement>(".attachments-filter")!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "ㅎㅇ");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const shown = [...host.querySelectorAll(".attachment-item")].map((el) => el.textContent);
+    expect(shown).toHaveLength(2);
+    expect(shown[0]).toContain("나중 ㅎㅇ.png");
+    expect(shown[1]).toContain("회의.png");
+  });
+
   it("오른쪽 클릭 → 메뉴 → 「삭제」 가 트리의 remove 를 그 첨부 경로로 부른다", () => {
     const a = spies();
     draw(a);

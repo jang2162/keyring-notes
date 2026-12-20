@@ -320,6 +320,7 @@ Keyring Notes 는 Obsidian 과 같은 문법을 읽습니다.
 | 편집 ↔ 미리보기 | `Ctrl/Cmd+E` |
 | 뒤로 / 앞으로 | `Ctrl/Cmd+Alt+←` / `Ctrl/Cmd+Alt+→` |
 | 왼쪽 / 오른쪽 패널 | `Ctrl/Cmd+Shift+E` / `Ctrl/Cmd+Alt+B` |
+| 집중 모드 | `Ctrl/Cmd+.`. 나갈 때는 Esc 도 됩니다 |
 | 오늘 노트 | `Ctrl/Cmd+Shift+D` |
 | 설정 | `Ctrl/Cmd+,` |
 | 이름 바꾸기 | F2 |
