@@ -231,6 +231,15 @@ The result has the new `hash` and `changed`, the line ranges that changed (`[{st
 
 The error body is `{error, code, params, message}`. A `421` response is plain text, not this JSON body. `code` is a language-independent message key (`error.<code>`), `params` are the values to interpolate, and `message` is the text in the server language.
 
+A write to a [locked note](how-to/organize-notes.md#lock-a-note) returns `403` with one of these codes. The error names only the path you asked for, not the note that holds the lock.
+
+| `code` | Meaning |
+| --- | --- |
+| `locked` | The note or file is locked, or the node you move or delete contains a locked note. This also applies to the owner, except for a write that only changes `locked` |
+| `lock_person_only` | An agent's write would add, change or remove the `locked` field |
+
+Writes made by device sync are not refused, because the device already checked the lock.
+
 ## Widget syntax
 
 A widget is a fenced code block with the language `widget` and YAML inside.

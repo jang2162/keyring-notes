@@ -14,7 +14,7 @@ From then on, changes that **agents** write under those folders are not applied 
 
 1. Open **Review** and pick a proposal.
 2. Read the diff.
-3. Click **Approve** to commit the change under the agent's name, with you as approver in the commit body. Or reject it with a reason.
+3. Click **Approve** to commit the change under the agent's name, with you as approver in the commit body. Or reject it with a reason. If you locked the note after the proposal, unlock it before you approve.
 
 Permission and conflict checks run when the agent submits. If the note changed in the meantime, the proposal is marked as changed since, and approval is rejected as a conflict.
 

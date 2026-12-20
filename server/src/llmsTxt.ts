@@ -78,6 +78,7 @@ Each token has a per-path permission table: \`hidden\` < \`read\` < \`append\` <
 ## Rules to follow
 
 - Optimistic concurrency: pass the \`hash\` you last read as \`base_hash\` (REST: \`baseHash\`) when you write; use \`null\` for a new note. On a mismatch you get 409 / \`conflict\` with the current hash (\`current_hash\` in MCP, \`currentHash\` in REST) and nothing is written. Read again, merge, retry.
+- Locked notes: a person can lock a note, which also locks everything under it. Every write there (edit, append, move, delete, new notes, attachments) and every move or delete of a node that contains it fails with 403 and \`code\` \`locked\`. Only people lock and unlock: a write that adds, changes or removes the frontmatter field \`locked\` fails with \`lock_person_only\`. Do not retry or work around it with a copy or another path; tell the user. Reading and searching still work.
 - For long notes, read \`read_outline\` first and then only the sections you need. Change them with \`edit_document\` instead of sending the whole note again.
 - In a wiki topic, read \`<topic>/SCHEMA.md\` first and follow it; start from \`<topic>/wiki/index.md\`.
 - Prefer \`batch_write\` when several notes must change together.

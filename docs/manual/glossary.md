@@ -38,6 +38,7 @@ English terms used in the manual and the Korean terms used in the Korean manual 
 | pin | 고정 | Keep a note at the top of the left panel and the home screen, on this device |
 | sort sub-notes | 하위 노트 정렬 | How a note orders the notes directly under it: name, last modified, last opened or custom |
 | custom order | 커스텀 순서 | The order of child notes set by hand, kept in each note's `rank` |
+| locked note | 잠긴 노트 | A note that can't be changed, with everything under it, until a person unlocks it |
 | agent | 에이전트 | An AI client that reaches the vault with a token |
 | token | 토큰 | The secret an agent or device sends as `Authorization: Bearer` |
 | permission level | 권한 | `hidden`, `read`, `append`, `write`, `delete`, `issue` |

@@ -29,6 +29,7 @@ const EN: AgentText = {
 - Pass the hash you last read as base_hash when writing. If it differs you get a conflict: read again and retry.
 - search finds words of 3+ characters through the index; a '#tag' word becomes a tag filter.
 - Writes under review folders come back with pending and take effect only after a person approves. Check the outcome with my_proposals.
+- A person can lock a note, with everything under it. Writes there fail with code=locked. Only people lock and unlock: never write the locked field, do not retry, and do not work around it with a copy or another path. Tell the user instead.
 - To change several documents together, use batch_write for one commit. If one operation fails, nothing is changed.`,
   tools: {
     whoami: "This token's agent name and per-path permission table",
@@ -57,7 +58,7 @@ const EN: AgentText = {
       "Fetch a web page or PDF, convert it to markdown and save it as a source under <topic>/raw/ (PDF originals also go to raw/assets/). Needs append on raw",
     ingest_text: "Save text you already have (a conversation, notes, a document from another tool) as a source under <topic>/raw/",
     my_proposals: "Change proposals you submitted (review queue) and their outcome (pending/approved/rejected, rejection reason)",
-    write_document: "Write a whole document. New documents use base_hash=null; existing documents need the hash you last read.",
+    write_document: "Write a whole document. New documents use base_hash=null; existing documents need the hash you last read. Keep a locked field as it is.",
     edit_document:
       "Change parts of an existing document without sending the rest (needs write). base_hash is always required. Edits apply in order, each on the result of the previous ones; if one fails nothing changes. Returns the new hash and the changed line ranges (changed). On a conflict, re-read only the section you need and retry with the new hash",
     append_document: "Append to the end of a document (created if missing). Works with append-only permission. base_hash is optional.",
@@ -130,6 +131,7 @@ const KO: AgentText = {
 - 쓰기에는 마지막으로 읽은 hash를 base_hash로 넘깁니다. 다르면 conflict가 나며, 다시 읽고 재시도하세요.
 - search는 3글자 이상 단어를 색인으로 찾고, '#태그' 단어는 태그 조건이 됩니다.
 - 검토 대상 폴더에 쓰면 결과에 pending이 붙고 사람이 승인할 때까지 반영되지 않습니다. my_proposals로 결과를 확인하세요.
+- 사람이 노트를 아래 전부와 함께 잠글 수 있습니다. 거기에 쓰면 code=locked로 거부됩니다. 잠그고 푸는 것은 사람만 합니다. locked 필드를 쓰지 말고, 재시도하거나 사본·다른 경로로 우회하지 말고, 사용자에게 알리세요.
 - 여러 문서를 함께 고칠 때는 batch_write로 한 커밋에 묶으세요. 하나라도 실패하면 전부 취소됩니다.`,
   tools: {
     whoami: "이 토큰의 에이전트 이름과 경로별 권한 표",
@@ -155,7 +157,7 @@ const KO: AgentText = {
     ingest_url: "웹 페이지·PDF를 가져와 마크다운으로 바꿔 <topic>/raw/에 원본으로 저장한다(PDF는 raw/assets/에 원본도). raw에 append 권한 필요",
     ingest_text: "이미 가진 텍스트(대화 기록, 메모, 다른 도구로 얻은 문서)를 <topic>/raw/에 원본으로 저장한다",
     my_proposals: "내가 올린 변경 제안(검토 대기열)과 처리 결과(pending/approved/rejected, 거절 사유)",
-    write_document: "문서 전체를 쓴다. 새 문서는 base_hash=null. 기존 문서는 마지막으로 읽은 hash가 필요하다.",
+    write_document: "문서 전체를 쓴다. 새 문서는 base_hash=null. 기존 문서는 마지막으로 읽은 hash가 필요하다. locked 필드가 있으면 그대로 둔다.",
     edit_document:
       "있는 문서의 일부만 고친다. 나머지는 보내지 않아도 된다(write 권한 필요). base_hash는 늘 필요하다. 편집은 앞 편집의 결과 위에 차례로 적용되고, 하나라도 실패하면 아무것도 바뀌지 않는다. 새 hash와 바뀐 줄 범위(changed)를 돌려준다. conflict가 나면 필요한 섹션만 다시 읽고 새 hash로 재시도한다",
     append_document: "문서 끝에 덧붙인다(없으면 만든다). 추가 전용 권한으로도 쓸 수 있다. base_hash는 선택.",

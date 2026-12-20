@@ -57,6 +57,24 @@ Some notes only hold other notes. Right-click such a note in the tree, or open t
 
 The choice is saved in the note (the `folder` field), so every device that uses the vault shows the same thing. Turning it on for a folder without a note creates the note.
 
+## Lock a note
+
+Lock a note to keep agents, and yourself, from changing it by accident. Right-click it in the tree, or open it and click **Note menu** (⋯) above it, and choose **Lock**. The tree shows a lock next to its name.
+
+- The lock covers the note and everything under it: child notes and the files in its folder. Files in the workspace's attachments folder are not covered. To cover those too, lock the whole workspace: turn on **All workspaces** and right-click the workspace in the tree.
+- You can't edit, rename, move or delete anything that is locked, check off its tasks, or add notes or files there. You also can't move or delete a note that has a locked note under it.
+- You can still read, search, copy, duplicate and pin locked notes, and view their history.
+- To unlock, click **Unlock** in the bar above the note, or choose **Unlock** in the menus. If a note above holds the lock, the bar names it and unlocks that one.
+- Agents can't lock or unlock. Their writes to a locked note are refused, whatever their permission.
+- If someone locks a note while you are typing in it, your text stays in the editor. Unlock the note to save it, or click **Save my changes as a copy**.
+- When another note is renamed or moved, links to it are still updated inside locked notes.
+- Restoring a backup also replaces locked notes.
+
+The lock is saved in the note (the `locked` field), so it applies on every device that uses the vault. Locking a folder without a note creates the note.
+
+> [!WARNING]
+> The lock works inside Keyring Notes. It can't stop another editor or program from changing the files directly, and it doesn't encrypt or hide anything.
+
 ## Sort child notes
 
 Each note chooses the order of the notes directly under it. Right-click a note in the tree, choose **Sort sub-notes**, and pick one:
@@ -92,12 +110,13 @@ Usually only the moved note changes, so two devices can reorder different notes 
 
 ### Fields the app writes
 
-The app keeps the sort and **Use as folder** in these frontmatter fields. The Properties tab hides them.
+The app keeps the sort, **Use as folder** and **Lock** in these frontmatter fields. The Properties tab hides them.
 
 - `edited`: when the note last changed through Keyring Notes, in UTC. The app writes it when it saves, renames or moves a note, and when an agent writes through MCP or the REST API. Changes made in another editor don't update it.
 - `sort`: how the note sorts its child notes: `modified`, `viewed` or `custom`, or `name-desc`, `modified-asc` or `viewed-asc` for the reverse direction. Choosing **Name** ascending removes the field. Inside the daily folder, which shows newest first by default, it writes `name` instead.
 - `rank`: the note's place in its parent's custom order.
 - `folder`: `true` when the note is used as a folder (see [Use a note as a folder](#use-a-note-as-a-folder)). Turning it off removes the field.
+- `locked`: `true` when the note is locked (see [Lock a note](#lock-a-note)). Unlocking removes the field. If you type it by hand, `yes`, `on`, `y` and `1` also lock the note.
 
 A note without `edited` sorts by its file time. In the desktop and mobile app, that time can differ between devices until the note changes in the app.
 
