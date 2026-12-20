@@ -435,7 +435,7 @@ marketplace:
 | `vault/keyring-settings.md` | 모든 기기 공통 설정([공통 설정 파일](#공통-설정-파일) 참고) |
 | `vault/.history/` | Git 저장소(`--git-dir`). 작업 트리가 볼트 자체라서 다른 편집기에서 `.git` 이 보이지 않습니다 |
 | `vault/.keyring/index.db` | SQLite 인덱스: 본문 전체 텍스트 검색(FTS5 trigram), 태그, 링크, 할 일, 프런트매터. Git 이 추적하지 않습니다 |
-| `vault/.keyring/tmp/` | 쓰는 중인 노트의 새 글. 다 쓴 뒤 원래 파일과 바꿔 끼우므로, 읽는 쪽이 반만 쓴 노트를 받지 않습니다. 서버가 켜질 때 비웁니다. Git 이 추적하지 않습니다 |
+| `vault/.keyring/tmp/` | 쓰는 중인 노트의 새 글. 다 쓴 뒤 원래 파일과 바꿔 끼우므로, 읽는 쪽이 반만 쓴 노트를 받지 않습니다. 서버가 켜질 때 비웁니다. Git 이 추적하지 않습니다. 파일을 바꿔 끼우는 것이라 하드 링크, Finder 태그, ACL, 만든 날짜는 이어지지 않습니다 |
 | `vault/.keyring-app/` | 데스크톱·모바일 앱 메타데이터: 변경 기록(`journal.jsonl`), 내용 스냅샷(`objects/`), 동기화 기준점(`sync.json`) |
 | `config/keyring.json` | 파일 권한 0600. 비밀번호는 scrypt 해시, 토큰은 sha256 해시, 패스키는 공개 키만 |
 | `packages/@<scope>/<name>/<version>/` | 받은 마켓 패키지. 잠금의 sha256 과 대조한 것입니다(`KEYRING_PACKAGES_DIR`). 캐시라서 지우면 서버가 잠금에 있는 패키지를 다시 받습니다 |
