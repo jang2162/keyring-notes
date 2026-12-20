@@ -488,15 +488,28 @@ export class NoteSync {
   /**
    * 노트의 속성을 바로 바꿔 쓴다(잠그기·풀기, 아이콘, 폴더로 쓰기. 노트가 없으면 만든다). change: 글을 받아 그 속성만 바꾼 글을 준다.
    * 열린 노트에 저장 안 한 글이 있으면 저장본과 초안 양쪽에서 그 속성만 바꾼다 — 초안에 옛것이 남으면 다음 저장이 되돌린다.
-   * base: 사람이 본 판(heldNode.ts 의 hash). 서버의 노트가 그 판이 아니면 아무것도 쓰지 않고 false
+   * base: 사람이 본 판(heldNode.ts 의 hash). 서버의 노트가 그 판이 아니면 아무것도 쓰지 않고 false.
+   * withDraft: 저장 안 한 글에도 적을 수 있을 때만 쓴다. 화면이 서버의 판이 아니면 false, change 가 던지면 던진다.
+   * 풀기에는 쓰지 않는다 — 잠긴 노트에 남은 글이 풀기를 막는다
    */
-  async rewrite(note: string, change: (text: string) => string, base: () => string | null | undefined): Promise<boolean> {
+  async rewrite(
+    note: string,
+    change: (text: string) => string,
+    base: () => string | null | undefined,
+    { withDraft = false }: { withDraft?: boolean } = {},
+  ): Promise<boolean> {
     await this.settling.get(note)?.catch(() => undefined);
     return this.settle(note, async () => {
       const { api } = this.env;
       const seen = base();
       const cur = await api.read(note, { fresh: true }).catch((e) => (conflictHash(e) === null ? null : Promise.reject(e)));
       if ((cur?.hash ?? null) !== seen) return false;
+      const open = this.env.docs()[note];
+      if (withDraft && open && isUnsaved(open)) {
+        if (open.doc.hash !== (cur?.hash ?? "")) return false;
+        change(open.doc.saved);
+        change(open.doc.draft);
+      }
       const next = change(cur?.content ?? "");
       // 없는 노트에서 속성을 지우는 것이다
       if (!cur && !next) return true;

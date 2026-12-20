@@ -1416,14 +1416,54 @@ describe("잠긴 노트", () => {
     expect([w.notes.get(A), s.text(A)]).toEqual(["읽은 뒤에 온 글", "글"]);
   });
 
-  it("치던 앞머리가 깨져 있어도 서버의 노트에는 쓰고, 치던 글은 그대로 둔다", async () => {
-    const w = world({ [A]: "글" });
-    const s = await screen(w, [A]);
-    const broken = "---\ntags: [가\n---\n글";
-    act(() => s.view(A).dispatch({ changes: { from: 0, to: s.text(A).length, insert: broken } }));
+  describe("저장 안 한 글이 있는 노트의 속성", () => {
     const folder = (text: string) => setFrontmatterField(text, "folder", true);
-    expect(await s.sync.rewrite(A, folder, () => h("글"))).toBe(true);
-    expect([w.notes.get(A), s.doc(A).draft]).toEqual(["---\nfolder: true\n---\n글", broken]);
+    const broken = "---\ntags: [가\n---\n글";
+    const setup = async (draft: string, server = "글") => {
+      const w = world({ [A]: "글" });
+      const s = await screen(w, [A]);
+      act(() => s.view(A).dispatch({ changes: { from: 0, to: s.text(A).length, insert: draft } }));
+      w.notes.set(A, server);
+      return { w, s, write: (change: (text: string) => string) => s.sync.rewrite(A, change, () => h(server), { withDraft: true }) };
+    };
+
+    it("서버의 노트와 치던 글 양쪽에 적는다", async () => {
+      const { w, s, write } = await setup("글과 친 글");
+      expect(await write(folder)).toBe(true);
+      expect([w.notes.get(A), s.doc(A).draft]).toEqual([folder("글"), folder("글과 친 글")]);
+    });
+
+    it("치던 앞머리가 깨져 있으면 서버에도 쓰지 않고 던진다", async () => {
+      const { w, s, write } = await setup(broken);
+      await expect(write(folder)).rejects.toThrow();
+      expect([w.notes.get(A), s.doc(A).draft]).toEqual(["글", broken]);
+    });
+
+    it("보낼 글의 앞머리가 깨져 있어도 같다. 바로잡은 글을 치는 중이다", async () => {
+      const { w, s, write } = await setup(broken);
+      w.down.write = true;
+      await s.sync.save(A);
+      w.down.write = false;
+      act(() => s.view(A).dispatch({ changes: { from: 0, to: s.text(A).length, insert: "바로잡음" } }));
+      await expect(write(folder)).rejects.toThrow();
+      expect([w.notes.get(A), s.doc(A).draft]).toEqual(["글", "바로잡음"]);
+    });
+
+    it("화면이 서버의 판이 아니면 쓰지 않는다", async () => {
+      const { w, s, write } = await setup("글과 친 글", "다른 노트");
+      expect(await write(folder)).toBe(false);
+      expect([w.notes.get(A), s.doc(A).draft]).toEqual(["다른 노트", "글과 친 글"]);
+    });
+
+    it.each([
+      ["앞머리가 깨져 있어도", broken, setLocked("글", true)],
+      ["화면이 서버의 판이 아니어도", "글과 친 글", setLocked("다른 글", true)],
+    ])("잠긴 노트는 %s 푼다. 치던 글은 남는다", async (_, draft, server) => {
+      const { w, s } = await setup(draft, server);
+      expect(await s.lock(A, false, () => h(server))).toBe(true);
+      expect(w.notes.get(A)).toBe(setLocked(server, false));
+      expect(s.doc(A).draft).toBe(draft);
+    });
   });
 
   it("풀자마자 다른 곳에서 다시 잠그면 글을 남긴 채 다시 잠긴 것을 안다", async () => {

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -54,6 +55,8 @@ function fakeServer(notes: Map<string, string>) {
     notes,
     hash: (_path: string, text: string) => h(text),
     moves: new Map<string, string>(),
+    /** 받은 요청의 경로 */
+    asked: [] as string[],
     /** 볼트를 바꾸는 요청(거절한 것도) */
     changes: [] as string[],
     /** 노트(NOTE)에 온 쓰기(거절한 것도) */
@@ -64,6 +67,7 @@ function fakeServer(notes: Map<string, string>) {
     before: null as null | ((method: string, path: string, body: { path?: string; paths?: string[] }) => void | Promise<void>),
     async handle(url: string, init?: RequestInit): Promise<Response> {
       const { pathname, searchParams } = new URL(url, "http://x");
+      s.asked.push(pathname);
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
       if (init?.method && init.method !== "GET" && pathname !== "/api/file/state") s.changes.push(`${init.method} ${pathname} ${body?.path ?? body?.from}`);
@@ -609,13 +613,293 @@ describe("노드 삭제(Workspace.tsx)", () => {
   });
 });
 
-describe("폴더로 쓰기(Workspace.tsx)", () => {
-  const asFolder = async () => {
-    await act(async () => void row("a").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+describe("아이콘과 폴더로 쓰기(Workspace.tsx)", () => {
+  const press = (el: HTMLElement) => act(async () => el.click());
+  const openMenu = async (name = "a") => {
+    await act(async () => void row(name).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
     await pass(300);
-    await act(async () => [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((b) => b.textContent!.startsWith("Use as folder"))!.click());
+  };
+  const choose = (label: string) => press([...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((b) => b.textContent!.startsWith(label))!);
+  /** between: 메뉴나 고르는 창이 떠 있는 동안 할 일 */
+  const asFolder = async (name = "a", between?: () => unknown) => {
+    await openMenu(name);
+    await between?.();
+    await choose("Use as folder");
     await pass(500);
   };
+  const asIcon = async (name = "a", between?: () => unknown) => {
+    await openMenu(name);
+    await choose("Change icon");
+    // 고르는 창은 처음 열 때 받는다
+    await act(() => vi.dynamicImportSettled());
+    await pass(0);
+    await between?.();
+    await press(
+      [...document.querySelectorAll<HTMLElement>(".icon-picker button[aria-label]:not([data-tip])")].find((b) =>
+        /\p{Extended_Pictographic}/u.test(b.textContent!),
+      )!,
+    );
+    await pass(500);
+  };
+  const BOTH = [
+    ["아이콘", asIcon, /^icon: ./m],
+    ["폴더로 쓰기", asFolder, /^folder: true$/m],
+  ] as const;
+  const draft = () => view().state.doc.toString();
+  const trees = () => server.asked.filter((p) => p === "/api/tree").length;
+  const noAutosave = () => setPrefs({ ...DEFAULT_PREFS, autosave: false });
+
+  it.each(BOTH)("보고 있는 노트의 %s 는 실행 취소에 하나로 남는다. 앞서 친 글은 그대로다", async (_, pick, field) => {
+    await start();
+    await openNote();
+    await type("앞서 친 글");
+    await pass(5000);
+    const before = trees();
+    await pick();
+    await pass(5000);
+    expect(server.notes.get(NOTE)).toMatch(field);
+    expect(trees()).toBeGreaterThan(before);
+    await act(async () => void undo(view()));
+    await pass(5000);
+    expect(draft()).toBe("본문\n앞서 친 글");
+    expect(server.notes.get(NOTE)).toBe("본문\n앞서 친 글");
+    expect(told()).toEqual([]);
+  });
+
+  it.each(BOTH)("저장 안 한 글이 있는 노트의 자리에 다른 노트가 와도 %s 는 그 노트에 적지 않고 보고 있는 초안에 적는다", async (_, pick, field) => {
+    noAutosave();
+    await start();
+    await openNote();
+    await type("쓰던 글");
+    await elsewhere(NOTE, "다른 노트\n");
+    await pick();
+    expect(server.notes.get(NOTE)).toBe("다른 노트\n");
+    expect(draft()).toMatch(field);
+    expect(draft()).toContain("본문\n쓰던 글");
+  });
+
+  it.each(BOTH)("앞머리가 깨져 있으면 %s 를 어디에도 적지 않고 알린다", async (_, pick) => {
+    noAutosave();
+    server.notes.set(NOTE, "---\ntags: [a]\n---\n본문\n");
+    await start();
+    await openNote();
+    const broken = "---\ntags: [깨짐\n---\n본문\n";
+    await act(async () => view().dispatch({ changes: { from: 0, to: draft().length, insert: broken } }));
+    await pick();
+    expect([draft(), server.writes]).toEqual([broken, []]);
+    expect(told()).toHaveLength(1);
+  });
+
+  it.each(BOTH)("저장 안 한 글이 없으면, 메뉴를 연 사이 그 자리에 온 노트에는 %s 를 적지 않고 알린다. 다시 하면 된다", async (_, pick, field) => {
+    const other = (who: string) => `# 회의\n\n- 안건\n- 결정\n- 할 일\n\n${who}\n`;
+    server.notes.set(NOTE, other("민수"));
+    await start();
+    await openNote();
+    await pick("a", () => elsewhere(NOTE, other("영희")));
+    await pass(5000);
+    expect([draft(), server.notes.get(NOTE)]).toEqual([other("영희"), other("영희")]);
+    expect(told()).toEqual(["The note changed in the meantime. Try again."]);
+    await pick();
+    await pass(5000);
+    expect(server.notes.get(NOTE)).toMatch(field);
+  });
+
+  it.each(BOTH)("고르는 사이 친 글을 이 창이 저장했어도 %s 를 적는다", async (_, pick, field) => {
+    await start();
+    await openNote();
+    await type("친 글");
+    await pick("a", () => pass(5000));
+    await pass(5000);
+    expect(server.notes.get(NOTE)).toMatch(field);
+    expect(server.notes.get(NOTE)).toContain("본문\n친 글");
+    expect(told()).toEqual([]);
+  });
+
+  it("서버가 답하지 않아도 3초 뒤에는 초안에 적는다. 기다리는 사이 친 글을 덮지 않는다", async () => {
+    noAutosave();
+    await start();
+    await openNote();
+    await asIcon("a", () => (server.before = () => new Promise(() => undefined)));
+    await type("그사이 친 글");
+    await pass(2000);
+    expect(draft()).toBe("본문\n그사이 친 글");
+    await pass(600);
+    expect(draft()).toMatch(/^---\nicon: .+\n---\n본문\n그사이 친 글$/);
+    expect(told()).toEqual([]);
+  });
+
+  it.each(BOTH)("고르는 사이 남의 변경과 합쳐졌어도, 저장 안 한 글이 있으면 %s 를 초안에 적는다", async (_, pick, field) => {
+    const text = (third: string, end = "") =>
+      ["산에 오르며 본 나무", "장부에 적은 지출", third, "강가에서 주운 돌", "부엌에서 끓인 국물", "창가에 둔 화분"].join("\n\n") + end;
+    server.notes.set(NOTE, text("어제 읽은 책"));
+    await start();
+    await openNote();
+    await pick("a", async () => {
+      server.notes.set(NOTE, text("오늘 읽은 책"));
+      await type(" 친 글");
+      await pass(5000);
+      expect(server.notes.get(NOTE)).toBe(text("오늘 읽은 책", " 친 글"));
+      await type(" 더");
+    });
+    await pass(5000);
+    expect(server.notes.get(NOTE)).toMatch(field);
+    expect(server.notes.get(NOTE)).toContain(text("오늘 읽은 책", " 친 글 더"));
+  });
+
+  it.each(BOTH)("메뉴를 연 뒤에 열린 노트에도 %s 를 적는다", async (_, pick, field) => {
+    await startClosed();
+    await pick("a", async () => {
+      location.hash = `#/${encodeURIComponent(NOTE)}`;
+      await act(async () => void window.dispatchEvent(new Event("hashchange")));
+      await pass(500);
+      expect(draft()).toBe("본문\n");
+    });
+    await pass(5000);
+    expect(server.notes.get(NOTE)).toMatch(field);
+    expect(draft()).toMatch(field);
+    expect(told()).toEqual([]);
+  });
+
+  it.each(BOTH)("노트 없는 노드를 보고 있으면 %s 로 노트가 생긴다", async (_, pick, field) => {
+    server.notes.set("W/f/하위.md", "하위\n");
+    await start();
+    await openNote("f");
+    expect(tabs()).toContain("W/f.md*");
+    await pick("f");
+    await pass(5000);
+    expect(server.notes.get("W/f.md")).toMatch(field);
+    expect(told()).toEqual([]);
+  });
+
+  describe("답을 기다리는 사이", () => {
+    const slow = (ms: number) => () => {
+      server.before = (_, path) => (path === "/api/file/state" ? new Promise((r) => setTimeout(r, ms)) : undefined);
+    };
+    beforeEach(async () => {
+      server.notes.set("W/b.md", "나\n");
+      await start();
+      await openNote();
+    });
+
+    it.each(BOTH)("다른 노트로 갔으면 %s 를 그 노트가 아니라 본 노트에 적는다", async (_, pick, field) => {
+      await pick("a", slow(1500));
+      await openNote("b");
+      await pass(9000);
+      expect([draft(), server.notes.get("W/b.md")]).toEqual(["나\n", "나\n"]);
+      expect(server.notes.get(NOTE)).toMatch(field);
+    });
+
+    it("다른 메뉴를 열어도 이 창의 저장을 놓치지 않는다", async () => {
+      await asFolder("a", async () => {
+        slow(2800)();
+        await type("친 글");
+      });
+      await openMenu("b");
+      await pass(5000);
+      expect(server.notes.get(NOTE)).toBe("---\nfolder: true\n---\n본문\n친 글");
+      expect(told()).toEqual([]);
+    });
+  });
+
+  it("폴더로 쓰기는 자동 저장을 꺼도 바로 저장되고, 되돌리면 트리도 되돌아간다", async () => {
+    noAutosave();
+    await start();
+    await openNote();
+    const before = trees();
+    await asFolder();
+    expect(server.notes.get(NOTE)).toBe("---\nfolder: true\n---\n본문\n");
+    expect(trees()).toBeGreaterThan(before);
+    const then = trees();
+    await act(async () => void undo(view()));
+    await act(async () => void window.dispatchEvent(new Event("keyring:save")));
+    await pass(1000);
+    expect(server.notes.get(NOTE)).toBe("본문\n");
+    expect(trees()).toBeGreaterThan(then);
+  });
+
+  it("폴더로 쓰기를 저장하지 못하면 알린다", async () => {
+    await start();
+    await openNote();
+    server.refuse = () => 500;
+    await asFolder();
+    expect(told().join()).toContain("Could not save");
+    expect(draft()).toContain("folder: true");
+  });
+
+  describe("다른 탭에 저장 안 한 글이 있는 노트", () => {
+    beforeEach(async () => {
+      noAutosave();
+      server.notes.set("W/b.md", "나\n");
+      await start();
+      await openNote();
+      await type("쓰던 글");
+    });
+    /** NOTE 의 탭을 두고 b 를 새 탭으로 본다 */
+    const leave = async () => {
+      await act(async () => void row("b").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true, metaKey: true })));
+      await pass(500);
+      expect(tabs()).toEqual([NOTE, "W/b.md*"]);
+    };
+
+    it.each(BOTH)("%s 는 서버에 적고 쓰던 글에도 적는다", async (_, pick, field) => {
+      await leave();
+      await pick();
+      expect(server.notes.get(NOTE)).toMatch(field);
+      expect(server.notes.get(NOTE)).not.toContain("쓰던 글");
+      expect(view().state.doc.toString()).toBe("나\n");
+      await openNote();
+      expect(draft()).toMatch(field);
+      expect(draft()).toContain("본문\n쓰던 글");
+    });
+
+    it.each(BOTH)("그 자리에 온 다른 노트에는 %s 를 적지 않고 저장하라고 알린다", async (_, pick) => {
+      await leave();
+      await elsewhere(NOTE, "다른 노트\n");
+      await pick();
+      expect(server.notes.get(NOTE)).toBe("다른 노트\n");
+      expect(told()).toEqual(['The "a" tab has unsaved changes. Save that tab first.']);
+      await openNote();
+      expect(draft()).toBe("본문\n쓰던 글");
+    });
+
+    it.each(BOTH)("충돌했으면 %s 를 적지 않고 저장하라고 알린다", async (_, pick) => {
+      await act(async () => view().dispatch({ changes: { from: 0, to: 2, insert: "바꾼" } }));
+      server.notes.set(NOTE, "통째로 바꿈\n");
+      await act(async () => void window.dispatchEvent(new Event("keyring:save")));
+      await pass(1000);
+      expect(box.querySelector(".banner.conflict")).not.toBeNull();
+      await leave();
+      await pick();
+      expect(server.notes.get(NOTE)).toBe("통째로 바꿈\n");
+      expect(told()).toContain('"a" has unsaved changes. Save it first.');
+    });
+
+    it.each(BOTH)("앞머리가 깨져 있으면 %s 를 서버에도 적지 않고 알린다", async (_, pick) => {
+      await act(async () => view().dispatch({ changes: { from: 0, insert: "---\ntags: [깨짐\n---\n" } }));
+      await leave();
+      await pick();
+      expect(server.writes).toEqual([]);
+      expect(told()).toHaveLength(1);
+    });
+  });
+
+  it("과거 버전을 보는 중이면 폴더로 쓰기를 서버에 적는다", async () => {
+    setPrefs({ ...DEFAULT_PREFS, rightOpen: true, rightTab: "history" });
+    await start();
+    await openNote();
+    await press(box.querySelector<HTMLElement>(".history-list button")!);
+    await pass(500);
+    expect(box.textContent).toContain("옛 글");
+    await asFolder();
+    expect(server.notes.get(NOTE)).toContain("folder: true");
+    expect(told()).toEqual([]);
+    // 화면은 과거 버전을 보는 동안 서버를 따라가지 않는다. 그래도 한 번 알린 다음에는 된다
+    await elsewhere(NOTE, "바뀐 글\n");
+    await asFolder();
+    expect(server.notes.get(NOTE)).toBe("바뀐 글\n");
+    await asFolder();
+    expect(server.notes.get(NOTE)).toContain("folder: true");
+  });
 
   it("충돌한 노트에는 적지 않고 먼저 정하라고 알린다", async () => {
     await start();
@@ -626,7 +910,7 @@ describe("폴더로 쓰기(Workspace.tsx)", () => {
     expect(box.querySelector(".banner.conflict")).not.toBeNull();
     await asFolder();
     expect(server.notes.get(NOTE)).toBe("에이전트가 통째로 바꿈\n");
-    expect(view().state.doc.toString()).toBe("쓰던 글\n");
+    expect(draft()).toBe("쓰던 글\n");
     expect(told().join()).toContain("Save");
   });
 

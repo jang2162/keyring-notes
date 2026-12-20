@@ -458,6 +458,23 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
     expect(view().state.doc.toString()).toContain("icon: 🌱");
   });
 
+  it("잠긴 것을 들었는데 서버가 답하지 않으면, 아이콘을 바꾸지 않고 잠겼다고 알린다", async () => {
+    const text = "---\nicon: 🌱\n---\n본문\n";
+    server.notes.set(NOTE, text);
+    await start();
+    await openNote();
+    await menu();
+    await click(item("Change icon"));
+    unheard(lock(NOTE));
+    await act(async () => announce("change", { revs: ["r"], paths: [NOTE] }));
+    await pass(1000);
+    server.before = (path) => (path === "/api/file/state" ? new Promise(() => undefined) : undefined);
+    await click(document.querySelector<HTMLElement>(".icon-picker-head > button")!);
+    await pass(3000);
+    expect(told()).toEqual(["Locked, so it cannot be changed: W/a.md"]);
+    expect(view().state.doc.toString()).toContain("icon: 🌱");
+  });
+
   it.each([NOTE, "W.md"])("옮길 곳을 고르는 창을 연 사이 %s 가 잠긴 것을 들었어도, 고르면 옮기지 않고 잠겼다고 알린다", async (path) => {
     // jsdom 에 없다
     Element.prototype.scrollIntoView ??= () => undefined;

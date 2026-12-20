@@ -55,7 +55,7 @@ Some notes only hold other notes. Right-click such a note in the tree, or open t
 - The note shows a folder icon. An icon you picked for the note takes its place.
 - Search, the command palette, links and the path above a note still open it.
 
-The choice is saved in the note (the `folder` field), so every device that uses the vault shows the same thing. Turning it on for a folder without a note creates the note.
+The choice is saved in the note (the `folder` field), so every device that uses the vault shows the same thing. Turning it on or off saves the note right away, even with autosave off. Unsaved text in the note you have open is saved with it. Turning it on for a folder without a note creates the note.
 
 ## Lock a note
 

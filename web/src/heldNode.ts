@@ -43,7 +43,7 @@ export interface Held {
 }
 
 /** 서버가 답하지 않아도 사람이 누른 일이 멈추지 않게 한다. 뒤따르는 요청이 실패를 알린다 */
-const ASK_MS = 3000;
+export const ASK_MS = 3000;
 const within = <T>(work: Promise<T>): Promise<T | null> => Promise.race([work.catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), ASK_MS))]);
 
 export function holdNode(node: string, env: HoldEnv): Held {
@@ -95,6 +95,8 @@ export interface HeldFiles {
   files(): Map<string, string> | null;
   /** 파일 하나의 해시(이 창이 그 위에 저장한 것은 따라간다). 물을 때 없던 파일이면 null, 모르거나 그사이 옮겨졌거나 본 것과 다르면 undefined */
   hash(path: string): string | null | undefined;
+  /** 열린 노트의 화면이 물을 때의 글 그대로인가(이 창이 저장한 것은 따라간다). 그때 열려 있었으면 서버의 답이 없어도 안다 */
+  shown(path: string): boolean;
   /** 달라졌다고 사람에게 알렸다. 다음 시도는 이때의 것을 본 것으로 친다. newer: 목록보다 나중에 안 해시 */
   refused(newer?: { path: string; hash: string }): void;
   release(): void;
@@ -131,6 +133,7 @@ export function holdFiles(paths: string[], env: HoldFilesEnv, limit = LIST_MS): 
     const d = env.docs()[p]?.doc;
     return d && !d.generated && d.hash ? [{ path: p, hash: d.hash, unsaved: isUnsaved(env.docs()[p]) }] : [];
   });
+  const screen = new Map(paths.flatMap((p) => (env.docs()[p] ? [[p, env.docs()[p].doc.hash || null] as const] : [])));
   const listed = new Map<string, string | null>();
   const list = async () => {
     const chunks = Array.from({ length: Math.ceil(paths.length / LIST_MAX) }, (_, i) => paths.slice(i * LIST_MAX, (i + 1) * LIST_MAX));
@@ -151,6 +154,10 @@ export function holdFiles(paths: string[], env: HoldFilesEnv, limit = LIST_MS): 
   const asSeen = (s: (typeof seen)[number]) => told(s.path) || latest(s.path, s.hash) === now(s.path);
   // 저장 안 한 글이 있으면 화면은 서버를 따라가지 못한다(잠긴 노트에 남은 글). 그때도 풀 수 있어야 한다
   const hash = (p: string) => (seen.every((s) => s.path !== p || s.unsaved || asSeen(s)) ? now(p) : undefined);
+  const shown = (p: string) => {
+    const d = env.docs()[p]?.doc;
+    return !!d && (d.hash || null) === (screen.has(p) ? latest(p, screen.get(p)!) : hash(p));
+  };
   const files = () => {
     const out = new Map<string, string>();
     for (const p of paths) {
@@ -168,5 +175,5 @@ export function holdFiles(paths: string[], env: HoldFilesEnv, limit = LIST_MS): 
     for (const [p, h] of listed) if (h !== null) env.told.set(p, h);
     if (newer) env.told.set(newer.path, newer.hash);
   };
-  return { ready, files, hash, refused, release };
+  return { ready, files, hash, shown, refused, release };
 }

@@ -187,7 +187,7 @@ import { followVault } from "./changeFeed";
 import { NoteRefresh } from "./noteRefresh";
 import { NoteSync, type NoteSyncEnv } from "./noteSync";
 import { currentWorkspace, holdsWorkspace } from "./heldWorkspace";
-import { holdFiles, holdNode, MoveTrail, type Held, type HeldFiles, type MenuHeld } from "./heldNode";
+import { ASK_MS, holdFiles, holdNode, MoveTrail, type Held, type HeldFiles, type MenuHeld } from "./heldNode";
 import { remapPosition } from "./useReadPosition";
 import { canPrint, PrintStage, type PrintJob } from "./Print";
 import { exportNodeZip } from "./exportZip";
@@ -1018,8 +1018,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     return { ...hold(node), note: { path, file } };
   };
   /** 쥐고 있던 노드의 지금 자리. 없어졌거나 다른 노트가 됐거나 그사이 잠겼으면 알리고 null. locked: 잠긴 노드에도 하는 일 */
-  const still = async (held: Held, o: { locked?: boolean } = {}): Promise<string | null> => {
-    const node = await held.now();
+  const still = async (held: Held, o: { locked?: boolean } = {}): Promise<string | null> => stillHere(held, await held.now(), o);
+  const stillHere = (held: Held, node: string | null, o: { locked?: boolean } = {}): string | null => {
     if (held.lock() !== null && !o.locked) {
       toast(t("error.locked", { path: `${node ?? held.at()}.md` }), { kind: "error" });
       return null;
@@ -1152,8 +1152,14 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     afterMove: (from, to, content, hash) => afterMoveRef.current(from, to, content, hash),
     saved: (before, content, auto) => {
       // 노트 없는 노드에 처음 쓰면 노트가 생겼다(트리 아이콘·노드 모양)
-      // 아이콘이나 잠금이 바뀌었으면 트리를 다시 받는다. 탭·트리·위젯·검색 결과의 아이콘과 잠금 띠는 트리에서 오기 때문
-      if (before.virtual || docMeta(content).icon !== docMeta(before.saved).icon || noteLocked(before.path, content) !== noteLocked(before.path, before.saved))
+      // 아이콘·폴더로 쓰기·잠금이 바뀌었으면 트리를 다시 받는다. 탭·트리·위젯·검색 결과의 아이콘과 잠금 띠는 트리에서 오기 때문
+      const [was, now] = [docMeta(before.saved), docMeta(content)];
+      if (
+        before.virtual ||
+        now.icon !== was.icon ||
+        now.fm?.[FOLDER_FIELD] !== was.fm?.[FOLDER_FIELD] ||
+        noteLocked(before.path, content) !== noteLocked(before.path, before.saved)
+      )
         void refreshTree();
       if (auto) vaultChangedSoon();
       else vaultChanged();
@@ -2914,14 +2920,15 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   };
 
   /**
-   * 메뉴나 고르는 창을 열 때 본 노트의 속성 하나를 바꿔 쓴다(잠그기·풀기, 아이콘, 폴더로 쓰기. 노트가 없으면 만든다).
+   * 메뉴나 고르는 창을 열 때 본 노트의 속성 하나를 서버에서 바꿔 쓴다(잠그기·풀기, 보고 있지 않은 노트의 아이콘과 폴더로 쓰기. 노트가 없으면 만든다).
    * 그사이 바뀌었거나 옮겨졌으면 따라가지 않고 changed 로 알린다 — 다른 노트가 바뀌어도 사람은 모른다.
-   * ready: 쓰기 전에 할 일(false 면 그만둔다), failed: 해시를 묻지 못했거나(asked 가 false) 쓰지 못했다
+   * ready: 쓰기 전에 할 일(false 면 그만둔다), failed: 해시를 묻지 못했거나(asked 가 false) 쓰지 못했다.
+   * withDraft: noteSync.ts 의 rewrite
    */
   const writeHeld = async (
     { note: { path, file } }: MenuHeld,
     change: (text: string) => string,
-    o: { changed: string; ready: () => Promise<boolean>; failed: (e: unknown, asked: boolean) => void },
+    o: { changed: () => string; withDraft?: boolean; ready: () => Promise<boolean>; failed: (e: unknown, asked: boolean) => void },
   ) => {
     if (menuFile.current === file) menuFile.current = null;
     const node = stripMd(path);
@@ -2935,9 +2942,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       if (!(await o.ready())) return;
       await file.ready;
       asked = true;
-      if (!(await noteSync.rewrite(path, change, base))) {
+      if (!(await noteSync.rewrite(path, change, base, o))) {
         file.refused();
-        toast(o.changed, { kind: "error" });
+        toast(o.changed(), { kind: "error" });
         void noteRefresh.current.refresh(null);
       }
       vaultChanged();
@@ -2949,30 +2956,65 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     }
   };
 
-  /** 아이콘과 「폴더로 쓰기」 */
-  const setField = (held: MenuHeld, change: (text: string) => string) =>
-    writeHeld(held, change, {
-      changed: t("doc.changedRetry"),
-      ready: async () => {
-        if ((await still(held)) === null) return false;
-        const { path } = held.note;
-        // 충돌한 화면은 서버의 노트와 다른 글이다. 어느 쪽에 적을지 사람이 먼저 정한다
-        if (!docsRef.current[path]?.conflict) return true;
-        toast(t("doc.saveFirst", { name: stemOf(path) }), { kind: "error" });
-        return false;
-      },
-      failed: (e) => {
-        const cur = docRef.current;
-        if (!isNetworkError(e) || !cur || cur.path !== held.note.path) return toastError(e);
-        // 연결이 없으면 보고 있는 노트의 초안에 적는다. 친 글처럼 대기열을 거쳐 간다
+  /** 충돌한 화면은 서버의 노트와 다른 글이다. 어느 쪽에 적을지 사람이 먼저 정한다 */
+  const conflicted = (path: string): boolean => {
+    if (!docsRef.current[path]?.conflict) return false;
+    toast(t("doc.saveFirst", { name: stemOf(path) }), { kind: "error" });
+    return true;
+  };
+
+  /**
+   * 아이콘과 「폴더로 쓰기」. 편집기에 떠 있는 노트면 초안에 적는다 — 서버에 쓰고 화면을 맞추면 실행 취소에 남지 않아 Mod+Z 가 앞서 친 글을 되돌린다.
+   * 초안에 적었으면 true. 그 밖의 노트는 서버에 쓴다
+   */
+  const setField = async (held: MenuHeld, change: (text: string) => string): Promise<boolean> => {
+    const { path, file } = held.note;
+    /** 편집기에 떠 있는 이 노트. 과거 버전을 보는 중이면 편집기가 가려져 있다 */
+    const onScreen = () => {
+      const cur = docRef.current;
+      return cur?.path === path && !revisionRef.current && editorHandle.current?.docKey === docKeyOf(cur) ? cur : null;
+    };
+    const refuse = (message: string) => {
+      toast(message, { kind: "error" });
+      return false;
+    };
+    if (onScreen()) {
+      if (menuFile.current === file) menuFile.current = null;
+      // 답이 늦으면 기다리지 않는다. 그사이 바뀌었으면 친 글처럼 저장할 때 가린다
+      const node = await Promise.race([held.now(), new Promise<undefined>((r) => setTimeout(r, ASK_MS))]);
+      const cur = onScreen();
+      if (cur) {
+        file.release();
+        if (node !== undefined && stillHere(held, node) === null) return false;
+        if (conflicted(path)) return false;
+        if (lockOfRef.current(path) !== null) return refuse(t("error.locked", { path }));
+        // 저장 안 한 글이 있으면 화면의 것이 사람이 본 노트다
+        if (!isUnsaved(docsRef.current[path]) && !file.shown(path)) return refuse(t("doc.changedRetry"));
         try {
-          editorHandle.current?.setContent(change(cur.draft));
-        } catch (broken) {
-          toastError(broken);
+          editorHandle.current!.setContent(change(cur.draft));
+          return true;
+        } catch (e) {
+          toastError(e);
+          return false;
         }
+      }
+    }
+    await writeHeld(held, change, {
+      // 저장 안 한 글이 있는 탭은 서버를 따라가지 못한다. 다시 시도해도 같으니 저장하라고 알린다
+      changed: () => {
+        const open = docsRef.current[path];
+        return open && isUnsaved(open) ? t("doc.saveTabFirst", { name: stemOf(path) }) : t("doc.changedRetry");
       },
+      withDraft: true,
+      ready: async () => (await still(held)) !== null && !conflicted(path),
+      failed: toastError,
     });
-  const setFolder = (held: MenuHeld, on: boolean) => setField(held, (text) => setFrontmatterField(text, FOLDER_FIELD, on ? true : null));
+    return false;
+  };
+  const setFolder = async (held: MenuHeld, on: boolean) => {
+    // 트리에 바로 나오게 저장까지 한다. 저장하지 못하면 save 가 알린다
+    if (await setField(held, (text) => setFrontmatterField(text, FOLDER_FIELD, on ? true : null))) await saveRef.current(held.note.path);
+  };
 
   /**
    * 잠그기·풀기: 노드 노트의 locked 만 바꾼다. 잠그기 전에 그 노드 안의 저장 안 한 것과 보낼 것을 먼저 저장하고, 못 하면 잠그지 않는다 —
@@ -2993,7 +3035,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         return !!left;
       }));
     return writeHeld(held, (text) => setLocked(text, on), {
-      changed: t("lock.changed"),
+      changed: () => t("lock.changed"),
       ready: on ? saved : async () => true,
       failed: (e, asked) => (asked ? toastError(e) : void toast(t("lock.unknown"), { kind: "error" })),
     });
