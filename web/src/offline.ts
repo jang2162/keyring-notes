@@ -7,7 +7,7 @@
  * 그 사이 서버에서 바뀌었으면 덮어쓰지 않고 충돌 사본으로 남긴다.
  */
 import type { Doc, TreeNode } from "./api";
-import { acceptedIds, carries, named, newId, settleItem, stack, type NamedItem, type OutboxItem, type QueuedText, type QueueInput } from "./outbox";
+import { acceptedIds, carries, named, newId, rootId, settleItem, stack, type NamedItem, type OutboxItem, type QueuedText, type QueueInput } from "./outbox";
 import { requestPersist } from "./persist";
 
 const DB_NAME = "keyring-offline";
@@ -71,9 +71,21 @@ async function change<T>(stores: string[], work: (t: IDBTransaction) => Promise<
   }
 }
 
-/** meta 의 열쇠: 서버가 받은 대기분의 이름들. 다른 창이 보낸 글인지를 그 글을 쥔 창이 안다(fate) */
+/** meta 의 열쇠: 서버가 받은 대기분의 이름들과 사본으로 남긴 대기분의 이름들. 다른 창이 보낸 글인지를 그 글을 쥔 창이 안다(fate) */
 const SENT = "sent";
+const COPIED = "copied";
 const MAX_SENT = 1000;
+
+/** 그 글이 든 대기분. 보내는 사이 다른 창이 노트를 따라 옮겼을 수 있어, 제자리에 없으면 모두 본다 */
+async function holding(box: IDBObjectStore, path: string, id: string): Promise<OutboxItem | undefined> {
+  const has = (i: OutboxItem | undefined) => !!i && carries(named(i), id);
+  const here = (await ask(box.get(path))) as OutboxItem | undefined;
+  return has(here) ? here : ((await ask(box.getAll())) as OutboxItem[]).find(has);
+}
+
+/** 대기열에서 글이 빠졌다고 이 브라우저의 다른 창에 알린다 */
+let others: BroadcastChannel | null = null;
+const channel = (): BroadcastChannel | null => (others ??= typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("keyring-outbox"));
 
 /** fetch 자체가 실패(연결 없음)했는지. 서버가 준 오류 응답은 아니다. */
 export function isNetworkError(e: unknown): boolean {
@@ -115,6 +127,8 @@ export function outboxFailure(e: unknown): "conflict" | "stop" | "skip" {
 export function rejectionsToClear(told: string[], pending: string[], done: string[]): string[] {
   return told.filter((p) => !pending.includes(p) || done.includes(p));
 }
+
+export type QueuedFate = "queued" | "sent" | "copied" | "gone";
 
 export const offline = {
   async saveDoc(doc: Doc): Promise<void> {
@@ -160,28 +174,46 @@ export const offline = {
     const item = (await tx("outbox", "readonly", (s) => s.get(path))) as OutboxItem | undefined;
     return item && named(item);
   },
-  /** 그 글을 대기열에서 뺀다. 그사이 다른 글이 얹혔으면 남긴다(outbox.ts 의 settleItem). accepted: 서버가 받아 된 내용(사본으로 남겼거나 버렸으면 없다) */
-  async done(gone: QueuedText & { after?: string[] }, accepted?: { hash: string; content: string }): Promise<void> {
+  /** 다른 창이 대기열에서 글을 뺐을 때 부른다. 돌려주는 함수를 부르면 그만 듣는다 */
+  onSettled(heard: () => void): () => void {
+    const c = channel();
+    c?.addEventListener("message", heard);
+    return () => c?.removeEventListener("message", heard);
+  },
+  /** 그 글을 대기열에서 뺀다. 그사이 다른 글이 얹혔으면 남긴다(outbox.ts 의 settleItem). accepted: 서버가 받아 된 내용, copied: 사본으로 남겼다, 버렸으면 없다 */
+  async done(gone: QueuedText & { after?: string[] }, accepted?: { hash: string; content: string } | "copied"): Promise<void> {
     await change(["outbox", "meta"], async (t) => {
       const box = t.objectStore("outbox");
-      const cur = (await ask(box.get(gone.path))) as OutboxItem | undefined;
+      const cur = await holding(box, gone.path, gone.id);
       if (cur) {
-        const left = settleItem(cur, gone, accepted);
+        const left = settleItem(cur, gone, accepted === "copied" ? undefined : accepted);
         if (left) box.put(left);
-        else box.delete(gone.path);
+        else box.delete(cur.path);
       }
       if (!accepted) return;
       const meta = t.objectStore("meta");
-      const sent = ((await ask(meta.get(SENT))) as string[] | undefined) ?? [];
-      meta.put([...sent, ...acceptedIds(cur, gone)].slice(-MAX_SENT), SENT);
+      const key = accepted === "copied" ? COPIED : SENT;
+      const ids = ((await ask(meta.get(key))) as string[] | undefined) ?? [];
+      meta.put([...ids, ...acceptedIds(cur, gone)].slice(-MAX_SENT), key);
     });
+    channel()?.postMessage(gone.path);
   },
-  /** 이 창이 대기열에 넣은 글이 어떻게 됐나. queued: 아직 있다, sent: 서버가 받았다, gone: 모른다(사본으로 남겼거나 버렸거나 브라우저가 지웠다) */
-  async fate(path: string, id: string): Promise<"queued" | "sent" | "gone"> {
-    const item = await offline.pendingFor(path);
-    if (item && carries(item, id)) return "queued";
-    const sent = (await tx("meta", "readonly", (s) => s.get(SENT))) as string[] | undefined;
-    return sent?.includes(id) ? "sent" : "gone";
+  /** 이 창이 대기열에 넣은 글이 어떻게 됐나. queued: 아직 있다, sent: 서버가 받았다, copied: 사본으로 남겼다, gone: 모른다(버렸거나 브라우저가 지웠다) */
+  async fate(path: string, id: string): Promise<QueuedFate> {
+    if (await change(["outbox"], (t) => holding(t.objectStore("outbox"), path, id))) return "queued";
+    for (const key of [SENT, COPIED] as const) {
+      const ids = (await tx("meta", "readonly", (s) => s.get(key))) as string[] | undefined;
+      if (ids?.includes(id)) return key;
+    }
+    return "gone";
+  },
+  /**
+   * 대기분 하나를 한 창만 보내게 한다. 보내는 사이 노트가 옮겨져도 같은 대기분이다. 다른 창이 보내는 중이면 하지 않고 null — 창마다 보내면 같은 사본이 여럿 생긴다.
+   * 보안 연결이 아니면(사설 주소의 http) 브라우저에 잠금이 없어 그냥 보낸다
+   */
+  alone<T>(item: NamedItem, run: () => Promise<T>): Promise<T | null> {
+    const locks = typeof navigator === "undefined" ? undefined : (navigator.locks as LockManager | undefined);
+    return locks ? locks.request(`keyring-outbox:${rootId(item)}`, { ifAvailable: true }, (lock) => (lock ? run() : null)) : run();
   },
   /** 옮긴 노트의 대기분도 따라간다. 새 자리에 이미 있으면 두고(false), 보낼 때 사본이 된다 */
   async rename(from: string, to: string): Promise<boolean> {

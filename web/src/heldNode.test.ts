@@ -1,0 +1,211 @@
+import { lockedBy } from "@keyring-notes/core";
+import { describe, expect, it, vi } from "vitest";
+import { holdNode, MoveTrail, type HoldEnv } from "./heldNode";
+import { renameDoc, replaceDoc, upsertDoc, type DocStore } from "./openDocs";
+
+const h = (s: string) => `h:${s}`;
+
+/** notes: 서버의 노트. heard: 이 창이 옮김을 이미 들었다 */
+function world(notes: Record<string, string>, opened: string[] = []) {
+  const server = new Map(Object.entries(notes));
+  const moves = new Map<string, string>();
+  let docs: DocStore = {};
+  const open = (path: string, text: string) => ({ path, saved: text, draft: text, hash: h(text), generated: false });
+  for (const p of opened) docs = upsertDoc(docs, open(p, notes[p]));
+  const trail = new MoveTrail();
+  const w = {
+    server,
+    down: false,
+    folders: new Set<string>(),
+    locked: [] as string[],
+    hear: (from: string, to: string) => {
+      trail.add(from, to);
+      docs = renameDoc(docs, from, to);
+    },
+    move: (from: string, to: string) => {
+      server.set(to, server.get(from)!);
+      server.delete(from);
+      moves.set(from, to);
+    },
+    open: (path: string, text: string, over: object = {}) => void (docs = upsertDoc(docs, { ...open(path, text), ...over })),
+    replace: (path: string, text: string) => {
+      server.set(path, text);
+      docs = replaceDoc(docs, open(path, text));
+    },
+    trail,
+    env: null as unknown as HoldEnv,
+  };
+  w.env = {
+    trail,
+    docs: () => docs,
+    states: async (paths) => {
+      if (w.down) throw new TypeError("Failed to fetch");
+      return paths.map((path) => ({
+        path,
+        hash: server.has(path) ? h(server.get(path)!) : null,
+        ...(!server.has(path) && moves.has(path) ? { movedTo: moves.get(path)! } : {}),
+        ...(lockedBy(path, w.locked) ? { locked: lockedBy(path, w.locked)! } : {}),
+      }));
+    },
+    refresh: async () => undefined,
+    exists: (n) => w.folders.has(n) || server.has(`${n}.md`),
+    moved: vi.fn(async (from, to) => w.hear(from, to)),
+  };
+  return w;
+}
+
+describe("옮긴 자리를 따라가는 길", () => {
+  it("쥔 뒤의 옮김만 순서대로 따라간다. 노트와 노드를 모두 안다", () => {
+    const t = new MoveTrail();
+    t.add("W/a.md", "W/예전.md");
+    const at = t.follow();
+    t.add("W/a.md", "W/b.md");
+    t.add("W/b.md", "X/c.md");
+    expect([at("W/a.md"), at("W/a"), at("W/예전.md"), at("W/딴것.md")]).toEqual(["X/c.md", "X/c", "W/예전.md", "W/딴것.md"]);
+    expect(t.follow()("W/a.md")).toBe("W/a.md");
+  });
+
+  it("자리를 맞바꾸면 각자 제 노트를 따라간다", () => {
+    const t = new MoveTrail();
+    const at = t.follow();
+    t.add("a.md", "t.md");
+    t.add("b.md", "a.md");
+    t.add("t.md", "b.md");
+    expect([at("a.md"), at("b.md")]).toEqual(["b.md", "a.md"]);
+  });
+});
+
+describe("사람을 기다리는 동안 쥔 노드", () => {
+  const A = "W/a.md";
+
+  it.each([
+    ["열린", [A]],
+    ["닫힌", []],
+  ])("%s 노트가 옮겨지면 새 자리를 준다 — 이 창이 아직 듣지 못했어도", async (_, opened) => {
+    const w = world({ [A]: "글" }, opened);
+    const held = holdNode("W/a", w.env);
+    await Promise.resolve();
+    w.move(A, "W/b.md");
+    expect(held.at()).toBe("W/a");
+    expect(await held.now()).toBe("W/b");
+    expect(w.env.moved).toHaveBeenCalledWith(A, "W/b.md");
+    expect(held.at()).toBe("W/b");
+  });
+
+  it("옮겨 간 뒤 그 자리에 온 다른 노트를 주지 않는다", async () => {
+    const heard = world({ [A]: "글" }, [A]);
+    const held = holdNode("W/a", heard.env);
+    heard.move(A, "W/b.md");
+    heard.hear(A, "W/b.md");
+    heard.server.set(A, "다른 노트");
+    expect(await held.now()).toBe("W/b");
+
+    const opened = world({ [A]: "글" }, [A]);
+    const other = holdNode("W/a", opened.env);
+    opened.replace(A, "다른 노트");
+    expect(await other.now()).toBeNull();
+
+    const closed = world({ [A]: "글" });
+    const third = holdNode("W/a", closed.env);
+    await Promise.resolve();
+    closed.server.set(A, "다른 노트");
+    expect(await third.now()).toBeNull();
+  });
+
+  it("묻는 동안 또 옮겨졌으면 그 자리까지 따라간다", async () => {
+    const w = world({ [A]: "글" }, [A]);
+    const held = holdNode("W/a", w.env);
+    const ask = w.env.states;
+    w.env.states = async (paths) => {
+      w.env.states = ask;
+      const answer = await ask(paths);
+      w.move(A, "W/b.md");
+      w.hear(A, "W/b.md");
+      w.server.set(A, "다른 노트");
+      return answer;
+    };
+    expect(await held.now()).toBe("W/b");
+  });
+
+  it("열린 노트는 먼저 서버에 맞춘다. 그 자리에 온 다른 노트를 이 창이 아직 모를 수 있다", async () => {
+    const w = world({ [A]: "글" }, [A]);
+    const held = holdNode("W/a", w.env);
+    w.server.set(A, "다른 노트");
+    w.env.refresh = async () => w.replace(A, "다른 노트");
+    expect(await held.now()).toBeNull();
+  });
+
+  it("열린 노트의 내용만 바뀌었으면 그대로 준다", async () => {
+    const w = world({ [A]: "글" }, [A]);
+    const held = holdNode("W/a", w.env);
+    w.server.set(A, "글 더");
+    expect(await held.now()).toBe("W/a");
+  });
+
+  it("지워졌으면 null 이다. 그 자리에 새로 만들지 않게", async () => {
+    for (const opened of [[A], []]) {
+      const w = world({ [A]: "글" }, opened);
+      const held = holdNode("W/a", w.env);
+      await Promise.resolve();
+      w.server.delete(A);
+      w.folders.add("W/a");
+      expect(await held.now()).toBeNull();
+    }
+  });
+
+  it("노트 없는 노드는 트리에 있는 동안만 준다", async () => {
+    const w = world({});
+    w.folders.add("W/f");
+    const held = holdNode("W/f", w.env);
+    expect(await held.now()).toBe("W/f");
+    w.open("W/f.md", "", { hash: "", virtual: true });
+    const opened = holdNode("W/f", w.env);
+    w.folders.clear();
+    expect(await held.now()).toBeNull();
+    expect(await opened.now()).toBeNull();
+  });
+
+  it("서버에 물을 수 없으면 아는 자리를 준다. 오프라인에서 만든 노트도 쓸 수 있다", async () => {
+    const w = world({ [A]: "글" }, [A]);
+    const held = holdNode("W/a", w.env);
+    w.down = true;
+    expect(await held.now()).toBe("W/a");
+    w.down = false;
+    w.open("W/새것.md", "쓰는 중", { hash: "", unsent: { id: "1", base: null } });
+    expect(await holdNode("W/새것", w.env).now()).toBe("W/새것");
+  });
+
+  it.each([
+    ["열린", [A]],
+    ["닫힌", []],
+  ])("%s 노트나 그 상위가 잠겼으면 무엇이 잠갔는지 함께 안다. 풀리면 걷힌다", async (_, opened) => {
+    const w = world({ [A]: "글" }, opened);
+    const held = holdNode("W/a", w.env);
+    await held.now();
+    expect(held.lock()).toBeNull();
+    w.locked = ["W.md"];
+    expect([await held.now(), held.lock()]).toEqual(["W/a", "W.md"]);
+    // 스스로 잠기면 글(해시)도 바뀐다
+    w.locked = [A];
+    w.server.set(A, "잠긴 글");
+    await held.now();
+    expect(held.lock()).toBe(A);
+    w.locked = [];
+    await held.now();
+    expect(held.lock()).toBeNull();
+  });
+
+  it("옮겨 간 자리가 잠긴 상위 아래면 그것을 안다. 떠난 자리의 잠금은 보지 않는다", async () => {
+    const w = world({ [A]: "글" }, [A]);
+    const held = holdNode("W/a", w.env);
+    w.move(A, "X/b.md");
+    w.locked = ["X.md"];
+    expect([await held.now(), held.lock()]).toEqual(["X/b", "X.md"]);
+
+    const out = world({ "X/b.md": "글" }, ["X/b.md"]);
+    out.locked = ["X.md"];
+    const free = holdNode("X/b", out.env);
+    out.move("X/b.md", A);
+    expect([await free.now(), free.lock()]).toEqual(["W/a", null]);
+  });
+});

@@ -21,7 +21,7 @@ const draw = (next: Partial<typeof now> = {}) =>
         stats={[]}
         locked={now.locked}
         readOnly={now.fixed}
-        note={now.note}
+        key={now.note}
         onChange={(draft) => {
           now = { ...now, draft };
         }}

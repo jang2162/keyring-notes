@@ -75,9 +75,12 @@ function lockField(content: string): LockField {
   return found.length ? { on: found.some((l) => parseLocked(l.value)), mark: JSON.stringify(found.map((l) => l.value)) } : NONE;
 }
 
+/** 이 글이 잠금을 담고 있는지(경로는 보지 않는다) */
+export const textLocked = (content: string): boolean => lockField(content).on;
+
 /** 이 노트가 스스로 잠겼는지(상위의 잠금은 보지 않는다). 공통 설정 파일은 트리에 없어 풀 자리가 없으므로 잠기지 않는다 */
 export function noteLocked(path: string, content: string): boolean {
-  return isMarkdown(path) && !isVaultSettingsPath(path) && lockField(content).on;
+  return isMarkdown(path) && !isVaultSettingsPath(path) && textLocked(content);
 }
 
 /** 두 내용의 locked 필드가 같은지. 사람이나 에이전트가 쓴 글이 아닌 갱신(링크 고쳐 쓰기)은 다르면 버린다 */

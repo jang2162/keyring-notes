@@ -4,7 +4,8 @@
  */
 import { coveringLocks, sameExceptEdited } from "@keyring-notes/core";
 import type { Doc, FileState } from "./api";
-import { isUnsaved, renameClash, type DocStore } from "./openDocs";
+import type { QueuedFate } from "./offline";
+import { isDirty, isUnsaved, renameClash, type DocStore } from "./openDocs";
 
 export interface RefreshDeps {
   docs(): DocStore;
@@ -15,13 +16,13 @@ export interface RefreshDeps {
   /** 확정하지 않은 제목이 있다. 경로를 바꾸면 사라진다 */
   renaming(path: string): boolean;
   /** 이 창이 오프라인 대기열에 넣은 글이 지금 어떻게 됐나(offline.ts) */
-  fate(path: string, id: string): Promise<"queued" | "sent" | "gone">;
+  fate(path: string, id: string): Promise<QueuedFate>;
   states(paths: string[]): Promise<FileState[]>;
   /** 서버가 답한 잠금(FileState.locked)이 화면이 아는 것과 다르면 화면을 맞춘다 */
   locks(states: FileState[]): void;
   read(path: string): Promise<Doc>;
-  /** 새 내용으로 바꾼다. 저장 안 한 글이 없을 때만 부른다. replaced: 그 자리에 다른 노트가 왔다 */
-  apply(path: string, doc: Doc, replaced: boolean): void;
+  /** 새 내용으로 바꾼다. 저장 안 한 글이 없을 때만 부른다 */
+  apply(path: string, doc: Doc): void;
   /** 내용은 그대로인데 이 기기의 사본이라고 표시돼 있었거나, 지워졌다가 돌아왔다 */
   alive(path: string): void;
   gone(path: string): void;
@@ -124,6 +125,11 @@ export class NoteRefresh {
         failed.push(...paths);
       }
       if (!failed.length) {
+        // 서버가 다시 답한다. 실패한 뒤 길게 미뤄 둔 것도 곧 다시 본다
+        if (this.fails && this.timer) {
+          clearTimeout(this.timer);
+          this.timer = null;
+        }
         this.fails = 0;
         continue;
       }
@@ -134,7 +140,7 @@ export class NoteRefresh {
   }
 
   /** 미뤄야 하면 언제 다시 볼지, 끝났으면 null */
-  private async settle({ path, hash, movedTo, replaced }: FileState): Promise<(() => boolean) | null> {
+  private async settle({ path, hash, movedTo }: FileState): Promise<(() => boolean) | null> {
     const { deps } = this;
     let e = deps.docs()[path];
     if (movedTo) {
@@ -164,11 +170,13 @@ export class NoteRefresh {
       const fate = await deps.fate(path, unsent.id);
       // 보낼 때 합치고 다시 읽는다
       if (fate === "queued") return null;
-      const theirs = fate === "sent" ? null : await this.fetch(path);
+      const theirs = fate === "gone" ? await this.fetch(path) : null;
       const now = deps.docs()[path];
       if (this.stopped || now?.doc.unsent?.id !== unsent.id) return clean;
       if (deps.busy(path)) return () => this.free(path);
-      if (theirs && !sameExceptEdited(theirs.content, now.doc.saved)) {
+      // 글이 사본에 있으면 서버의 글로 맞춘다. 그 위에 더 친 글이 있으면 모두 저장 안 한 글로 둔다
+      const unsavedOnCopy = fate === "copied" && (isDirty(now) || !!now.conflict);
+      if (unsavedOnCopy || (theirs && !sameExceptEdited(theirs.content, now.doc.saved))) {
         deps.unqueue(path);
         return clean;
       }
@@ -180,7 +188,7 @@ export class NoteRefresh {
     // 읽는 사이 글을 치기 시작했거나 저장했거나 대기열에 넣었으면 그대로 둔다. 다음 저장이 충돌로 가서 3방향 병합이 맡는다
     const now = deps.docs()[path]?.doc;
     if (this.stopped || now?.hash !== e.doc.hash || now.saved !== e.doc.saved || this.held(path)) return clean;
-    deps.apply(path, doc, !!replaced);
+    deps.apply(path, doc);
     return null;
   }
 

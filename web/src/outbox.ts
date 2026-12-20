@@ -3,7 +3,8 @@
  * 한 창이 쓰거나 지울 때 다른 창이 넣어 둔 글을 잃지 않게, 글마다 이름(id)을 붙이고 무엇을 이어받았는지(after) 적는다.
  * 저장소(IndexedDB)는 offline.ts 가 맡는다
  */
-import { merge3, setLocked } from "@keyring-notes/core";
+import { setLocked } from "@keyring-notes/core";
+import { mergeNotes } from "./mergeNotes";
 
 export interface OutboxItem {
   path: string;
@@ -72,6 +73,9 @@ export function named(i: OutboxItem): NamedItem {
 /** 이 대기분이 id 글이거나 그것을 이어받았는가 */
 export const carries = (i: NamedItem, id: string): boolean => i.id === id || i.after.includes(id);
 
+/** 글이 얹히거나 노트가 옮겨져도 바뀌지 않는 이름(맨 처음 넣은 글의 것) */
+export const rootId = (i: NamedItem): string => i.after[0] ?? i.id;
+
 const follow = (i: NamedItem, ...ids: string[]): string[] => [...i.after, i.id, ...ids].slice(-MAX_AFTER);
 
 /** 서버가 준 적 있는 기준 글. 새 문서는 빈 글, 모르면(예전 대기분) null */
@@ -99,8 +103,8 @@ function place(
   const inherits = !!from && carries(prev, from.id);
   if (inherits && prev.content === from.content) return { item: { ...prev, content: mine.content, queuedAt, id, after: follow(prev) } };
   const base = inherits ? from.content : baseOf(prev);
-  const m = prev.content === mine.content ? { ok: true as const, text: mine.content } : base === null ? null : merge3(base, mine.content, prev.content);
-  if (!m?.ok)
+  const text = prev.content === mine.content ? mine.content : base === null ? null : mergeNotes(base, mine.content, prev.content);
+  if (text === null)
     return {
       item: { ...mine, queuedAt, id, after: from ? [from.id] : [] },
       aside: {
@@ -116,8 +120,8 @@ function place(
     };
   // 이어받은 글이면 있던 기준이, 따로 쓴 글이면 이 창의 기준이 합친 글의 기준이다
   const start = inherits ? { baseHash: prev.baseHash, baseContent: prev.baseContent } : { baseHash: mine.baseHash, baseContent: mine.baseContent };
-  const own = m.text === mine.content;
-  return { item: { path: next.path, content: m.text, ...start, queuedAt, id: own ? id : `${id}+`, after: own ? follow(prev) : follow(prev, id) } };
+  const own = text === mine.content;
+  return { item: { path: next.path, content: text, ...start, queuedAt, id: own ? id : `${id}+`, after: own ? follow(prev) : follow(prev, id) } };
 }
 
 /**
@@ -128,10 +132,10 @@ export function settleItem(before: OutboxItem, gone: QueuedText, accepted?: { ha
   const cur = named(before);
   if (cur.id === gone.id && cur.content === gone.content) return null;
   if (!accepted || !carries(cur, gone.id)) return marked(cur);
-  const m = merge3(gone.content, cur.content, accepted.content);
-  if (!m.ok) return marked(cur);
+  const text = mergeNotes(gone.content, cur.content, accepted.content);
+  if (text === null) return marked(cur);
   const start = { baseHash: accepted.hash, baseContent: accepted.content };
-  return marked(m.text === cur.content ? { ...cur, ...start } : { ...cur, ...start, content: m.text, id: `${cur.id}+`, after: follow(cur) });
+  return marked(text === cur.content ? { ...cur, ...start } : { ...cur, ...start, content: text, id: `${cur.id}+`, after: follow(cur) });
 }
 
 /** 서버가 gone 을 받았을 때 함께 받은 글들의 이름(gone 과 그것이 이어받은 것) */

@@ -113,7 +113,10 @@ export interface PaneContext {
   typedNote: (path: string) => void;
   /** 제목 칸에서 Esc 로 원래 이름에 돌아갔다 — 입력만으로 손댄 새 노트면 다시 지울 수 있게 한다(emptyNote.ts 의 CreatedNotes) */
   untypedNote: (path: string) => void;
-  setIconPick: (p: { x: number; y: number; node: string }) => void;
+  /** 아이콘 고르는 창을 띄운다 */
+  pickIcon: (node: string, at: { x: number; y: number }) => void;
+  /** 묻는 동안 옮겨진 노트의 지금 경로(heldNode.ts 의 MoveTrail) */
+  follow: () => (path: string) => string;
   followLinkEl: (a: HTMLAnchorElement, mod: boolean) => void;
   onWidgetChanged: (path: string) => void;
   showRight: (tab: Prefs["rightTab"]) => void;
@@ -775,9 +778,10 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
           <button onClick={() => void ctx.saveConflictCopy(doc.path)}>{t("doc.saveCopy")}</button>
           {conflict.currentHash !== null && (
             <button
-              onClick={async () =>
-                (await confirmDialog(local ? t("doc.reloadAskLocal") : t("doc.reloadAskServer"), t("doc.reload"))) && ctx.takeServer(doc.path)
-              }
+              onClick={async () => {
+                const now = ctx.follow();
+                if (await confirmDialog(local ? t("doc.reloadAskLocal") : t("doc.reloadAskServer"), t("doc.reload"))) void ctx.takeServer(now(doc.path));
+              }}
             >
               {local ? t("doc.reloadLocal") : t("doc.reloadServer")}
             </button>
@@ -828,7 +832,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
                 focusSignal={titleFocus}
                 daily={docDaily}
                 icon={docIcon}
-                onIcon={readOnly || revision ? undefined : (at) => ctx.setIconPick({ ...at, node: docNode })}
+                onIcon={readOnly || revision ? undefined : (at) => ctx.pickIcon(docNode, at)}
                 onFocused={ctx.clearTitleFocus}
                 onRename={(p, stem) => ctx.renameNode(stripMd(p), stem)}
                 onTyped={ctx.typedNote}

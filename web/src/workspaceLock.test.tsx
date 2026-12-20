@@ -45,6 +45,9 @@ function memoryDb() {
 function fakeServer(notes: Map<string, string>) {
   const s = {
     notes,
+    moves: new Map<string, string>(),
+    /** 볼트를 바꾸는 요청(거절한 것도) */
+    changes: [] as string[],
     /** 노트(NOTE)에 온 쓰기(거절한 것도) */
     writes: [] as string[],
     /** 트리 요청을 붙잡을 때: 답하는 함수를 여기에 쌓는다 */
@@ -53,16 +56,18 @@ function fakeServer(notes: Map<string, string>) {
       const { pathname, searchParams } = new URL(url, "http://x");
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
+      if (init?.method && init.method !== "GET" && pathname !== "/api/file/state") s.changes.push(`${init.method} ${pathname} ${body?.path ?? body?.from}`);
       const locked = [...notes].filter(([p, c]) => setLocked(c, true) === c && p).map(([p]) => p);
       if (pathname === "/api/tree") {
-        const tree = [
-          {
-            name: "W",
-            path: "W",
-            type: "dir",
-            children: [...notes.keys()].map((p) => ({ name: p.slice(2), path: p, type: "file", ...(locked.includes(p) ? { locked: true } : {}) })),
-          },
-        ];
+        const dir = (path: string): object => {
+          const names = new Set([...notes.keys()].filter((p) => p.startsWith(`${path}/`)).map((p) => p.slice(path.length + 1).split("/")[0]));
+          const children = [...names].map((name) => {
+            const p = `${path}/${name}`;
+            return name.endsWith(".md") ? { name, path: p, type: "file", ...(locked.includes(p) ? { locked: true } : {}) } : dir(p);
+          });
+          return { name: path.split("/").pop(), path, type: "dir", children };
+        };
+        const tree = [dir("W")];
         if (s.heldTrees) await new Promise<void>((r) => s.heldTrees!.push(r));
         return json({ tree });
       }
@@ -90,6 +95,7 @@ function fakeServer(notes: Map<string, string>) {
           files: body.paths.map((path: string) => ({
             path,
             hash: notes.has(path) ? h(notes.get(path)!) : null,
+            ...(!notes.has(path) && s.moves.has(path) ? { movedTo: s.moves.get(path) } : {}),
             ...(lockedBy(path, locked) ? { locked: lockedBy(path, locked) } : {}),
           })),
         });
@@ -144,6 +150,7 @@ beforeEach(async () => {
   root = createRoot(box);
 });
 afterEach(async () => {
+  await act(async () => document.querySelectorAll<HTMLElement>(".toast-close").forEach((b) => b.click()));
   await act(async () => root.unmount());
   box.remove();
   proto.getClientRects = original;
@@ -164,8 +171,8 @@ const start = async () => {
   await act(async () => root.render(<Workspace onLogout={() => undefined} />));
   await pass(300);
 };
-const openNote = async () => {
-  await act(async () => [...box.querySelectorAll<HTMLElement>("[data-path], a, [role=treeitem]")].find((e) => e.textContent === "a")!.click());
+const openNote = async (name = "a") => {
+  await act(async () => box.querySelector<HTMLElement>(`.tree [data-key="W/${name}"]`)!.click());
   await pass(500);
 };
 
@@ -246,5 +253,135 @@ describe("잠금과 저장(Workspace.tsx)", () => {
     const row = box.querySelector(".outline-list li")!;
     expect(row.textContent).toContain("앞 [[W/שלום]] 100 200");
     expect(row.querySelector('bdi[dir="ltr"]')?.textContent).toBe("[[W/שלום]]");
+  });
+
+  it("속성 칸에 값을 치던 채 단축키로 다른 노트로 가면 값은 치던 노트에 들어간다", async () => {
+    server.notes.set(NOTE, "---\nowner: old\n---\n본문\n");
+    server.notes.set("W/b.md", "---\nowner: old\n---\n다른 본문\n");
+    setPrefs({ ...DEFAULT_PREFS, rightOpen: true, rightTab: "props" });
+    await start();
+    await openNote("b");
+    await openNote();
+    const field = () => box.querySelector<HTMLInputElement>('.properties input[aria-label="owner"]')!;
+    await act(async () => {
+      field().focus();
+      field().value = "new";
+    });
+    await act(
+      async () => void field().dispatchEvent(new KeyboardEvent("keydown", { key: "]", code: "BracketRight", altKey: true, bubbles: true, cancelable: true })),
+    );
+    await pass(500);
+    expect(view().state.doc.toString()).toContain("다른 본문");
+    expect(field().value).toBe("old");
+    await act(async () => field().blur());
+    await pass(5000);
+    expect([server.notes.get(NOTE), server.notes.get("W/b.md")]).toEqual(["---\nowner: new\n---\n본문\n", "---\nowner: old\n---\n다른 본문\n"]);
+  });
+});
+
+describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
+  const item = (label: string) => [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((b) => b.textContent!.startsWith(label))!;
+  const click = async (el: HTMLElement) => {
+    await act(async () => el.click());
+    await pass(500);
+  };
+  const row = (path: string) => box.querySelector<HTMLElement>(`[data-key="${path}"]`)!;
+  const menu = async (path = "W/a") => {
+    await act(async () => void row(path).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    await pass(50);
+  };
+  const noteMenu = async () => {
+    await act(async () => box.querySelector<HTMLElement>('[aria-label="Note menu"]')!.click());
+    await pass(50);
+  };
+  const told = () => [...document.querySelectorAll(".toast-msg")].map((e) => e.textContent);
+  /** 이 창이 알림을 듣기 전에 서버에서 바뀐다 */
+  const unheard = (change: (notes: Map<string, string>) => void) => change(server.notes);
+  const lock = (path: string) => (notes: Map<string, string>) => void notes.set(path, setLocked(notes.get(path) ?? "", true));
+  const move = (from: string, to: string) => (notes: Map<string, string>) => {
+    notes.set(to, notes.get(from)!);
+    notes.delete(from);
+    server.moves.set(from, to);
+  };
+  beforeEach(() => {
+    server.notes.set("W/b.md", "다른 노트\n");
+  });
+
+  for (const opened of [true, false])
+    for (const [how, change, at] of [
+      ["노트가 잠겼다", lock(NOTE), "W/a.md"],
+      ["상위가 잠겼다", lock("W.md"), "W/a.md"],
+      ["잠긴 상위 아래로 옮겨졌다", (n: Map<string, string>) => (move(NOTE, "W/b/c.md")(n), lock("W/b.md")(n)), "W/b/c.md"],
+    ] as const)
+      it.each(["New child note", "Change icon", "Move to another note", "Delete", "Use as folder"])(
+        `${opened ? "열린" : "닫힌"} 노트, ${how}: 트리 메뉴의 「%s」 는 아무것도 바꾸지 않고 잠겼다고 알린다`,
+        async (label) => {
+          await start();
+          if (opened) await openNote();
+          await menu();
+          unheard(change);
+          await click(item(label));
+          expect(server.changes).toEqual([]);
+          expect(told()).toEqual([`Locked, so it cannot be changed: ${at}`]);
+        },
+      );
+
+  it("아이콘 고르는 창을 연 사이 잠기면 아이콘을 바꾸지 않는다", async () => {
+    const text = "---\nicon: 🌱\n---\n본문\n";
+    server.notes.set(NOTE, text);
+    await start();
+    await openNote();
+    await menu();
+    await click(item("Change icon"));
+    unheard(lock(NOTE));
+    // 아이콘 빼기
+    await click(document.querySelector<HTMLElement>(".icon-picker-head > button")!);
+    expect(told()).toEqual(["Locked, so it cannot be changed: W/a.md"]);
+    await pass(5000);
+    expect(server.changes).toEqual([]);
+    expect(view().state.doc.toString()).toContain("icon: 🌱");
+  });
+
+  describe.each([
+    ["트리 메뉴", menu, false],
+    ["열린 노트의 트리 메뉴", menu, true],
+    ["노트 메뉴", noteMenu, true],
+  ])("%s 의 「잠그기」·「풀기」", (_, show, opened) => {
+    const begin = async (on: boolean) => {
+      if (on) server.notes.set(NOTE, setLocked("본문\n", true));
+      await start();
+      if (opened) await openNote();
+      await show();
+      return item(on ? "Unlock" : "Lock");
+    };
+
+    it.each([false, true])("옮겨진 노트를 따라간다. 그 자리에 온 다른 노트는 그대로다(풀기: %s)", async (on) => {
+      const at = await begin(on);
+      unheard(move(NOTE, "W/c.md"));
+      unheard((n) => void n.set(NOTE, setLocked("여기에 온 글\n", on)));
+      // 자리에 다른 노트가 있으면 서버는 옮겨 갔다고 답하지 않는다. 닫힌 노트는 하지 않고, 열린 노트는 다른 노트인 것을 안다
+      await click(at);
+      expect(server.notes.get(NOTE)).toBe(setLocked("여기에 온 글\n", on));
+      expect(server.notes.get("W/c.md")).toBe(setLocked("본문\n", on));
+      expect(told()).toEqual(["The note or its children changed in the meantime. Try again."]);
+    });
+
+    it.each([false, true])("옮겨 가기만 했으면 새 자리에서 한다(풀기: %s)", async (on) => {
+      const at = await begin(on);
+      unheard(move(NOTE, "W/c.md"));
+      await click(at);
+      await pass(1000);
+      expect(server.notes.has(NOTE)).toBe(false);
+      expect(server.notes.get("W/c.md")).toBe(setLocked("본문\n", !on));
+      expect(told()).toEqual([]);
+    });
+
+    it("지워졌으면 잠긴 빈 노트를 만들지 않는다", async () => {
+      const at = await begin(false);
+      unheard((n) => void n.delete(NOTE));
+      await click(at);
+      expect(server.notes.has(NOTE)).toBe(false);
+      expect(server.changes).toEqual([]);
+    });
   });
 });
