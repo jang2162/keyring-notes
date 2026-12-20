@@ -50,9 +50,17 @@ export function frontmatterBlock(text: string): FrontmatterBlock | null {
   return null;
 }
 
+/** 맨 앞 BOM(Windows 편집기에서 온 파일)은 건너뛴다 — 줄 수는 그대로다 */
+const leadingBlock = (content: string) => frontmatterBlock(content.startsWith("\uFEFF") ? content.slice(1) : content);
+
+/** 프런트매터가 차지하는 줄 수(구분선 포함). 없으면 0. 줄 수만 필요하면 YAML 을 해석하는 parseFrontmatter 대신 쓴다 */
+export function frontmatterLineCount(content: string): number {
+  const block = leadingBlock(content);
+  return block ? block.closeLine + 1 : 0;
+}
+
 export function parseFrontmatter(content: string): Frontmatter {
-  // 맨 앞 BOM(Windows 편집기에서 온 파일)은 건너뛴다 — 줄 수는 그대로다
-  const block = frontmatterBlock(content.startsWith("\uFEFF") ? content.slice(1) : content);
+  const block = leadingBlock(content);
   if (!block) return { data: null, lines: 0 };
   const lines = block.closeLine + 1;
   try {
@@ -92,10 +100,9 @@ function atxHeading(line: string): { level: number; text: string } | null {
 /** 코드 블록 밖의 ATX 제목(`#`~`######`)을 찾는다. */
 export function headings(content: string): Heading[] {
   const lines = content.split("\n");
-  const fm = parseFrontmatter(content);
   const out: Heading[] = [];
   let fence: string | null = null;
-  for (let i = fm.lines; i < lines.length; i++) {
+  for (let i = frontmatterLineCount(content); i < lines.length; i++) {
     const line = lines[i].replace(/\r$/, "");
     const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
     if (f) {
@@ -125,28 +132,141 @@ export interface Section {
   content: string;
 }
 
+/** 줄 번호(0부터) → 그 줄이 든 펜스 코드 블록의 여는 줄과 닫는 줄. 닫히지 않은 블록은 문서 끝까지다 */
+type CodeBlocks = Map<number, { start: number; end: number }>;
+
 /**
- * 블록 ID(`^id`)가 붙은 블록의 줄 범위(1부터, 포함). 문단 끝에 ` ^id`면 그 문단, 목록 항목이면 그 줄,
- * `^id`만 있는 줄이면 바로 앞 블록(표·인용 등). 없으면 null.
+ * 펜스 코드 블록을 찾는다. 판정은 headings() 와 같고, 목록 안에 네 칸 넘게 들여 쓴 펜스는 닫는 펜스가 있을 때만 더한다
+ * (닫히지 않은 것까지 세면 들여 쓴 코드의 펜스 글자 하나가 문서 나머지를 코드로 만든다)
  */
-export function blockRange(content: string, id: string): { start: number; end: number } | null {
-  const lines = content.split("\n");
+function codeBlocks(lines: string[], from: number): CodeBlocks {
+  const out: CodeBlocks = new Map();
+  // 닫는 줄은 펜스 줄에서만 찾는다. 모든 줄을 훑으면 닫히지 않은 펜스마다 문서 끝까지 다시 읽는다
+  const fences: { line: number; mark: string; deep: boolean }[] = [];
+  for (let i = from; i < lines.length; i++) {
+    const f = /^(\s*)(`{3,}|~{3,})/.exec(lines[i]);
+    if (f) fences.push({ line: i, mark: f[2], deep: !/^ {0,3}$/.test(f[1]) });
+  }
+  for (let k = 0; k < fences.length; k++) {
+    const open = fences[k];
+    let c = k + 1;
+    while (c < fences.length && ((fences[c].deep && !open.deep) || !fences[c].mark.startsWith(open.mark))) c++;
+    if (c === fences.length && open.deep) continue;
+    const end = c < fences.length ? fences[c].line : lines.length - 1;
+    for (let i = open.line; i <= end; i++) out.set(i, { start: open.line, end });
+    k = c;
+  }
+  return out;
+}
+
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s/;
+const QUOTE = /^ {0,3}>/;
+/** 문단 바로 아래에서 그 문단을 제목으로 만드는 밑줄. 하나뿐인 `-` 는 빈 목록 항목과 가릴 수 없어 빼 둔다 */
+const UNDERLINE = /^ {0,3}(?:=+|-{2,})[ \t]*$/;
+
+// 아래 둘은 공백을 여러 조각이 나눠 갖는 정규식을 쓰지 않는다(atxHeading 과 같은 까닭)
+
+/** 구분선. 붙여 쓴 `---` 는 바로 위가 글이면 제목 밑줄이라 UNDERLINE 이 본다 */
+function isRule(line: string): boolean {
+  return !/^(?:\t| {4})/.test(line) && !UNDERLINE.test(line) && /^(?:\*{3,}|_{3,}|-{3,})$/.test(line.replace(/[ \t]/g, ""));
+}
+
+/** 표의 제목 줄 아래 구분 줄(`| --- | :-: |`) */
+function isTableDelimiter(line: string): boolean {
+  if (!line.includes("|")) return false;
+  const cells = line.split("|").map((c) => c.trim());
+  if (!cells[0]) cells.shift();
+  if (!cells[cells.length - 1]) cells.pop();
+  return cells.length > 0 && cells.every((c) => /^:?-+:?$/.test(c));
+}
+
+/** 블록 ID 를 찾을 때 함께 쓰는 문서의 모양 */
+function blockLines(content: string, id: string) {
+  const lines = content.split("\n").map((l) => l.replace(/\r$/, ""));
+  const from = frontmatterLineCount(content);
+  const code = codeBlocks(lines, from);
   const esc = id.replace(/^\^/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const own = new RegExp(`^\\s*\\^${esc}\\s*$`);
   const tail = new RegExp(`\\s\\^${esc}\\s*$`);
-  let at = lines.findIndex((l) => tail.test(l) || own.test(l));
-  if (at < 0) return null;
-  if (own.test(lines[at])) {
+  // 프런트매터와 코드 블록 안의 `^id` 는 블록 ID 가 아니다(미리보기도 붙이지 않는다)
+  const at = lines.flatMap((l, i) => (i >= from && !code.has(i) && (tail.test(l) || own.test(l)) ? [i] : []));
+  return { lines, from, code, at, own };
+}
+
+/** 블록 ID 표시가 있는 줄 번호들(1부터). blockRange 는 이 중 첫 줄의 블록을 고른다 */
+export function blockIdLines(content: string, id: string): number[] {
+  return blockLines(content, id).at.map((i) => i + 1);
+}
+
+/**
+ * 블록 ID(`^id`)가 붙은 블록의 줄 범위(1부터, 포함). 줄 끝에 ` ^id`면 그 문단이나 목록 항목(이어진 줄까지, 중첩한 항목은 빼고),
+ * `^id`만 있는 줄이면 바로 앞 블록 전체(표·인용·목록·코드 블록 등). 없으면 null.
+ * 편집(editDocument.ts)이 이 범위를 지우고 바꾸므로 블록이 아닌 줄(프런트매터·제목·바로 위의 다른 블록)을 넣지 않는다 —
+ * 읽기에서는 글이 더 딸려 올 뿐이지만 편집에서는 그 줄이 조용히 사라진다.
+ */
+export function blockRange(content: string, id: string): { start: number; end: number } | null {
+  const { lines, from, code, at: found, own } = blockLines(content, id);
+  if (found.length === 0) return null;
+  let at = found[0];
+  /** `^id` 만 있는 줄: 앞 블록 전체를 가리킨다 */
+  const whole = own.test(lines[at]);
+  if (whole) {
     at--;
-    while (at >= 0 && !lines[at].trim()) at--;
-    if (at < 0) return null;
-  } else if (/^\s*(?:[-*+]|\d+[.)])\s/.test(lines[at])) {
-    return { start: at + 1, end: at + 1 };
+    while (at >= from && !lines[at].trim()) at--;
+    if (at < from) return null;
   }
+  if (atxHeading(lines[at])) return { start: at + 1, end: at + 1 };
+
+  const blank = (i: number) => !lines[i].trim();
+  const item = (i: number) => LIST_ITEM.test(lines[i]) && !isRule(lines[i]);
+  const tableHead = (i: number) => lines[i].includes("|") && i + 1 < lines.length && isTableDelimiter(lines[i + 1]);
+  /** 바로 위 줄이 글이어도 새 블록을 시작하는 줄인지 */
+  const begins = (i: number) => isRule(lines[i]) || (QUOTE.test(lines[i]) && (i === from || !QUOTE.test(lines[i - 1]))) || tableHead(i) || (!whole && item(i));
+
   let start = at;
   let end = at;
-  while (start > 0 && lines[start - 1].trim()) start--;
-  while (end < lines.length - 1 && lines[end + 1].trim() && !own.test(lines[end + 1])) end++;
+  const inCode = code.get(at);
+  if (inCode) {
+    start = inCode.start;
+    end = inCode.end;
+    // 들여 쓰지 않은 코드 블록은 그 자체가 블록이다. 들여 썼으면 목록 항목에 든 것일 수 있어 위를 더 본다
+    if (!/^\s/.test(lines[start])) return { start: start + 1, end: end + 1 };
+  }
+  while (start > from && !blank(start - 1) && (code.has(start) || !begins(start))) {
+    const above = code.get(start - 1);
+    if (above) {
+      if (!whole || !/^\s/.test(lines[above.start])) break;
+      start = above.start;
+    } else {
+      if (atxHeading(lines[start - 1]) || isRule(lines[start - 1]) || UNDERLINE.test(lines[start - 1])) break;
+      start--;
+    }
+  }
+  if (whole) {
+    // 목록이면 첫 항목부터(목록을 여는 글은 다른 블록이다). 빈 줄 없이 붙어도 표시(`-`·`*`·`1.`·`1)`)가 다르면 다른 목록이라 마지막 목록만 고른다.
+    // 항목이 없으면 들여 쓴 코드 블록만
+    let first = -1;
+    let kind = "";
+    let width = 0;
+    for (let i = start; i <= at; i++) {
+      const m = !code.has(i) && item(i) ? /^(\s*)(\d*)([-*+.)])\s/.exec(lines[i]) : null;
+      // 앞 항목의 글 자리보다 깊이 들여 썼으면 그 항목에 든 목록이다
+      if (!m || (first >= 0 && m[1].length >= width)) continue;
+      if (kind !== m[3]) first = i;
+      kind = m[3];
+      width = m[0].length;
+    }
+    if (first >= 0) return { start: first + 1, end: end + 1 };
+    return { start: (inCode?.start ?? start) + 1, end: end + 1 };
+  }
+  while (end + 1 < lines.length && !blank(end + 1) && !own.test(lines[end + 1]) && !code.has(end + 1) && !atxHeading(lines[end + 1]) && !begins(end + 1)) {
+    if (UNDERLINE.test(lines[end + 1])) {
+      // 목록·인용 아래의 `---` 는 구분선이다
+      if (!item(start) && !QUOTE.test(lines[start])) end++;
+      break;
+    }
+    end++;
+  }
   return { start: start + 1, end: end + 1 };
 }
 
@@ -173,6 +293,32 @@ export function anchorExists(content: string, anchor: string): boolean {
   }
 }
 
+/** 제목 이름(대소문자 무시)이나 `상위 > 하위` 경로에 맞는 제목인지 보는 함수(headings 결과의 번호를 받는다) */
+export function headingMatcher(hs: Heading[], heading: string): (idx: number) => boolean {
+  const want = heading
+    .split(">")
+    .map((s) =>
+      s
+        .trim()
+        .replace(/^#+\s*/, "")
+        .toLowerCase(),
+    )
+    .filter(Boolean);
+  return (idx) => {
+    if (hs[idx].text.toLowerCase() !== want[want.length - 1]) return false;
+    // 상위 제목 경로 확인
+    let level = hs[idx].level;
+    let wi = want.length - 2;
+    for (let j = idx - 1; j >= 0 && wi >= 0; j--) {
+      if (hs[j].level < level) {
+        if (hs[j].text.toLowerCase() === want[wi]) wi--;
+        level = hs[j].level;
+      }
+    }
+    return wi < 0;
+  };
+}
+
 /**
  * 제목 이름(대소문자 무시) 또는 줄 범위로 문서 일부를 자른다.
  * 제목은 "상위 > 하위"처럼 경로로 좁힐 수 있고, `^id`면 그 블록(블록 ID)이다.
@@ -190,29 +336,9 @@ export function section(content: string, opts: { heading?: string; startLine?: n
     return { heading: `^${id}`, startLine: r.start, endLine: r.end, totalLines: total, content: lines.slice(r.start - 1, r.end).join("\n") };
   }
   if (opts.heading) {
-    const want = opts.heading
-      .split(">")
-      .map((s) =>
-        s
-          .trim()
-          .replace(/^#+\s*/, "")
-          .toLowerCase(),
-      )
-      .filter(Boolean);
     const hs = headings(content);
-    const match = hs.find((h, idx) => {
-      if (h.text.toLowerCase() !== want[want.length - 1]) return false;
-      // 상위 제목 경로 확인
-      let level = h.level;
-      let wi = want.length - 2;
-      for (let j = idx - 1; j >= 0 && wi >= 0; j--) {
-        if (hs[j].level < level) {
-          if (hs[j].text.toLowerCase() === want[wi]) wi--;
-          level = hs[j].level;
-        }
-      }
-      return wi < 0;
-    });
+    const matches = headingMatcher(hs, opts.heading);
+    const match = hs.find((_, idx) => matches(idx));
     if (!match) throw new PathError("heading_missing", { heading: opts.heading });
     start = match.line;
     end = match.endLine;

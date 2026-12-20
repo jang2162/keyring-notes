@@ -19,7 +19,7 @@
 - 긴 표의 칸에서 키보드로 칸을 옮기면 화면이 표의 가장자리 쪽으로 튄다(타자기 모드가 꺼져 있을 때). 기본 스크롤이 표 위젯의 좌표를 쓴다. `web/src/typewriter.ts` 의 `scrollHandler` 처럼 칸 편집기의 커서로 재야 한다.
 - 탭 끌어 놓기(`Workspace.tsx` 의 `TAB_DRAG`)의 `JSON.parse` 에 `try` 가 없다.
 - 노트의 원시 HTML `<form>` 이 남아 누르면 현재 페이지로 제출된다.
-- `[TOC]` 가 있는 노트에서 4만 자가 넘는 한 줄에 `%%` 나 백틱이 수천 번 나오면 타자가 느려진다(16만 자에서 편집 한 번에 78~133ms). `packages/core/src/markdown.ts` 의 `commentSpans` 가 반복마다 줄 끝까지 다시 찾는다.
+- `[TOC]` 가 있는 노트에서 4만 자가 넘는 한 줄에 `%%` 나 백틱이 수천 번 나오면 타자가 느려진다(16만 자에서 편집 한 번에 78~133ms). `packages/core/src/markdown.ts` 의 `commentSpans` 가 반복마다 줄 끝까지 다시 찾는다. 블록 ID 로 고치는 `edit_document` 도 편집마다 이것을 불러, 9만 6천 자 한 줄에 편집 500개면 서버가 약 28초 멈춘다.
 - `setAlign`(`web/src/tableModel.ts`)의 정규식이 공백 길이의 제곱으로 느려진다. 미리보기와 Live Preview 의 다른 정규식은 나쁜 입력으로 재지 않았다.
 - Live Preview 가 300줄이 넘는 프런트매터를 접지 않는다(`web/src/liveSyntax.ts`).
 - 주제(위키) 노드를 지울 때 확인 창의 하위 노트 수에 생성 문서가 들어간다.
