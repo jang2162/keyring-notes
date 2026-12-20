@@ -375,7 +375,10 @@ export class NoteSync {
   }
 
   private async replaceWithServer(path: string, agreed: OpenDoc): Promise<boolean> {
-    const doc = await this.env.api.read(path, { fresh: true });
+    const doc = await this.env.api.read(path, { fresh: true }).catch((e) => {
+      if (conflictHash(e) === null) this.env.update((s) => setSave(setConflict(s, path, { currentHash: null }), path, { kind: "conflict" }));
+      throw e;
+    });
     if (doc.cachedOffline) throw new TypeError("offline copy");
     const now = this.doc(path);
     if (!now) return false;
@@ -402,7 +405,8 @@ export class NoteSync {
     let content = start.draft;
     const copy = await this.writeCopy(path, content, false);
     const missing = env.docs()[path]?.conflict?.currentHash === null;
-    const theirs = missing ? null : await env.api.read(path, { fresh: true });
+    // 충돌한 뒤에 지워지거나 옮겨졌는데 아직 듣지 못했을 수 있다
+    const theirs = missing ? null : await env.api.read(path, { fresh: true }).catch((e) => (conflictHash(e) === null ? null : Promise.reject(e)));
     if (theirs?.cachedOffline) throw new TypeError("offline copy");
     if (!theirs) {
       // 사본이 이 탭을 이어받는다. 그사이 친 글은 사본의 저장 안 한 글이 된다

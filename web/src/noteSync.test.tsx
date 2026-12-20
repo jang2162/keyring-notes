@@ -616,6 +616,24 @@ describe("충돌을 정리하기", () => {
     s.check();
   });
 
+  it("충돌한 뒤에 지워진 노트도 사본을 하나만 만들고 탭이 사본이 된다", async () => {
+    const { w, s } = await conflicted();
+    w.notes.delete(A);
+    const copy = (await s.sync.saveCopy(A))!;
+    expect(Object.fromEntries(w.notes)).toEqual({ [copy]: "글 내 글" });
+    expect(Object.keys(s.docs)).toEqual([copy]);
+    expect(s.docs[copy].conflict).toBeNull();
+    s.check();
+  });
+
+  it("서버의 글로 바꾸려는데 지워졌으면 글을 남기고 지워졌다고 알린다", async () => {
+    const { w, s } = await conflicted();
+    w.notes.delete(A);
+    await expect(s.sync.takeServer(A)).rejects.toThrow();
+    expect(s.text(A)).toBe("글 내 글");
+    expect(s.docs[A].conflict).toEqual({ currentHash: null });
+  });
+
   it("서버의 글로 바꾸는 사이 누른 사본 저장은 하지 않는다", async () => {
     const { w, s } = await conflicted();
     w.beforeRead = async () => expect(await s.sync.saveCopy(A)).toBeNull();
