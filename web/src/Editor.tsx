@@ -4,12 +4,13 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { codeFolding, foldCode, foldedRanges, foldGutter, foldNodeProp, syntaxHighlighting, unfoldCode, unfoldEffect } from "@codemirror/language";
 import { classHighlighter } from "@lezer/highlight";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorSelection, EditorState, type ChangeSet, type StateEffect } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState, type ChangeSet, type StateEffect, type TransactionSpec } from "@codemirror/state";
 import { drawSelection, EditorView, highlightActiveLine, keymap, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { useEffect, useRef, type MutableRefObject } from "react";
 import { headingSizes, headingStyle, insertLink, wikilinkSource, wrapSelection } from "./editorCommands";
 import { findLanguage } from "./codeLanguages";
-import { activeCell } from "./cellEditor";
+import { activeCell, isComposing } from "./cellEditor";
+import { movedAnchor, syncSpec, type Moved } from "./contentSync";
 import { findBar, findKeymap } from "./findBar";
 import { bodyStart, codeFont, frontmatterFold, livePreview } from "./livePreview";
 import type { LiveRenderContext } from "./liveBlocks";
@@ -33,7 +34,7 @@ import {
   widgetGoneNow,
   type WidgetDraftChange,
 } from "./widgets/blockEdit";
-import { editorSide, restPosition, restsInView, type AnchorSide } from "./scrollAnchor";
+import { editorSide, restPosition, restsInView, type AnchorSide, type ScrollAnchor } from "./scrollAnchor";
 import { previewTaskToggle, previewWidgetWrite } from "./previewSource";
 import { toast } from "./toast";
 
@@ -71,6 +72,10 @@ export interface EditorHandle {
   setContent(next: string): void;
   /** 같은 문서를 연 다른 칸의 변경을 받는다. 이 칸의 실행 취소 기록에는 남기지 않는다. 길이가 어긋나면 fallback 내용으로 맞춘다 */
   applyChanges(changes: ChangeSet, fallback: string): void;
+  /** 다른 곳에서 바뀐 내용으로 바뀐 줄만 갈아 끼운다(contentSync.ts). 커서·실행 취소 기록·보던 자리를 지킨다 */
+  syncContent(content: string): void;
+  /** 밖에서 내용을 바꾸면 안 되는 중인가: 한글 조합(본문·표 칸), 아직 글로 쓰지 않은 위젯 초안 */
+  busy(): boolean;
   focus(): void;
   /** 본문 바깥을 눌렀을 때: 본문 위쪽이면 아무것도 안 하고 false. 본문 아래면 끝에, 옆이면 그 줄에 커서를 두고 포커스 */
   focusAt(x: number, y: number): boolean;
@@ -132,6 +137,8 @@ interface Props {
   onChange: (value: string, docKey: string) => void;
   /** 이 칸에서 생긴 변경(다른 칸에서 받은 것은 빼고). 같은 문서를 연 다른 칸에 전달한다 */
   onChanges?: (changes: ChangeSet, docKey: string) => void;
+  /** 밖에서 온 변경을 넣는 동안 보던 자리를 지킨다. sync 는 변경을 넣고, 자리를 옮기는 법을 돌려준다(useReadPosition.ts 의 keepWhile) */
+  keepPlace?: (sync: () => Moved) => void;
   onSave: () => void;
   /** 위키링크 자동완성 후보. 호출 시점의 최신 목록을 돌려준다. */
   linkCandidates: () => LinkCandidate[];
@@ -196,6 +203,7 @@ export function Editor({
   initial,
   onChange,
   onChanges,
+  keepPlace,
   onSave,
   linkCandidates,
   handle,
@@ -237,8 +245,8 @@ export function Editor({
   autoFocusRef.current = autoFocus;
   const docKeyRef = useRef(docKey);
   docKeyRef.current = docKey;
-  const callbacks = useRef({ onChange, onChanges, onSave, linkCandidates, onFiles, onCursor, onBlur, onShowProps });
-  callbacks.current = { onChange, onChanges, onSave, linkCandidates, onFiles, onCursor, onBlur, onShowProps };
+  const callbacks = useRef({ onChange, onChanges, keepPlace, onSave, linkCandidates, onFiles, onCursor, onBlur, onShowProps });
+  callbacks.current = { onChange, onChanges, keepPlace, onSave, linkCandidates, onFiles, onCursor, onBlur, onShowProps };
   const showProps = () => callbacks.current.onShowProps?.();
   /** 표 편집기의 칸 편집기가 본문과 같은 자동완성·첨부 올리기를 쓴다(늘 최신 콜백으로) */
   const tableOpts: TableOptions = {
@@ -354,6 +362,18 @@ export function Editor({
         ],
       }),
     });
+    /** 밖에서 온 변경 */
+    const receive = (spec: TransactionSpec | null) => {
+      if (!spec) return;
+      const sync = () => {
+        const before = view.state.doc;
+        const tr = view.state.update(spec);
+        view.dispatch(tr);
+        return { to: (a: ScrollAnchor) => movedAnchor(a, before, tr.newDoc, tr.changes), text: tr.newDoc };
+      };
+      if (callbacks.current.keepPlace) callbacks.current.keepPlace(sync);
+      else sync();
+    };
     if (handle) {
       handle.current = {
         docKey: createdKey,
@@ -445,8 +465,13 @@ export function Editor({
           if (changes) view.dispatch({ changes });
         },
         applyChanges(changes, fallback) {
-          const spec = mirrorSpec(view.state, changes, fallback);
-          if (spec) view.dispatch(spec);
+          receive(mirrorSpec(view.state, changes, fallback));
+        },
+        syncContent(content) {
+          receive(syncSpec(view.state, content));
+        },
+        busy() {
+          return isComposing(view) || !!activeCell(view)?.composing() || !!view.state.field(widgetEditField, false);
         },
         focus() {
           view.focus();

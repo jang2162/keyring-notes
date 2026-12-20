@@ -56,7 +56,7 @@ import {
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { api, ApiError, appMode, review, type CommitInfo, type SearchHit, type SourcesInfo, type TreeNode } from "./api";
+import { api, ApiError, appMode, isOwnRev, review, type CommitInfo, type SearchHit, type SourcesInfo, type TreeNode } from "./api";
 import type { EditorHandle, LinkCandidate } from "./Editor";
 import { LintPanel, ReviewPanel } from "./Curation";
 import { TrashPanel } from "./Trash";
@@ -160,11 +160,15 @@ import type { WidgetDefinition } from "./widgets/types";
 import { tipProps } from "./Tooltip";
 import { AttachmentList } from "./Attachments";
 import { mirrorTargets } from "./mirror";
+import { followVault } from "./changeFeed";
+import { NoteRefresh, type RefreshDeps } from "./noteRefresh";
+import { remapPosition } from "./useReadPosition";
 import { DocPane, docMeta, type PaneContext, type PaneHandle, type PendingAnchor, type RevisionView } from "./DocPane";
 import { settleTitles, titlePendingIn } from "./titleEdit";
 import { isRecordOf, isStringArray, readStored } from "./stored";
 import {
   dirtyPaths,
+  docKeyOf,
   dropUnused,
   isDirty,
   patchDoc as patchStoreDoc,
@@ -174,6 +178,7 @@ import {
   setSave as setStoreSave,
   reloadDoc,
   serverWrote,
+  syncDoc,
   upsertDoc,
   type DocStore,
   type OpenDoc,
@@ -281,6 +286,8 @@ const ARROW: Record<Side, string> = { left: "ArrowLeft", right: "ArrowRight", to
 /** 칸이 없는 배치(매번 새 객체를 만들지 않게 하나만 둔다) */
 const NO_PANES: Layout = emptyLayout();
 const IDLE: SaveState = { kind: "idle" };
+/** 다른 곳에서 쓰기가 이어질 때 트리·목록을 다시 받는 간격 */
+const LISTS_EVERY_MS = 3000;
 
 function pathFromLocation(): string | null {
   return notePathOfHash(location.hash);
@@ -545,6 +552,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
    */
   const createdRef = useRef(new CreatedNotes());
   /** discardIfBlank 의 최신 판(먼저 정의되는 open 이 부른다) */
+  const afterMoveRef = useRef<(from: string, to: string, content: string | null, hash: string | null) => Promise<void>>(async () => undefined);
   const discardRef = useRef<(path: string) => Promise<void>>(async () => undefined);
   const [recent, setRecent] = useStored<string[]>("keyring:recent", [], isStringArray);
   /** 고정한 노드(이 기기, pins.ts) */
@@ -720,9 +728,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           .map((_, i, a) => a.slice(0, i + 1).join("/")),
       ),
     );
-    // 지금 보고 있는 노트·저장 안 한 탭(오프라인에서 만든 것 포함)은 남긴다
+    // 지금 보고 있는 노트·저장 안 한 탭(오프라인에서 만든 것 포함)·다른 곳에서 지워졌다고 알리는 중인 탭은 남긴다
     const shown = new Set(panesOf(curLayout()).map((p) => p.active));
-    const keep = (p: string) => shown.has(p) || (!!docsRef.current[p] && isDirty(docsRef.current[p]));
+    const keep = (p: string) => shown.has(p) || (!!docsRef.current[p] && (isDirty(docsRef.current[p]) || !!docsRef.current[p].conflict));
     const alive = (p: string) => files.has(p) || dirs.has(stripMd(p)) || keep(p);
     setAllLayouts((l) => removePaths(l, (p) => !alive(p)));
     readPositions().forget((p) => !alive(p));
@@ -822,7 +830,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     void reloadVaultSettings();
     // 위키 index·log를 열어 두었다면 서버가 새로 만든 내용으로 바꾼다.
     const cur = docRef.current;
-    if (cur?.generated) setTimeout(() => void load(cur.path), 0);
+    if (cur?.generated) setTimeout(() => void noteRefresh.current.refresh([cur.path]), 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -974,6 +982,22 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   /** 어느 칸이든 그 문서를 과거 판으로 보는 중인가(그동안은 저장하지 않는다) */
   const viewingRevision = (path: string) => panesOf(curLayout()).some((p) => p.active === path && revisionsRef.current[p.id]?.path === path);
 
+  /** 그 문서를 지금 판으로 열어 둔 에디터들 */
+  const editorsOf = (path: string): EditorHandle[] => {
+    const d = docsRef.current[path]?.doc;
+    if (!d) return [];
+    return [...paneRefs.current.values()].flatMap((r) => (r.handle.current?.docKey === docKeyOf(d) ? [r.handle.current] : []));
+  };
+  /** 다른 곳에서 바뀐(합친) 내용을 넣는다. 에디터를 다시 만들지 않고 바뀐 줄만 갈아 끼워 커서·되돌리기 기록·읽던 자리를 지킨다 */
+  const putSynced = (path: string, next: Parameters<typeof syncDoc>[2]) => {
+    const d = docsRef.current[path]?.doc;
+    if (!d) return;
+    const draft = next.draft ?? next.saved;
+    remapPosition(path, d.draft, draft);
+    for (const h of editorsOf(path)) h.syncContent(draft);
+    updateDocs((s) => syncDoc(s, path, next));
+  };
+
   // ── 저장(자동 저장 포함). 문서마다 따로 돈다. 늘 지금 저장소(docsRef)를 읽어 오래된 값으로 덮어쓰지 않는다
   const savingRef = useRef(new Set<string>());
   const againRef = useRef(new Set<string>());
@@ -1030,17 +1054,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
                   })()
               : null;
           if (merged && prev && draft !== null) {
-            updateDocs((s) =>
-              setStoreSave(
-                setStoreConflict(
-                  patchStoreDoc(s, d.path, (x) => ({ ...x, saved: merged.text, hash: merged.hash, draft, seq: x.seq + 1 })),
-                  d.path,
-                  null,
-                ),
-                d.path,
-                { kind: "saved", at: Date.now() },
-              ),
-            );
+            putSynced(d.path, { saved: merged.text, hash: merged.hash, draft });
+            updateDocs((s) => setStoreSave(setStoreConflict(s, d.path, null), d.path, { kind: "saved", at: Date.now() }));
             toast(t("save.merged"), { kind: "info" });
             ok = true;
             vaultChanged();
@@ -1069,6 +1084,70 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   );
   const saveRef = useRef(save);
   saveRef.current = save;
+
+  // ── 열린 노트가 다른 곳에서 바뀌었을 때(noteRefresh.ts). 판단은 거기에, 여기는 화면에 닿는 손만 둔다
+  const refreshDeps: RefreshDeps = {
+    docs: () => docsRef.current,
+    open: () => [...new Set([...Object.keys(docsRef.current), ...panesOf(curLayout()).flatMap((p) => p.tabs)])].filter((p) => /\.md$/i.test(p)),
+    busy: (p) =>
+      savingRef.current.has(p) ||
+      loadingRef.current.has(p) ||
+      viewingRevision(p) ||
+      editorsOf(p).some((h) => h.busy()) ||
+      // 속성 입력은 확정하기 전까지 이 칸 안에만 있다
+      (docRef.current?.path === p && !!document.activeElement?.closest(".properties")),
+    renaming: (p) => titlePendingIn(titleHandles(), p),
+    queued: async () => (local ? [] : (await offline.pending().catch(() => [])).map((i) => i.path)),
+    states: (paths) => api.fileStates(paths),
+    read: (p) => api.read(p, { fresh: true }),
+    apply: (p, d) => {
+      putSynced(p, { saved: d.content, hash: d.hash, generated: d.generated === true });
+      updateDocs((s) => setStoreConflict(s, p, null));
+    },
+    alive: (p) => {
+      patchDoc(p, (d) => ({ ...d, cachedOffline: false }));
+      updateDocs((s) => setStoreSave(setStoreConflict(s, p, null), p, IDLE));
+    },
+    gone: (p) => updateDocs((s) => setStoreSave(setStoreConflict(s, p, { currentHash: null }), p, { kind: "conflict" })),
+    moved: async (from, to) => {
+      // 옮긴 것을 모르고 저장하려다 「지워졌다」가 됐으면 걷는다. 새 경로로 다시 저장한다
+      if (docsRef.current[from]?.conflict?.currentHash === null) updateDocs((s) => setStoreSave(setStoreConflict(s, from, null), from, IDLE));
+      await afterMoveRef.current(from, to, null, null);
+    },
+  };
+  const refreshDepsRef = useRef(refreshDeps);
+  refreshDepsRef.current = refreshDeps;
+  const noteRefresh = useRef<NoteRefresh>(null as never);
+  noteRefresh.current ??= new NoteRefresh(() => refreshDepsRef.current);
+
+  useEffect(() => {
+    noteRefresh.current.start();
+    if (local) return () => noteRefresh.current.stop();
+    let lists: ReturnType<typeof setTimeout> | null = null;
+    let last = 0;
+    // 트리·목록은 모아서 한 번만. 쓰기가 이어져도 몇 초에 한 번이다
+    const listsSoon = () => {
+      lists ??= setTimeout(
+        () => {
+          lists = null;
+          last = Date.now();
+          vaultChanged();
+          void refreshTree();
+        },
+        Math.max(0, last + LISTS_EVERY_MS - Date.now()),
+      );
+    };
+    const unfollow = followVault(({ paths, notesOnly }) => {
+      // 열린 노트를 먼저: 옮긴 노트의 탭이 새 경로를 따라간 뒤에 트리를 받아야 사라진 탭으로 치우지 않는다
+      void noteRefresh.current.refresh(paths).finally(() => notesOnly || listsSoon());
+    }, isOwnRev);
+    return () => {
+      unfollow();
+      noteRefresh.current.stop();
+      if (lists) clearTimeout(lists);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vaultChanged, refreshTree]);
   /** 「저장」(Mod+S·명령·iframe 위젯 안 Mod+S): 지금 노트와 그림(데이터 파일)을 함께 */
   const saveWithDrawings = async () => {
     await saveRef.current();
@@ -1778,8 +1857,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       for (const p of paths) {
         const e = docsRef.current[p];
         if (!e) continue;
-        if (e.doc.draft === e.doc.saved) void load(p);
-        else toast(source === "sync" ? t("doc.changedBySync") : t("doc.changedOutside"), { kind: "warn", duration: 0 });
+        void noteRefresh.current.refresh([p]);
+        if (isDirty(e)) toast(source === "sync" ? t("doc.changedBySync") : t("doc.changedOutside"), { kind: "warn", duration: 0 });
       }
     });
     return () => {
@@ -2106,6 +2185,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     updateDocs((s) => renameDoc(s, from, to, (d) => (content === null || hash === null ? d : serverWrote(d, content, hash))));
     if (opened && (content === null || hash === null)) await load(to);
   };
+
+  afterMoveRef.current = afterMove;
 
   /** 첨부 하나 옮기기·이름 바꾸기. 이 첨부를 가리키던 링크는 서버가 같이 고친다 */
   const moveAttachment = async (from: string, to: string, opts: { undo?: boolean } = {}): Promise<boolean> => {

@@ -501,7 +501,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
     drawn: drawnRef,
   });
   const goToLine = (line: number, text?: string) => {
-    reading.release();
+    reading.leaveFor(line);
     handle.current?.gotoLine(line, text);
     if (shownMode !== "edit" && !revision) reading.showPreviewLine(line);
   };
@@ -514,7 +514,10 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
     const { mode: m, revision: rev } = stateRef.current;
     if (m !== "preview" && !rev) {
       const line = anchorLine(docRef.current.draft, anchor);
-      if (line) return handle.current?.gotoLine(line);
+      if (line) {
+        reading.leaveFor(line);
+        return handle.current?.gotoLine(line);
+      }
     }
     const root = previewRef.current;
     if (root) showInPreview(root, () => anchorElement(root, anchor));
@@ -524,7 +527,9 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
     const cur = docRef.current;
     let el = find();
     if (!el) return;
-    reading.release();
+    // 임베드한 노트 안의 줄 번호는 다른 문서의 것이다
+    const lines = el.closest(".note-embed") ? null : el.closest<HTMLElement>("[data-lines]")?.dataset.lines;
+    reading.leaveFor(lines ? Number.parseInt(lines, 10) : null);
     // 접힌 곳 안이면 편다(겹쳐 접힌 것까지)
     for (let i = 0; i < 6 && !stateRef.current.revision && revealInPreview(el, cur.path, drawnRef.current); i++) {
       applyPreviewFolds(root, cur.path, drawnRef.current);
@@ -790,6 +795,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
                 initial={doc.draft}
                 onChange={(draft, key) => ctx.onDraft(doc.path, draft, key)}
                 onChanges={(changes, key) => ctx.onChanges(pane, doc.path, changes, key)}
+                keepPlace={reading.keepWhile}
                 onSave={() => {
                   // 편집기의 Mod+S: 노트와 그림(데이터 파일)을 함께
                   void ctx.save(doc.path);

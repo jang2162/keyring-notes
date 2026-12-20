@@ -69,6 +69,22 @@ export function serverWrote(d: OpenDoc, content: string, hash: string): OpenDoc 
   return content === d.saved ? (d.hash === hash ? d : { ...d, hash }) : d;
 }
 
+/**
+ * 다른 곳에서 바뀐 내용을 열린 에디터에 바로 넣었다(contentSync.ts). 에디터를 다시 만들지 않게 seq 는 그대로 둔다.
+ * draft: 합친 글처럼 저장본과 다르면 준다
+ */
+export function syncDoc(s: DocStore, path: string, doc: Pick<OpenDoc, "saved" | "hash"> & { draft?: string; generated?: boolean }): DocStore {
+  return patchDoc(s, path, (d) => ({
+    ...d,
+    saved: doc.saved,
+    draft: doc.draft ?? doc.saved,
+    hash: doc.hash,
+    generated: doc.generated ?? d.generated,
+    cachedOffline: false,
+    virtual: false,
+  }));
+}
+
 const patchEntry = (s: DocStore, path: string, patch: (e: DocEntry) => DocEntry): DocStore => {
   const e = s[path];
   return e ? { ...s, [path]: patch(e) } : s;

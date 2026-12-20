@@ -81,6 +81,17 @@ export function createLocalApi(vault: LocalVault): VaultApi {
     logout: async () => ({ ok: true as const }),
     tree: () => wrap(() => vault.tree()),
     read: (path) => wrap(() => vault.read(path)),
+    fileStates: (paths) =>
+      Promise.all(
+        paths.map(async (path) => {
+          try {
+            return { path, hash: (await vault.read(path)).hash };
+          } catch (e) {
+            if (e instanceof NotFoundError) return { path, hash: null };
+            throw e;
+          }
+        }),
+      ),
     write: (path, content, baseHash) => wrap(() => vault.write(path, content, baseHash)),
     remove: (path, baseHash) => wrap(() => vault.remove(path, baseHash)),
     move: (from, to, baseHash, opts) => wrap(() => vault.move(from, to, baseHash, opts)),

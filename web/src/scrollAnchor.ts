@@ -247,6 +247,7 @@ const STABLE_FRAMES = 3;
 const MAX_FRAMES = 60;
 
 export interface AnchorHold {
+  readonly anchor: ScrollAnchor;
   readonly live: boolean;
   release(): void;
 }
@@ -325,6 +326,7 @@ export function holdAnchor(side: AnchorSide, anchor: ScrollAnchor, on: { scrolle
   });
   start();
   return {
+    anchor,
     get live() {
       return live;
     },

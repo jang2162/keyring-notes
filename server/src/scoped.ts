@@ -281,6 +281,25 @@ export class ScopedVault {
     return this.vault.read(rel);
   }
 
+  /**
+   * 열어 둔 노트들의 지금 해시(없으면 null, 옮겼으면 옮겨 간 자리). 화면이 본문을 다시 읽기 전에 견준다.
+   * 옮겨 간 자리는 권한으로 거르지 않으므로 소유자만
+   */
+  async fileStates(inputs: string[]): Promise<{ path: string; hash: string | null; movedTo?: string }[]> {
+    if (this.principal.kind !== "owner") throw new ForbiddenError("events_owner_only");
+    const out: { path: string; hash: string | null; movedTo?: string }[] = [];
+    for (const input of inputs) {
+      try {
+        out.push({ path: input, hash: (await this.read(input)).hash });
+      } catch (e) {
+        if (!(e instanceof NotFoundError)) throw e;
+        const movedTo = await this.vault.movedTo(input);
+        out.push({ path: input, hash: null, ...(movedTo ? { movedTo } : {}) });
+      }
+    }
+    return out;
+  }
+
   async readRaw(input: string) {
     const rel = this.requireRead(input);
     if (this.generatedDoc(rel) !== null) {

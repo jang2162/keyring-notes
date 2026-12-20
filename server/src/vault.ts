@@ -24,6 +24,7 @@ import {
   type VaultText,
 } from "@keyring-notes/core";
 import { foldPath } from "./access.js";
+import type { VaultChange } from "./events.js";
 import { GitHistory, moveTrailer, SYSTEM_AUTHOR, type Author, type CommitInfo } from "./git.js";
 import { isHiddenSegment, isMarkdown, normalizeVaultPath, PathError, resolveInVault } from "./paths.js";
 
@@ -165,6 +166,7 @@ export class Vault {
   private queue: Promise<unknown> = Promise.resolve();
   private realRoot = "";
   private listeners: ((paths: string[]) => Promise<void> | void)[] = [];
+  private watchers: ((change: VaultChange) => void)[] = [];
   /**
    * 커밋 직전에 부른다(첨부를 S3에 올리고 이력에서 빼는 등). 바뀐 경로(볼트 전체면 undefined)를 받아
    * 실제로 git에 넣을 경로를 돌려준다.
@@ -286,7 +288,23 @@ export class Vault {
   absorbOutsideChanges(): Promise<string | null> {
     // 백업 직전에도 부른다: 백업에 들어간 커밋은 이후 자동 저장이 고쳐 쓰지 않게 묶음을 끊는다
     this.amendable = null;
-    return this.exclusive(() => this.commitChanges(this.text().commit.outside, SYSTEM_AUTHOR));
+    return this.exclusive(async () => {
+      const rev = await this.commitChanges(this.text().commit.outside, SYSTEM_AUTHOR);
+      if (rev && this.watchers.length > 0) this.announce({ rev, paths: await this.git.pathsOf(rev).catch(() => null) });
+      return rev;
+    });
+  }
+
+  /**
+   * 볼트가 바뀐 것을 열린 화면에 알릴 때 듣는다(events.ts). onChange 의 일(인덱스·위키)이 끝난 뒤에 부른다.
+   * 서버 밖 변경도 서버가 커밋하는 때에 알린다 — onChange 는 이 서버의 쓰기만 듣는다
+   */
+  onAnnounce(fn: (change: VaultChange) => void): void {
+    this.watchers.push(fn);
+  }
+
+  announce(change: VaultChange): void {
+    for (const fn of this.watchers) fn(change);
   }
 
   /** 변경이 커밋된 직후(다음 쓰기보다 먼저) 바뀐 경로 목록으로 호출된다. 인덱스 갱신용. */
@@ -721,6 +739,7 @@ export class Vault {
             console.error(serverText("server.log.change_listener_failed"), err);
           }
         }
+        this.announce({ rev, paths: changed.map(([rel]) => rel) });
         return { rev, files, linksUpdated, linkCount };
       } catch (e) {
         for (const [, s] of written.reverse()) {
@@ -777,6 +796,15 @@ export class Vault {
       }
       dir = path.dirname(dir);
     }
+  }
+
+  /** 지금 없는 문서가 옮겨 간 자리. 옮긴 것이 아니거나(지움) 그 자리에도 없으면 null */
+  async movedTo(input: string): Promise<string | null> {
+    const { rel, spelled } = await this.locate(input);
+    const to = spelled ? await this.git.movedTo(rel) : null;
+    if (to === null) return null;
+    const dest = await this.locate(to);
+    return dest.spelled && (await this.readBuffer(dest.abs)) !== null ? to : null;
   }
 
   async history(input: string): Promise<CommitInfo[]> {

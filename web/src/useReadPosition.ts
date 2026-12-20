@@ -1,7 +1,9 @@
+import { ChangeSet, Text } from "@codemirror/state";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { EditorHandle } from "./Editor";
 import type { ViewMode } from "./panes";
 import { readPositions } from "./readPositions";
+import { fromBodyAnchor, lineChanges, movedAnchor, toBodyAnchor, type Moved } from "./contentSync";
 import { holdAnchor, previewSide, TOP, type AnchorHold, type AnchorSide, type ScrollAnchor } from "./scrollAnchor";
 
 type Side = "edit" | "preview";
@@ -23,17 +25,30 @@ interface Options {
 }
 
 export interface ReadPosition {
-  /** 맞추기를 그만둔다(다른 자리로 보내기 전에) */
-  release(): void;
+  /** 그 줄로 보내기 전에 부른다: 맞추기를 그만두고, 스크롤이 일어나기 전에 폭이 바뀌어도 옛 자리로 돌아가지 않게 갈 곳을 적는다 */
+  leaveFor(line: number | null): void;
   /** 편집기의 커서나 내용이 바뀌었다 */
   editorMoved(): void;
+  /** 편집기에 밖에서 온 변경을 넣는 동안 보던 줄을 지킨다(Editor 의 keepPlace) */
+  keepWhile(sync: () => Moved): void;
   /** 미리보기를 그 줄로 보내고, 늦게 그려지는 것 때문에 밀려도 맞춘다 */
   showPreviewLine(line: number): void;
 }
 
+/** 노트의 내용이 밖에서 before 에서 after 로 바뀌었다: 보이지 않는 칸과 다시 열 때의 자리까지 같은 글로 옮긴다 */
+export function remapPosition(path: string, before: string, after: string): void {
+  if (before === after) return;
+  const changes = ChangeSet.of(lineChanges(before, after), before.length);
+  const [from, to] = [before, after].map((s) => Text.of(s.split("\n")));
+  readPositions().remap(path, (a) => {
+    const full = fromBodyAnchor(a, before);
+    return toBodyAnchor(movedAnchor(full, from, to, changes) ?? full, after);
+  });
+}
+
 /** 칸 하나의 읽던 자리: 노트·보기 모드가 바뀌면 기억한 자리로 맞추고, 사람이 스크롤하면 기억한다 */
 export function useReadPosition(o: Options): ReadPosition {
-  const { pane, path, docKey, mode, paused } = o;
+  const { pane, docKey, mode, paused } = o;
   const latest = useRef(o);
   latest.current = o;
   const st = useRef({
@@ -43,6 +58,10 @@ export function useReadPosition(o: Options): ReadPosition {
     input: "edit" as Side,
     holds: {} as Partial<Record<Side, AnchorHold>>,
     placingCursor: false,
+    /** 미리보기에 그려져 있는 본문과 그 판 */
+    drawn: null as { key: string; text: string } | null,
+    /** 다시 그리기 직전의 미리보기 자리 */
+    before: null as ScrollAnchor | null,
   }).current;
 
   const sideOf = (which: Side): AnchorSide | null => {
@@ -51,11 +70,20 @@ export function useReadPosition(o: Options): ReadPosition {
     if (!previewScroller.current || !previewBody.current) return null;
     return previewSide(previewBody.current, previewScroller.current, drawn.current.split("\n").length);
   };
+  const remember = (anchor: ScrollAnchor, text: string | Text = latest.current.drawn.current) => {
+    const { pane, path } = latest.current;
+    readPositions().set(pane, path, toBodyAnchor(anchor, text));
+  };
+  const remembered = (): ScrollAnchor | null => {
+    const { pane, path, drawn } = latest.current;
+    const a = readPositions().get(pane, path);
+    return a && fromBodyAnchor(a, drawn.current);
+  };
   const record = (which: Side) => {
     const cur = latest.current;
     if (!st.ready || cur.paused || st.holds[which]?.live || (cur.mode === "split" && st.input !== which)) return;
     const anchor = sideOf(which)?.measure();
-    if (anchor) readPositions().set(cur.pane, cur.path, anchor);
+    if (anchor) remember(anchor);
   };
   const release = (which?: Side) => {
     if (which !== "preview") st.holds.edit?.release();
@@ -73,7 +101,19 @@ export function useReadPosition(o: Options): ReadPosition {
       },
     });
   };
-  const spot = () => readPositions().get(latest.current.pane, latest.current.path) ?? TOP;
+  const spot = () => remembered() ?? TOP;
+  /** 내용이 바뀌기 전의 자리. 맞추는 중이면 맞추던 자리다(스크롤이 아직 거기 닿지 않았을 수 있다) */
+  const placeOf = (which: Side): ScrollAnchor | null => {
+    const cur = latest.current;
+    if (!st.ready || cur.paused) return null;
+    const held = st.holds[which];
+    return held?.live ? held.anchor : (sideOf(which)?.measure() ?? null);
+  };
+  /** 내용이 바뀐 뒤 같은 글로 */
+  const follow = (which: Side, anchor: ScrollAnchor, text?: Text) => {
+    hold(which, anchor);
+    if (latest.current.mode !== "split" || st.input === which) remember(anchor, text);
+  };
   /**
    * 사람이 커서를 건드린 적 없으면 보이는 글 줄에 둔다. 문서 맨 앞에 남으면 열자마자 친 글이 안 보이는 곳에 들어가고, 방향키가
    * 읽던 자리를 버린다. 자리를 맞추자마자 바로 두고, 자리가 잡히면 실제 높이로 다시 본다
@@ -103,13 +143,29 @@ export function useReadPosition(o: Options): ReadPosition {
         if (!before || !now || before === now) continue;
         const cur = latest.current;
         if (!st.ready || cur.paused || st.holds[which]?.live || (cur.mode === "split" && st.input !== which)) continue;
-        const anchor = readPositions().get(cur.pane, cur.path);
+        const anchor = remembered();
         if (anchor) hold(which, anchor, which === "edit" ? rest : undefined);
       }
     });
     for (const el of [o.editScroller.current, o.previewScroller.current]) if (el) seen.observe(el);
     return () => seen.disconnect();
   };
+
+  // 미리보기는 내용이 바뀌면 통째로 다시 그려진다. 옛 DOM 이 남아 있는 렌더 중에 자리를 재고, 그린 직후에 같은 글로 옮긴다
+  const text = o.drawn.current;
+  const drawnKey = `${docKey}\0${paused}`;
+  if (mode !== "edit" && st.drawn?.key === drawnKey && st.drawn.text !== text) st.before = placeOf("preview");
+  useLayoutEffect(() => {
+    const was = st.drawn;
+    const anchor = st.before;
+    st.drawn = { key: drawnKey, text };
+    st.before = null;
+    if (!was || was.key !== drawnKey || !anchor) return;
+    const changes = ChangeSet.of(lineChanges(was.text, text), was.text.length);
+    const moved = movedAnchor(anchor, Text.of(was.text.split("\n")), Text.of(text.split("\n")), changes);
+    if (moved) follow("preview", moved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawnKey, text]);
 
   // 미리보기는 그린 직후(칠하기 전)에, 편집기는 Editor 의 effect 가 뷰를 만든 뒤에 맞춘다
   useLayoutEffect(() => {
@@ -151,14 +207,26 @@ export function useReadPosition(o: Options): ReadPosition {
   }, []);
 
   return {
-    release,
+    leaveFor: (line) => {
+      release();
+      if (line === null || latest.current.paused) return;
+      remember({ line, ratio: 0 });
+      // 이미 보이는 줄이라 스크롤이 일어나지 않았으면 실제 자리로 되돌린다(편집기는 다음 프레임에 스크롤한다)
+      requestAnimationFrame(() => requestAnimationFrame(() => record(st.input)));
+    },
     editorMoved: () => {
       if (!st.placingCursor) release("edit");
+    },
+    keepWhile: (sync) => {
+      const anchor = placeOf("edit");
+      const moved = sync();
+      const next = anchor && moved.to(anchor);
+      if (next) follow("edit", next, moved.text);
     },
     showPreviewLine: (line) => {
       st.input = latest.current.mode === "preview" ? "preview" : st.input;
       hold("preview", { line, ratio: 0 });
-      readPositions().set(pane, path, { line, ratio: 0 });
+      remember({ line, ratio: 0 });
     },
   };
 }

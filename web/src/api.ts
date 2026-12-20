@@ -29,6 +29,13 @@ export interface Doc {
   cachedOffline?: boolean;
 }
 
+/** 열어 둔 노트의 지금 상태. hash 가 null 이면 없다 — movedTo 가 있으면 그리로 옮겨졌다 */
+export interface FileState {
+  path: string;
+  hash: string | null;
+  movedTo?: string;
+}
+
 export interface Topic {
   name: string;
   wiki: boolean;
@@ -81,6 +88,16 @@ export function apiErrorOf(
   return new ApiError(status, data.error ?? "error", data.message ?? fallback, data.currentHash, data.code, data.params);
 }
 
+/** 이 창이 만든 커밋(최근 것만). 서버의 변경 알림에서 내 쓰기를 가린다(changeFeed.ts) */
+const ownRevs = new Set<string>();
+export const isOwnRev = (rev: string): boolean => ownRevs.has(rev);
+function rememberRev(data: unknown): void {
+  const rev = (data as { rev?: unknown } | null)?.rev;
+  if (typeof rev !== "string") return;
+  ownRevs.add(rev);
+  if (ownRevs.size > 200) ownRevs.delete(ownRevs.values().next().value!);
+}
+
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
     method,
@@ -92,6 +109,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     window.dispatchEvent(new Event("keyring:unauthorized"));
   }
   if (!res.ok) throw apiErrorOf(res.status, data, res.statusText);
+  if (method !== "GET") rememberRev(data);
   return data as T;
 }
 
@@ -472,6 +490,7 @@ const remoteApi = {
       throw e;
     }
   },
+  fileStates: (paths: string[]) => request<{ files: FileState[] }>("POST", "/api/file/state", { paths }).then((r) => r.files),
   /** coalesce: 자동 저장. 서버가 같은 문서의 잇단 저장을 한 커밋으로 묶는다 */
   write: (path: string, content: string, baseHash: string | null, opts: { coalesce?: boolean } = {}) =>
     request<Doc>("PUT", "/api/file", { path, content, baseHash, ...(opts.coalesce ? { coalesce: true } : {}) }),

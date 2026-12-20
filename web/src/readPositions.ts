@@ -4,7 +4,7 @@ import { SOLO } from "./soloWindow";
 import { readStored } from "./stored";
 
 /**
- * 노트마다 읽던 자리(화면 맨 위의 원본 줄과 그 안의 비율). 이 기기(localStorage)에만, 볼트마다 따로 둔다 —
+ * 노트마다 읽던 자리(화면 맨 위의 본문 줄과 그 안의 비율. 앞머리를 뺀 줄이다 — contentSync.ts 의 toBodyAnchor). 이 기기(localStorage)에만, 볼트마다 따로 둔다 —
  * 볼트에 쓰면 읽기만 해도 파일이 바뀌어 동기화·커밋이 생긴다.
  * 노트마다 마지막 자리 하나(최근 300개)와, 같은 노트를 두 칸에 열었을 때 칸마다의 자리를 함께 둔다.
  * 칸의 자리는 그 칸에 탭이 남아 있는 동안만 산다(retainPanes). 닫았다 다시 열면 마지막 자리다.
@@ -72,6 +72,18 @@ export class ReadPositions {
     this.changed.delete(path);
     this.changed.set(path, spot);
     this.timer ??= setTimeout(() => this.flush(), SAVE_DELAY_MS);
+  }
+
+  /** 노트의 내용이 바뀌어 줄이 밀렸다: 모든 칸의 자리와 마지막 자리를 옮긴다 */
+  remap(path: string, move: (a: ScrollAnchor) => ScrollAnchor): void {
+    const moved = ([line, ratio]: Spot) => toSpot(move({ line, ratio }));
+    for (const spots of Object.values(this.panes))
+      if (spots[path]) {
+        spots[path] = moved(spots[path]);
+        this.panesChanged = true;
+      }
+    const spot = this.changed.has(path) ? this.changed.get(path)! : this.load().notes[path];
+    if (spot) this.note(path, moved(spot));
   }
 
   /** 노트를 옮기거나 이름을 바꾼 뒤 */

@@ -534,6 +534,7 @@
   "error.edit_text_multiple": "Edit {n}: the text to replace appears more than once in {path}. Lines: {lines}. Include more of the surrounding text",
   "error.embed_failed": "Embedding request failed: HTTP {status} {body}",
   "error.embed_format": "The embedding response is not OpenAI-compatible",
+  "error.events_owner_only": "Only the owner can follow changes to the vault",
   "error.fetch_failed": "Fetch failed: {reason}",
   "error.field_exists": "The field already exists: {field}",
   "error.field_missing": "No such field: {field}",
