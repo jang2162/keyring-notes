@@ -120,6 +120,11 @@ export class NoteRefresh {
         failed.push(...paths);
       }
       if (!failed.length) {
+        // 서버가 다시 답한다. 실패한 뒤 길게 미뤄 둔 것도 곧 다시 본다
+        if (this.fails && this.timer) {
+          clearTimeout(this.timer);
+          this.timer = null;
+        }
         this.fails = 0;
         continue;
       }

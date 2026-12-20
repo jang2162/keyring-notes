@@ -1809,6 +1809,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     const up = () => {
       setOnline(true);
       void flushOutbox();
+      // 알림 연결이 끊기지 않았으면 다시 잇지 않으므로, 그사이 실패한 견주기를 여기서 다시 한다
+      void noteRefresh.current.refresh(null);
     };
     const down = () => setOnline(false);
     window.addEventListener("online", up);

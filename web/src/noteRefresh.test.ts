@@ -225,6 +225,18 @@ describe("열린 노트를 다른 곳의 변경에 맞추기", () => {
     });
   });
 
+  it("거듭 실패해 길게 미룬 노트도 서버가 다시 답하면 곧 맞춘다", async () => {
+    const w = world({ "W/a.md": "가", "W/b.md": "나" });
+    w.fail = 4;
+    void w.refresh.refresh(["W/a.md"]);
+    await wait(36_000);
+    expect(w.states).toHaveBeenCalledTimes(4);
+    w.server.set("W/a.md", "가 새글");
+    await w.refresh.refresh(["W/b.md"]);
+    await wait();
+    expect(w.draft("W/a.md")).toBe("가 새글");
+  });
+
   it("본문 읽기만 실패해 이 기기의 사본이 오면 넣지 않고 다시 시도한다", async () => {
     const w = world({ "a.md": "방금 저장한 글" });
     w.server.set("a.md", "밖의 글");
