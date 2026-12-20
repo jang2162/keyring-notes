@@ -1,4 +1,5 @@
 export * from "./analysis.js";
+export { hasRtl, isolate, isolateLinks } from "./bidi.js";
 export * from "./childSort.js";
 export * from "./choseong.js";
 export * from "./color.js";
@@ -12,6 +13,7 @@ export * from "./hash.js";
 export * from "./i18n.js";
 export * from "./keyringWidget.js";
 export * from "./links.js";
+export { previewWikilinkSpans } from "./linkScan.js";
 export * from "./local.js";
 export * from "./markdown.js";
 export * from "./marketFormat.js";

@@ -2,6 +2,7 @@ import { parse as parseYaml } from "yaml";
 import { PathError } from "./errors.js";
 import { dailyLinkDate, dailyNotesOn, type DailyLookup } from "./daily.js";
 import { widgetFileRefs } from "./keyringWidget.js";
+import { isolateLinks } from "./bidi.js";
 import { wikilinkLabels, wikilinkMatches } from "./linkScan.js";
 
 export interface Heading {
@@ -586,7 +587,7 @@ export interface Analysis {
   /** 프런트매터 sources의 링크 대상 */
   sources: string[];
   title: string;
-  /** 한 줄 요약: 프런트매터 summary/description, 없으면 본문 첫 문단. */
+  /** 한 줄 요약: 프런트매터 summary/description, 없으면 본문 첫 문단. 화면에 보일 글이라 링크였던 자리에 방향 격리 문자가 있을 수 있다 */
   summary: string;
   frontmatter: Record<string, unknown> | null;
   tags: string[];
@@ -656,7 +657,7 @@ export function analyze(relPath: string, content: string): Analysis {
       break;
     }
   }
-  summary = wikilinkLabels(summary).replace(/[*_`]/g, "");
+  summary = wikilinkLabels(isolateLinks(summary)).replace(/[*_`]/g, "");
   if ([...summary].length > 120) summary = [...summary].slice(0, 119).join("") + "…";
   return {
     title: fmTitle || h1 || fileName,

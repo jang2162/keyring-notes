@@ -1,3 +1,4 @@
+import { hasRtl, RTL_RANGE as RTL } from "./bidi.js";
 import { mdlinkMatches, previewWikilinkSpans } from "./linkScan.js";
 import { closesMath, placesIn } from "./linkPlaces.js";
 import { commentSpans, type CommentState } from "./markdown.js";
@@ -22,8 +23,6 @@ export interface LinkEdit {
   kind: "wiki" | "md" | "yaml" | "widget";
 }
 
-/** 오른쪽에서 왼쪽으로 쓰는 글자 */
-const RTL = "\\u0590-\\u08FF\\uFB1D-\\uFDFF\\uFE70-\\uFEFF\\u{10800}-\\u{10FFF}\\u{1E800}-\\u{1EFFF}";
 /** 어디에 있어도 문법이 되지 않고 둘레의 글에 영향도 없는 글자 */
 const PLAIN = new RegExp(`^(?:(?![${RTL}])[\\p{L}\\p{N}\\p{M}/.-])*$`, "u");
 const PLAIN_OR_SPACE = /^[\p{L}\p{N}\p{M} /._-]*$/u;
@@ -65,6 +64,8 @@ const ALLOWED = new RegExp(`^(?:[\\p{L}\\p{N}]\\p{M}{0,8}|(?![\\p{L}\\p{N}])${PI
 /** 잠긴 노트에 적어도 되는 편집인가. 이름이 아니라 적는 글(퍼센트 인코딩과 YAML 따옴표까지 끝난 것)을 본다 */
 export function lockSafe(content: string, e: LinkEdit): boolean {
   const now = changed(content, e)[1];
+  // YAML 값은 원문으로 보이고 링크의 격리가 없다. 같은 줄에 뒤따르는 글이 있으면 그 순서가 바뀌어 보인다
+  if (e.kind === "yaml" && hasRtl(now) && /^[^\n]*[^\s"'\]]/.test(content.slice(e.end, e.end + 1000))) return false;
   let depth = 0;
   for (const c of now) {
     if (c === "(") depth++;
@@ -127,12 +128,15 @@ export function contextual(content: string, bodyLine: number, edits: LinkEdit[])
     const e = edits[i];
     const place = places[n];
     const [was, now] = parts[i];
-    const raw = place.literal || (e.kind === "wiki" ? !place.link : shown.at(e.end - body) > place.end);
+    const raw = place.literal || (e.kind === "wiki" && !place.link);
+    // 주소의 `|` 가 표의 칸을 가른다. 미리보기에서는 링크가 아니고, 고치면 칸의 수가 달라진다
+    const split = e.kind === "md" && shown.at(e.end - body) > place.end;
     // 앞에서 열린 `$` 는 처음 만나는 `$` 로만 닫힌다
     const at = e.text.indexOf("$");
     const math = at < 0 ? was.includes("$") : closesMath(e.text[at - 1] ?? content[e.start - 1], e.text[at + 1] ?? content[e.end]);
     ok[i] = !(
       place.strict ||
+      split ||
       (raw && some(i, RAW_MARK)) ||
       (place.tex && some(i, TEX)) ||
       (place.dollar && math) ||

@@ -13,6 +13,7 @@ import {
   type TransactionSpec,
 } from "@codemirror/state";
 import { Decoration, Direction, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { numberIsolates } from "./bidiLinks";
 import { liveBlocks, type LiveRenderContext } from "./liveBlocks";
 import { hiddenFromFind } from "./findQuery";
 import { frontmatterEnd, syntaxMarks, toggleTaskAt } from "./liveSyntax";
@@ -316,12 +317,18 @@ function build(view: EditorView): { decorations: DecorationSet; isolates: Decora
     }
     ranges.push(it.deco.range(it.from, it.to));
   }
+  const links = ranges.filter((r) => r.value === linkText);
+  const byLine = new Map<number, [number, number][]>();
+  for (const r of links) {
+    const { from } = state.doc.lineAt(r.from);
+    const spans = byLine.get(from) ?? [];
+    spans.push([r.from - from, r.to - from]);
+    byLine.set(from, spans);
+  }
+  const numbers = [...byLine].flatMap(([from, spans]) => numberIsolates(state.doc.lineAt(from).text, spans, from));
   return {
     decorations: Decoration.set(ranges, true),
-    isolates: Decoration.set(
-      ranges.filter((r) => r.value === linkText),
-      true,
-    ),
+    isolates: Decoration.set([...links, ...numbers], true),
   };
 }
 

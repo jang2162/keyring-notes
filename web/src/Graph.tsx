@@ -11,6 +11,7 @@ import {
 } from "d3-force";
 import { Modal } from "./Modal";
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type WheelEvent } from "react";
+import { isolateLinks } from "@keyring-notes/core";
 import { api, type GraphData } from "./api";
 import { t } from "./i18n";
 import { useAppliedTheme } from "./theme/apply";
@@ -183,7 +184,7 @@ export function GraphView({
         if (!show) continue;
         ctx.globalAlpha = hoverId && !near.has(n.id) ? 0.3 : 1;
         ctx.fillStyle = n.id === current || near.has(n.id) ? textColor : mutedText;
-        ctx.fillText(n.title.length > 24 ? n.title.slice(0, 23) + "…" : n.title, n.x!, n.y! + n.r + 13 / k);
+        ctx.fillText(isolateLinks(n.title.length > 24 ? n.title.slice(0, 23) + "…" : n.title), n.x!, n.y! + n.r + 13 / k);
       }
       ctx.globalAlpha = 1;
     };
@@ -327,7 +328,7 @@ export function GraphView({
         />
         {hover && (
           <div className="chart-tooltip graph-tooltip" style={{ left: hover.x, top: hover.y + 14 }}>
-            <div>{hover.node.title}</div>
+            <div>{isolateLinks(hover.node.title)}</div>
             <div className="chart-tooltip-label">
               {hover.node.id} · {t("graph.degree", { count: hover.node.degree })}
             </div>

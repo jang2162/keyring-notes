@@ -1,3 +1,4 @@
+import { withoutIsolates } from "./bidi.js";
 import { resolveLink } from "./markdown.js";
 import type { DocMeta, LinkRow } from "./types.js";
 import { vaultLangOf, type VaultLang } from "./vaultText.js";
@@ -288,7 +289,7 @@ export function renderWikiIndex(
     for (const p of list.sort(sortByTitle)) {
       const srcCount = Array.isArray(p.frontmatter?.sources) ? (p.frontmatter!.sources as unknown[]).length : 0;
       const meta = [T.sources(srcCount), T.modified(new Date(p.mtime).toISOString().slice(0, 10))].join(" · ");
-      out.push(`- ${link(p)}${p.summary ? ` — ${p.summary}` : ""} _(${meta})_`);
+      out.push(`- ${link(p)}${p.summary ? ` — ${withoutIsolates(p.summary)}` : ""} _(${meta})_`);
     }
     out.push("");
   }

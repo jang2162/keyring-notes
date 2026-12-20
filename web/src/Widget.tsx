@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactElement } from "react";
 import { DocIcon, IconLookup } from "./IconPicker";
-import { BUILTIN_FIELDS, parseFieldInput, setFrontmatterField } from "@keyring-notes/core";
+import { BUILTIN_FIELDS, isolate, isolateLinks, parseFieldInput, setFrontmatterField } from "@keyring-notes/core";
 import { api, ApiError, appMode, type ListWidgetResult, type WidgetResult, type WidgetRow } from "./api";
 import { fmtNumber, t } from "./i18n";
 import { errorText } from "./toast";
@@ -48,6 +48,9 @@ async function setField(row: WidgetRow, field: string, value: unknown): Promise<
 /** 내장 필드(title·path·tags 등)가 아니면 고칠 수 있다 */
 const editable = (field: string) => !BUILTIN_FIELDS.has(field);
 
+/** 화면에 보일 값: 목록의 값마다, 글 안의 링크마다 방향을 격리한다(묶고 견주는 데는 formatValue) */
+const shownValue = (v: unknown): string => (Array.isArray(v) ? v.map((x) => isolate(shownValue(x))).join(", ") : isolateLinks(formatValue(v)));
+
 const groupKey = (v: unknown) => formatValue(v) || t("widget.noValue");
 
 interface Props {
@@ -90,7 +93,7 @@ export function Widget({ source, onOpen, onChanged }: Props) {
       }}
     >
       <DocIcon icon={iconOf(path)} />
-      {label}
+      {isolateLinks(label)}
     </a>
   );
 
@@ -144,7 +147,7 @@ export function Widget({ source, onOpen, onChanged }: Props) {
                     .map((c) =>
                       row.values[c] === null || row.values[c] === undefined ? null : (
                         <span key={c} className="widget-field">
-                          {c}: {formatValue(row.values[c])}
+                          {c}: {shownValue(row.values[c])}
                         </span>
                       ),
                     )}
@@ -183,7 +186,7 @@ export function Widget({ source, onOpen, onChanged }: Props) {
                         ) : editable(c) ? (
                           <FieldCell value={row.values[c]} label={`${row.title} · ${c}`} onSave={(v) => edit(row, c, v)} />
                         ) : (
-                          formatValue(row.values[c])
+                          shownValue(row.values[c])
                         )}
                       </td>
                     ))}
@@ -262,7 +265,7 @@ function FieldCell({ value, label, onSave }: { value: unknown; label: string; on
   }
   return (
     <button className={`field-cell${busy ? " busy" : ""}`} title={t("widget.clickToEdit", { label })} onClick={start} disabled={busy}>
-      {formatValue(value) || <span className="field-empty">—</span>}
+      {shownValue(value) || <span className="field-empty">—</span>}
     </button>
   );
 }
@@ -291,7 +294,7 @@ function Card({
         .map((c) => (
           <div key={c} className="widget-card-field">
             <span className="meta">{c}</span>{" "}
-            {editable(c) ? <FieldCell value={row.values[c]} label={`${row.title} · ${c}`} onSave={(v) => edit(row, c, v)} /> : formatValue(row.values[c])}
+            {editable(c) ? <FieldCell value={row.values[c]} label={`${row.title} · ${c}`} onSave={(v) => edit(row, c, v)} /> : shownValue(row.values[c])}
           </div>
         ))}
       {extra}
@@ -411,7 +414,7 @@ function TaskList({
               <li key={task.line} className={task.done ? "done" : undefined}>
                 <label>
                   <input type="checkbox" checked={task.done} disabled={busy !== null} onChange={(e) => toggle(g.path, g.hash, task.line, e.target.checked)} />{" "}
-                  {task.text}
+                  {isolateLinks(task.text)}
                 </label>
               </li>
             ))}

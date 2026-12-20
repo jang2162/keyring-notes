@@ -11,6 +11,7 @@ import { headingSizes, headingStyle, insertLink, wikilinkSource, wrapSelection }
 import { findLanguage } from "./codeLanguages";
 import { activeCell } from "./cellEditor";
 import { findBar, findKeymap } from "./findBar";
+import { bidiLinks } from "./bidiLinks";
 import { bodyStart, codeFont, frontmatterFold, livePreview } from "./livePreview";
 import type { LiveRenderContext } from "./liveBlocks";
 import { drawnRanges, overlaps } from "./drawnBlocks";
@@ -319,6 +320,7 @@ export function Editor({
           }),
           EditorView.lineWrapping,
           codeFont(),
+          bidiLinks,
           liveSlot.current.of(liveRef.current ? livePreview(getCtx, tableOpts) : syntaxHighlighting(headingSizes)),
           writingSlot.current.of(writingRef.current()),
           // liveSlot 밖: Live Preview 를 끈 칸·미리보기만 보는 칸에서도 미리보기 위젯이 이 필드로 수정 중 초안을 둔다

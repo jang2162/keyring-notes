@@ -18,6 +18,7 @@ import { classHighlighter } from "@lezer/highlight";
 import { headingStyle, insertLink, wikilinkSource, wrapSelection } from "./editorCommands";
 import { t } from "./i18n";
 import type { LiveRenderContext } from "./liveBlocks";
+import { bidiLinks } from "./bidiLinks";
 import { codeFont } from "./livePreview";
 import { diffChange } from "./mirror";
 import {
@@ -428,6 +429,7 @@ class CellPlugin {
       syntaxHighlighting(classHighlighter),
       autocompletion({ override: [wikilinkSource(() => this.opts.linkCandidates())], icons: false }),
       codeFont(),
+      bidiLinks,
       drawSelection(),
       EditorView.lineWrapping,
       keymap.of([

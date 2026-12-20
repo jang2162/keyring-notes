@@ -58,8 +58,14 @@ export function tocLabel(children: readonly Token[], TokenCtor: StateCore["Token
     else if (c.type === "text") text(c.content);
     else if (c.type === "softbreak" || c.type === "hardbreak") text(" ");
     else if (c.type === "image") text(c.content);
-    else if (c.type === "wikilink" || c.type === "wikiembed") text(linkText(c));
-    else if (c.type === "math_display") {
+    else if (c.type === "wikilink" || c.type === "wikiembed") {
+      // 링크의 이름은 다른 노트의 이동을 따라 바뀐다 — 본문의 링크처럼 방향을 격리해 옆 글의 순서를 바꾸지 않게
+      const open = new TokenCtor("link_name_open", "span", 1);
+      open.attrSet("class", "link-name");
+      out.push(open);
+      text(linkText(c));
+      out.push(new TokenCtor("link_name_close", "span", -1));
+    } else if (c.type === "math_display") {
       // 한 줄 안이므로 줄 안 수식으로
       const tk = new TokenCtor("math_inline", "", 0);
       tk.content = c.content;

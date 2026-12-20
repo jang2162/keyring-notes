@@ -3,7 +3,7 @@ import MarkdownIt from "markdown-it";
 import type { StateBlock, StateCore, StateInline, Token } from "markdown-it";
 import footnote from "markdown-it-footnote";
 import mark from "markdown-it-mark";
-import { frontmatterBlock, LinkIndex, stripComments, type DailyLookup } from "@keyring-notes/core";
+import { frontmatterBlock, isolateLinks, LinkIndex, stripComments, type DailyLookup } from "@keyring-notes/core";
 import { api, type TreeNode } from "./api";
 import { t } from "./i18n";
 import { decodedPaths, safeDecode } from "./safeDecode";
@@ -594,7 +594,7 @@ export function renderMarkdown(content: string, ctx: RenderOptions): Rendered {
   const body = stripComments(split.body);
   let html = "";
   if (frontmatter !== null) {
-    html += `<pre class="frontmatter">${escapeHtml(frontmatter)}</pre>`;
+    html += `<pre class="frontmatter">${escapeHtml(isolateLinks(frontmatter))}</pre>`;
   }
   const lineOffset = (ctx.lineBase ?? 0) + split.lineOffset;
   const env: RenderEnv = { ...ctx, widgets: [], keyringWidgets: [], lineOffset, docId: ctx.docId ?? "d" };

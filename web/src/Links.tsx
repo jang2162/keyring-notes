@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type MentionsInfo, type SourcesInfo } from "./api";
 import { LinkResolver } from "./markdown";
-import { blockText, linkMentions, pdfAnnotations, section, type Mention } from "@keyring-notes/core";
+import { blockText, isolateLinks, linkMentions, pdfAnnotations, section, type Mention } from "@keyring-notes/core";
 import { t } from "./i18n";
 import { errorText } from "./toast";
 
@@ -41,7 +41,7 @@ function SourceQuote({ path, anchor }: { path: string; anchor: string }) {
   if (text === undefined) return null;
   if (text === null) return <div className="source-quote broken">{anchor.startsWith("^") ? t("links.noBlock") : t("links.noHeading")}</div>;
   const short = text.length > 280 ? `${text.slice(0, 280)}…` : text;
-  return <blockquote className="source-quote">{short}</blockquote>;
+  return <blockquote className="source-quote">{isolateLinks(short)}</blockquote>;
 }
 
 /**
@@ -120,7 +120,7 @@ export function UnlinkedMentions({
                   onOpen(d.path);
                 }}
               >
-                {d.title}
+                {isolateLinks(d.title)}
               </a>{" "}
               <span className="meta">{d.path}</span>{" "}
               {d.mentions.length > 1 && (
@@ -132,9 +132,9 @@ export function UnlinkedMentions({
                 {d.mentions.map((m) => (
                   <li key={`${m.line}:${m.start}`}>
                     <span className="mention-context">
-                      {m.context.slice(0, m.contextAt)}
+                      {isolateLinks(m.context.slice(0, m.contextAt))}
                       <mark>{m.context.slice(m.contextAt, m.contextAt + m.text.length)}</mark>
-                      {m.context.slice(m.contextAt + m.text.length)}
+                      {isolateLinks(m.context.slice(m.contextAt + m.text.length))}
                     </span>{" "}
                     <button
                       className="link-btn"
@@ -195,7 +195,7 @@ export function References({ refs, onOpen }: { refs: SourcesInfo; onOpen: (p: st
           <ul>
             {refs.citedBy.map((b) => (
               <li key={b.path}>
-                {link(b.path, b.title)} <span className="meta">{b.path}</span>
+                {link(b.path, isolateLinks(b.title))} <span className="meta">{b.path}</span>
               </li>
             ))}
           </ul>
@@ -206,7 +206,7 @@ export function References({ refs, onOpen }: { refs: SourcesInfo; onOpen: (p: st
         <ul>
           {refs.linkedBy.map((b) => (
             <li key={b.path}>
-              {link(b.path, b.title)} <span className="meta">{b.path}</span>
+              {link(b.path, isolateLinks(b.title))} <span className="meta">{b.path}</span>
             </li>
           ))}
         </ul>

@@ -65,6 +65,19 @@ describe("링크 자동 갱신은 링크의 대상만 바꾼다", () => {
     expect(rename("__ [[W/참고]] __ [[W/참고]]", "W/__a__.md")).toBe("__ [[W/__a__]] __ [[W/__a__]]");
   });
 
+  it("표의 칸을 가르던 주소는 고치지 않는다(고치면 칸의 수가 달라진다)", () => {
+    const from = "W/a|b.md";
+    const left = (content: string) => {
+      const r = [false, true].map((locked) => rewriteLinks(content, NOTE, NOTE, ctx([[from, "W/새것.md"]], [...FILES, from]), locked)!);
+      expect([r[1].count, r[1].left]).toEqual([r[0].count, r[0].left]);
+      return [r[0].count, r[0].left];
+    };
+    const table = (cell: string) => `| 가 | 나 |\n| --- | --- |\n| ${cell} | 1 |\n`;
+    expect(left(table("[글](a|b.md) 100"))).toEqual([0, true]);
+    expect(left("[글](a|b.md) 100\n")).toEqual([1, false]);
+    expect(left(table("[글](a%7Cb.md) 100"))).toEqual([1, false]);
+  });
+
   it("참조 정의로 숨은 글을 빈칸으로 드러내지 않는다(주석을 걷어 낸 꼴로 읽는다)", () => {
     for (const text of ["[r]: [[W/참고]]뒤", "- [r]: %% 비밀 %% [[W/참고]]", "[r]: [[W/다른]]](a)[[W/참고]]"]) {
       expect(rename(text, "W/새 이름.md"), text).toBeNull();
