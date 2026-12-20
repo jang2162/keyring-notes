@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   applyDocEdits,
   blockRange,
-  headings,
   parseDocEdits,
   section,
   shiftForStamp,
