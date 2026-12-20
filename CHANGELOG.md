@@ -17,6 +17,14 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 - **Export as ZIP** in the tree menu, the note menu and the command palette downloads a note, its child notes and the attachments they use, at their vault paths. It waits for unsaved changes first, and says so instead of exporting old content when something can't be saved or sent. The REST API has it as `GET /api/node/zip?path=`, limited to what the caller can read.
 - Notes now open where you last read them, in editing, Live Preview and preview, and after a restart. Switching between editing and preview keeps the same line at the top. The position is kept on this device.
 - The History tab can show what changed in a past version, or compare that version with the note as it is now. The REST API has the version before a given one as `GET /api/revision/previous`, or 404 `rev_missing` for a revision that is not in the note's history.
+- Lock a note to keep agents, and yourself, from changing it by accident. The lock covers the note and everything under it, and only people can lock and unlock. Choose **Lock** in the tree's right-click menu or the note menu.
+- Agents that write to a locked note get `403` with `code` `locked`. They can't add, change or remove the `locked` field (`lock_person_only`).
+- Files under a locked note are left out of **Unused attachments**. If a note is locked after the search, its files are kept and the rest are deleted.
+- A note you have open now updates by itself when it changes elsewhere: in another tab or window, through an agent, or through app sync. Text you have not saved is never replaced, and your cursor, undo history and reading position stay in place. The editor also follows when the note is locked or unlocked. (server vaults)
+- If an open note is moved elsewhere, its tab follows it and you can keep typing where you were. If it is deleted, the tab stays open with a notice and you can save your text as a copy.
+- With many windows open side by side, up to four windows per browser receive changes as they happen. The others catch up when you return to them, so saving is never held up. (server vaults)
+- `GET /api/events` (Server-Sent Events) and `POST /api/file/state` for the owner and devices.
+- After a rename or move, a notice names the notes that still link to the old name and stays until you close it. The API and `move_document` return them as `linksLeft`, including notes you can read but not write.
 
 ### Changed
 
@@ -24,6 +32,8 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 - The accent color is now the orange of the logo, in both the light and the dark theme: links, buttons, the selected row, the focus ring, checkboxes, text selected in the editor and single-series charts. Error and warning colors moved to crimson and yellow so they stay distinct from it. Colors you picked in your notes, callouts and highlights are unchanged.
 - Themes: a theme that sets `--accent` but not `--active` or `--focus-ring` now gets both from its `--accent`, so the selected row and the focus ring match the theme.
 - Releases now include a `SHA256SUMS` file, so you can check a download.
+- Renaming a note changes only the link targets in the notes that link to it. A link that can't be written safely with the new name keeps the old one. In locked notes, only letters, numbers, emoji, spaces and a few punctuation marks are written.
+- **Use as folder** can be undone with `Ctrl/Cmd+Z` in the note you have open, and it now works when that note has unsaved text. The text is saved with it.
 
 ### Fixed
 
@@ -35,6 +45,24 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 - Desktop app: a failed update now says why and what to do, for example to move the app to the Applications folder, instead of showing the raw error.
 - The server no longer fails to start when it cannot create or read the marketplace package folder (`KEYRING_PACKAGES_DIR`). Notes work as usual, only marketplace packages are unavailable, and the log says why.
 - Agents that are given only the server address now find the usage guide: the root page points to `/llms.txt`, and requests that prefer Markdown or plain text over HTML get the guide directly.
+- Renaming or moving an open note no longer resets the cursor and undo history.
+- **Undo** works after you rename or move a note or an attachment. It used to fail with "already exists".
+- The reading position no longer shifts when lines are added or removed above it, including in a second pane showing the same note.
+- When the last note of a workspace is deleted elsewhere, the note you are reading or writing stays on screen.
+- Opening a link to a note in a browser you have not used before now shows the note instead of the home screen.
+- Text you saved offline is no longer dropped when the same note changes elsewhere before it is sent. (server vaults)
+- Two windows that reconnect together no longer create two copies of the same offline conflict. (server vaults)
+- Editing the last property of a note while it is saved elsewhere no longer reports a conflict.
+- **Save my changes as a copy** keeps what you type while the copy is being saved, and **Load server version** now works.
+- Text typed at the moment a tab switches to another note, or a note is moved, is no longer lost.
+- A note or wiki index read while the server is writing it is no longer empty.
+- If a note with entirely different text takes the place of the one you are writing in, your text is no longer merged into it.
+- Links to names in right-to-left scripts no longer reorder the text around them, including in the table of contents, outline, search results, backlinks and widgets.
+- Images whose address contains `%23`, `%24` or `%26` open.
+- Renaming a note is much faster in large vaults, and very long lines no longer stall renames or `edit_document`.
+- Deleting a note, a workspace or an attachment, **Change icon** and **Use as folder** apply only to what was there when you chose them. If it changed or moved in the meantime, nothing is done and a notice tells you.
+- When you click two notes quickly, the first one no longer appears late and takes over the tab. A note that arrives while you open its place is no longer shown as empty.
+- Undoing a deletion no longer replaces a tab that has unsaved text. The restored note opens in a new tab.
 
 ## [0.14.1] - 2026-12-10
 
