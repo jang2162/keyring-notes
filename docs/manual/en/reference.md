@@ -108,7 +108,7 @@ Tool descriptions and error text follow the server's **Agent language** setting 
 | `rotate_issued_token` | Reissue one of your issued tokens by its full `name`. The old token stops working immediately. Returns `{name, token, mcp}` once |
 | `revoke_issued_token` | Delete one of your issued tokens by its full `name` |
 
-For writes, pass the last read `hash` as `base_hash` (`null` for a new note). If it differs from the server version, the result is `conflict` with `current_hash`, and nothing is written. A write into a review-target folder returns `pending`. The vault stays unchanged, and the returned `hash` is the hash after approval.
+For writes, pass the last read `hash` as `base_hash` (`null` for a new note). If it differs from the server version, the result is `conflict` with `current_hash`, and nothing is written. A write into a review-target folder returns `pending`. The vault stays unchanged. After approval the hash differs from the returned one, because the edit time is written again: read the note before the next write.
 
 ### Edit part of a note
 

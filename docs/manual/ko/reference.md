@@ -109,7 +109,7 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | `rotate_issued_token` | 내가 발급한 하위 토큰을 전체 `name` 으로 재발급. 이전 토큰은 바로 쓸 수 없게 됩니다. `{name, token, mcp}` 를 한 번만 돌려줍니다 |
 | `revoke_issued_token` | 내가 발급한 하위 토큰을 전체 `name` 으로 지우기 |
 
-쓸 때는 마지막으로 읽은 `hash` 를 `base_hash` 로 넘기세요(새 노트는 `null`). 서버 버전과 다르면 `conflict` 와 `current_hash` 를 돌려주고 아무것도 쓰지 않습니다. 검토 대상 폴더에 쓰면 `pending` 을 돌려줍니다. 볼트는 그대로이고, 돌려준 `hash` 는 승인 뒤의 해시입니다.
+쓸 때는 마지막으로 읽은 `hash` 를 `base_hash` 로 넘기세요(새 노트는 `null`). 서버 버전과 다르면 `conflict` 와 `current_hash` 를 돌려주고 아무것도 쓰지 않습니다. 검토 대상 폴더에 쓰면 `pending` 을 돌려줍니다. 볼트는 그대로입니다. 승인할 때 수정 시각을 새로 적으므로 승인 뒤의 해시는 돌려준 `hash` 와 다릅니다. 다음에 쓰기 전에 노트를 다시 읽으세요.
 
 ### 노트 일부만 고치기
 
