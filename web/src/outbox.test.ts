@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptedIds, named, settleItem, stack, type OutboxItem, type QueueInput } from "./outbox";
+import { acceptedIds, carries, named, settleItem, stack, type OutboxItem, type QueueInput } from "./outbox";
 
 const copy = (p: string) => p.replace(".md", " (사본).md");
 const put = (before: OutboxItem | undefined, next: Partial<QueueInput>, id: string) =>
@@ -41,11 +41,20 @@ describe("대기열에 글 넣기", () => {
     expect(inherit.item).toMatchObject({ content: "옛 글 더", baseHash: "h0" });
   });
 
-  it("옛 버전의 창이 이름을 두고 글만 바꿨으면 이어받은 글로 치지 않고 합친다", () => {
-    const touched = { ...first, content: "가1\n나\n다 옛 창" };
-    expect(put(touched, { content: "가1\n나2\n다", from: { id: "1", content: "가1\n나\n다" } }, "2").aside ?? { content: touched.content }).toMatchObject({
-      content: "가1\n나\n다 옛 창",
-    });
+  it("옛 판의 창이 이름을 두고 글만 바꿨으면 그 이름의 글로 읽지 않고, 이어 쓴 글과 합친다", () => {
+    const over = { ...first, content: "가1\n나\n다 옛 창" };
+    expect(carries(named(first), "1")).toBe(true);
+    expect(carries(named(over), "1")).toBe(false);
+    expect(named(over)).toMatchObject({ content: over.content, after: [] });
+    const { item, aside } = put(over, { content: "가1 더\n나\n다", from: { id: "1", content: first.content } }, "2");
+    expect([item.content, aside?.content]).toEqual(["가1 더\n나\n다", over.content]);
+    // 글이 바뀔 때마다 다른 이름이다. 앞의 글을 읽어 둔 창이 자기 글이 아직 있다고 믿지 않게
+    expect(named({ ...over, content: "또" }).id).not.toBe(named(over).id);
+  });
+
+  it("지문이 없는 대기분은 적힌 이름 그대로 읽는다", () => {
+    const { mark: _, ...plain } = first;
+    expect(named(plain)).toMatchObject({ id: "1", after: [] });
   });
 });
 

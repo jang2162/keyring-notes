@@ -17,6 +17,8 @@ export interface OutboxItem {
   id?: string;
   /** 이 글이 이어받은 앞선 글들의 이름 */
   after?: string[];
+  /** id 를 붙인 글의 지문. 옛 판의 창은 글만 바꾸고 나머지를 그대로 남긴다 — 그 글을 id 의 글로 읽지 않게 견준다 */
+  mark?: string;
   /** 겹쳐서 따로 남긴 사본 */
   copy?: boolean;
 }
@@ -44,7 +46,28 @@ const MAX_AFTER = 300;
 
 export const newId = (): string => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 
-export const named = (i: OutboxItem): NamedItem => ({ ...i, id: i.id ?? `old:${i.queuedAt}`, after: i.after ?? [] });
+/** 글의 지문(cyrb53). IndexedDB 트랜잭션 안에서 쓰므로 기다려야 하는 crypto.subtle 은 쓸 수 없다 */
+function markOf(text: string): string {
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return `${text.length}:${(4294967296 * (2097151 & b) + (a >>> 0)).toString(36)}`;
+}
+
+/** 대기열에 적을 것: 이름을 글에 묶는다 */
+const marked = (i: NamedItem): NamedItem => ({ ...i, mark: markOf(i.content) });
+
+/** 이름이 없거나 다른 글의 이름이면(옛 판의 창이 덮었다) 글에서 이름을 지어 붙인다 */
+export function named(i: OutboxItem): NamedItem {
+  if (i.id !== undefined && (i.mark === undefined || i.mark === markOf(i.content))) return { ...i, id: i.id, after: i.after ?? [] };
+  return { ...i, id: `old:${i.queuedAt}:${markOf(i.content)}`, after: [] };
+}
 
 /** 이 대기분이 id 글이거나 그것을 이어받았는가 */
 export const carries = (i: NamedItem, id: string): boolean => i.id === id || i.after.includes(id);
@@ -58,7 +81,12 @@ const baseOf = (i: OutboxItem): string | null => i.baseContent ?? (i.baseHash ==
  * 대기열에 next 를 넣는다(id: next 의 이름). 있던 대기분이 이 창이 쓰던 글 그대로면 바꾸고, 다른 창이 넣은 글이면 합친다.
  * 합칠 수 없으면 있던 글을 새 문서(aside)로 따로 남긴다. 처음 편집을 시작한 버전(baseHash)은 유지한다
  */
-export function stack(
+export function stack(...args: Parameters<typeof place>): ReturnType<typeof place> {
+  const { item, aside } = place(...args);
+  return { item: marked(item), ...(aside ? { aside: marked(aside) } : {}) };
+}
+
+function place(
   before: OutboxItem | undefined,
   next: QueueInput,
   id: string,
@@ -90,11 +118,11 @@ export function stack(
 export function settleItem(before: OutboxItem, gone: QueuedText, accepted?: { hash: string; content: string }): NamedItem | null {
   const cur = named(before);
   if (cur.id === gone.id && cur.content === gone.content) return null;
-  if (!accepted || !carries(cur, gone.id)) return cur;
+  if (!accepted || !carries(cur, gone.id)) return marked(cur);
   const m = merge3(gone.content, cur.content, accepted.content);
-  if (!m.ok) return cur;
+  if (!m.ok) return marked(cur);
   const start = { baseHash: accepted.hash, baseContent: accepted.content };
-  return m.text === cur.content ? { ...cur, ...start } : { ...cur, ...start, content: m.text, id: `${cur.id}+`, after: follow(cur) };
+  return marked(m.text === cur.content ? { ...cur, ...start } : { ...cur, ...start, content: m.text, id: `${cur.id}+`, after: follow(cur) });
 }
 
 /** 서버가 gone 을 받았을 때 함께 받은 글들의 이름(gone 과 그것이 이어받은 것) */
