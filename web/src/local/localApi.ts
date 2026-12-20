@@ -117,6 +117,8 @@ export function createLocalApi(vault: LocalVault): VaultApi {
     uploadAttachment: async (path, file) => wrap(async () => vault.putFile(path, new Uint8Array(await file.arrayBuffer()))),
     replaceAttachment: async (path, file, baseHash) => wrap(async () => vault.replaceFile(path, new Uint8Array(await file.arrayBuffer()), baseHash)),
     lint: (folder) => wrap(() => vault.lint({ folder })),
+    unusedAttachments: (folder) => wrap(() => vault.unusedAttachments({ folder })),
+    deleteUnusedAttachments: (files) => wrap(() => vault.deleteUnusedAttachments(files)),
     sources: (path) => wrap(() => vault.sources(path)),
     properties: () => wrap(async () => vault.properties()),
     mentions: (path) => wrap(() => vault.mentions(path)),
