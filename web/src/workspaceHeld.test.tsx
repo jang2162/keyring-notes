@@ -715,6 +715,17 @@ describe("아이콘과 폴더로 쓰기(Workspace.tsx)", () => {
     expect(told()).toEqual([]);
   });
 
+  it("서버가 답하지 않아도 트리 메뉴의 아이콘 고르는 창은 바로 뜬다", async () => {
+    await start();
+    await openNote();
+    server.before = (_, path) => (path === "/api/file/state" ? new Promise(() => undefined) : undefined);
+    await openMenu();
+    await choose("Change icon");
+    await act(() => vi.dynamicImportSettled());
+    await pass(0);
+    expect(document.querySelector(".icon-picker")).not.toBeNull();
+  });
+
   it("서버가 답하지 않아도 3초 뒤에는 초안에 적는다. 기다리는 사이 친 글을 덮지 않는다", async () => {
     noAutosave();
     await start();

@@ -422,6 +422,16 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
           await menu();
           unheard(change);
           await click(item(label));
+          if (label === "Change icon") {
+            // 고르는 창은 묻지 않고 바로 뜨고, 고를 때 알린다
+            await act(() => vi.dynamicImportSettled());
+            await pass(0);
+            await click(
+              [...document.querySelectorAll<HTMLElement>(".icon-picker button[aria-label]:not([data-tip])")].find((b) =>
+                /\p{Extended_Pictographic}/u.test(b.textContent!),
+              )!,
+            );
+          }
           expect(server.changes).toEqual([]);
           expect(told()).toEqual([`Locked, so it cannot be changed: ${at}`]);
         },

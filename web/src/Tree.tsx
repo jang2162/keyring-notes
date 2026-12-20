@@ -376,7 +376,8 @@ export const Tree = forwardRef<
       { label: t("common.rename"), keys: "F2", disabled: stuck, run: () => setRenaming(n.path) },
       { label: t("tree.moveTo"), disabled: stuck, run: on((x) => actions.moveTo(x.path, "node")) },
       ...(n.note && !isWs ? [{ label: t("tree.duplicate"), disabled: parentLocked, run: on(actions.duplicate, { locked: true }) }] : []),
-      { label: t("tree.changeIcon"), disabled: ro, run: on(() => actions.pickIcon(held, menuAt())) },
+      // 지금 자리는 적을 때 본다. 기다렸다 띄우면 늦게 뜬 창이 그사이 치던 글의 포커스를 가져간다
+      { label: t("tree.changeIcon"), disabled: ro, run: () => actions.pickIcon(held, menuAt()) },
       { label: t("tree.childSort"), disabled: ro, run: () => setSortMenu({ ...menuAt(), node: n, held }) },
       ...(isWs ? [] : [folderMenuItem(!!n.folder, ro, (to) => actions.setFolder(held, to))]),
       // 상위가 잠근 동안에는 바꿀 수 없다(노트 띠에서 상위부터 푼다)
