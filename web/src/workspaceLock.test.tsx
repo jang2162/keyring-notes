@@ -105,6 +105,13 @@ function fakeServer(notes: Map<string, string>) {
         for (const f of files) notes.delete(f.path);
         return json({ deleted: files.map((f) => f.path) });
       }
+      if (pathname === "/api/move") {
+        const { from, to } = body as { from: string; to: string };
+        const content = notes.get(from)!;
+        notes.delete(from);
+        notes.set(to, content);
+        return json({ path: to, content, hash: h(content), linksUpdated: [], linkCount: 0 });
+      }
       if (pathname === "/api/file/state")
         return json({
           files: body.paths.map((path: string) => ({
@@ -139,6 +146,8 @@ beforeEach(async () => {
   proto.getClientRects = () => [];
   server = fakeServer(new Map([[NOTE, "본문\n"]]));
   for (const store of Object.values(db.stores)) store.clear();
+  // 앞 시험의 탭이 되살아나지 않게
+  localStorage.clear();
   vi.stubGlobal(
     "EventSource",
     class {
@@ -186,6 +195,12 @@ const start = async () => {
   await act(async () => root.render(<Workspace onLogout={() => undefined} />));
   await pass(300);
 };
+/** 주소로 NOTE 를 열지 않고 시작한다 */
+const startClosed = async () => {
+  location.hash = "";
+  await start();
+  expect(box.querySelector(".cm-editor")).toBeNull();
+};
 const openNote = async (name = "a") => {
   await act(async () => box.querySelector<HTMLElement>(`.tree [data-key="W/${name}"]`)!.click());
   await pass(500);
@@ -218,6 +233,33 @@ describe("잠금과 저장(Workspace.tsx)", () => {
     expect(server.writes.length).toBeGreaterThan(1);
     expect(db.stores.outbox.size).toBe(0);
     expect(server.notes.get(NOTE)).toContain("대기");
+  });
+
+  it("잠긴 노드 안의 쓰던 글은 사본을 잠근 노드 옆에 둔다", async () => {
+    server.notes.set("W/a/하위.md", "하위\n");
+    location.hash = `#/${encodeURIComponent("W/a/하위.md")}`;
+    await start();
+    await type("쓰던 글");
+    await lockElsewhere(true);
+    await act(async () => [...box.querySelectorAll("button")].find((b) => b.textContent === "Save my changes as a copy")!.click());
+    await pass(1000);
+    const copies = [...server.notes].filter(([p]) => p.includes("conflict copy"));
+    expect(copies).toEqual([[expect.stringMatching(/^W\/하위 \(conflict copy [\d-]+\)\.md$/), "하위\n쓰던 글"]]);
+  });
+
+  it("보내지 못한 글의 사본은 쓴 때를 이름에 적는다. 다시 보내도 같은 이름이다", async () => {
+    db.stores.outbox.set(NOTE, {
+      id: "q1",
+      after: [],
+      path: NOTE,
+      content: "내 글\n",
+      baseHash: h("옛글\n"),
+      baseContent: "옛글\n",
+      queuedAt: "2026-01-02T03:04:00Z",
+    });
+    await start();
+    await pass(3000);
+    expect([...server.notes.keys()]).toContain("W/a (offline conflict copy 20260102-0304).md");
   });
 
   it("늦게 온 옛 트리는 풀린 노트를 다시 잠긴 것으로 보이지 않는다", async () => {
@@ -375,7 +417,7 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
       it.each(["New child note", "Change icon", "Move to another note", "Delete", "Use as folder"])(
         `${opened ? "열린" : "닫힌"} 노트, ${how}: 트리 메뉴의 「%s」 는 아무것도 바꾸지 않고 잠겼다고 알린다`,
         async (label) => {
-          await start();
+          await (opened ? start() : startClosed());
           if (opened) await openNote();
           await menu();
           unheard(change);
@@ -441,7 +483,7 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
   ])("%s 의 「잠그기」·「풀기」", (_, show, opened) => {
     const begin = async (on: boolean) => {
       if (on) server.notes.set(NOTE, setLocked("본문\n", true));
-      await start();
+      await (opened ? start() : startClosed());
       if (opened) await openNote();
       await show();
       return item(on ? "Unlock" : "Lock");
@@ -472,7 +514,7 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
       it.each([false, true])(`틀이 같은 다른 노트와 맞바뀌면 어느 것도 바꾸지 않고 알린다(풀기: %s, 알림을 들음: ${heard})`, async (on) => {
         const [mine, other] = [setLocked(meeting("민수"), on), setLocked(meeting("영희"), on)];
         server.notes.set(NOTE, mine).set("W/b.md", other);
-        await start();
+        await (opened ? start() : startClosed());
         if (opened) await openNote();
         await show();
         const at = item(on ? "Unlock" : "Lock");
@@ -528,13 +570,25 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
     });
 
     it("메뉴를 열기 전에 지워진 것을 이 창이 몰랐어도 만들지 않는다", async () => {
-      await start();
+      await (opened ? start() : startClosed());
       if (opened) await openNote();
       unheard((n) => void n.delete(NOTE));
       await show();
       await click(item("Lock"));
       expect([server.notes.has(NOTE), server.changes]).toEqual([false, []]);
     });
+  });
+
+  it("메뉴를 띄운 채 지워진 것을 들었어도 만들지 않는다", async () => {
+    await startClosed();
+    unheard((n) => void n.delete(NOTE));
+    await menu();
+    const at = item("Lock");
+    await act(async () => announce("change", { revs: ["r"], paths: [NOTE] }));
+    await pass(1000);
+    expect(row("W/a")).toBeNull();
+    await click(at);
+    expect([server.notes.has(NOTE), server.changes]).toEqual([false, []]);
   });
 
   it("노트 없는 폴더를 잠그면 노트를 만든다", async () => {
@@ -568,6 +622,18 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
       expect(told()).toEqual([]);
     });
 
+    it("저장하지 못하면 잠그지 않고 알린다", async () => {
+      await start();
+      await openNote();
+      await type("친 글");
+      server.notes.set(NOTE, "다른 곳에서 고친 글\n");
+      await menu();
+      await click(item("Lock"));
+      await pass(3000);
+      expect(server.notes.get(NOTE)).toBe("다른 곳에서 고친 글\n");
+      expect(told()).toContain('"a" has unsaved changes. Save it first.');
+    });
+
     it("기다리는 사이 다른 노트가 그 자리에 오면 잠그지 않고 알린다", async () => {
       await lockWhileSaving(() => {
         server.notes.set("W/b.md", "본문\n친 글").set(NOTE, "다른 노트\n");
@@ -596,5 +662,39 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
       expect(told()).not.toContain(CHANGED);
       expect(server.notes.get(NOTE)).toBe("위 고침\n\n가운데\n\n아래\n쓰던 글");
     }
+  });
+
+  it("하위가 잠긴 노트는 이름을 바꾸거나 옮기거나 지울 수 없다", async () => {
+    server.notes.set("W/a/하위.md", setLocked("하위\n", true));
+    await start();
+    await menu();
+    const off = (label: string) => (item(label) as HTMLButtonElement).disabled;
+    expect(["Rename", "Move to another note", "Delete", "New child note", "Change icon"].map(off)).toEqual([true, true, true, false, false]);
+  });
+
+  it("트리의 「+」 는 그사이 잠긴 노트 아래에 만들지 않고 알린다", async () => {
+    await start();
+    unheard(lock(NOTE));
+    await click(row("W/a").querySelector<HTMLElement>(".tree-add")!);
+    expect(server.changes).toEqual([]);
+    expect(told()).toEqual([`Locked, so it cannot be changed: ${NOTE}`]);
+  });
+
+  it("이름 바꾸기의 「되돌리기」 는 그사이 잠긴 노트를 옮기지 않고 알린다", async () => {
+    await start();
+    await menu();
+    await click(item("Rename"));
+    const input = box.querySelector<HTMLInputElement>(".tree-rename input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "새이름");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => void input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    await pass(1000);
+    expect(server.changes).toEqual([`POST /api/move ${NOTE}`]);
+    unheard(lock("W/새이름.md"));
+    await click([...document.querySelectorAll<HTMLElement>(".toast button")].find((b) => b.textContent === "Undo")!);
+    expect(server.changes).toEqual([`POST /api/move ${NOTE}`]);
+    expect(told()).toContain("Locked, so it cannot be changed: W/새이름.md");
   });
 });

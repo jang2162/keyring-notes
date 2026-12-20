@@ -1,4 +1,4 @@
-import { LocalVault, MemoryStore, sha256Hex } from "@keyring-notes/core";
+import { LocalVault, MemoryStore, setLocked, sha256Hex } from "@keyring-notes/core";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../api";
 import { createLocalApi } from "./localApi";
@@ -31,5 +31,17 @@ describe("로컬 볼트 노드 삭제", () => {
     expect(states.map((s) => s.hash)).toEqual([(await api.read("N.md")).hash, await sha256Hex(new Uint8Array([1, 2, 3])), null, null]);
     const files = states.slice(0, 2).map((s) => ({ path: s.path, hash: s.hash! }));
     expect((await api.deleteNode("N", files)).deleted.sort()).toEqual(["N.md", "N/그림.png"]);
+  });
+
+  it("노트와 첨부를 잠근 노트를 함께 준다", async () => {
+    const store = new MemoryStore();
+    store.touch("N.md", setLocked("노드", true));
+    store.touch("M.md", "안 잠긴 노트");
+    const vault = new LocalVault(store, { author: "A" });
+    await store.write("N/그림.png", new Uint8Array([1]));
+    await vault.open();
+    const states = await createLocalApi(vault).fileStates(["N.md", "N/그림.png", "N/없음.md", "M.md"]);
+    expect(states.map((s) => s.locked)).toEqual(["N.md", "N.md", "N.md", undefined]);
+    expect(states[1].hash).toBe(await sha256Hex(new Uint8Array([1])));
   });
 });

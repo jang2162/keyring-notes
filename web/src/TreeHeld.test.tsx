@@ -63,6 +63,12 @@ describe("트리에서 띄운 것은 그사이 옮겨진 노드를 따라간다"
   };
   const menu = () => act(() => void row("W/a").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
 
+  const drag = (type: string, at: HTMLElement) => {
+    const e = new MouseEvent(type, { bubbles: true, cancelable: true });
+    Object.assign(e, { dataTransfer: { setData: () => undefined, effectAllowed: "", dropEffect: "" } });
+    act(() => void at.dispatchEvent(e));
+  };
+
   beforeEach(() => {
     setLanguage("ko");
     vi.clearAllMocks();
@@ -129,12 +135,27 @@ describe("트리에서 띄운 것은 그사이 옮겨진 노드를 따라간다"
     expect(acts.rename).toHaveBeenCalledExactlyOnceWith("W/b", "node", "새 이름");
   });
 
+  it("이름을 치거나 끄는 동안 없어졌거나 다른 노트가 됐으면 하지 않는다", async () => {
+    menu();
+    await pick("이름 바꾸기");
+    const input = el.querySelector<HTMLInputElement>(".tree-rename input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "새 이름");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    to = null;
+    await act(async () => void input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(acts.rename).not.toHaveBeenCalled();
+
+    to = "W/a";
+    drag("dragstart", row("W/a"));
+    to = null;
+    drag("drop", row("W/c"));
+    await act(async () => undefined);
+    expect(acts.move).not.toHaveBeenCalled();
+  });
+
   it("끌어 놓기", async () => {
-    const drag = (type: string, at: HTMLElement) => {
-      const e = new MouseEvent(type, { bubbles: true, cancelable: true });
-      Object.assign(e, { dataTransfer: { setData: () => undefined, effectAllowed: "", dropEffect: "" } });
-      act(() => void at.dispatchEvent(e));
-    };
     drag("dragstart", row("W/a"));
     to = "W/b";
     drag("drop", row("W/c"));
