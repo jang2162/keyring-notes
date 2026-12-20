@@ -89,7 +89,16 @@ describe("GET /llms.txt", () => {
     const named = new Set([...body.matchAll(/`([a-z]+(?:_[a-z]+)*)`/g)].map((m) => m[1]!));
     expect(tools.filter((t) => !named.has(t))).toEqual([]);
     // 밑줄이 든 이름 중 도구가 아닌 것: 인자와 그 값·응답 키·오류 코드
-    const others = ["base_hash", "current_hash", "insert_before", "insert_after", "market_owner_only", "issue_agent_only", "lock_person_only"];
+    const others = [
+      "base_hash",
+      "current_hash",
+      "insert_before",
+      "insert_after",
+      "market_owner_only",
+      "issue_agent_only",
+      "lock_person_only",
+      "events_owner_only",
+    ];
     expect([...named].filter((n) => n.includes("_") && !tools.includes(n) && !others.includes(n))).toEqual([]);
   });
 

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { serverText } from "./lang.js";
 import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
-import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir } from "node:fs/promises";
 import path from "node:path";
 import {
   applyDocEdits,
@@ -31,8 +31,10 @@ import {
   type ZipSource,
 } from "@keyring-notes/core";
 import { foldPath } from "./access.js";
+import type { VaultChange } from "./events.js";
 import { GitHistory, moveTrailer, SYSTEM_AUTHOR, type Author, type CommitInfo } from "./git.js";
 import { isHiddenSegment, isMarkdown, normalizeVaultPath, PathError, resolveInVault } from "./paths.js";
+import { clearTmp, replaceFile } from "./replaceFile.js";
 
 export interface TreeNode {
   name: string;
@@ -188,6 +190,7 @@ export class Vault {
   private queue: Promise<unknown> = Promise.resolve();
   private realRoot = "";
   private listeners: ((paths: string[]) => Promise<void> | void)[] = [];
+  private watchers: ((change: VaultChange) => void)[] = [];
   /**
    * 커밋 직전에 부른다(첨부를 S3에 올리고 이력에서 빼는 등). 바뀐 경로(볼트 전체면 undefined)를 받아
    * 실제로 git에 넣을 경로를 돌려준다.
@@ -298,6 +301,7 @@ export class Vault {
   async init(): Promise<void> {
     await mkdir(this.root, { recursive: true });
     this.realRoot = await realpath(this.root);
+    await clearTmp(this.root);
     await this.git.init();
     await this.exclusive(() => this.commitChanges(this.text().commit.outside, SYSTEM_AUTHOR));
   }
@@ -332,7 +336,23 @@ export class Vault {
   absorbOutsideChanges(): Promise<string | null> {
     // 백업 직전에도 부른다: 백업에 들어간 커밋은 이후 자동 저장이 고쳐 쓰지 않게 묶음을 끊는다
     this.amendable = null;
-    return this.exclusive(() => this.commitChanges(this.text().commit.outside, SYSTEM_AUTHOR));
+    return this.exclusive(async () => {
+      const rev = await this.commitChanges(this.text().commit.outside, SYSTEM_AUTHOR);
+      if (rev && this.watchers.length > 0) this.announce({ rev, paths: await this.git.pathsOf(rev).catch(() => null) });
+      return rev;
+    });
+  }
+
+  /**
+   * 볼트가 바뀐 것을 열린 화면에 알릴 때 듣는다(events.ts). onChange 의 일(인덱스·위키)이 끝난 뒤에 부른다.
+   * 서버 밖 변경도 서버가 커밋하는 때에 알린다 — onChange 는 이 서버의 쓰기만 듣는다
+   */
+  onAnnounce(fn: (change: VaultChange) => void): void {
+    this.watchers.push(fn);
+  }
+
+  announce(change: VaultChange): void {
+    for (const fn of this.watchers) fn(change);
   }
 
   /** 그 경로들의 지금 디스크 내용만 커밋한다. 서버 밖에서 넣은 파일은 이력에 없어 그대로 지우면 되살릴 수 없고 커밋도 실패한다 */
@@ -895,13 +915,13 @@ export class Vault {
           written.push([rel, s]);
           if (s.bytes) {
             await mkdir(path.dirname(s.abs), { recursive: true });
-            await writeFile(s.abs, s.bytes);
+            await replaceFile(this.root, s.abs, s.bytes);
           } else if (s.hash === null) {
             await rm(s.abs, { force: true });
             await this.pruneEmptyDirs(path.dirname(s.abs));
           } else {
             await mkdir(path.dirname(s.abs), { recursive: true });
-            await writeFile(s.abs, s.content ?? "", "utf8");
+            await replaceFile(this.root, s.abs, s.content ?? "");
           }
         }
         // 제목은 연산만으로 정한다(볼트 언어). 링크 갱신은 본문에. 숨김 경로 가리기는 메시지가 아니라
@@ -923,6 +943,7 @@ export class Vault {
             console.error(serverText("server.log.change_listener_failed"), err);
           }
         }
+        this.announce({ rev, paths: changed.map(([rel]) => rel) });
         return { rev, files, linksUpdated, linkCount, linksLeft };
       } catch (e) {
         for (const [, s] of written.reverse()) {
@@ -930,7 +951,7 @@ export class Vault {
             if (s.original === null) await rm(s.abs, { force: true });
             else {
               await mkdir(path.dirname(s.abs), { recursive: true });
-              await writeFile(s.abs, s.original);
+              await replaceFile(this.root, s.abs, s.original);
             }
           } catch (restoreErr) {
             console.error(serverText("server.log.batch_restore_failed"), restoreErr);
@@ -979,6 +1000,21 @@ export class Vault {
       }
       dir = path.dirname(dir);
     }
+  }
+
+  /** 지금 없는 문서가 옮겨 간 자리. 옮긴 것이 아니거나(지움) 그 자리에도 없으면 null */
+  async movedTo(input: string): Promise<string | null> {
+    const { rel, spelled } = await this.locate(input);
+    const to = spelled ? await this.git.movedTo(rel) : null;
+    if (to === null) return null;
+    const dest = await this.locate(to);
+    return dest.spelled && (await this.readBuffer(dest.abs)) !== null ? to : null;
+  }
+
+  /** 그 자리의 노트가 hash 를 읽은 뒤에 다른 노트로 바뀌었는가(GitHistory.replacedSince) */
+  async replacedSince(input: string, hash: string): Promise<boolean> {
+    const { rel, spelled } = await this.locate(input);
+    return spelled && this.git.replacedSince(rel, (data) => hashContent(data) === hash);
   }
 
   async history(input: string): Promise<CommitInfo[]> {

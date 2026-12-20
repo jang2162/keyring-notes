@@ -4,12 +4,13 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { codeFolding, foldCode, foldedRanges, foldGutter, foldNodeProp, syntaxHighlighting, syntaxTree, unfoldCode, unfoldEffect } from "@codemirror/language";
 import { classHighlighter } from "@lezer/highlight";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorSelection, EditorState, type ChangeSet, type StateEffect } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState, type ChangeSet, type StateEffect, type TransactionSpec } from "@codemirror/state";
 import { drawSelection, EditorView, highlightActiveLine, keymap, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { useEffect, useRef, type MutableRefObject } from "react";
 import { headingSizes, headingStyle, insertLink, wikilinkSource, wrapSelection } from "./editorCommands";
 import { findLanguage } from "./codeLanguages";
-import { activeCell } from "./cellEditor";
+import { activeCell, isComposing } from "./cellEditor";
+import { movedAnchor, syncSpec, type Moved } from "./contentSync";
 import { findBar, findKeymap } from "./findBar";
 import { bidiLinks } from "./bidiLinks";
 import { bodyStart, codeFont, frontmatterFold, livePreview } from "./livePreview";
@@ -23,6 +24,7 @@ import { foldAllParsed, foldedLineNumbers, foldLevel, foldMemory, parseView } fr
 import { CODE_FOLD_MIN_LINES, onFoldsChange } from "./folds";
 import { t } from "./i18n";
 import { lineNumberGutter } from "./lineSelect";
+import { notePathChanged } from "./notePath";
 import { diffChange, mirrorSpec, outgoingChanges } from "./mirror";
 import {
   endWidgetEdit,
@@ -35,7 +37,7 @@ import {
   widgetGoneNow,
   type WidgetDraftChange,
 } from "./widgets/blockEdit";
-import { editorSide, restPosition, restsInView, type AnchorSide } from "./scrollAnchor";
+import { editorSide, restPosition, restsInView, type AnchorSide, type ScrollAnchor } from "./scrollAnchor";
 import { previewTaskToggle, previewWidgetWrite } from "./previewSource";
 import { toast } from "./toast";
 
@@ -73,6 +75,10 @@ export interface EditorHandle {
   setContent(next: string): void;
   /** 같은 문서를 연 다른 칸의 변경을 받는다. 이 칸의 실행 취소 기록에는 남기지 않는다. 길이가 어긋나면 fallback 내용으로 맞춘다 */
   applyChanges(changes: ChangeSet, fallback: string): void;
+  /** 다른 곳에서 바뀐 내용으로 바뀐 줄만 갈아 끼운다(contentSync.ts). 커서·실행 취소 기록·보던 자리를 지킨다 */
+  syncContent(content: string): void;
+  /** 밖에서 내용을 바꾸면 안 되는 중인가: 한글 조합(본문·표 칸), 아직 글로 쓰지 않은 위젯 초안 */
+  busy(): boolean;
   focus(): void;
   /** 본문 바깥을 눌렀을 때: 본문 위쪽이면 아무것도 안 하고 false. 본문 아래면 끝에, 옆이면 그 줄에 커서를 두고 포커스 */
   focusAt(x: number, y: number): boolean;
@@ -134,6 +140,8 @@ interface Props {
   onChange: (value: string, docKey: string) => void;
   /** 이 칸에서 생긴 변경(다른 칸에서 받은 것은 빼고). 같은 문서를 연 다른 칸에 전달한다 */
   onChanges?: (changes: ChangeSet, docKey: string) => void;
+  /** 밖에서 온 변경을 넣는 동안 보던 자리를 지킨다. sync 는 변경을 넣고, 자리를 옮기는 법을 돌려준다(useReadPosition.ts 의 keepWhile) */
+  keepPlace?: (sync: () => Moved) => void;
   onSave: () => void;
   /** 위키링크 자동완성 후보. 호출 시점의 최신 목록을 돌려준다. */
   linkCandidates: () => LinkCandidate[];
@@ -198,6 +206,7 @@ export function Editor({
   initial,
   onChange,
   onChanges,
+  keepPlace,
   onSave,
   linkCandidates,
   handle,
@@ -219,6 +228,7 @@ export function Editor({
   const viewRef = useRef<EditorView | null>(null);
   const liveSlot = useRef(new Compartment());
   const linesSlot = useRef(new Compartment());
+  const readOnlySlot = useRef(new Compartment());
   const foldSlot = useRef(new Compartment());
   const foldRef = useRef(foldFrontmatter);
   foldRef.current = foldFrontmatter;
@@ -237,10 +247,13 @@ export function Editor({
   foldKeyRef.current = foldKey;
   const autoFocusRef = useRef(autoFocus);
   autoFocusRef.current = autoFocus;
+  const callbacks = useRef({ onChange, onChanges, keepPlace, onSave, linkCandidates, onFiles, onCursor, onBlur, onShowProps });
   const docKeyRef = useRef(docKey);
+  /** 앞 문서의 콜백. 새 문서로 그린 뒤 앞 문서의 뷰를 치우기 전에 친 글을 앞 문서로 보낸다 */
+  const before = useRef(callbacks.current);
+  if (docKeyRef.current !== docKey) before.current = callbacks.current;
   docKeyRef.current = docKey;
-  const callbacks = useRef({ onChange, onChanges, onSave, linkCandidates, onFiles, onCursor, onBlur, onShowProps });
-  callbacks.current = { onChange, onChanges, onSave, linkCandidates, onFiles, onCursor, onBlur, onShowProps };
+  callbacks.current = { onChange, onChanges, keepPlace, onSave, linkCandidates, onFiles, onCursor, onBlur, onShowProps };
   const showProps = () => callbacks.current.onShowProps?.();
   /** 표 편집기의 칸 편집기가 본문과 같은 자동완성·첨부 올리기를 쓴다(늘 최신 콜백으로) */
   const tableOpts: TableOptions = {
@@ -326,14 +339,14 @@ export function Editor({
           // liveSlot 밖: Live Preview 를 끈 칸·미리보기만 보는 칸에서도 미리보기 위젯이 이 필드로 수정 중 초안을 둔다
           widgetEditField,
           widgetGoneNotice,
-          EditorState.readOnly.of(readOnly),
+          readOnlySlot.current.of(EditorState.readOnly.of(readOnly)),
           keymap.of([
             { key: "Mod-s", preventDefault: true, run: () => (callbacks.current.onSave(), true) },
-            { key: "Mod-b", preventDefault: true, run: (v) => !readOnly && wrapSelection(v, "**") },
-            { key: "Mod-i", preventDefault: true, run: (v) => !readOnly && wrapSelection(v, "*") },
-            { key: "Mod-k", preventDefault: true, run: (v) => !readOnly && insertLink(v) },
-            { key: "Mod-Shift-h", preventDefault: true, run: (v) => !readOnly && wrapSelection(v, "==") },
-            { key: "Mod-Enter", preventDefault: true, run: (v) => !readOnly && toggleTaskLine(v) },
+            { key: "Mod-b", preventDefault: true, run: (v) => !v.state.readOnly && wrapSelection(v, "**") },
+            { key: "Mod-i", preventDefault: true, run: (v) => !v.state.readOnly && wrapSelection(v, "*") },
+            { key: "Mod-k", preventDefault: true, run: (v) => !v.state.readOnly && insertLink(v) },
+            { key: "Mod-Shift-h", preventDefault: true, run: (v) => !v.state.readOnly && wrapSelection(v, "==") },
+            { key: "Mod-Enter", preventDefault: true, run: (v) => !v.state.readOnly && toggleTaskLine(v) },
             ...completionKeymap,
             indentWithTab,
             ...defaultKeymap,
@@ -345,14 +358,14 @@ export function Editor({
           EditorView.domEventHandlers({
             paste(e, view) {
               const files = [...(e.clipboardData?.files ?? [])];
-              if (!files.length || !callbacks.current.onFiles || readOnly) return false;
+              if (!files.length || !callbacks.current.onFiles || view.state.readOnly) return false;
               e.preventDefault();
               void insertFiles(view, files, view.state.selection.main.from, view.state.selection.main.to);
               return true;
             },
             drop(e, view) {
               const files = [...(e.dataTransfer?.files ?? [])];
-              if (!files.length || !callbacks.current.onFiles || readOnly) return false;
+              if (!files.length || !callbacks.current.onFiles || view.state.readOnly) return false;
               e.preventDefault();
               const at = view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.selection.main.head;
               void insertFiles(view, files, at, at);
@@ -360,12 +373,13 @@ export function Editor({
             },
           }),
           EditorView.updateListener.of((u) => {
-            // 이 칸에서 친 변경만, 이 뷰가 아직 지금 문서의 것일 때만 내보낸다(판정은 mirror.ts outgoingChanges)
+            // 이 칸에서 친 변경만 내보낸다(판정은 mirror.ts outgoingChanges)
             const own = outgoingChanges(u.transactions, createdKey, docKeyRef.current);
             if (own.length) {
               // 초안을 먼저 고친다: 다른 칸이 변경을 못 맞추면 이 최신 초안으로 맞춘다
-              callbacks.current.onChange(u.state.doc.toString(), createdKey);
-              for (const changes of own) callbacks.current.onChanges?.(changes, createdKey);
+              const to = createdKey === docKeyRef.current ? callbacks.current : before.current;
+              to.onChange(u.state.doc.toString(), createdKey);
+              for (const changes of own) to.onChanges?.(changes, createdKey);
             }
             // 접은 것을 이 기기에 기억한다(내용이 바뀌어 줄이 밀리면 새 줄로)
             folds.update(u);
@@ -387,11 +401,23 @@ export function Editor({
         ],
       }),
     });
+    /** 밖에서 온 변경 */
+    const receive = (spec: TransactionSpec | null) => {
+      if (!spec) return;
+      const sync = () => {
+        const before = view.state.doc;
+        const tr = view.state.update(spec);
+        view.dispatch(tr);
+        return { to: (a: ScrollAnchor) => movedAnchor(a, before, tr.newDoc, tr.changes), text: tr.newDoc };
+      };
+      if (callbacks.current.keepPlace) callbacks.current.keepPlace(sync);
+      else sync();
+    };
     if (handle) {
       handle.current = {
         docKey: createdKey,
         insertWidget(text) {
-          if (readOnly) return;
+          if (view.state.readOnly) return;
           const r = view.state.selection.main;
           // 커서가 맨 앞(막 연 문서)이면 프런트매터 뒤에 넣는다 — insertText 와 같다
           const body = r.empty && r.head === 0 ? bodyStart(view.state) : null;
@@ -437,13 +463,13 @@ export function Editor({
             : null;
         },
         toggleTask(lineNo, done, drawn) {
-          const spec = readOnly ? null : previewTaskToggle(view.state, lineNo, done, drawn);
+          const spec = view.state.readOnly ? null : previewTaskToggle(view.state, lineNo, done, drawn);
           if (!spec) return false;
           view.dispatch(spec);
           return true;
         },
         insertText(text, opts) {
-          if (readOnly) return;
+          if (view.state.readOnly) return;
           // 표 칸을 고치는 중이면: 한 줄 글은 그 칸의 커서 자리에(ownLine 없이 — 표 칸 안 ![[이미지]] 도 GFM 에서 성립한다),
           // 여러 줄 글은 칸 편집기를 닫고 표 뒤에 빈 줄을 두고 넣는다(빈 줄 없이 붙이면 GFM 이 그 줄을 표의 행으로 읽는다)
           const cell = activeCell(view);
@@ -476,13 +502,18 @@ export function Editor({
           view.focus();
         },
         setContent(next) {
-          if (readOnly) return;
+          if (view.state.readOnly) return;
           const changes = diffChange(view.state.doc.toString(), next);
           if (changes) view.dispatch({ changes });
         },
         applyChanges(changes, fallback) {
-          const spec = mirrorSpec(view.state, changes, fallback);
-          if (spec) view.dispatch(spec);
+          receive(mirrorSpec(view.state, changes, fallback));
+        },
+        syncContent(content) {
+          receive(syncSpec(view.state, content));
+        },
+        busy() {
+          return isComposing(view) || !!activeCell(view)?.composing() || !!view.state.field(widgetEditField, false);
         },
         focus() {
           view.focus();
@@ -567,7 +598,25 @@ export function Editor({
     };
     // initial은 docKey가 바뀔 때만 반영한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docKey, readOnly]);
+  }, [docKey]);
+
+  // 다른 곳에서 잠그고 푸는 것은 쓰는 도중에 온다. 에디터를 다시 만들면 커서와 실행 취소 기록이 사라진다
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const apply = () => {
+      const view = viewRef.current;
+      if (!view || view.state.readOnly === readOnly) return;
+      // 조합 중인 글자와 아직 글로 쓰지 않은 위젯 초안은 초안에 들어간 뒤에 막는다
+      if (readOnly && handle?.current?.busy()) return void (timer = setTimeout(apply, 100));
+      const effects: StateEffect<unknown>[] = [readOnlySlot.current.reconfigure(EditorState.readOnly.of(readOnly))];
+      // 표의 손잡이와 위젯은 그릴 때 읽기 전용인지 본다
+      if (liveRef.current) effects.push(liveSlot.current.reconfigure(livePreview(getCtx, tableOpts)));
+      view.dispatch({ effects });
+    };
+    apply();
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readOnly, docKey]);
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: linesSlot.current.reconfigure(showLines ? lineNumberGutter() : []) });
@@ -580,6 +629,12 @@ export function Editor({
   useEffect(() => {
     viewRef.current?.dispatch({ effects: foldSlot.current.reconfigure(foldFrontmatter ? frontmatterFold(showProps) : []) });
   }, [foldFrontmatter]);
+
+  // 옮겨진 노트: 에디터는 그대로 두고 자리를 기준으로 푸는 것(상대 링크·그림)만 다시 그린다
+  const notePath = renderContext?.()?.docPath;
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: notePathChanged.of(null) });
+  }, [notePath]);
 
   // 편집 중 렌더링 켜고 끄기(에디터를 다시 만들지 않는다)
   useEffect(() => {

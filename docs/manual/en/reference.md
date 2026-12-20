@@ -217,6 +217,8 @@ The result has the new `hash` and `changed`, the line ranges that changed (`[{st
 | GET | `/api/review` · `/api/review/:id` | `?status=pending` | Proposal list / details with diff (owner) |
 | POST | `/api/review/:id/approve` · `/api/review/:id/reject` | `{reason?}` | Approve / reject (owner). Approval checks the agent's current permission again |
 | GET | `/api/sync/manifest` | | File list for sync, `{files: [{path, hash, size}]}`. Owner and devices. Leaves out the server-generated wiki index and log |
+| GET | `/api/events` | | Change feed as Server-Sent Events. `hello` (`{rev}`, the current commit) when connected, `change` (`{revs, paths, all?}`) after commits, `ping` every 25 seconds. With `all: true` the paths are left out, because there were too many or they are not known. Changes that follow each other are sent together. A session can hold four connections. When a fifth opens, the oldest receives `full` and is closed, and it should not reconnect by itself. The connection also closes when the session ends, the password changes or the device is removed. Owner and devices. Agents get 403 `events_owner_only` |
+| POST | `/api/file/state` | `{paths}` (up to 500) | The current hash of each note → `{files: [{path, hash, movedTo?}]}`. `hash: null` means the note is gone. `movedTo` is its new path if it was moved through Keyring Notes. Owner and devices |
 | GET | `/api/plugins` · `/plugins/<name>.js` | | Widget plugin list / module (owner login) |
 | GET | `/api/market/index?repo=` | | A marketplace repository's `index.json`, downloaded and checked by the server → `{repo, index, ignored, error?}`. Cached for 5 minutes, failures for 30 seconds. With `&fresh=1` the server skips that cache, but downloads each repository at most once per 10 seconds. Owner and devices |
 | POST | `/api/market/ensure` | `{id, entry: {version, repo, sha256}, sizes?}` | Make the server download one package version into its cache and check every file's sha256 → `{ok: true}`. It does not change the lock. Owner and devices |
@@ -450,6 +452,7 @@ The search index and the wiki index and log are not included, because the server
 | `vault/keyring-settings.md` | Settings shared by all devices (see [Shared settings file](#shared-settings-file)) |
 | `vault/.history/` | The Git repository (`--git-dir`). The work tree is the vault itself, so no `.git` shows up in other editors |
 | `vault/.keyring/index.db` | SQLite index: body full-text search (FTS5 trigram), tags, links, tasks, frontmatter. Not tracked by Git |
+| `vault/.keyring/tmp/` | New note text while it is being written. The server then swaps it in, so a reader never gets a half-written note. Cleared at startup. Not tracked by Git. Because the file is replaced, its hard links, Finder tags, ACLs, and creation date are not kept |
 | `vault/.keyring-app/` | Desktop and mobile app metadata: change journal (`journal.jsonl`), content snapshots (`objects/`) and sync baseline (`sync.json`) |
 | `config/keyring.json` | File mode 0600. Passwords as scrypt hashes, tokens as sha256 hashes, passkeys as public keys only |
 | `packages/@<scope>/<name>/<version>/` | Downloaded marketplace packages, checked against the lock's sha256 (`KEYRING_PACKAGES_DIR`). A cache: delete it and the server downloads the locked packages again |

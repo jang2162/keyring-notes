@@ -62,6 +62,7 @@ Each token has a per-path permission table: \`hidden\` < \`read\` < \`append\` <
 - A wiki topic's \`SCHEMA.md\` and the vault's \`keyring-settings.md\` are read-only for agents.
 - Call \`whoami\` (MCP) or \`GET /api/whoami\` first to see your table.
 - Marketplace endpoints (\`/api/market/*\`) are owner only: agent tokens get 403 \`market_owner_only\`. Packages are installed by editing the lock in \`keyring-settings.md\`, which agents cannot write. \`GET /api/market/index?repo=\` is cached for 5 minutes; \`&fresh=1\` skips that cache, at most once per 10 seconds per repository.
+- The change feed (\`GET /api/events\`, Server-Sent Events) and \`POST /api/file/state\` keep the owner's open screens current. They are owner only: agent tokens get 403 \`events_owner_only\`. Agents are notified through webhooks, which the owner sets up.
 
 ## Main tasks
 

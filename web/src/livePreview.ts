@@ -340,7 +340,13 @@ const plugin = ViewPlugin.fromClass(
       Object.assign(this, build(view));
     }
     update(u: ViewUpdate) {
-      if (u.docChanged || u.viewportChanged || u.selectionSet || syntaxTree(u.state) !== syntaxTree(u.startState)) {
+      if (
+        u.docChanged ||
+        u.viewportChanged ||
+        u.selectionSet ||
+        u.startState.readOnly !== u.state.readOnly ||
+        syntaxTree(u.state) !== syntaxTree(u.startState)
+      ) {
         Object.assign(this, build(u.view));
       }
     }

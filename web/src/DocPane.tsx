@@ -129,6 +129,8 @@ export interface PaneContext {
   /** 이 노드를 옮기거나 지울 수 없는가(잠겼거나 아래에 잠긴 노트가 있다) */
   lockFixed: (node: string) => boolean;
   setNodeLock: (node: string, on: boolean) => Promise<void>;
+  /** 저장 안 한 글을 버리고 서버의 글로 바꾼다(확인받은 뒤에만) */
+  takeServer: (path: string) => Promise<void>;
   rollback: (pane: string) => Promise<void>;
   setMode: (pane: string, m: ViewMode) => void;
   setCursor: (pane: string, c: { line: number; col: number }) => void;
@@ -422,7 +424,17 @@ export function PreviewBody({
         // 이력 보기·생성 문서·잠긴 노트·편집기가 없는 칸에서는 쓰지 않는다(docs/guides/widgets.md 「상태가 바뀌는 길」)
         const ro = !!revision || readOnly || !handle.current;
         return createPortal(
-          <PreviewKeyringWidget el={el} body={w.body} line={w.line} readOnly={ro} history={!!revision} owner={doc.path} handle={handle} onWrote={onWrote} />,
+          <PreviewKeyringWidget
+            el={el}
+            body={w.body}
+            line={w.line}
+            readOnly={ro}
+            history={!!revision}
+            owner={doc.path}
+            note={doc.id}
+            handle={handle}
+            onWrote={onWrote}
+          />,
           el,
           `${i}:${w.line}:${w.body}`,
         );
@@ -458,7 +470,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
   const docDaily: DailyNote | null = dailyOfPath(doc.path, ctx.daily);
   const { propCount, icon: docIcon } = useMemo(() => docMeta(doc.draft), [doc.draft]);
   const lockNote = ctx.lockOf(doc.path);
-  // 위젯을 고치던 중에 잠기면 그 고침이 초안에 들어간 뒤에 읽기 전용으로 바꾼다 — 편집기를 다시 만들면 고치던 값이 사라진다
+  // 위젯을 고치던 중에 잠기면 그 고침이 초안에 들어간 뒤에 읽기 전용으로 그린다. 편집기는 스스로 기다린다(Editor.tsx)
   const readOnly = doc.generated || (lockNote !== null && !handle.current?.widgetEdit());
   const shownMode = shownModeOf(mode, { revision: !!revision, narrow: ctx.narrow });
 
@@ -514,7 +526,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
     drawn: drawnRef,
   });
   const goToLine = (line: number, text?: string) => {
-    reading.release();
+    reading.leaveFor(line);
     handle.current?.gotoLine(line, text);
     if (shownMode !== "edit" && !revision) reading.showPreviewLine(line);
   };
@@ -527,7 +539,10 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
     const { mode: m, revision: rev } = stateRef.current;
     if (m !== "preview" && !rev) {
       const line = anchorLine(docRef.current.draft, anchor);
-      if (line) return handle.current?.gotoLine(line);
+      if (line) {
+        reading.leaveFor(line);
+        return handle.current?.gotoLine(line);
+      }
     }
     const root = previewRef.current;
     if (root) showInPreview(root, () => anchorElement(root, anchor));
@@ -537,7 +552,9 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
     const cur = docRef.current;
     let el = find();
     if (!el) return;
-    reading.release();
+    // 임베드한 노트 안의 줄 번호는 다른 문서의 것이다
+    const lines = el.closest(".note-embed") ? null : el.closest<HTMLElement>("[data-lines]")?.dataset.lines;
+    reading.leaveFor(lines ? Number.parseInt(lines, 10) : null);
     // 접힌 곳 안이면 편다(겹쳐 접힌 것까지)
     for (let i = 0; i < 6 && !stateRef.current.revision && revealInPreview(el, cur.path, drawnRef.current); i++) {
       applyPreviewFolds(root, cur.path, drawnRef.current);
@@ -748,11 +765,19 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
       )}
       {conflict && (
         <div className="banner conflict" role="alert">
-          {conflict.currentHash === null ? t("doc.deletedElsewhere") : local ? t("doc.conflictLocal") : t("doc.conflictServer")}
+          {conflict.movedTo
+            ? t("doc.movedUnsaved", { path: stripMd(conflict.movedTo) })
+            : conflict.currentHash === null
+              ? t("doc.deletedElsewhere")
+              : local
+                ? t("doc.conflictLocal")
+                : t("doc.conflictServer")}
           <button onClick={() => void ctx.saveConflictCopy(doc.path)}>{t("doc.saveCopy")}</button>
           {conflict.currentHash !== null && (
             <button
-              onClick={async () => (await confirmDialog(local ? t("doc.reloadAskLocal") : t("doc.reloadAskServer"), t("doc.reload"))) && ctx.load(doc.path)}
+              onClick={async () =>
+                (await confirmDialog(local ? t("doc.reloadAskLocal") : t("doc.reloadAskServer"), t("doc.reload"))) && ctx.takeServer(doc.path)
+              }
             >
               {local ? t("doc.reloadLocal") : t("doc.reloadServer")}
             </button>
@@ -816,6 +841,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
                 initial={doc.draft}
                 onChange={(draft, key) => ctx.onDraft(doc.path, draft, key)}
                 onChanges={(changes, key) => ctx.onChanges(pane, doc.path, changes, key)}
+                keepPlace={reading.keepWhile}
                 onSave={() => {
                   // 편집기의 Mod+S: 노트와 그림(데이터 파일)을 함께
                   void ctx.save(doc.path);
@@ -832,7 +858,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
                 onShowProps={() => ctx.showRight("props")}
                 foldKey={revision ? undefined : doc.path}
                 renderContext={() => ({ resolver: ctx.resolverRef.current, docPath: docRef.current.path, onLink: ctx.followLinkEl })}
-                readOnly={readOnly}
+                readOnly={doc.generated || lockNote !== null}
                 autoFocus={editorAutoFocus({ touch: isTouch(), focused })}
                 onCursor={(line, col, rested) => {
                   if (!rested) reading.editorMoved();

@@ -9,6 +9,7 @@ import type { Level, Principal } from "./access.js";
 import { SESSION_COOKIE, validDeviceName, type ConfigStore } from "./config.js";
 import { adminRoutes, type AdminDeps } from "./admin.js";
 import { PasskeyError, PasskeyService } from "./passkeys.js";
+import type { ChangeFeed } from "./events.js";
 import { handleMcpRequest } from "./mcp.js";
 import type { Ingestor } from "./ingest.js";
 import type { MarketCache } from "./marketCache.js";
@@ -56,6 +57,8 @@ export interface AppOptions {
   setupCode?: () => string | null;
   /** 마켓 패키지 캐시(없으면 /api/market/* 은 404) */
   market?: MarketCache;
+  /** 볼트 변경 알림(없으면 /api/events 는 404) */
+  feed?: ChangeFeed;
 }
 
 /** 앱 페이지에 거는 보안 헤더. 첨부 파일(/api/raw)은 자기 CSP(sandbox)를 따로 건다. */
@@ -172,7 +175,7 @@ class LoginThrottle {
   }
 }
 
-export function createApp({ vault, index, config, wiki, ingestor, admin, setupCode, review, semantic, pluginsDir, market }: AppOptions) {
+export function createApp({ vault, index, config, wiki, ingestor, admin, setupCode, review, semantic, pluginsDir, market, feed }: AppOptions) {
   const app = new Hono<Env>();
   const throttle = new LoginThrottle();
   const passkeys = new PasskeyService(config, admin.publicUrl);
@@ -405,6 +408,8 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
   });
 
   api.post("/auth/logout", (c) => {
+    const session = getCookie(c, SESSION_COOKIE);
+    if (session) feed?.endSession(session);
     deleteCookie(c, SESSION_COOKIE, { path: "/" });
     return c.json({ ok: true });
   });
@@ -443,6 +448,26 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
   api.get("/sync/manifest", async (c) => {
     if (c.var.scoped.principal.kind !== "owner") throw new ForbiddenError("sync_owner_only");
     return c.json({ files: await manifest.files() });
+  });
+
+  // ── 볼트 변경 알림(소유자만). 화면이 열어 둔 노트를 다시 읽을 때를 안다 ──
+  api.get("/events", (c) => {
+    if (c.var.scoped.principal.kind !== "owner") throw new ForbiddenError("events_owner_only");
+    if (!feed) return c.notFound();
+    const token = bearer(c);
+    const session = token === undefined ? getCookie(c, SESSION_COOKIE) : undefined;
+    return feed.open({
+      session,
+      allowed: () => (token !== undefined ? config.deviceByToken(token) !== null : config.verifySession(session)),
+      head: () => vault.git.head(),
+    });
+  });
+  api.post("/file/state", async (c) => {
+    const { paths, hashes } = await c.req.json();
+    if (!Array.isArray(paths)) throw new PathError("field_required", { field: "paths" });
+    if (paths.length > 500) throw new PathError("ops_too_many", { max: 500 });
+    const known = new Map(Object.entries(hashes ?? {}).filter((e): e is [string, string] => typeof e[1] === "string"));
+    return c.json({ files: await c.var.scoped.fileStates(paths.map(requirePath), known) });
   });
 
   // ── 마켓(소유자만 — 쿠키 로그인 또는 기기 토큰). 설치 API 는 따로 없다: 공통 설정의 잠금을 쓰는 것이 설치다 ──

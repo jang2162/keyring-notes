@@ -218,6 +218,8 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | GET | `/api/review` · `/api/review/:id` | `?status=pending` | 제안 목록 / diff 포함 상세(소유자) |
 | POST | `/api/review/:id/approve` · `/api/review/:id/reject` | `{reason?}` | 승인 / 거절(소유자). 승인할 때 에이전트의 지금 권한으로 다시 확인합니다 |
 | GET | `/api/sync/manifest` | | 동기화용 파일 목록 `{files: [{path, hash, size}]}`. 소유자와 기기. 서버가 만드는 위키 index·log 는 뺍니다 |
+| GET | `/api/events` | | 변경 알림(Server-Sent Events). 이어지면 `hello`(`{rev}`, 지금 커밋), 커밋 뒤에 `change`(`{revs, paths, all?}`), 25초마다 `ping` 을 보냅니다. `all: true` 면 경로가 너무 많거나 알 수 없어 싣지 않은 것입니다. 이어진 변경은 모아서 보냅니다. 한 세션은 연결을 네 개까지 가집니다. 다섯째가 이어지면 가장 오래된 연결에 `full` 을 보내고 닫으며, 그 연결은 스스로 다시 잇지 않아야 합니다. 세션이 끝나거나 비밀번호를 바꾸거나 기기를 끊어도 연결을 닫습니다. 소유자와 기기. 에이전트는 403 `events_owner_only` |
+| POST | `/api/file/state` | `{paths}`(500개까지) | 노트마다 지금 해시 → `{files: [{path, hash, movedTo?}]}`. `hash: null` 은 노트가 없다는 뜻입니다. Keyring Notes 에서 옮긴 노트면 `movedTo` 가 새 경로입니다. 소유자와 기기 |
 | GET | `/api/plugins` · `/plugins/<이름>.js` | | 위젯 플러그인 목록 / 모듈(소유자 로그인) |
 | GET | `/api/market/index?repo=` | | 서버가 받아 검사한 마켓 저장소의 `index.json` → `{repo, index, ignored, error?}`. 5분 동안 캐시하고, 실패는 30초 동안 다시 묻지 않습니다. `&fresh=1` 을 붙이면 그 캐시를 건너뛰되 저장소마다 10초에 한 번까지만 새로 받습니다. 소유자와 기기 |
 | POST | `/api/market/ensure` | `{id, entry: {version, repo, sha256}, sizes?}` | 패키지 판 하나를 서버 캐시에 받게 하고 파일마다 sha256 을 확인합니다 → `{ok: true}`. 잠금은 바꾸지 않습니다. 소유자와 기기 |
@@ -451,6 +453,7 @@ marketplace:
 | `vault/keyring-settings.md` | 모든 기기 공통 설정([공통 설정 파일](#공통-설정-파일) 참고) |
 | `vault/.history/` | Git 저장소(`--git-dir`). 작업 트리가 볼트 자체라서 다른 편집기에서 `.git` 이 보이지 않습니다 |
 | `vault/.keyring/index.db` | SQLite 인덱스: 본문 전체 텍스트 검색(FTS5 trigram), 태그, 링크, 할 일, 프런트매터. Git 이 추적하지 않습니다 |
+| `vault/.keyring/tmp/` | 쓰는 중인 노트의 새 글. 다 쓴 뒤 원래 파일과 바꿔 끼우므로, 읽는 쪽이 반만 쓴 노트를 받지 않습니다. 서버가 켜질 때 비웁니다. Git 이 추적하지 않습니다. 파일을 바꿔 끼우는 것이라 하드 링크, Finder 태그, ACL, 만든 날짜는 이어지지 않습니다 |
 | `vault/.keyring-app/` | 데스크톱·모바일 앱 메타데이터: 변경 기록(`journal.jsonl`), 내용 스냅샷(`objects/`), 동기화 기준점(`sync.json`) |
 | `config/keyring.json` | 파일 권한 0600. 비밀번호는 scrypt 해시, 토큰은 sha256 해시, 패스키는 공개 키만 |
 | `packages/@<scope>/<name>/<version>/` | 받은 마켓 패키지. 잠금의 sha256 과 대조한 것입니다(`KEYRING_PACKAGES_DIR`). 캐시라서 지우면 서버가 잠금에 있는 패키지를 다시 받습니다 |

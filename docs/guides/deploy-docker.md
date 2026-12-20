@@ -6,6 +6,7 @@
 
 - `docker-compose.yml` 은 앱(`keyring`)과, 꺼져 있는 `s3` 프로필의 SeaweedFS 만 갖는다. 이것만으로 로컬에서 돈다. 마켓 서버 구성은 이 저장소에 없고 별도 저장소 [keyring-notes-marketplace](https://github.com/jang2162/keyring-notes-marketplace)가 갖는다.
 - **웹 서버(리버스 프록시)는 넣지 않는다.** 운영자마다 쓰는 프록시가 다르다. 그 서버에서만 필요한 설정(호스트 포트 닫기, 프록시 네트워크)은 운영자가 서버에서 `compose.override.yaml` 로 쓰고, 저장소는 그 파일을 ignore 한다. 기본 compose 파일에 특정 서버의 설정을 넣지 않는다.
+- **프록시에 바라는 것은 사용자 문서의 「Setup A」 에 적는다.** `GET /api/events` 는 끝나지 않는 응답이라 프록시가 모으거나 압축하면 화면에 닿지 않고, 조용한 연결을 끊는 시간이 신호 간격(25초, `server/src/events.ts` 의 `pingMs`)보다 짧으면 끊긴다. 이 간격을 바꾸면 그 문서와 `troubleshooting.md` 도 고친다.
 - **이미지는 게시하지 않는다.** `pull_policy: build` 로 서버가 `up` 할 때마다 저장소 코드로 빌드한다. 레지스트리 이미지를 들이면 업데이트 절차(`git pull && docker compose up -d --build`)와 사용자 문서가 함께 바뀌어야 한다.
 - `Dockerfile` 은 BuildKit 기능(`RUN --mount=type=secret,id=extra_ca`)을 쓴다. 그래서 사용자 문서의 요구 사항에 BuildKit(buildx)이 있고, buildx 가 없을 때의 증상은 `troubleshooting.md` 에 있다. 이 기능을 빼거나 더하면 그 두 자리도 고친다.
 

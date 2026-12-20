@@ -34,10 +34,20 @@ export interface Doc {
   hash: string;
   /** 서버가 만드는 문서(위키 index·log). 고칠 수 없다. */
   generated?: boolean;
-  /** 오프라인에서 저장해 아직 서버로 보내지 못한 내용 */
-  pendingOffline?: boolean;
+  /** 오프라인에서 저장해 아직 서버로 보내지 못한 내용이다: 대기열에서의 이름과 hash 버전의 서버 글(openDocs.ts 의 unsent) */
+  pending?: { id: string; base: string | null };
   /** 연결이 없어 이 기기에 남은 사본을 보여 주는 중 */
   cachedOffline?: boolean;
+}
+
+/** 열어 둔 노트의 지금 상태. hash 가 null 이면 없다 — movedTo 가 있으면 그리로 옮겨졌다. replaced: 이 화면이 읽은 뒤 그 자리에 다른 노트가 왔다 */
+export interface FileState {
+  path: string;
+  hash: string | null;
+  movedTo?: string;
+  replaced?: boolean;
+  /** 이 노트를 잠근 노트(맨 위 것). 없으면 잠기지 않았다 */
+  locked?: string;
 }
 
 export interface Topic {
@@ -92,6 +102,16 @@ export function apiErrorOf(
   return new ApiError(status, data.error ?? "error", data.message ?? fallback, data.currentHash, data.code, data.params);
 }
 
+/** 이 창이 만든 커밋(최근 것만). 서버의 변경 알림에서 내 쓰기를 가린다(changeFeed.ts) */
+const ownRevs = new Set<string>();
+export const isOwnRev = (rev: string): boolean => ownRevs.has(rev);
+function rememberRev(data: unknown): void {
+  const rev = (data as { rev?: unknown } | null)?.rev;
+  if (typeof rev !== "string") return;
+  ownRevs.add(rev);
+  if (ownRevs.size > 200) ownRevs.delete(ownRevs.values().next().value!);
+}
+
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
     method,
@@ -103,6 +123,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     window.dispatchEvent(new Event("keyring:unauthorized"));
   }
   if (!res.ok) throw apiErrorOf(res.status, data, res.statusText);
+  if (method !== "GET") rememberRev(data);
   return data as T;
 }
 
@@ -472,7 +493,7 @@ const remoteApi = {
   /** fresh: 오프라인 대기분을 건너뛰고 서버 것을 읽는다(병합할 때) */
   async read(path: string, opts: { fresh?: boolean } = {}): Promise<Doc> {
     const pending = opts.fresh ? undefined : await offline.pendingFor(path).catch(() => undefined);
-    if (pending) return { path, content: pending.content, hash: pending.baseHash ?? "", pendingOffline: true };
+    if (pending) return { path, content: pending.content, hash: pending.baseHash ?? "", pending: { id: pending.id, base: pending.baseContent ?? null } };
     try {
       const d = await request<Doc>("GET", `/api/file?path=${q(path)}`);
       void offline.saveDoc(d).catch(() => undefined);
@@ -483,6 +504,9 @@ const remoteApi = {
       throw e;
     }
   },
+  /** hashes: 이 화면이 아는 해시(경로 → 해시) */
+  fileStates: (paths: string[], hashes: Record<string, string>) =>
+    request<{ files: FileState[] }>("POST", "/api/file/state", { paths, hashes }).then((r) => r.files),
   /** coalesce: 자동 저장. 서버가 같은 문서의 잇단 저장을 한 커밋으로 묶는다 */
   write: (path: string, content: string, baseHash: string | null, opts: { coalesce?: boolean } = {}) =>
     request<Doc>("PUT", "/api/file", { path, content, baseHash, ...(opts.coalesce ? { coalesce: true } : {}) }),

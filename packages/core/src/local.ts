@@ -781,6 +781,11 @@ export class LocalVault {
     if (locked.length) for (const s of steps) assertUnlocked(s, locked, "person");
   }
 
+  /** 이 경로를 잠근 노트(맨 위 것). 안 잠겼으면 null */
+  lockOf(path: string): string | null {
+    return lockedBy(path, this.lockedNotes());
+  }
+
   /** 색인이 아는 잠긴 노트 */
   private lockedNotes(): string[] {
     return this.mdEntries()

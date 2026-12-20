@@ -25,12 +25,13 @@ export class KeyringBlockWidget extends WidgetType {
     readonly from: number,
     /** 이 편집기의 노트 경로(데이터 파일 쓰기의 주인) — 편집기의 renderContext 로 읽는다 */
     readonly owner: () => string = () => "",
+    readonly readOnly = false,
   ) {
     super();
   }
 
   eq(other: KeyringBlockWidget) {
-    return other.body === this.body;
+    return other.body === this.body && other.readOnly === this.readOnly;
   }
 
   toDOM(view: EditorView) {
@@ -40,10 +41,14 @@ export class KeyringBlockWidget extends WidgetType {
     const edit = view.state.field(widgetEditField, false);
     // 편집기가 화면 밖으로 치웠다 다시 만든 위젯도 수정 중 초안·시작 상태·포커스를 이어받는다. 미리보기가 시작한 수정은 이어받지 않는다
     const resume = widgetResume(edit, OWNER, edit?.from === this.from);
+    const { owner } = this;
     const m = mountKeyringWidget(dom, {
       body: this.body,
       readOnly: view.state.readOnly,
-      owner: this.owner(),
+      // 열어 둔 채로 노트가 옮겨진다
+      get owner() {
+        return owner();
+      },
       resume,
       write: (state, version) => {
         const b = block();
@@ -90,9 +95,9 @@ export class KeyringBlockWidget extends WidgetType {
     return dom;
   }
 
-  updateDOM(dom: HTMLElement) {
+  updateDOM(dom: HTMLElement, _view: EditorView, from: this) {
     const m = mounted.get(dom);
-    if (!m) return false;
+    if (!m || from.readOnly !== this.readOnly) return false;
     m.update(this.body);
     return true;
   }

@@ -4,7 +4,7 @@ Komodo 의 **Git Repo Stack** 으로 올리는 구성(Stack 설정·Environment�
 
 ## Stack 은 프록시를 갖지 않는다
 
-웹 서버(리버스 프록시)는 저장소가 제공하지 않으므로 Stack 에도 없다. 앱은 프록시의 외부 네트워크에 붙기만 하고, 그 설정은 서버의 `compose.override.yaml` 에 있다.
+웹 서버(리버스 프록시)는 저장소가 제공하지 않으므로 Stack 에도 없다. 앱은 프록시의 외부 네트워크에 붙기만 하고, 그 설정은 서버의 `compose.override.yaml` 에 있다. 변경 알림(`/api/events`)이 프록시에 바라는 것은 [deploy-docker.md](deploy-docker.md)와 같다.
 
 ## Webhook 은 끈다
 

@@ -7,6 +7,7 @@ import { randomBytes } from "node:crypto";
 import { createApp } from "./app.js";
 import { BackupService } from "./backup.js";
 import { ConfigStore } from "./config.js";
+import { ChangeFeed } from "./events.js";
 import { Ingestor } from "./ingest.js";
 import { attachMarketReconcile, MarketCache } from "./marketCache.js";
 import { NoteIndex } from "./noteindex.js";
@@ -80,7 +81,13 @@ vault.onChange((paths) => index.refresh(vault.root, paths));
 vault.onChange((paths) => wiki.onChange(paths));
 
 const ingestor = new Ingestor(vault, wiki, { allowPrivate: process.env.KEYRING_FETCH_ALLOW_PRIVATE === "1" });
-const backups = new BackupService(vault, config, backupDir, () => wiki.resync());
+const feed = new ChangeFeed();
+vault.onAnnounce((change) => feed.publish(change));
+config.onSave = () => feed.recheck();
+const backups = new BackupService(vault, config, backupDir, async () => {
+  await wiki.resync();
+  vault.announce({ rev: await vault.git.head(), paths: null });
+});
 backups.remote = s3;
 backups.blobs = blobs;
 backups.crypto = s3Crypto;
@@ -155,6 +162,7 @@ const app = createApp({
   admin: { backups, publicUrl, allowedHosts, updateUrl, automation, s3, blobs },
   setupCode: () => (config.get().owner.passwordHash === null ? setupCode : null),
   market,
+  feed,
 });
 
 mountWebApp(app, webDist, publicUrl);
@@ -184,6 +192,7 @@ for (const sig of ["SIGTERM", "SIGINT"] as const) {
     automation.stop();
     // 묶어 둔 doc.changed는 기다리지 않고 지금 보낸다
     automation.flushDocs(true);
+    feed.close();
     server.close();
     void vault.maintenance(async () => index.close()).finally(() => process.exit(0));
     setTimeout(() => process.exit(1), 10_000).unref();

@@ -210,6 +210,11 @@ export class NoteIndex {
     return this.db.prepare("SELECT path, tag FROM tags").all() as { path: string; tag: string }[];
   }
 
+  /** 잠긴 노트의 경로. docs() 와 달리 프런트매터를 풀지 않는다(화면이 열린 노트를 견줄 때마다 부른다) */
+  lockedNotes(): string[] {
+    return (this.db.prepare("SELECT path FROM docs WHERE locked = 1").all() as { path: string }[]).map((r) => r.path);
+  }
+
   docs(): DocMeta[] {
     const tagMap = new Map<string, string[]>();
     for (const r of this.tagRows()) tagMap.set(r.path, [...(tagMap.get(r.path) ?? []), r.tag]);

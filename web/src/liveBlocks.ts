@@ -12,6 +12,7 @@ import { readMarks, scanMarks, shownHeadings, updateMarks, type TocMark, type Tr
 import { tocTarget } from "./anchorTarget";
 import { matchChunks, topChunks, type TopChunk } from "./treeChunks";
 import { drawnBlocks } from "./drawnBlocks";
+import { movesNote } from "./notePath";
 import { inlineImageUrl, isCommentBlock } from "./liveImage";
 import { widgetBlockAt, widgetBlockOfNode, widgetEditField } from "./widgets/blockEdit";
 import { KeyringBlockWidget } from "./widgets/liveWidget";
@@ -71,11 +72,13 @@ class BlockWidget extends WidgetType {
     readonly kind: string,
     readonly from: number,
     readonly getCtx: GetCtx,
+    /** 그릴 때의 노트 경로 */
+    readonly path: string,
   ) {
     super();
   }
   eq(other: BlockWidget) {
-    return other.src === this.src && other.kind === this.kind;
+    return other.src === this.src && other.kind === this.kind && (other.path === this.path || this.kind === "math" || this.kind === "mermaid");
   }
   toDOM(view: EditorView) {
     const el = document.createElement("div");
@@ -595,10 +598,10 @@ function buildBlocks(state: EditorState, { blocks, toc }: BlockScan, getCtx: Get
       b.kind === "comment"
         ? new HiddenBlock(z - a + 1)
         : b.kind === "keyring-widget"
-          ? new KeyringBlockWidget(widgetBlockAt(state, b.from)?.body ?? "", b.from, () => getCtx()?.docPath ?? "")
+          ? new KeyringBlockWidget(widgetBlockAt(state, b.from)?.body ?? "", b.from, () => getCtx()?.docPath ?? "", state.readOnly)
           : b.kind === "toc"
             ? new TocWidget(state.sliceDoc(b.from, b.to), toc, getCtx, tocNow)
-            : new BlockWidget(state.sliceDoc(b.from, b.to), b.kind, b.from, getCtx);
+            : new BlockWidget(state.sliceDoc(b.from, b.to), b.kind, b.from, getCtx, getCtx()?.docPath ?? "");
     ranges.push(Decoration.replace({ widget, block: true }).range(b.from, b.to));
   }
   return Decoration.set(ranges, true);
@@ -612,6 +615,7 @@ export function blockFieldNeedsUpdate(tr: Transaction): boolean {
   return (
     tr.docChanged ||
     !!tr.selection ||
+    movesNote(tr) ||
     syntaxTree(tr.state) !== syntaxTree(tr.startState) ||
     tr.startState.field(widgetEditField, false) !== tr.state.field(widgetEditField, false)
   );
@@ -820,7 +824,7 @@ function inlinePlugin(getCtx: GetCtx) {
         this.decorations = buildInline(view, getCtx);
       }
       update(u: ViewUpdate) {
-        if (u.docChanged || u.viewportChanged || u.selectionSet || syntaxTree(u.state) !== syntaxTree(u.startState))
+        if (u.docChanged || u.viewportChanged || u.selectionSet || u.transactions.some(movesNote) || syntaxTree(u.state) !== syntaxTree(u.startState))
           this.decorations = buildInline(u.view, getCtx);
       }
     },

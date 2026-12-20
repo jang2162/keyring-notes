@@ -9,6 +9,7 @@ import {
   linkingDocs,
   headings,
   linkGraph,
+  lockedBy,
   lintVault,
   normalizeFolder,
   parseFrontmatter,
@@ -87,6 +88,15 @@ import {
 } from "./vault.js";
 
 export type { LintIssue, LintKind, LintReport } from "@keyring-notes/core";
+
+export interface FileState {
+  path: string;
+  hash: string | null;
+  movedTo?: string;
+  replaced?: true;
+  /** 이 노트를 잠근 노트(맨 위 것). 상위가 잠갔으면 이 노트의 해시는 그대로다 */
+  locked?: string;
+}
 
 export interface PendingInfo {
   proposal: string;
@@ -290,6 +300,33 @@ export class ScopedVault {
       return { path: rel, content, hash: hashContent(content), generated: true };
     }
     return this.vault.read(rel);
+  }
+
+  /**
+   * 열어 둔 노트들의 지금 해시(없으면 null, 옮겼으면 옮겨 간 자리). 화면이 본문을 다시 읽기 전에 견준다.
+   * known: 화면이 아는 해시. 그 뒤에 다른 노트가 그 자리에 왔으면 replaced 다 — 편집기의 실행 취소 기록을 이어 쓰면 안 된다.
+   * 옮겨 간 자리는 권한으로 거르지 않으므로 소유자만
+   */
+  async fileStates(inputs: string[], known: ReadonlyMap<string, string> = new Map()): Promise<FileState[]> {
+    if (this.principal.kind !== "owner") throw new ForbiddenError("events_owner_only");
+    const out: FileState[] = [];
+    // 화면이 잠금을 읽는 트리와 같은 색인으로 답한다
+    const lockedNotes = this.index.lockedNotes();
+    for (const input of inputs) {
+      const lock = lockedBy(input, lockedNotes);
+      const locked = lock === null ? {} : { locked: lock };
+      try {
+        const { hash } = await this.read(input);
+        const had = known.get(input);
+        const replaced = had !== undefined && had !== hash && (await this.vault.replacedSince(input, had));
+        out.push({ path: input, hash, ...(replaced ? { replaced } : {}), ...locked });
+      } catch (e) {
+        if (!(e instanceof NotFoundError)) throw e;
+        const movedTo = await this.vault.movedTo(input);
+        out.push({ path: input, hash: null, ...(movedTo ? { movedTo } : {}), ...locked });
+      }
+    }
+    return out;
   }
 
   async readRaw(input: string) {

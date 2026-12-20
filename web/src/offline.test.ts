@@ -81,7 +81,7 @@ describe("오프라인 대기열에 넣기", () => {
         return req;
       },
     });
-    await offline.queue("a.md", "x", null).catch(() => undefined);
+    await offline.queue({ path: "a.md", content: "x", baseHash: null, baseContent: null }, (p) => p).catch(() => undefined);
     expect(requestPersist).toHaveBeenCalledTimes(1);
   });
 });

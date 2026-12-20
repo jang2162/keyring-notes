@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FocusBar, focusStatus, otherSaveIssue, useFocusMode, type FocusMode } from "./FocusMode";
 import { setLanguage } from "./i18n";
-import { setConflict, setDraft, setSave, upsertDoc, type DocStore } from "./openDocs";
+import { docKeyOf, setConflict, setDraft, setSave, upsertDoc, type DocStore } from "./openDocs";
 import { openIn, paneOf, splitPane, type Layout } from "./panes";
 import css from "./styles.css?raw";
 
@@ -110,7 +110,7 @@ describe("집중 모드에서 다른 노트의 저장 문제", () => {
   const FAIL = { kind: "error", message: "500" } as const;
   const opened = (...paths: string[]): DocStore =>
     paths.reduce<DocStore>((s, path) => upsertDoc(s, { path, saved: "글", hash: "h", draft: "글", generated: false }), {});
-  const edited = (s: DocStore, path: string) => setDraft(s, path, "고친 글", `${path}#1`);
+  const edited = (s: DocStore, path: string) => setDraft(s, path, "고친 글", docKeyOf(s[path].doc));
   const failed = (s: DocStore, path: string) => setSave(edited(s, path), path, FAIL);
   const conflicted = (s: DocStore, path: string) => setSave(setConflict(edited(s, path), path, { currentHash: "x" }), path, { kind: "conflict" });
   /** 지금 배치에서 초점 있는 노트 */

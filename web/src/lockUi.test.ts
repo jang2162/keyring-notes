@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copyBeside, locksOf, lockToggled } from "./lockUi";
-import type { OpenDoc } from "./openDocs";
+import { copyBeside, locksOf } from "./lockUi";
 
 const tree = [
   {
@@ -26,23 +25,6 @@ describe("locksOf", () => {
   it("잠긴 것을 품은 노드는 옮기거나 지울 수 없다", () => {
     expect([l.fixed("W/A"), l.fixed("W/B"), l.fixed("W"), l.fixed("W/C")]).toEqual([true, true, true, false]);
     expect(locksOf([]).fixed("W")).toBe(false);
-  });
-});
-
-describe("lockToggled", () => {
-  const doc = (p: Partial<OpenDoc>): OpenDoc => ({ path: "W/A.md", saved: "글\n", draft: "글\n", hash: "h0", seq: 1, generated: false, ...p });
-  const on = "---\nlocked: true\n---\n글\n";
-
-  it("저장 안 한 글이 없으면 쓴 내용으로 바꾼다", () => {
-    expect(lockToggled(doc({}), true, "글\n", on, "h1")).toMatchObject({ saved: on, draft: on, hash: "h1", seq: 2 });
-  });
-  it("푼 뒤 초안에는 쓰던 글이 남고 잠금은 저장본·초안 어디에도 없다", () => {
-    const d = lockToggled(doc({ saved: on, draft: on + "더\n" }), false, on, "글\n", "h1");
-    expect(d).toMatchObject({ saved: "글\n", draft: "글\n더\n", hash: "h1", seq: 2 });
-  });
-  it("고치는 사이 다른 창이 잠갔던 노트를 풀면 초안과 옛 해시를 둔다(다음 저장이 병합한다)", () => {
-    const d = doc({ draft: "글\n더\n" });
-    expect(lockToggled(d, false, "---\nlocked: true\nedited: x\n---\n글\n", "---\nedited: x\n---\n글\n", "h9")).toEqual(d);
   });
 });
 

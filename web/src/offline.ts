@@ -7,17 +7,8 @@
  * 그 사이 서버에서 바뀌었으면 덮어쓰지 않고 충돌 사본으로 남긴다.
  */
 import type { Doc, TreeNode } from "./api";
+import { acceptedIds, carries, named, newId, settleItem, stack, type NamedItem, type OutboxItem, type QueuedText, type QueueInput } from "./outbox";
 import { requestPersist } from "./persist";
-
-export interface OutboxItem {
-  path: string;
-  content: string;
-  /** 오프라인 편집을 시작한 서버 버전. 새 문서면 null */
-  baseHash: string | null;
-  /** 그 버전의 내용(다시 연결됐을 때 서버 변경과 3방향 병합하는 기준). 예전 대기분에는 없다 */
-  baseContent?: string | null;
-  queuedAt: string;
-}
 
 const DB_NAME = "keyring-offline";
 
@@ -51,6 +42,38 @@ async function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectS
     t.onabort = () => reject(t.error);
   });
 }
+
+const ask = <T>(req: IDBRequest<T>): Promise<T> =>
+  new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+
+/** 읽고 고쳐 쓰는 일을 한 트랜잭션으로 한다 — 다른 창이 그 사이에 쓰지 못한다. work 안에서는 이 트랜잭션의 요청만 기다린다 */
+async function change<T>(stores: string[], work: (t: IDBTransaction) => Promise<T>): Promise<T> {
+  const t = (await db()).transaction(stores, "readwrite");
+  const ended = new Promise<void>((resolve, reject) => {
+    t.oncomplete = () => resolve();
+    t.onabort = t.onerror = () => reject(t.error);
+  });
+  ended.catch(() => undefined);
+  try {
+    const out = await work(t);
+    await ended;
+    return out;
+  } catch (e) {
+    try {
+      t.abort();
+    } catch {
+      /* 이미 끝났다 */
+    }
+    throw e;
+  }
+}
+
+/** meta 의 열쇠: 서버가 받은 대기분의 이름들. 다른 창이 보낸 글인지를 그 글을 쥔 창이 안다(fate) */
+const SENT = "sent";
+const MAX_SENT = 1000;
 
 /** fetch 자체가 실패(연결 없음)했는지. 서버가 준 오류 응답은 아니다. */
 export function isNetworkError(e: unknown): boolean {
@@ -107,25 +130,69 @@ export const offline = {
   async getTree(): Promise<TreeNode[] | undefined> {
     return (await tx("meta", "readonly", (s) => s.get("tree"))) as TreeNode[] | undefined;
   },
-  /** 오프라인 저장. 같은 문서를 여러 번 저장하면 내용만 바꾸고 처음 baseHash는 유지한다. */
-  async queue(path: string, content: string, baseHash: string | null, baseContent: string | null = null): Promise<void> {
+  /**
+   * 오프라인 저장. 그 글의 이름(id)을 돌려준다. 다른 창이 넣어 둔 글이 있으면 합치고, 합칠 수 없으면 그 글을 copyPath 에 따로 남긴다(outbox.ts)
+   */
+  async queue(next: QueueInput, copyPath: (path: string) => string): Promise<string> {
     // 대기분은 서버에 아직 없다: 브라우저가 공간을 비우며 지우지 않게 보존을 청한다(페이지마다 한 번)
     void requestPersist();
-    const prev = (await tx("outbox", "readonly", (s) => s.get(path))) as OutboxItem | undefined;
-    const item: OutboxItem = prev
-      ? { ...prev, content, queuedAt: new Date().toISOString() }
-      : { path, content, baseHash, baseContent, queuedAt: new Date().toISOString() };
-    await tx("outbox", "readwrite", (s) => s.put(item));
-    await tx("docs", "readwrite", (s) => s.put({ path, content, hash: item.baseHash ?? "" }));
+    const id = newId();
+    await change(["outbox", "docs"], async (t) => {
+      const box = t.objectStore("outbox");
+      const taken = new Set((await ask(box.getAllKeys())).map(String));
+      const free = (p: string) => {
+        for (let i = 1; ; i++) {
+          const c = i === 1 ? copyPath(p) : copyPath(p).replace(/(\.md)?$/i, ` ${i}$1`);
+          if (!taken.has(c)) return c;
+        }
+      };
+      const { item, aside } = stack((await ask(box.get(next.path))) as OutboxItem | undefined, next, id, new Date().toISOString(), free);
+      if (aside) box.put(aside);
+      box.put(item);
+      t.objectStore("docs").put({ path: next.path, content: item.content, hash: item.baseHash ?? "" });
+    });
+    return id;
   },
-  async pending(): Promise<OutboxItem[]> {
-    return (await tx("outbox", "readonly", (s) => s.getAll())) as OutboxItem[];
+  async pending(): Promise<NamedItem[]> {
+    return ((await tx("outbox", "readonly", (s) => s.getAll())) as OutboxItem[]).map(named);
   },
-  async pendingFor(path: string): Promise<OutboxItem | undefined> {
-    return (await tx("outbox", "readonly", (s) => s.get(path))) as OutboxItem | undefined;
+  async pendingFor(path: string): Promise<NamedItem | undefined> {
+    const item = (await tx("outbox", "readonly", (s) => s.get(path))) as OutboxItem | undefined;
+    return item && named(item);
   },
-  async done(path: string): Promise<void> {
-    await tx("outbox", "readwrite", (s) => s.delete(path));
+  /** 그 글을 대기열에서 뺀다. 그사이 다른 글이 얹혔으면 남긴다(outbox.ts 의 settleItem). accepted: 서버가 받아 된 내용(사본으로 남겼거나 버렸으면 없다) */
+  async done(gone: QueuedText & { after?: string[] }, accepted?: { hash: string; content: string }): Promise<void> {
+    await change(["outbox", "meta"], async (t) => {
+      const box = t.objectStore("outbox");
+      const cur = (await ask(box.get(gone.path))) as OutboxItem | undefined;
+      if (cur) {
+        const left = settleItem(cur, gone, accepted);
+        if (left) box.put(left);
+        else box.delete(gone.path);
+      }
+      if (!accepted) return;
+      const meta = t.objectStore("meta");
+      const sent = ((await ask(meta.get(SENT))) as string[] | undefined) ?? [];
+      meta.put([...sent, ...acceptedIds(cur, gone)].slice(-MAX_SENT), SENT);
+    });
+  },
+  /** 이 창이 대기열에 넣은 글이 어떻게 됐나. queued: 아직 있다, sent: 서버가 받았다, gone: 모른다(사본으로 남겼거나 버렸거나 브라우저가 지웠다) */
+  async fate(path: string, id: string): Promise<"queued" | "sent" | "gone"> {
+    const item = await offline.pendingFor(path);
+    if (item && carries(item, id)) return "queued";
+    const sent = (await tx("meta", "readonly", (s) => s.get(SENT))) as string[] | undefined;
+    return sent?.includes(id) ? "sent" : "gone";
+  },
+  /** 옮긴 노트의 대기분도 따라간다. 새 자리에 이미 있으면 두고(false), 보낼 때 사본이 된다 */
+  async rename(from: string, to: string): Promise<boolean> {
+    return change(["outbox"], async (t) => {
+      const box = t.objectStore("outbox");
+      const item = (await ask(box.get(from))) as OutboxItem | undefined;
+      if (!item || item.baseHash === null || (await ask(box.get(to)))) return false;
+      box.put({ ...item, path: to });
+      box.delete(from);
+      return true;
+    });
   },
   /** 로그아웃: 이 기기에 남긴 문서·대기 내용을 지운다. */
   async clear(): Promise<void> {

@@ -1,8 +1,9 @@
 import { execFile, spawn } from "node:child_process";
 import { mkdir, writeFile, access } from "node:fs/promises";
 import path from "node:path";
-import { NotFoundError } from "@keyring-notes/core";
+import { chainMoves, NotFoundError } from "@keyring-notes/core";
 import { PathError } from "./paths.js";
+import { SIBLING_TMP } from "./replaceFile.js";
 
 export interface Author {
   name: string;
@@ -59,6 +60,9 @@ export function parseMoveTrailer(message: string): [string, string][] | null {
   return moves;
 }
 
+/** 그 자리의 파일이 바뀌었는지 볼 때 거슬러 올라가는 변경 수(replacedSince) */
+const REPLACED_LOOK = 30;
+
 type Deletion = CommitInfo & { deleted: string[]; blobIndex: boolean; moves: [string, string][] | null };
 
 /**
@@ -104,7 +108,7 @@ export class GitHistory {
     });
   }
 
-  private baseExcludes = ["/.history/", "/.keyring/", "/.trash/", ".DS_Store"];
+  private baseExcludes = ["/.history/", "/.keyring/", "/.trash/", ".DS_Store", `${SIBLING_TMP}*`];
   /** 추적하지 않을 경로 묶음(위키 자동 생성 문서, S3에 둔 첨부 …). */
   private excludeGroups = new Map<string, string[]>();
 
@@ -206,6 +210,48 @@ export class GitHistory {
     };
     await this.run(["commit", "--quiet", "--no-verify", "--amend", "--no-edit", "--allow-empty"], { env });
     return (await this.run(["rev-parse", "HEAD"])).stdout.trim();
+  }
+
+  /** 그 커밋이 바꾼 경로(옮긴 것은 옛 경로와 새 경로 둘 다) */
+  async pathsOf(rev: string): Promise<string[]> {
+    const r = await this.run(["diff-tree", "--no-commit-id", "--name-only", "--no-renames", "--root", "-r", "-z", rev]);
+    return r.stdout.split("\0").filter(Boolean);
+  }
+
+  /**
+   * 그 경로를 마지막으로 건드린 커밋이 옮긴 것이면 옮겨 간 경로(또 옮겼으면 끝까지 따라간다), 아니면 null.
+   * 이동 트레일러로만 안다 — 서버 밖에서 옮긴 것은 지운 것과 가리지 않는다
+   */
+  async movedTo(rel: string): Promise<string | null> {
+    let at: string | null = null;
+    const seen = new Set<string>();
+    for (let from = rel; !seen.has(from); from = at) {
+      seen.add(from);
+      const last = (await this.run(["log", "--max-count=1", "--format=%H", "--", from], { allowFail: true })).stdout.trim();
+      const moves = last ? (await this.readCommits([last])).get(last)?.moves : null;
+      const to = moves && chainMoves(moves).get(from);
+      if (!to) break;
+      at = to;
+    }
+    return at;
+  }
+
+  /**
+   * rel 을 known 내용으로 알고 있는 화면이 볼 때, 지금 그 자리의 파일이 다른 파일인가: 그 뒤에 지우고 새로 만들었거나 다른 것을 옮겨 왔다.
+   * 최근 변경만 본다. 그보다 오래 머문 파일은 그대로인 것으로 친다
+   */
+  async replacedSince(rel: string, known: (data: Buffer) => boolean): Promise<boolean> {
+    const args = ["log", `--max-count=${REPLACED_LOOK}`, "--no-renames", "--name-status", `--format=${RECORD}%H`, "--", rel];
+    const log = (await this.run(args, { allowFail: true })).stdout
+      .split(RECORD)
+      .slice(1)
+      .map((r) => r.split("\n"))
+      .map(([rev, ...rest]) => ({ rev, status: rest.find(Boolean)?.[0] }));
+    const commits = await this.readCommits(log.filter((c) => c.status === "M").map((c) => c.rev));
+    // 자리를 맞바꾼 커밋에는 고친 것(M)으로 나온다. 처음 만든 것(앞선 이력이 없는 A)은 바뀐 것이 아니다
+    const at = log.findIndex((c, i) => (c.status === "A" ? i < log.length - 1 : [...chainMoves(commits.get(c.rev)?.moves ?? []).values()].includes(rel)));
+    if (at < 0) return false;
+    return !(await this.readMany(log.slice(0, at + 1).map(({ rev }) => ({ rev, path: rel })))).some((data) => data && known(data));
   }
 
   /** 이미 스테이징된 변경만 커밋한다(없으면 null). */

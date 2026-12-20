@@ -35,15 +35,6 @@ export function unsavedInNode(dirty: string[], node: string): string | undefined
   });
 }
 
-/**
- * 잠금을 푼 뒤 남은 글을 이어서 저장한다. 오프라인 대기분을 먼저 보내고 기다린다: 그 위에 이어 쓴 초안은 대기분이 서버에 있어야
- * 합쳐진다. 함께 보내면 대기분의 자리와 겹쳐, 다른 곳에서 고친 것이 없는데도 충돌이 된다
- */
-export async function resumeAfterUnlock(s: { send: () => Promise<unknown>; dirty: () => string[]; save: (path: string) => unknown }): Promise<void> {
-  await s.send();
-  for (const p of s.dirty()) s.save(p);
-}
-
 /** 진행 중인 저장·전송을 기다리는 한도(ms). 저장 요청에는 시간 제한이 없어, 답이 오지 않으면 내보내기·삭제가 영영 묶인다 */
 const SETTLE_LIMIT = 10_000;
 

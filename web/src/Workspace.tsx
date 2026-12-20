@@ -11,6 +11,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   BrushCleaning,
   CalendarDays,
@@ -58,7 +59,7 @@ import {
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { api, ApiError, appMode, review, type CommitInfo, type SearchHit, type SourcesInfo, type TreeNode } from "./api";
+import { api, ApiError, appMode, isOwnRev, review, type CommitInfo, type SearchHit, type SourcesInfo, type TreeNode } from "./api";
 import type { EditorHandle, LinkCandidate } from "./Editor";
 import { LintPanel, ReviewPanel } from "./Curation";
 import { TrashPanel } from "./Trash";
@@ -66,8 +67,8 @@ import { GraphView } from "./Graph";
 import { IngestDialog } from "./Ingest";
 import { invalidateWidgets } from "./Widget";
 import { notePathOfHash, replaceSettingsSection, settingsBack, settingsCloseTarget, SETTINGS_HASH } from "./settingsNav";
-import { isNetworkError, offline, outboxFailure, rejectionsToClear, saveFailedOffline, searchFailedOffline, type OutboxItem } from "./offline";
-import { copyBeside, LOCK_BLOCKED_COMMANDS, locksOf, lockToggled } from "./lockUi";
+import { isNetworkError, offline, outboxFailure, rejectionsToClear, searchFailedOffline } from "./offline";
+import { copyBeside, LOCK_BLOCKED_COMMANDS, locksOf } from "./lockUi";
 import { CreatedNotes, dropFromNav, hasNodeChildren, isBlankNote, openAnywhere } from "./emptyNote";
 import { LinkResolver } from "./markdown";
 import { anchorOf, type LinkAnchor } from "./anchorTarget";
@@ -90,7 +91,6 @@ import {
   inWorkspace,
   isolateLinks,
   isVaultSettingsPath,
-  merge3,
   moveNodePath,
   nodeFiles,
   noteLocked,
@@ -130,7 +130,7 @@ import { LogoMark } from "./Logo";
 import { DEFAULT_PREFS, setPrefs, usePrefs, type Prefs } from "./prefs";
 import { toastMoved } from "./movedNotice";
 import { dismissToast, errorText, toast, toastError, Toasts } from "./toast";
-import { exportBlocker, flushDocs, logoutLoss, resumeAfterUnlock, settleGate, unsavedAfterSaving, unsavedInNode, unsentAfterSending } from "./saveFlow";
+import { exportBlocker, flushDocs, logoutLoss, settleGate, unsavedAfterSaving, unsavedInNode, unsentAfterSending } from "./saveFlow";
 import { commandKey, formatCombo, keyCapture, matchCommand, type Command } from "./shortcuts";
 import { IconButton, Menu, Resizer, Segmented, type MenuEntry } from "./ui";
 import {
@@ -179,6 +179,11 @@ import type { WidgetDefinition } from "./widgets/types";
 import { tipProps } from "./Tooltip";
 import { AttachmentList } from "./Attachments";
 import { mirrorTargets } from "./mirror";
+import { followVault } from "./changeFeed";
+import { NoteRefresh } from "./noteRefresh";
+import { NoteSync, type NoteSyncEnv } from "./noteSync";
+import { currentWorkspace, holdsWorkspace } from "./heldWorkspace";
+import { remapPosition } from "./useReadPosition";
 import { canPrint, PrintStage, type PrintJob } from "./Print";
 import { exportNodeZip } from "./exportZip";
 import { DocPane, docMeta, type PaneContext, type PaneHandle, type PendingAnchor, type RevisionView } from "./DocPane";
@@ -186,17 +191,20 @@ import { settleTitles, titlePendingIn } from "./titleEdit";
 import { isRecordOf, isStringArray, readStored } from "./stored";
 import {
   dirtyPaths,
+  docKeyOf,
   dropUnused,
   isDirty,
   patchDoc as patchStoreDoc,
+  isUnsaved,
+  renameClash,
   renameDoc,
-  setConflict as setStoreConflict,
+  replaceDoc,
   setDraft,
-  setSave as setStoreSave,
   reloadDoc,
   serverWrote,
   upsertDoc,
   type DocStore,
+  type NewDoc,
   type OpenDoc,
   type SaveState,
 } from "./openDocs";
@@ -302,6 +310,8 @@ const ARROW: Record<Side, string> = { left: "ArrowLeft", right: "ArrowRight", to
 /** 칸이 없는 배치(매번 새 객체를 만들지 않게 하나만 둔다) */
 const NO_PANES: Layout = emptyLayout();
 const IDLE: SaveState = { kind: "idle" };
+/** 다른 곳에서 쓰기가 이어질 때 트리·목록을 다시 받는 간격 */
+const LISTS_EVERY_MS = 3000;
 
 function pathFromLocation(): string | null {
   return notePathOfHash(location.hash);
@@ -310,20 +320,6 @@ function pathFromLocation(): string | null {
 function settingsFromLocation(): SettingsSection | null {
   if (!location.hash.startsWith(SETTINGS_HASH)) return null;
   return (location.hash.slice(SETTINGS_HASH.length + 1) || "general") as SettingsSection;
-}
-
-/**
- * 저장이 충돌(409)로 막혔을 때: 고치기 시작한 버전(base)을 기준으로 지금 저장된 버전과 3방향 병합한다.
- * 서로 다른 곳을 고쳤으면 합친 내용을 저장하고 돌려준다. 같은 곳이면 null(지금처럼 충돌 처리).
- */
-async function saveMerged(path: string, base: string, mine: string): Promise<{ text: string; hash: string } | null> {
-  const theirs = await api.read(path, { fresh: true });
-  if (theirs.generated || theirs.pendingOffline || theirs.cachedOffline) return null;
-  const m = merge3(base, mine, theirs.content);
-  if (!m.ok) return null;
-  if (m.text === theirs.content) return { text: m.text, hash: theirs.hash };
-  const d = await api.write(path, m.text, theirs.hash);
-  return { text: m.text, hash: d.hash };
 }
 
 function conflictCopyPath(path: string, label: string) {
@@ -566,6 +562,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
    * 데일리·템플릿·원래 있던 노트는 들지 않는다. 언제 빠지는지는 emptyNote.ts 의 CreatedNotes
    */
   const createdRef = useRef(new CreatedNotes());
+  /** afterMove 의 최신 판(먼저 정의되는 다시 읽기가 부른다) */
+  const afterMoveRef = useRef<(from: string, to: string, content: string | null, hash: string | null) => Promise<void>>(async () => undefined);
   /** discardIfBlank 의 최신 판(먼저 정의되는 open 이 부른다) */
   const discardRef = useRef<(path: string) => Promise<void>>(async () => undefined);
   const [recent, setRecent] = useStored<string[]>("keyring:recent", [], isStringArray);
@@ -590,13 +588,6 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
 
   // ── 워크스페이스: 볼트 루트 노드. 트리·빠른 열기·검색·태그·그래프·홈을 지금 워크스페이스로 좁힌다
   const wsNames = useMemo(() => orderWorkspaces(shared, workspacesOf(tree)), [shared, tree]);
-  const ws = wsNames.includes(prefs.workspace) ? prefs.workspace : (wsNames[0] ?? "");
-  const allWs = prefs.allWorkspaces || !ws;
-  const scope = allWs ? "" : ws;
-  const scopeKey = scopeKeyOf(allWs, ws);
-  const scopeRef = useRef({ allWs, ws, scopeKey });
-  scopeRef.current = { allWs, ws, scopeKey };
-  const inScope = (p: string) => !scope || inWorkspace(p, scope);
   /**
    * 워크스페이스마다 칸 배치(나눈 트리·칸마다 탭·보고 있는 문서·보기 모드·비율, 이 기기). 처음에는 옛 좌우 두 칸
    * 배치(keyring:panes, 두 칸 비율은 prefs.splitRatio)를, 그것도 없으면 더 옛 탭 목록(keyring:tabs)과 마지막 문서
@@ -617,6 +608,13 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     isRecordOf(isLayout),
     SOLO,
   );
+  const scopeRef = useRef({ allWs: true, ws: "", scopeKey: scopeKeyOf(true, "") });
+  const ws = currentWorkspace(wsNames, prefs.workspace, scopeRef.current.ws, (w) => holdsWorkspace(layoutByScope[w], docs));
+  const allWs = prefs.allWorkspaces || !ws;
+  const scope = allWs ? "" : ws;
+  const scopeKey = scopeKeyOf(allWs, ws);
+  scopeRef.current = { allWs, ws, scopeKey };
+  const inScope = (p: string) => !scope || inWorkspace(p, scope);
   useEffect(() => {
     // 새 창(solo)은 배치를 기억하지 않으므로 옮긴 결과도 남기지 않는다 — 여기서 지우면 원래 창의 옛 배치를 잃는다
     if (SOLO) return;
@@ -742,9 +740,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           .map((_, i, a) => a.slice(0, i + 1).join("/")),
       ),
     );
-    // 지금 보고 있는 노트·저장 안 한 탭(오프라인에서 만든 것 포함)은 남긴다
+    // 지금 보고 있는 노트·저장 안 한 탭(오프라인에서 만든 것 포함)·다른 곳에서 지워졌다고 알리는 중인 탭은 남긴다
     const shown = new Set(panesOf(curLayout()).map((p) => p.active));
-    const keep = (p: string) => shown.has(p) || (!!docsRef.current[p] && isDirty(docsRef.current[p]));
+    const keep = (p: string) => shown.has(p) || (!!docsRef.current[p] && (isDirty(docsRef.current[p]) || !!docsRef.current[p].conflict));
     const alive = (p: string) => files.has(p) || dirs.has(stripMd(p)) || keep(p);
     setAllLayouts((l) => removePaths(l, (p) => !alive(p)));
     readPositions().forget((p) => !alive(p));
@@ -760,9 +758,11 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     () => buildNodeTree(tree, { hidden: (p, type) => isVaultSettingsPath(p) || (type === "dir" && attachDirs.has(p)) }),
     [tree, attachDirs],
   );
-  // 잠긴 노트(noteLock.ts). 트리가 아직 모르는 잠금(방금 손으로 적어 저장한 locked)은 열린 문서의 저장본으로 안다
+  // 잠긴 노트(noteLock.ts). 화면이 아는 잠금은 트리 하나뿐이다 — 잠금이 바뀐 것을 알면 트리를 다시 받는다
   const locks = useMemo(() => locksOf(tree), [tree]);
-  const lockOf = (path: string) => locks.by(path) ?? (docs[path] && noteLocked(path, docs[path].doc.saved) ? path : null);
+  const lockOf = locks.by;
+  const lockOfRef = useRef(lockOf);
+  lockOfRef.current = lockOf;
   const docLock = doc ? lockOf(doc.path) : null;
   /** rank 를 적을 수 없는 노트(자동 생성 노트, 잠긴 것) */
   const treeReadOnly = useCallback((p: string) => isGeneratedNote(p) || locks.by(p) !== null, [locks]);
@@ -830,17 +830,21 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     );
   };
 
-  const refreshTree = useCallback(
-    () =>
-      api
-        .tree()
-        .then((tr) => {
-          setTree(tr);
-          setTreeLoaded(true);
-        })
-        .catch(toastError),
-    [],
-  );
+  const treeAsked = useRef(0);
+  const treeShown = useRef(0);
+  const refreshTree = useCallback(() => {
+    const asked = ++treeAsked.current;
+    return api
+      .tree()
+      .then((tr) => {
+        // 먼저 물은 답이 늦게 오면 옛 잠금이 다시 보인다
+        if (asked < treeShown.current) return;
+        treeShown.current = asked;
+        setTree(tr);
+        setTreeLoaded(true);
+      })
+      .catch(toastError);
+  }, []);
 
   const vaultChanged = useCallback(() => {
     invalidateWidgets();
@@ -850,7 +854,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     void reloadVaultSettings();
     // 위키 index·log를 열어 두었다면 서버가 새로 만든 내용으로 바꾼다.
     const cur = docRef.current;
-    if (cur?.generated) setTimeout(() => void load(cur.path), 0);
+    if (cur?.generated) setTimeout(() => void noteRefresh.current.refresh([cur.path]), 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -965,10 +969,18 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   };
 
   /** 문서를 읽는다(저장소에는 넣지 않는다). 노트 없는 노드면 빈 노드로. 못 읽으면 알리고 null */
-  const fetchDoc = useCallback(async (path: string): Promise<Omit<OpenDoc, "seq"> | null> => {
+  const fetchDoc = useCallback(async (path: string): Promise<NewDoc | null> => {
     try {
       const d = await api.read(path);
-      return { path, saved: d.content, hash: d.hash, draft: d.content, generated: d.generated === true, cachedOffline: d.cachedOffline === true };
+      return {
+        path,
+        saved: d.content,
+        hash: d.hash,
+        draft: d.content,
+        generated: d.generated === true,
+        cachedOffline: d.cachedOffline === true,
+        unsent: d.pending,
+      };
     } catch (e) {
       // 노트 없는 노드(A/만 있음): 빈 노드로 연다. 내용을 쓰면 그때 A.md를 만든다
       if (e instanceof ApiError && e.status === 404 && /\.md$/i.test(path) && nodeExists(stripMd(path), resolverRef.current.paths)) {
@@ -979,17 +991,25 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     }
   }, []);
 
+  /** 그 문서의 과거 판 보기를 모두 닫는다 */
+  const closeRevisions = (path: string) =>
+    setRevisions((rs) => (Object.values(rs).some((r) => r?.path === path) ? Object.fromEntries(Object.entries(rs).filter(([, r]) => r?.path !== path)) : rs));
   /**
    * 문서를 (다시) 읽어 저장소에 넣는다. 그 문서를 보는 칸의 에디터를 새로 만들고 과거 판 보기를 닫는다.
-   * 읽는 사이 친 글이 있으면 초안을 남긴다(openDocs.ts 의 reloadDoc). force: 초안을 버리기로 한 뒤라 그대로 바꾼다
+   * 서버가 받지 않은 글은 남긴다(openDocs.ts 의 reloadDoc). 초안을 버리기로 했으면 noteSync.ts 의 takeServer 를 쓴다
    */
   const loadingRef = useRef(new Set<string>());
-  const load = useCallback(async (path: string, opts: { force?: boolean } = {}): Promise<boolean> => {
+  const load = useCallback(async (path: string): Promise<boolean> => {
     loadingRef.current.add(path);
+    const before = docsRef.current[path]?.doc.hash;
     const d = await fetchDoc(path).finally(() => loadingRef.current.delete(path));
     if (!d) return false;
-    updateDocs((s) => reloadDoc(s, d, opts.force));
-    setRevisions((rs) => (Object.values(rs).some((r) => r?.path === path) ? Object.fromEntries(Object.entries(rs).filter(([, r]) => r?.path !== path)) : rs));
+    // 읽는 사이 저장했거나 새 내용을 받았으면 읽은 것이 옛글일 수 있다
+    const stale = before !== undefined && docsRef.current[path] && docsRef.current[path].doc.hash !== before;
+    // 판이 바뀐 뒤 옛 편집기를 치우기 전에 친 글은 갈 곳이 없다 — 저장소와 화면을 한 번에 바꾼다
+    if (!stale) flushSync(() => updateDocs((s) => reloadDoc(s, d)));
+    if (stale || d.cachedOffline) void noteRefresh.current.refresh([path]);
+    closeRevisions(path);
     remember(path);
     return true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -997,112 +1017,132 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
 
   /** 문서 하나의 변경을 저장소에 반영한다(그 문서를 연 모든 칸이 따라간다) */
   const patchDoc = (path: string, patch: (d: OpenDoc) => OpenDoc) => updateDocs((s) => patchStoreDoc(s, path, patch));
-  const setDocSave = (path: string, save: SaveState) => updateDocs((s) => setStoreSave(s, path, save));
 
   /** 어느 칸이든 그 문서를 과거 판으로 보는 중인가(그동안은 저장하지 않는다) */
   const viewingRevision = (path: string) => panesOf(curLayout()).some((p) => p.active === path && revisionsRef.current[p.id]?.path === path);
 
-  // ── 저장(자동 저장 포함). 문서마다 따로 돈다. 늘 지금 저장소(docsRef)를 읽어 오래된 값으로 덮어쓰지 않는다
-  const savingRef = useRef(new Set<string>());
-  const againRef = useRef(new Set<string>());
-  const save = useCallback(
-    async (path?: string, opts: { auto?: boolean } = {}): Promise<boolean> => {
-      const p = path ?? docRef.current?.path;
-      const e = p ? docsRef.current[p] : undefined;
-      if (!p || !e) return true;
-      const d = e.doc;
-      if (d.generated || d.draft === d.saved) return true;
-      if (e.conflict || viewingRevision(p)) return false;
-      if (savingRef.current.has(p)) {
-        againRef.current.add(p);
-        return false;
-      }
-      savingRef.current.add(p);
-      const wasError = e.save.kind === "error";
-      setDocSave(p, { kind: "saving" });
-      const content = d.draft;
-      let ok = false;
-      try {
-        const r = await api.write(d.path, content, d.hash || null, { coalesce: opts.auto });
-        await offline.done(d.path).catch(() => undefined);
-        setOutboxCount((await offline.pending().catch(() => [])).length);
-        // 저장하는 동안 더 입력한 내용(draft)은 그대로 둔다.
-        patchDoc(d.path, (prev) => ({ ...prev, saved: content, hash: r.hash, virtual: false }));
-        setDocSave(d.path, { kind: "saved", at: Date.now() });
-        ok = true;
-        // 노트 없는 노드에 처음 쓰면 노트가 생겼다(트리 아이콘·노드 모양)
-        // 아이콘이 바뀌었으면 트리를 다시 받는다. 탭·트리·위젯·검색 결과의 아이콘은 트리에서 오기 때문
-        if (d.virtual || docMeta(content).icon !== docMeta(d.saved).icon || noteLocked(p, content) !== noteLocked(p, d.saved)) void refreshTree();
-        if (opts.auto) vaultChangedSoon();
-        else vaultChanged();
-      } catch (e) {
-        if (saveFailedOffline(local, e)) {
-          // 오프라인(서버 모드만 — 기기 볼트의 쓰기 실패는 아래 저장 실패로 알린다): 이 기기에 저장해 두고(문서마다 마지막 것만), 연결되면 보낸다
-          await offline.queue(d.path, content, d.hash || null, d.hash ? d.saved : null);
-          patchDoc(d.path, (prev) => ({ ...prev, saved: content }));
-          setOutboxCount((await offline.pending()).length);
-          setDocSave(d.path, { kind: "queued" });
-          ok = true;
-        } else if (e instanceof ApiError && e.status === 409) {
-          // 다른 곳(다른 탭·에이전트·동기화)에서 먼저 고쳤다: 서로 다른 부분이면 자동으로 합친다
-          const merged = e.currentHash && d.hash ? await saveMerged(d.path, d.saved, content).catch(() => null) : null;
-          const prev = docsRef.current[d.path]?.doc;
-          // 저장하는 동안 더 입력했다면 그 입력도 합친다
-          const draft =
-            merged && prev
-              ? prev.draft === content
-                ? merged.text
-                : (() => {
-                    const more = merge3(content, prev.draft, merged.text);
-                    return more.ok ? more.text : null;
-                  })()
-              : null;
-          if (merged && prev && draft !== null) {
-            updateDocs((s) =>
-              setStoreSave(
-                setStoreConflict(
-                  patchStoreDoc(s, d.path, (x) => ({ ...x, saved: merged.text, hash: merged.hash, draft, seq: x.seq + 1 })),
-                  d.path,
-                  null,
-                ),
-                d.path,
-                { kind: "saved", at: Date.now() },
-              ),
-            );
-            toast(t("save.merged"), { kind: "info" });
-            ok = true;
-            vaultChanged();
-          } else {
-            updateDocs((s) => setStoreSave(setStoreConflict(s, d.path, { currentHash: merged?.hash ?? e.currentHash ?? null }), d.path, { kind: "conflict" }));
-            toast(t("save.conflict"), { kind: "warn", duration: 8000 });
-          }
-        } else {
-          const message = errorText(e);
-          setDocSave(d.path, { kind: "error", message });
-          if (e instanceof ApiError && e.key === "locked") {
-            // 고치는 사이 다른 창·기기에서 잠갔다: 초안은 그대로 두고 트리를 다시 받아 띠(풀기·사본으로 저장)를 보인다
-            if (!opts.auto || !wasError) toast(t("lock.saveRefused", { name: stemOf(d.path) }), { kind: "warn", duration: 8000 });
-            void refreshTree();
-            return false;
-          }
-          // 자동 저장이 잇달아 실패하면 처음 한 번만 알린다(상태 표시줄에는 계속 보인다)
-          if (!opts.auto || !wasError)
-            toast(t("save.failed", { message }), { kind: "error", action: { label: t("common.retry"), run: () => void save(d.path) } });
-        }
-      } finally {
-        savingRef.current.delete(p);
-      }
-      if (againRef.current.has(p)) {
-        againRef.current.delete(p);
-        void save(p, opts);
-      }
-      return ok;
+  /** 그 문서를 지금 판으로 열어 둔 에디터들 */
+  const editorsOf = (path: string): EditorHandle[] => {
+    const d = docsRef.current[path]?.doc;
+    if (!d) return [];
+    return [...paneRefs.current.values()].flatMap((r) => (r.handle.current?.docKey === docKeyOf(d) ? [r.handle.current] : []));
+  };
+  // ── 저장·대기열·병합·다른 곳의 변경 반영(noteSync.ts). 판단은 거기에, 여기는 화면에 닿는 손만 둔다
+  const noteSyncEnv: NoteSyncEnv = {
+    local,
+    docs: () => docsRef.current,
+    update: updateDocs,
+    editors: editorsOf,
+    remapPosition,
+    viewingRevision,
+    busy: (p) =>
+      loadingRef.current.has(p) ||
+      // 속성 입력은 확정하기 전까지 이 칸 안에만 있다
+      (docRef.current?.path === p && !!document.activeElement?.closest(".properties")),
+    renaming: (p) => titlePendingIn(titleHandles(), p),
+    open: () => [...new Set([...Object.keys(docsRef.current), ...panesOf(curLayout()).flatMap((p) => p.tabs)])].filter((p) => /\.md$/i.test(p)),
+    api,
+    outbox: offline,
+    lockOf,
+    locksChanged: () => void refreshTree(),
+    copyPath: (p, queued) => {
+      const text = vaultText(vaultLang());
+      if (queued) return conflictCopyPath(p, text.offlineConflictCopy);
+      // 잠긴 노드 안에는 새 노트를 둘 수 없어 잠근 노드 옆에 둔다
+      const lock = lockOf(p);
+      return conflictCopyPath((lock && copyBeside(p, lock)) || p, text.conflictCopy);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [vaultChanged, vaultChangedSoon],
+    errorText,
+    missing: (p, movedTo) => {
+      // 탭이 있으면 배너가 알린다. 탭 없이 저장 안 한 글만 남은 노트는 트리에서도 사라져 다시 열 길이 없다
+      if (openAnywhere(p, Object.values(layoutsRef.current))) return;
+      const message = movedTo ? t("doc.movedUnsaved", { path: stripMd(movedTo) }) : t("doc.deletedElsewhere");
+      toast(`${stemOf(p)}: ${message}`, {
+        kind: "warn",
+        duration: 0,
+        action: { label: t("common.open"), run: () => void openRef.current(p, { newTab: true }) },
+      });
+    },
+    // 앞 노트의 에디터에 친 글이 갈 곳을 잃지 않게 한 번에 바꾼다(load 와 같다)
+    replace: (path, d) =>
+      flushSync(() => updateDocs((s) => replaceDoc(s, { path, saved: d.content, draft: d.content, hash: d.hash, generated: d.generated === true }))),
+    afterMove: (from, to, content, hash) => afterMoveRef.current(from, to, content, hash),
+    saved: (before, content, auto) => {
+      // 노트 없는 노드에 처음 쓰면 노트가 생겼다(트리 아이콘·노드 모양)
+      // 아이콘이나 잠금이 바뀌었으면 트리를 다시 받는다. 탭·트리·위젯·검색 결과의 아이콘과 잠금 띠는 트리에서 오기 때문
+      if (before.virtual || docMeta(content).icon !== docMeta(before.saved).icon || noteLocked(before.path, content) !== noteLocked(before.path, before.saved))
+        void refreshTree();
+      if (auto) vaultChangedSoon();
+      else vaultChanged();
+    },
+    merged: () => {
+      toast(t("save.merged"), { kind: "info" });
+      vaultChanged();
+      void refreshTree();
+    },
+    conflicted: () => toast(t("save.conflict"), { kind: "warn", duration: 8000 }),
+    failed: (p, message, { auto, again, locked }) => {
+      if (locked) {
+        // 초안은 그대로 두고 트리를 다시 받아 띠(풀기·사본으로 저장)를 보인다
+        // 트리가 잠금을 알기 전에 이미 풀렸을 수 있다 — 잠겨 있지 않으면 다시 저장해 본다
+        autosaveArmed.current.delete(p);
+        if (!auto || !again) toast(t("lock.saveRefused", { name: stemOf(p) }), { kind: "warn", duration: 8000 });
+        return void refreshTree();
+      }
+      // 자동 저장이 잇달아 실패하면 처음 한 번만 알린다(상태 표시줄에는 계속 보인다)
+      if (!auto || !again) toast(t("save.failed", { message }), { kind: "error", action: { label: t("common.retry"), run: () => void saveRef.current(p) } });
+    },
+    queueChanged: () =>
+      void offline.pending().then(
+        (p) => setOutboxCount(p.length),
+        () => undefined,
+      ),
+  };
+  const noteSyncEnvRef = useRef(noteSyncEnv);
+  noteSyncEnvRef.current = noteSyncEnv;
+  const [noteSync] = useState(() => new NoteSync(() => noteSyncEnvRef.current));
+  const save = useCallback(
+    (path?: string, opts: { auto?: boolean } = {}): Promise<boolean> => {
+      const p = path ?? docRef.current?.path;
+      return p ? noteSync.save(p, opts) : Promise.resolve(true);
+    },
+    [noteSync],
   );
   const saveRef = useRef(save);
   saveRef.current = save;
+
+  // 열린 노트가 다른 곳에서 바뀌었을 때(noteRefresh.ts)
+  const noteRefresh = useRef<NoteRefresh>(null as never);
+  noteRefresh.current ??= new NoteRefresh(() => noteSync.refreshDeps());
+
+  useEffect(() => {
+    noteRefresh.current.start();
+    if (local) return () => noteRefresh.current.stop();
+    let lists: ReturnType<typeof setTimeout> | null = null;
+    let last = 0;
+    // 트리·목록은 모아서 한 번만. 쓰기가 이어져도 몇 초에 한 번이다
+    const listsSoon = () => {
+      lists ??= setTimeout(
+        () => {
+          lists = null;
+          last = Date.now();
+          vaultChanged();
+          void refreshTree();
+        },
+        Math.max(0, last + LISTS_EVERY_MS - Date.now()),
+      );
+    };
+    const unfollow = followVault(({ paths, notesOnly }) => {
+      // 열린 노트를 먼저: 옮긴 노트의 탭이 새 경로를 따라간 뒤에 트리를 받아야 사라진 탭으로 치우지 않는다
+      void noteRefresh.current.refresh(paths).finally(() => notesOnly || listsSoon());
+    }, isOwnRev);
+    return () => {
+      unfollow();
+      noteRefresh.current.stop();
+      if (lists) clearTimeout(lists);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vaultChanged, refreshTree]);
   /** 「저장」(Mod+S·명령·iframe 위젯 안 Mod+S): 지금 노트와 그림(데이터 파일)을 함께 */
   const saveWithDrawings = async () => {
     await saveRef.current();
@@ -1145,7 +1185,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     });
   const flushRef = useRef(flush);
   flushRef.current = flush;
-  const savingSteps = { dirty: () => dirtyPaths(docsRef.current), saving: () => [...savingRef.current], flush };
+  const savingSteps = { dirty: () => dirtyPaths(docsRef.current), saving: () => [...noteSync.saving], flush };
   const [whileSaving] = useState(() =>
     settleGate(() => {
       const id = toast(t("save.waiting"), { duration: 0 });
@@ -1178,7 +1218,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   /** 저장 안 한 그림 경로(모듈 표). 바뀌면 다시 그려 닫기 지킴을 다시 계산한다 */
   const unsavedFiles = useSyncExternalStore(onDataFilesChange, () => unsavedDataFiles().join("\0"));
 
-  // 자동 저장: 문서마다 타이머 하나. 그 문서의 입력이 멈추고 잠시 뒤. 충돌·과거 판 보기 중인 문서는 건너뛴다
+  // 자동 저장: 문서마다 타이머 하나. 그 문서의 입력이 멈추고 잠시 뒤. 충돌·과거 판 보기 중이거나 잠긴 문서는 건너뛴다.
+  // 잠금이 풀리면(이 창이든 다른 곳이든) 다시 걸려 남은 글을 이어서 저장한다
   const autosaveTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   /** 타이머를 건 때의 초안·저장본·간격. 같으면 다시 걸지 않는다(실패한 저장을 혼자 되풀이하지 않게) */
   const autosaveArmed = useRef(new Map<string, string>());
@@ -1186,7 +1227,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     const want = new Map<string, string>();
     if (prefs.autosave)
       for (const p of dirtyPaths(docs))
-        if (!docs[p].conflict && !viewingRevision(p)) want.set(p, `${prefs.autosaveDelay}\u0000${docs[p].doc.saved}\u0000${docs[p].doc.draft}`);
+        if (!docs[p].conflict && !viewingRevision(p) && !lockOf(p)) want.set(p, `${prefs.autosaveDelay}\u0000${docs[p].doc.saved}\u0000${docs[p].doc.draft}`);
     for (const [p, timer] of autosaveTimers.current)
       if (want.get(p) !== autosaveArmed.current.get(p)) {
         clearTimeout(timer);
@@ -1207,7 +1248,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docs, prefs.autosave, prefs.autosaveDelay, revisions, layout]);
+  }, [docs, prefs.autosave, prefs.autosaveDelay, revisions, layout, locks]);
   useEffect(() => () => autosaveTimers.current.forEach(clearTimeout), []);
 
   // 창에서 포커스가 빠지거나 숨겨질 때도 저장(저장 안 한 문서 전부)
@@ -1568,7 +1609,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   /** 저장 안 한 문서를 자동 저장 설정과 상관없이 모두 저장한다. 자동 저장이 저장하던 문서는 끝나기를 기다렸다가 다시 저장한다(창 닫기·PWA 새로 고침) */
   const saveAllDirty = async () => {
     for (const p of dirtyPaths(docsRef.current)) {
-      while (savingRef.current.has(p)) await new Promise((r) => setTimeout(r, 50));
+      while (noteSync.saving.has(p)) await new Promise((r) => setTimeout(r, 50));
       await saveRef.current(p);
     }
     // 그림(데이터 파일)도 자동 저장 설정과 상관없이
@@ -1681,38 +1722,15 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       const rejected: { path: string; message: string; told: string; locked: boolean }[] = [];
       /** 이번에 대기열에서 빠진 경로(보냄·합침·사본으로 남김) */
       const done: string[] = [];
-      /** 항목 하나를 보낸다. 409 면 합치거나 사본으로. 그 밖의 실패는 던진다 */
-      const send = async (item: OutboxItem) => {
-        try {
-          const d = await api.write(item.path, item.content, item.baseHash);
-          await offline.done(item.path);
-          await offline.saveDoc(d);
-          synced.push(item.path);
-        } catch (e) {
-          if (outboxFailure(e) !== "conflict") throw e;
-          // 서로 다른 곳을 고쳤으면 합치고, 같은 곳이면 사본으로
-          const m =
-            e instanceof ApiError && e.currentHash && item.baseContent != null
-              ? await saveMerged(item.path, item.baseContent, item.content).catch(() => null)
-              : null;
-          if (m) {
-            await offline.done(item.path);
-            await offline.saveDoc({ path: item.path, content: m.text, hash: m.hash });
-            merged.push(item.path);
-            return;
-          }
-          const copy = conflictCopyPath(item.path, vaultText(vaultLang()).offlineConflictCopy);
-          await api.write(copy, item.content, null);
-          await offline.done(item.path);
-          conflicts.push(copy);
-        }
-      };
       try {
         const pending = await offline.pending();
         for (const item of pending) {
           try {
-            await send(item);
+            const r = await noteSync.send(item);
+            if (!r) continue;
             done.push(item.path);
+            if (r.kind === "copied") conflicts.push(r.copy);
+            else (r.kind === "sent" ? synced : merged).push(item.path);
           } catch (e) {
             // 연결이 없거나 로그인이 필요하거나 서버가 내려가 있다: 뒤 항목도 못 간다
             if (outboxFailure(e) === "stop") break;
@@ -1737,9 +1755,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       if (synced.length || conflicts.length || merged.length) {
         vaultChanged();
         void refreshTree();
-        // 열린 문서 중 보낸 것(사본을 만들었으면 전부)을 저장 안 한 변경이 없을 때 다시 읽는다
-        for (const e of Object.values(docsRef.current))
-          if ((synced.includes(e.doc.path) || merged.includes(e.doc.path) || conflicts.length) && e.doc.draft === e.doc.saved) await load(e.doc.path);
+        // 보낸 글이 다른 곳의 변경과 합쳐졌을 수 있다
+        void noteRefresh.current.refresh(done);
         toast(
           [
             t("offline.sent", { count: synced.length + conflicts.length + merged.length }),
@@ -1751,8 +1768,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           { kind: conflicts.length ? "warn" : "success", duration: conflicts.length ? 0 : 5000 },
         );
       }
-      // 쓰는 사이 다른 창·기기에서 잠갔다: 트리를 다시 받아 띠(풀기·사본으로 저장)를 보인다. 저장이 거부될 때(save)와 같다
-      if (rejected.some((r) => r.locked && (opts.manual || rejectedTold.current.get(r.path)?.told !== r.told))) void refreshTree();
+      // 화면이 아직 모르는 잠금이면 트리를 다시 받아 띠(풀기·사본으로 저장)를 보인다
+      if (rejected.some((r) => r.locked && lockOfRef.current(r.path) === null)) void refreshTree();
       for (const r of rejected) {
         if (!opts.manual && rejectedTold.current.get(r.path)?.told === r.told) continue;
         const id = toast(t("offline.rejected", { name: stemOf(r.path), message: r.message }), {
@@ -1785,6 +1802,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       .catch(() => undefined);
     const timer = setInterval(() => {
       if (!navigator.onLine) return;
+      // 이 창이 대기열에 넣은 글을 다른 창이 보냈을 수 있다
+      const unsent = noteSync.unsentPaths();
+      if (unsent.length) void noteRefresh.current.refresh(unsent);
       void offline
         .pending()
         .then((p) => {
@@ -1821,8 +1841,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       for (const p of paths) {
         const e = docsRef.current[p];
         if (!e) continue;
-        if (e.doc.draft === e.doc.saved) void load(p);
-        else toast(source === "sync" ? t("doc.changedBySync") : t("doc.changedOutside"), { kind: "warn", duration: 0 });
+        void noteRefresh.current.refresh([p]);
+        if (isDirty(e)) toast(source === "sync" ? t("doc.changedBySync") : t("doc.changedOutside"), { kind: "warn", duration: 0 });
       }
     });
     return () => {
@@ -1900,18 +1920,23 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   };
 
   const saveConflictCopy = async (path: string) => {
-    const d = docsRef.current[path]?.doc;
-    if (!d) return;
-    // 잠긴 노드 안에는 새 노트를 둘 수 없어 잠근 노드 옆에 둔다. 사본은 잠그지 않는다
-    const lock = lockOf(path);
-    const copy = conflictCopyPath((lock && copyBeside(path, lock)) || path, vaultText(vaultLang()).conflictCopy);
     try {
-      await api.write(copy, lock ? setLocked(d.draft, false) : d.draft, null);
+      const copy = await noteSync.saveCopy(path);
+      if (!copy) return;
       vaultChanged();
       await refreshTree();
-      // 내 변경은 사본에 있다: 이 문서는 초안을 버리고 서버 것으로
-      await load(path, { force: true });
-      toast(t("save.copySaved", { path: copy }), { kind: "success", action: { label: t("common.open"), run: () => void open(copy, { newTab: true }) } });
+      // 지워진 노트면 탭이 이미 사본이다
+      const action = docsRef.current[copy] ? undefined : { label: t("common.open"), run: () => void open(copy, { newTab: true }) };
+      toast(t("save.copySaved", { path: copy }), { kind: "success", action });
+    } catch (e) {
+      toastError(e);
+    }
+  };
+
+  /** 충돌 배너에서 저장 안 한 글을 버리기로 확인한 뒤 */
+  const takeServer = async (path: string) => {
+    try {
+      if (!(await noteSync.takeServer(path))) toast(t("save.conflict"), { kind: "warn" });
     } catch (e) {
       toastError(e);
     }
@@ -1951,7 +1976,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       await refreshTree();
     } catch (e) {
       if (!isNetworkError(e)) return toastError(e);
-      await offline.queue(path, content, null);
+      await offline.queue({ path, content, baseHash: null, baseContent: null }, (p) => conflictCopyPath(p, vaultText(vaultLang()).offlineConflictCopy));
       setOutboxCount((await offline.pending()).length);
     }
     createdRef.current.created(path);
@@ -2068,8 +2093,6 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       setMigration(null);
       vaultChanged();
       await refreshTree();
-      const cur = docRef.current;
-      if (cur && moves.some((m) => m.to === cur.path)) await load(cur.path);
       toastMoved([t("daily.migrated", { count: moves.length }), r.linkCount ? t("links.fixed", { count: r.linkCount }) : ""], r.linksLeft);
     } catch (e) {
       toastError(e);
@@ -2130,13 +2153,20 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
 
   /** 이동이 끝난 뒤: 탭·열린 문서·기록의 경로를 바꾼다. content가 null이면(여러 개를 옮김) 그 문서를 다시 읽는다 */
   const afterMove = async (from: string, to: string, content: string | null, hash: string | null) => {
+    // 새 자리와 이 노트에 모두 저장 안 한 글이 있으면 따라가지 않는다. 정리되면 따라간다(noteRefresh.ts)
+    const blocked = () => renameClash(docsRef.current, from, to) === "blocked";
+    if (blocked()) return void noteRefresh.current.refresh([from]);
+    const queueMoved = !local && (await offline.rename(from, to).catch(() => false));
+    if (blocked()) {
+      if (queueMoved) await offline.rename(to, from).catch(() => false);
+      return void noteRefresh.current.refresh([from]);
+    }
     moveFolds(from, to);
     readPositions().move(from, to);
     // 그 노트가 연 그림의 주인도 따라간다 — 안 하면 탭 닫기가 새 경로로 비우려 해 그림이 남는다
     renameDataFileOwner(from, to);
     // 이름을 바꾼(옮긴) 새 노트는 사람이 손댄 것이다
     createdRef.current.touched(from);
-    setAllLayouts((l) => renamePath(l, from, to));
     setRecent((r) => r.map((p) => (p === from ? to : p)));
     renameViewed(from, to, false);
     updatePins((p) => movePins(p, stripMd(from), stripMd(to), false));
@@ -2144,11 +2174,19 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     closedTabs.current = closedTabs.current.map((p) => (p === from ? to : p));
     // 열린 탭 메뉴도 따라간다 — 탭을 우클릭하면 제목 칸이 blur 되어 이름 바꾸기가 메뉴보다 먼저 끝난다(옛 경로로 닫기·새 창 열기를 하지 않게)
     setTabMenu((m) => (m && m.path === from ? { ...m, path: to } : m));
-    const opened = !!docsRef.current[from];
-    // 내용이 그대로면(상대 링크를 고치지 않았으면) 에디터를 다시 만들지 않는다. 응답을 기다리는 동안 친 글은 남긴다(openDocs.ts 의 serverWrote)
-    updateDocs((s) => renameDoc(s, from, to, (d) => (content === null || hash === null ? d : serverWrote(d, content, hash))));
-    if (opened && (content === null || hash === null)) await load(to);
+    closeRevisions(from);
+    closeRevisions(to);
+    // 탭과 문서와 화면을 한 번에 바꾼다. 다시 그리기 전의 편집기는 옛 경로를 알고 있어 그사이 친 글과 저장이 갈 곳이 없고,
+    // 새 자리를 보던 칸은 편집기가 다른 노트의 것으로 바뀐다
+    flushSync(() => {
+      setAllLayouts((l) => renamePath(l, from, to));
+      updateDocs((s) => renameDoc(s, from, to));
+    });
+    // 기다리지 않는다: 다시 읽는 중에 여기로 왔을 수 있다(noteRefresh.ts 의 moved)
+    if (content === null || hash === null || !noteSync.moved(to, content, hash)) void noteRefresh.current.refresh([to]);
   };
+
+  afterMoveRef.current = afterMove;
 
   /** 첨부 하나 옮기기·이름 바꾸기. 이 첨부를 가리키던 링크는 서버가 같이 고친다 */
   const moveAttachment = async (from: string, to: string, opts: { undo?: boolean } = {}): Promise<boolean> => {
@@ -2307,7 +2345,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       return (
         !openAnywhere(path, Object.values(layoutsRef.current)) &&
         (!e || isBlankNote(e.doc.draft)) &&
-        !savingRef.current.has(path) &&
+        !noteSync.saving.has(path) &&
         !hasNodeChildren(path, resolverRef.current.paths) &&
         !pinsRef.current.includes(node)
       );
@@ -2318,7 +2356,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       if (queued) {
         // 오프라인에서 만들어 아직 서버에 없는 노트: 대기분만 걷는다(서버에 있던 문서의 대기분이거나 보내는 중이면 둔다)
         if (queued.baseHash !== null || !isBlankNote(queued.content) || flushing.current || !untouched()) return;
-        await offline.done(path);
+        await offline.done(queued);
         setOutboxCount((await offline.pending().catch(() => [])).length);
       } else {
         const d = await api.read(path, { fresh: true });
@@ -2656,12 +2694,11 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
 
   /**
    * 잠그기·풀기: 노드 노트의 locked 만 바꾼다(잠글 때 노트가 없으면 만든다). 잠그기 전에 그 노드 안의 저장 안 한 것과 보낼 것을 먼저
-   * 저장하고, 못 하면 잠그지 않는다 — 잠근 뒤에는 저장할 수 없다. 풀면 잠긴 동안 남은 초안과 대기분을 이어서 저장한다
+   * 저장하고, 못 하면 잠그지 않는다 — 잠근 뒤에는 저장할 수 없다
    */
   const setNodeLock = async (node: string, on: boolean) => {
     // 앱 밖에서 만든 노트는 확장자가 대문자일 수 있다(`글.MD`)
     const note = findNode(nodeTree, node)?.note ?? `${node}.md`;
-    const inNode = (p: string) => unsavedInNode([p], node) !== undefined;
     if (on) {
       // 메뉴를 열며 시작된 저장은 끝나기를 기다린다
       const blocked = await whileSaving(node, async () => {
@@ -2677,27 +2714,28 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       if (blocked) return;
     }
     try {
-      const cur = await api.read(note, { fresh: true }).catch((e) => {
-        if (e instanceof ApiError && e.status === 404) return null;
-        throw e;
-      });
-      const next = setLocked(cur?.content ?? "", on);
-      const hash = cur && next === cur.content ? cur.hash : cur || on ? (await api.write(note, next, cur?.hash ?? null)).hash : null;
-      // 대기분이 있는 노트는 화면이 대기분을 보이는 중이다 — 아래에서 보낼 때 합치고 다시 읽는다
-      if (hash !== null && !(await outboxSteps.pending()).includes(note))
-        patchDoc(note, (d) => ({ ...lockToggled(d, on, cur?.content ?? null, next, hash), virtual: false }));
+      await noteSync.setLock(note, on);
       vaultChanged();
       await refreshTree();
     } catch (e) {
-      return toastError(e);
+      toastError(e);
     }
-    if (on) return;
-    await resumeAfterUnlock({
-      send: async () => void (local || (await unsentAfterSending(node, outboxSteps))),
-      dirty: () => (prefsRef.current.autosave ? dirtyPaths(docsRef.current).filter(inNode) : []),
-      save: (p) => void saveRef.current(p, { auto: true }),
-    });
   };
+
+  // 잠금이 풀리면(이 창이든 다른 곳이든) 잠겨서 거절된 대기분을 바로 보낸다. 저장 안 한 글은 자동 저장이 잇는다
+  const knownLocks = useRef(locks);
+  useEffect(() => {
+    const was = knownLocks.current;
+    knownLocks.current = locks;
+    for (const [p, { toast: id }] of rejectedTold.current) {
+      if (was.by(p) === null || locks.by(p) !== null) continue;
+      // 다시 잠기면 다시 알린다
+      dismissToast(id);
+      rejectedTold.current.delete(p);
+      void unsentAfterSending(stripMd(p), outboxSteps);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locks]);
 
   /** 커스텀 순서 바꾸기: 같은 부모 안에서 path 를 beforePath 앞으로(null 이면 맨 뒤). 보통은 옮긴 노트 하나의 rank 만 바뀐다 */
   const reorderNode = async (path: string, beforePath: string | null) => {
@@ -2754,12 +2792,13 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     const rev = revisionOf(pane);
     const d = rev ? docsRef.current[rev.path]?.doc : undefined;
     if (!rev || !d) return;
-    if (d.draft !== d.saved && !(await confirmDialog(t("history.discardRollback"), t("history.rollback")))) return;
+    if (isUnsaved(docsRef.current[d.path]) && !(await confirmDialog(t("history.discardRollback"), t("history.rollback")))) return;
     try {
       await api.rollback(d.path, rev.commit.rev, d.hash);
       vaultChanged();
+      closeRevisions(d.path);
       // 저장 안 한 변경은 위에서 버리기로 확인받았다
-      await load(d.path, { force: true });
+      await noteSync.takeServer(d.path).catch(() => void noteRefresh.current.refresh([d.path]));
       toast(t("history.rolledBack"), { kind: "success" });
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) toast(t("doc.changedReload"), { kind: "error" });
@@ -4152,6 +4191,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     lockOf,
     lockFixed: locks.fixed,
     setNodeLock,
+    takeServer,
     rollback,
     setMode: (pane, m) => setLayout((l) => setPaneMode(l, pane, m)),
     setCursor: (pane, c) => setCursors((cs) => (cs[pane]?.line === c.line && cs[pane]?.col === c.col ? cs : { ...cs, [pane]: c })),
