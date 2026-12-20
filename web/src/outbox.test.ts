@@ -33,6 +33,23 @@ describe("대기열에 글 넣기", () => {
     expect(aside).toMatchObject({ path: "a (사본).md", content: "가1\n나\n다", baseHash: null, copy: true });
   });
 
+  it("마지막 속성을 고친 글과 다른 창이 본문을 고친 글도 합친다. 사이에 수정 시각이 적혔어도 같다", () => {
+    const at = (status: string, edited: string, body: string) => `---\nstatus: ${status}\n${edited}---\n${body}`;
+    const [t1, t2] = ["edited: 2026-12-20T01:00:00Z\n", "edited: 2026-12-20T02:00:00Z\n"];
+    const base = { baseContent: at("초안", t1, "가\n나\n다") };
+    const other = put(undefined, { ...base, content: at("초안", t2, "가\n나\n다2") }, "1").item;
+    const { item, aside } = put(other, { ...base, content: at("끝", t1, "가\n나\n다") }, "2");
+    expect(aside).toBeUndefined();
+    expect(item.content).toBe(at("끝", t2, "가\n나\n다2"));
+    // 보내는 사이 속성을 더 고쳤고, 서버는 받은 글에 시각을 적었다
+    const gone = put(undefined, { ...base, content: at("초안", "", "가1") }, "3").item;
+    const more = put(gone, { ...base, content: at("끝", "", "가1"), from: { id: "3", content: gone.content } }, "4").item;
+    expect(settleItem(more, gone, { hash: "h1", content: at("초안", t2, "가1\n에이전트") })).toMatchObject({
+      content: at("끝", t2, "가1\n에이전트"),
+      baseHash: "h1",
+    });
+  });
+
   it("기준 글이 없는 옛 대기분은 합치지 않고 따로 남긴다. 그 글을 열어 이어 쓴 것이면 바꾼다", () => {
     const old: OutboxItem = { path: "a.md", content: "옛 글", baseHash: "h0", queuedAt: "t0" };
     expect(put(old, { content: "새 글" }, "2").aside).toMatchObject({ content: "옛 글" });

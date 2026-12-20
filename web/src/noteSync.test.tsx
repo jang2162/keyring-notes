@@ -480,6 +480,25 @@ describe("같은 노트를 두 창에서", () => {
     return { w, a: await screen(w, [A]), b: await screen(w, [A]) };
   };
 
+  it("마지막 속성을 고치는 동안 다른 곳에서 저장돼도 충돌로 두지 않는다", async () => {
+    const at = (status: string, edited: string, body: string) => `---\nstatus: ${status}\n${edited}---\n${body}`;
+    const w = world({ [A]: at("초안", "", "위\n아래") });
+    const s = await screen(w, [A]);
+    for (const [from, edited] of [
+      ["초안", "edited: 2026-12-20T01:00:00Z\n"],
+      ["초안 끝", "edited: 2026-12-20T02:00:00Z\n"],
+    ]) {
+      s.type(A, " 끝", `status: ${from}`);
+      const body = `위\n아래 ${edited.slice(8, 27)}`;
+      w.notes.set(A, at(from, edited, body));
+      expect(await s.sync.save(A)).toBe(true);
+      expect(s.text(A)).toBe(at(`${from} 끝`, edited, body));
+      expect(w.notes.get(A)).toBe(s.text(A));
+      expect(isDirty(s.docs[A])).toBe(false);
+    }
+    s.check();
+  });
+
   it("다른 창의 저장이 성공해도 이 창의 대기분을 지우지 않는다", async () => {
     const { w, a, b } = await two();
     w.down.write = true;

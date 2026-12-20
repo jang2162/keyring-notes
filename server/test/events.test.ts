@@ -176,7 +176,8 @@ describe("GET /api/events", () => {
     }
     expect(got).toEqual(revs);
     expect(messages).toBeLessThanOrEqual(3);
-  });
+    // 노트 500개를 쓴다. 바쁜 기계에서는 기본 제한(5초)을 넘긴다
+  }, 30_000);
 
   it("서버 밖에서 고친 파일은 서버가 알아채 커밋할 때 알린다", async () => {
     const { login, listen, owner, vault, dir } = env;

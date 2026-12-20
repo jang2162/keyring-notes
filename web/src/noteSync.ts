@@ -3,11 +3,12 @@
  * 지키는 것은 하나다 — 사람이 쓴 글은 서버가 받았거나, 대기열에 있거나, 화면에 저장 안 한 글로 있거나, 사본에 있다.
  * 화면(Workspace)은 여기에 저장소와 에디터를 건네고, 알림과 목록 새로 읽기만 맡는다
  */
-import { merge3, sameExceptEdited } from "@keyring-notes/core";
+import { sameExceptEdited } from "@keyring-notes/core";
 import type { Doc, FileState } from "./api";
 import type { EditorHandle } from "./Editor";
 import type { RefreshDeps } from "./noteRefresh";
 import { outboxFailure, saveFailedOffline, type offline } from "./offline";
+import { mergeNotes } from "./mergeNotes";
 import { isDirty, isUnsaved, patchDoc, serverWrote, setConflict, setSave, syncDoc, unqueued, type DocStore, type OpenDoc } from "./openDocs";
 import { carries, rootId, type NamedItem } from "./outbox";
 import { sameNote } from "./sameNote";
@@ -220,7 +221,7 @@ export class NoteSync {
       const now = this.doc(d.path);
       if (!now) return true;
       // 저장하는 동안 더 입력했다면 그 입력도 합친다
-      const draft = now.draft === content ? m.text : merged(content, now.draft, m.text);
+      const draft = now.draft === content ? m.text : mergeNotes(content, now.draft, m.text);
       if (draft !== null) {
         this.put(d.path, { saved: m.text, hash: m.hash, draft });
         env.update((s) => setSave(setConflict(s, d.path, null), d.path, { kind: "saved", at: Date.now() }));
@@ -251,7 +252,7 @@ export class NoteSync {
         // 서버는 저장하며 수정 시각(edited)을 적는다
         if (sameExceptEdited(theirs.content, mine)) return { text: theirs.content, hash };
         const from = given !== undefined && sameExceptEdited(theirs.content, given) ? given : base;
-        const text = theirs.generated || from === null ? null : merged(from, mine, theirs.content);
+        const text = theirs.generated || from === null ? null : mergeNotes(from, mine, theirs.content);
         if (text === null) return { conflict: hash };
         if (text === theirs.content) return { text, hash };
         return { text, hash: (await api.write(path, text, hash)).hash };
@@ -314,7 +315,7 @@ export class NoteSync {
     const e = this.env.docs()[item.path];
     if (!e?.doc.unsent || !carries(item, e.doc.unsent.id)) return;
     const { saved, draft: mine } = e.doc;
-    const draft = merged(saved, mine, v.text);
+    const draft = mergeNotes(saved, mine, v.text);
     if (draft !== null && !e.conflict && (v.text === saved || !this.busy(item.path))) {
       this.put(item.path, { saved: v.text, hash: v.hash, draft });
       this.env.update((s) => setSave(s, item.path, { kind: "saved", at: Date.now() }));
@@ -412,7 +413,7 @@ export class NoteSync {
     if (doc.cachedOffline) throw new TypeError("offline copy");
     const now = this.doc(path);
     if (!now) return false;
-    const draft = merged(agreed.draft, now.draft, doc.content);
+    const draft = mergeNotes(agreed.draft, now.draft, doc.content);
     if (draft === null) return false;
     this.put(path, { saved: doc.content, hash: doc.hash, draft, generated: doc.generated === true });
     this.env.update((s) => setSave(setConflict(s, path, null), path, { kind: "idle" }));
@@ -504,10 +505,4 @@ export class NoteSync {
       .filter((e) => isUnsaved(e) && e.doc.unsent)
       .map((e) => e.doc.path);
   }
-}
-
-/** base 에서 mine 과 theirs 로 갈라진 글을 합친다. 겹치면 null */
-function merged(base: string, mine: string, theirs: string): string | null {
-  const m = merge3(base, mine, theirs);
-  return m.ok ? m.text : null;
 }
