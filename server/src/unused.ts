@@ -240,7 +240,8 @@ export class UnusedCleaner {
 
   /**
    * 지금 바이트 그대로 되살릴 수 있는 것. S3 목록과 git 의 변경 검사는 내용이 달라도 같다고 할 수 있어(크기만 같은 파일,
-   * .gitattributes 의 필터) 그런 것은 내용의 해시로 견준다. digests: 이미 잰 해시
+   * .gitattributes 의 필터) 그런 것은 내용의 해시로 견준다. digests: 이미 잰 해시. 커밋할 때의 필터가 그 뒤 없어졌으면
+   * 지금의 속성으로는 알 수 없으므로, 잰 것이 있으면 늘 견준다
    */
   private async restorable(paths: string[], digests = new Map<string, Digest>()): Promise<Set<string>> {
     if (paths.length === 0) return new Set();
@@ -254,7 +255,7 @@ export class UnusedCleaner {
       if (blob && !blob.pending && this.vault.blobSource !== null) {
         const st = await stat(this.abs(p)).catch(() => null);
         if (st?.size === blob.size && (await hashed(p))?.sha256 === blob.sha256) out.add(p);
-      } else if (oid && (!filtered.has(p) || (await hashed(p))?.[oid.length === 64 ? "gitSha256" : "gitSha1"] === oid)) out.add(p);
+      } else if (oid && ((!filtered.has(p) && !digests.has(p)) || (await hashed(p))?.[oid.length === 64 ? "gitSha256" : "gitSha1"] === oid)) out.add(p);
     }
     return out;
   }

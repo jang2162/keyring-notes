@@ -229,6 +229,30 @@ describe("안 쓰는 첨부 지우기", { timeout: 120_000 }, () => {
     expect(await readFile(path.join(env.root, "W/b.png"), "utf8")).toBe("새 내용");
   });
 
+  it("커밋할 때 있던 .gitattributes 의 필터가 그 뒤 없어져, 이력에 다른 바이트로 든 것은 남긴다", async () => {
+    const { owner, root, vault } = env;
+    await mkdir(path.join(root, "W"));
+    await writeFile(path.join(root, ".gitattributes"), "*.csv text\n");
+    for (const p of ["W/crlf.csv", "W/a.png"]) {
+      await writeFile(path.join(root, p), "a,b\r\n1,2\r\n");
+      // 수정 시각이 커밋보다 앞서야 git 이 내용을 다시 읽지 않는다
+      await utimes(path.join(root, p), new Date(1.6e12), new Date(1.6e12));
+    }
+    await vault.absorbOutsideChanges();
+    await rm(path.join(root, ".gitattributes"));
+    // 커밋하지 않으면 git 이 인덱스에 남은 속성을 본다
+    await vault.absorbOutsideChanges();
+    later();
+    const items = (await owner.unusedAttachments()).items;
+    // 목록은 파일마다 해시를 재지 않아 되살릴 수 있다고 한다. 그대로 지우면 줄 끝이 바뀐 것만 남는다
+    expect(items.map((i) => [i.path, i.restorable])).toEqual([
+      ["W/a.png", true],
+      ["W/crlf.csv", true],
+    ]);
+    expect(await owner.deleteUnusedAttachments(items)).toEqual({ deleted: ["W/a.png"], kept: ["W/crlf.csv"] });
+    expect(await readFile(path.join(root, "W/crlf.csv"), "utf8")).toBe("a,b\r\n1,2\r\n");
+  });
+
   it("판정한 뒤 커밋 직전에 끼어든 저장이 쓰게 된 것도 남긴다", async () => {
     const { owner, vault } = env;
     await owner.batch([put("W/a.png"), put("W/b.png")]);
