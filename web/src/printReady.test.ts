@@ -49,6 +49,23 @@ describe("종이가 다 그려질 때까지 기다리기", () => {
     expect(unfinished(el)).toBeNull();
   });
 
+  // 위 시험은 여럿이 겹쳐 있어 하나를 놓쳐도 다른 것이 가린다
+  it.each([
+    ["아직 시작하지 않은 쿼리 위젯", '<div class="widget-slot"></div>', '<div class="widget-slot">표</div>'],
+    ["불러오는 쿼리 위젯", '<div class="widget-slot"><i class="widget-loading"></i></div>', '<div class="widget-slot">표</div>'],
+    ["아직 시작하지 않은 위젯", '<div class="kw-slot"></div>', '<div class="kw-slot" aria-busy="false"></div>'],
+    ["그리는 중인 위젯", '<div class="kw-slot" aria-busy="true"></div>', '<div class="kw-slot" aria-busy="false"></div>'],
+    ["바이트를 읽는 중인 기기 볼트의 그림", '<img src="data:,">', '<img src="blob:x">'],
+  ])("%s 하나만 남아도 끝난 것이 아니다", (_name, busy, done) => {
+    const left = (html: string) => {
+      const el = sheet(html);
+      for (const img of el.querySelectorAll("img")) set(img, "complete", true);
+      return unfinished(el);
+    };
+    expect(left(busy)).not.toBeNull();
+    expect(left(done)).toBeNull();
+  });
+
   it("시한을 넘기면 false, 치워지면 바로 멈춘다", async () => {
     const el = sheet('<div class="kw-slot"></div>');
     expect(await waitDrawn(el, { ...none, limit: 100 })).toBe(false);
