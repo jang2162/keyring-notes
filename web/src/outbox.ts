@@ -76,6 +76,12 @@ export const carries = (i: NamedItem, id: string): boolean => i.id === id || i.a
 /** 글이 얹히거나 노트가 옮겨져도 바뀌지 않는 이름(맨 처음 넣은 글의 것) */
 export const rootId = (i: NamedItem): string => i.after[0] ?? i.id;
 
+/** 보낼 순서: 답이 없어 건너뛴 것(late, 오래된 것부터 rootId)은 뒤로. 늘 같은 것에서 시간을 다 쓰면 뒤의 것이 가지 못한다 */
+export function lateLast(items: NamedItem[], late: Set<string>): NamedItem[] {
+  const order = [...late];
+  return [...items].sort((a, b) => order.indexOf(rootId(a)) - order.indexOf(rootId(b)));
+}
+
 const follow = (i: NamedItem, ...ids: string[]): string[] => [...i.after, i.id, ...ids].slice(-MAX_AFTER);
 
 /** 서버가 준 적 있는 기준 글. 새 문서는 빈 글, 모르면(예전 대기분) null */

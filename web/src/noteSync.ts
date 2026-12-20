@@ -68,8 +68,11 @@ type Sent = { kind: "sent" | "merged" } | { kind: "copied"; copy: string };
 
 /** 합치는 사이 또 바뀌었을 때 다시 해 볼 횟수 */
 const MERGE_TRIES = 5;
-/** 대기분을 보내는 요청이 기다리는 시간. 한 창이 끝나지 않는 요청을 쥐고 있으면 다른 창도 그 글을 보내지 못한다(outbox.alone) */
-const SEND_LIMIT = { limit: 20_000 };
+/**
+ * 대기분을 보내는 요청이 기다리는 시간. 한 창이 끝나지 않는 요청을 쥐고 있으면 다른 창도 그 글을 보내지 못한다(outbox.alone).
+ * 올리는 시간도 들어가므로 글이 크면 늘린다: 10KB 마다 1초
+ */
+const sendLimit = (text: string) => ({ limit: 20_000 + Math.ceil(new TextEncoder().encode(text).length / 10_240) * 1000 });
 
 const conflictHash = (e: unknown): string | null | undefined => {
   const { status, currentHash } = (e ?? {}) as { status?: number; currentHash?: string };
@@ -298,12 +301,13 @@ export class NoteSync {
     if (!item || rootId(item) !== rootId(listed)) return null;
     let v: Merged;
     let kind: "sent" | "merged" = "sent";
+    const limit = sendLimit(item.content);
     try {
-      v = { text: item.content, hash: (await env.api.write(path, item.content, item.baseHash, SEND_LIMIT)).hash };
+      v = { text: item.content, hash: (await env.api.write(path, item.content, item.baseHash, limit)).hash };
     } catch (e) {
       if (outboxFailure(e) !== "conflict") throw e;
       kind = "merged";
-      v = conflictHash(e) === null ? { conflict: null } : await this.mergeOnServer(path, item.baseContent ?? null, item.content, undefined, SEND_LIMIT);
+      v = conflictHash(e) === null ? { conflict: null } : await this.mergeOnServer(path, item.baseContent ?? null, item.content, undefined, limit);
     }
     if (!("conflict" in v)) {
       await env.outbox.done(item, { hash: v.hash, content: v.text });
@@ -369,7 +373,7 @@ export class NoteSync {
    */
   private async writeCopy(path: string, content: string, queuedAt?: string): Promise<{ path: string; hash: string }> {
     const { api } = this.env;
-    const opts = queuedAt === undefined ? {} : SEND_LIMIT;
+    const opts = queuedAt === undefined ? {} : sendLimit(content);
     const first = this.env.copyPath(path, queuedAt !== undefined, queuedAt);
     for (let i = 1; ; i++) {
       const copy = i === 1 ? first : first.replace(/(\.md)?$/i, ` ${i}$1`);
@@ -482,17 +486,20 @@ export class NoteSync {
   }
 
   /**
-   * 노트를 잠그거나 푼다(잠글 때 노트가 없으면 만든다). 열린 노트에 저장 안 한 글이 있으면 저장본과 초안 양쪽에서 잠금만 바꾼다 —
-   * 초안에 남으면 다음 저장이 잠금까지 되돌린다. base: 사람이 본 판(heldNode.ts 의 hash). 서버의 노트가 그 판이 아니면 아무것도 쓰지 않고 false
+   * 노트의 속성을 바로 바꿔 쓴다(잠그기·풀기, 아이콘, 폴더로 쓰기. 노트가 없으면 만든다). change: 글을 받아 그 속성만 바꾼 글을 준다.
+   * 열린 노트에 저장 안 한 글이 있으면 저장본과 초안 양쪽에서 그 속성만 바꾼다 — 초안에 옛것이 남으면 다음 저장이 되돌린다.
+   * base: 사람이 본 판(heldNode.ts 의 hash). 서버의 노트가 그 판이 아니면 아무것도 쓰지 않고 false
    */
-  async setLock(note: string, on: boolean, base: () => string | null | undefined): Promise<boolean> {
+  async rewrite(note: string, change: (text: string) => string, base: () => string | null | undefined): Promise<boolean> {
     await this.settling.get(note)?.catch(() => undefined);
     return this.settle(note, async () => {
       const { api } = this.env;
       const seen = base();
       const cur = await api.read(note, { fresh: true }).catch((e) => (conflictHash(e) === null ? null : Promise.reject(e)));
-      if ((cur?.hash ?? null) !== seen || (!cur && !on)) return false;
-      const next = setLocked(cur?.content ?? "", on);
+      if ((cur?.hash ?? null) !== seen) return false;
+      const next = change(cur?.content ?? "");
+      // 없는 노트에서 속성을 지우는 것이다
+      if (!cur && !next) return true;
       // 읽은 뒤에 바뀌었으면 서버가 거절한다
       const done =
         cur && next === cur.content ? cur : await api.write(note, next, seen).catch((e) => (conflictHash(e) === undefined ? Promise.reject(e) : null));
@@ -501,8 +508,15 @@ export class NoteSync {
       const d = this.doc(note);
       // 대기분이 있으면 그것을 보낼 때 합치고 화면도 맞춘다
       if (!d || d.unsent) return true;
+      let shown: { saved: string; draft: string };
+      try {
+        shown = { saved: change(d.saved), draft: change(d.draft) };
+      } catch {
+        // 치던 앞머리가 깨져 있다. 화면을 그대로 두면 다음 저장이 서버의 글과 합친다
+        return true;
+      }
       // 화면의 판이 서버보다 낡았으면 옛 해시를 두어 다음 저장이나 다시 읽기가 합친다
-      this.put(note, { saved: setLocked(d.saved, on), draft: setLocked(d.draft, on), hash: d.hash === (cur?.hash ?? "") ? hash : d.hash });
+      this.put(note, { ...shown, hash: d.hash === (cur?.hash ?? "") ? hash : d.hash });
       return true;
     });
   }

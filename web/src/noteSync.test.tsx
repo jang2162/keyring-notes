@@ -216,10 +216,11 @@ async function screen(w: World, paths: string[], { local = false, panes = 1, liv
     },
     sync: null as unknown as NoteSync,
     refresh: null as unknown as NoteRefresh,
+    lock: (path: string, on: boolean, base: () => string | null | undefined) => s.sync.rewrite(path, (text) => setLocked(text, on), base),
     /** 서버의 지금 노트를 보고 잠그거나 푼다 */
     setLock: (path: string, on: boolean) => {
       const seen = w.notes.get(path);
-      return s.sync.setLock(path, on, () => (seen === undefined ? null : h(seen)));
+      return s.lock(path, on, () => (seen === undefined ? null : h(seen)));
     },
     /** 대기열을 모두 보낸다 */
     flush: async () => {
@@ -488,7 +489,7 @@ describe("대기열에 든 글", () => {
     await s.sync.send(item);
     const limited = calls.slice(0, 3);
     expect(limited).toHaveLength(3);
-    for (const opts of limited) expect((opts as { limit?: number }).limit).toBeGreaterThan(0);
+    for (const opts of limited) expect((opts as { limit?: number }).limit).toBe(21_000);
     expect(w.copiedAt).toEqual([item.queuedAt]);
   });
 
@@ -1396,7 +1397,7 @@ describe("잠긴 노트", () => {
     w.notes.set("W/b.md", "글");
     w.notes.delete(A);
     w.moves.set(A, "W/b.md");
-    for (const on of [true, false]) expect(await s.sync.setLock(A, on, () => "h:글")).toBe(false);
+    for (const on of [true, false]) expect(await s.lock(A, on, () => "h:글")).toBe(false);
     expect([...w.notes]).toEqual([["W/b.md", "글"]]);
     expect(await s.setLock("W/b.md", true)).toBe(true);
   });
@@ -1404,7 +1405,7 @@ describe("잠긴 노트", () => {
   it("사람이 본 판이 아니면 쓰지 않는다. 읽은 뒤에 바뀐 것은 서버가 거절한다", async () => {
     const w = world({ [A]: "글" });
     const s = await screen(w, [A]);
-    for (const base of [undefined, null, h("다른 글")]) expect(await s.sync.setLock(A, true, () => base)).toBe(false);
+    for (const base of [undefined, null, h("다른 글")]) expect(await s.lock(A, true, () => base)).toBe(false);
     const read = w.api.read;
     w.api.read = async (...args: Parameters<typeof read>) => {
       const d = await read(...args);

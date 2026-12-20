@@ -8,7 +8,7 @@ It is for everyone who writes in Keyring Notes.
 
 - Notes save 1.5 seconds after you stop typing, and when you switch tabs or the window loses focus. Turn autosave off or change the delay in Settings → **Editor**.
 - `Ctrl/Cmd+S` saves right away, as a separate commit.
-- With autosave off, an action that would replace or remove a note's unsaved text does not run. A notice asks you to save that note first. This applies to moving a note up or down, **Sort sub-notes**, **Use as folder**, renaming or deleting a workspace, and deleting a note. The same applies while a save has failed or is in conflict.
+- With autosave off, an action that would replace or remove a note's unsaved text does not run. A notice asks you to save that note first. This applies to moving a note up or down, **Sort sub-notes**, renaming or deleting a workspace, and deleting a note. The same applies while a save has failed or is in conflict.
 - On the server, consecutive autosaves of the same note by the same person are grouped into one commit for 10 minutes. Another commit or a backup in between starts a new commit. Agent writes are never grouped.
 
 ## When someone else changed the note
@@ -18,6 +18,7 @@ A note you have open can change elsewhere: in another tab or window, through an 
 - Unsaved text is never replaced. Text you saved offline that has not been sent yet counts as unsaved. The note also waits while you are composing a character, editing a widget or a property, or viewing a past version.
 - If the note was moved, your tab follows it to the new place. If you have unsaved text both in the moved note and in a note already open at the new place, the tab stays and a notice appears. Save or discard one of them first, or save your text as a copy.
 - If the note was deleted, the tab stays open with a notice. You can save the text as a copy. The tab then shows the copy.
+- Deleting, locking, unlocking, **Change icon** and **Use as folder** apply only to the note as it was when you opened the menu or pressed the key. If it changed or moved in the meantime, nothing is done and a notice asks you to try again.
 - Updates arrive while the tab is visible. When you return to a hidden tab, open notes are checked once. With five or more windows visible in one browser, the four most recently connected ones receive updates, and the others catch up when you click them. If nothing arrives, see [Changes from other places do not appear by themselves](../troubleshooting.md#changes-from-other-places-do-not-appear-by-themselves).
 
 If you have unsaved text, Keyring Notes merges when you save. It merges your changes with theirs against the version you started from. Changes to different parts are combined and saved automatically.

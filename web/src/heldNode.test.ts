@@ -214,13 +214,18 @@ describe("사람을 기다리는 동안 쥔 노드", () => {
 describe("지우려고 묻는 동안 쥔 파일", () => {
   const A = "W/a.md";
   const PNG = "W/a/그림.png";
+  const quiet = { onOwnWrite: () => () => undefined, onOthersChange: () => () => undefined, told: new Map<string, string>() };
   const setup = (opened: string[] = [], over: Partial<HoldEnv> = {}, limit?: number) => {
     const w = world({ [A]: "글", [PNG]: "그림", "W/a/b.md": "하위" }, opened);
     let heard: (o: OwnWrite) => void = () => undefined;
+    let others: (paths: string[] | null) => void = () => undefined;
+    const told = new Map<string, string>();
     const env = {
       ...w.env,
       ...over,
       onOwnWrite: (f: typeof heard) => ((heard = f), () => (heard = () => undefined)),
+      onOthersChange: (f: typeof others) => ((others = f), () => (others = () => undefined)),
+      told,
       within: (p: string) => p.startsWith("W/a"),
     };
     const held = holdFiles([A, PNG, "W/a/b.md"], env, limit);
@@ -229,7 +234,8 @@ describe("지우려고 묻는 동안 쥔 파일", () => {
       w.server.set(path, text);
       heard({ path, base, hash: h(text) });
     };
-    return { w, held, save };
+    const again = () => holdFiles([A, PNG, "W/a/b.md"], env, limit);
+    return { w, held, save, again, told, others: (paths: string[] | null) => others(paths) };
   };
   const all = (over: Record<string, string> = {}) => Object.entries({ [A]: "글", [PNG]: "그림", "W/a/b.md": "하위", ...over }).map(([p, t]) => [p, h(t)]);
 
@@ -294,10 +300,68 @@ describe("지우려고 묻는 동안 쥔 파일", () => {
     for (const draft of ["글", "글 쓰는 중"]) {
       const { w, held } = setup([A], { states });
       w.open(A, "글", { draft });
-      const again = holdFiles([A], { ...w.env, states, onOwnWrite: () => () => undefined, within: () => false });
+      const again = holdFiles([A], { ...w.env, states, ...quiet, within: () => false });
       await Promise.all([held.ready, again.ready]);
       expect([again.hash(A), again.files()]).toEqual([draft === "글" ? undefined : h("서버의 글"), null]);
     }
+  });
+
+  it.each([
+    ["물은 노트", [A]],
+    ["하위", ["W/a/b.md"]],
+    ["첨부", [PNG]],
+    ["어디인지 모름", null],
+  ])("물음이 서버에 닿기 전에 바뀌었을 수 있다: 쥔 뒤에 남이 바꿨다는 알림이 오면 목록을 믿지 않는다(%s)", async (_, paths) => {
+    for (const late of [false, true]) {
+      const { held, others } = setup();
+      if (!late) others(paths);
+      await held.ready;
+      if (late) others(paths);
+      expect(held.files()).toBeNull();
+      if (paths?.[0] === A) expect(held.hash(A)).toBeUndefined();
+    }
+  });
+
+  it("알림이 와도 목록이 이미 알던 것이면 준다: 화면의 글, 이 창이 저장한 글. 밖의 노트의 알림은 보지 않는다", async () => {
+    const { w, held, save, others } = setup([A]);
+    save("W/a/b.md", "이 창이 저장");
+    others([A, "W/a/b.md", "W/b.md", "W/a/index.md"]);
+    await held.ready;
+    expect(Object.fromEntries(held.files()!)).toEqual(Object.fromEntries(all({ "W/a/b.md": "이 창이 저장" })));
+    // 목록을 받은 뒤의 변경은 보낸 해시로 서버가 거른다
+    w.server.set(A, "그 뒤에 온 노트");
+    others([A]);
+    expect([held.files()!.get(A), held.hash(A)]).toEqual([h("글"), h("글")]);
+  });
+
+  it("놓으면 더 듣지 않는다", async () => {
+    const { held, others } = setup();
+    await held.ready;
+    held.release();
+    others(null);
+    expect(held.files()).not.toBeNull();
+  });
+
+  it("달라졌다고 알린 것은 다음 시도에서 본 것이다. 화면이 따라가지 못하거나 늦은 알림이 와도 된다. 그 뒤에 또 바뀌면 다시 거절한다", async () => {
+    const { w, held, again, others } = setup([A]);
+    w.server.set(A, "다른 곳에서 고친 글");
+    const first = again();
+    await Promise.all([held.ready, first.ready]);
+    expect([first.files(), first.hash(A)]).toEqual([null, undefined]);
+    first.refused();
+    const second = again();
+    others([A]);
+    await second.ready;
+    expect([second.files()!.get(A), second.hash(A)]).toEqual([h("다른 곳에서 고친 글"), h("다른 곳에서 고친 글")]);
+    w.server.set(A, "또 온 글");
+    const third = again();
+    await third.ready;
+    expect(third.files()).toBeNull();
+    // 목록을 받은 뒤에 안 것
+    second.refused({ path: A, hash: h("또 온 글") });
+    const fourth = again();
+    await fourth.ready;
+    expect(fourth.files()!.get(A)).toBe(h("또 온 글"));
   });
 
   it("목록을 얻지 못했거나 답이 늦으면 던진다", async () => {
@@ -308,7 +372,7 @@ describe("지우려고 묻는 동안 쥔 파일", () => {
   it("서버의 한도(500개)씩 나누어 묻는다", async () => {
     const paths = Array.from({ length: 1001 }, (_, i) => `W/n${i}.md`);
     const states = vi.fn(async (some: string[]) => some.map((path) => ({ path, hash: h(path) })));
-    const held = holdFiles(paths, { ...world({}).env, states, onOwnWrite: () => () => undefined, within: () => true });
+    const held = holdFiles(paths, { ...world({}).env, states, ...quiet, within: () => true });
     await held.ready;
     expect(states.mock.calls.map(([p]) => p.length)).toEqual([500, 500, 1]);
     expect(held.files()!.size).toBe(1001);

@@ -54,7 +54,7 @@ export interface TreeActions {
   moveTo: (path: string, kind: "node" | "file") => void;
   duplicate: (node: VaultNode) => void;
   /** held: 메뉴가 쥐고 있던 노드. 지울 것은 누른 때 바로 쥐어야 하므로 지금 자리를 묻는 것도 받는 쪽이 한다 */
-  remove: (path: string, kind: "node" | "file", held?: Held) => void;
+  remove: (path: string, kind: "node" | "file", held?: MenuHeld) => void;
   /** 첨부 내용 바꾸기(같은 경로에 새 파일 — 링크 그대로) */
   replace: (path: string) => void;
   copyPath: (path: string) => void;
@@ -63,12 +63,12 @@ export interface TreeActions {
   copyLink: (path: string) => void;
   openOther: (path: string) => void;
   /** 아이콘 고르기(노드 노트의 icon 속성. 노트가 없으면 그때 만든다) */
-  pickIcon: (node: VaultNode, at: { x: number; y: number }) => void;
+  pickIcon: (held: MenuHeld, at: { x: number; y: number }) => void;
   /** 고정했는지·고정 바꾸기(워크스페이스 노드는 고정하지 않는다) */
   pinned: (node: string) => boolean;
   togglePin: (node: string) => void;
   /** 「폴더로 쓰기」 켜고 끄기(노드 노트의 folder 속성. 켤 때 노트가 없으면 그때 만든다) */
-  setFolder: (node: VaultNode, on: boolean) => void;
+  setFolder: (held: MenuHeld, on: boolean) => void;
   /** 잠그기·풀기(노드 노트의 locked 속성. 잠글 때 노트가 없으면 그때 만든다) */
   setLock: (held: MenuHeld, on: boolean) => void;
   /** 하위 노트 정렬 고르기(node null 이면 지금 워크스페이스의 맨 위). 부모 노트의 sort 를 적고, 노트가 없으면 만든다 */
@@ -376,9 +376,9 @@ export const Tree = forwardRef<
       { label: t("common.rename"), keys: "F2", disabled: stuck, run: () => setRenaming(n.path) },
       { label: t("tree.moveTo"), disabled: stuck, run: on((x) => actions.moveTo(x.path, "node")) },
       ...(n.note && !isWs ? [{ label: t("tree.duplicate"), disabled: parentLocked, run: on(actions.duplicate, { locked: true }) }] : []),
-      { label: t("tree.changeIcon"), disabled: ro, run: on((x) => actions.pickIcon(x, menuAt())) },
+      { label: t("tree.changeIcon"), disabled: ro, run: on(() => actions.pickIcon(held, menuAt())) },
       { label: t("tree.childSort"), disabled: ro, run: () => setSortMenu({ ...menuAt(), node: n, held }) },
-      ...(isWs ? [] : [folderMenuItem(!!n.folder, ro, (to) => void onNode(held, n, (x) => actions.setFolder(x, to)))]),
+      ...(isWs ? [] : [folderMenuItem(!!n.folder, ro, (to) => actions.setFolder(held, to))]),
       // 상위가 잠근 동안에는 바꿀 수 없다(노트 띠에서 상위부터 푼다)
       lockMenuItem(!!n.locked, parentLocked || (n.note !== null && readOnly(n.note)), (to) => actions.setLock(held, to)),
       // 부모가 커스텀일 때만 순서를 바꾼다. 워크스페이스 행의 순서는 workspaceOrder 가 맡는다

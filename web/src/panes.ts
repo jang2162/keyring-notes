@@ -238,14 +238,16 @@ export function removePane(l: Layout, id: string): Layout {
 
 /**
  * 탭 열기. 빈 배치면 첫 칸을 만든다(보기 모드는 opts.mode). 그 칸에 이미 있으면 활성만 바꾸고,
- * newTab 이거나 활성 탭이 없으면 뒤에 붙이고, 아니면 활성 탭 자리를 바꿔친다. 결과의 포커스는 그 칸
+ * newTab 이거나 활성 탭이 없으면 뒤에 붙이고, 아니면 활성 탭 자리를 바꿔친다. 결과의 포커스는 그 칸.
+ * behind: 탭만 뒤에 붙이고 보이는 탭과 포커스는 그대로 둔다
  */
-export function openIn(l: Layout, id: string, path: string, opts: { newTab?: boolean; mode?: ViewMode } = {}): Layout {
+export function openIn(l: Layout, id: string, path: string, opts: { newTab?: boolean; behind?: boolean; mode?: ViewMode } = {}): Layout {
   if (!l.root) {
     const pid = nextPaneId(l);
     return { root: { id: pid, tabs: [path], active: path, mode: opts.mode ?? "edit" }, focused: pid };
   }
   if (!paneOf(l, id)) return l;
+  if (opts.behind) return updatePane(l, id, (p) => (p.tabs.includes(path) ? p : { ...p, tabs: [...p.tabs, path] }));
   const next = updatePane(l, id, (p) => {
     let tabs: string[];
     if (p.tabs.includes(path)) tabs = p.tabs;

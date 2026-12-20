@@ -144,16 +144,6 @@ export function childSortWrites(
 }
 
 /**
- * 「폴더로 쓰기」 를 적을 쓰기 목록: 켜면 노트의 folder 를 true 로(노트가 없으면 만든다), 끄면 지운다(노트가 없으면 쓰지 않는다).
- * 내용이 그대로면 빈 목록. 프런트매터가 깨졌으면 던진다
- */
-export function folderWrites(note: string, cur: NoteState, on: boolean): NoteWrite[] {
-  if (!cur && !on) return [];
-  const content = setFrontmatterField(cur?.content ?? "", FOLDER_FIELD, on ? true : null);
-  return cur && content === cur.content ? [] : [{ path: note, content, baseHash: cur?.hash ?? null }];
-}
-
-/**
  * 커스텀 순서 바꾸기(planReorder 결과)를 적을 쓰기 목록. 보통은 옮긴 노트 하나다.
  * 노트 없는 폴더 노드(note null)는 그 노드의 노트를 rank 만 든 새 노트로 만든다. 프런트매터가 깨진 노트가 있으면 던진다
  */

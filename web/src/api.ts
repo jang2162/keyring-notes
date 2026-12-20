@@ -25,7 +25,7 @@ import {
   type UnusedDeleteResult,
   type UnusedReport,
 } from "@keyring-notes/core";
-import { isNetworkError, offline } from "./offline";
+import { isNetworkError, NoAnswer, offline } from "./offline";
 import { bumpRawVersion, versioned } from "./rawVersion";
 
 export interface Doc {
@@ -116,7 +116,7 @@ async function request<T>(method: string, url: string, body?: unknown, limit?: n
   const stop = limit === undefined ? null : new AbortController();
   const timer = stop && setTimeout(() => stop.abort(), limit);
   const silent = (e: unknown) => {
-    throw stop?.signal.aborted ? new TypeError("no answer") : e;
+    throw stop?.signal.aborted ? new NoAnswer() : e;
   };
   const res = await fetch(url, {
     method,
