@@ -177,6 +177,25 @@ Right-click an attachment in a node's "N files" row in the tree, or in the Files
 - If another window or device changed the attachment after you chose the action, nothing is changed and you are asked to try again.
 - In the desktop and mobile app, both work too, but the app does not keep attachment content in its history. Only **Undo** on the notice brings back the old content. If the app syncs with a server, the change reaches the server at the next sync. The server keeps the old content in its history and trash.
 
+## Clean up unused attachments
+
+1. Open **Structure check** (the broom) on the rail and pick a scope.
+2. Under **Unused attachments**, select **Find**. The whole vault is read each time, so it only runs when you ask.
+3. Check the list, which starts with the largest files. Click an image to preview it, or another file to open it.
+4. Clear the files you want to keep, then select **Delete**.
+
+On a server, deleted files go to the trash.
+
+A file counts as used when its name appears anywhere in a note, in a text file such as a drawing or a web page, in a deleted note that is still in the trash, or in a change waiting for review. Code blocks and comments count too. If a link gives only a file name, every file with that name counts as used. The scope only limits what is listed: a note in another workspace still keeps a file in use.
+
+- A file that only an older version of a note used is listed.
+- Files added or changed in the last 24 hours are left out, because unsaved text on another device may use them. So are wiki sources under `raw/`.
+- **Can't be restored** marks a file whose content is not in history. These are not selected at first. In the desktop and mobile app this is every attachment, because the app does not keep attachment content in its history.
+- Files are checked again just before they are deleted. Any that are now in use or have changed are kept, and a notice says how many.
+- If a file can't be read, nothing is listed, because what it uses is unknown. The file's name is shown.
+
+Agents can't clean up attachments.
+
 ## Next steps
 
 - [Edit notes](edit-notes.md)
