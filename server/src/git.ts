@@ -3,6 +3,7 @@ import { mkdir, writeFile, access } from "node:fs/promises";
 import path from "node:path";
 import { chainMoves, NotFoundError } from "@keyring-notes/core";
 import { PathError } from "./paths.js";
+import { SIBLING_TMP } from "./replaceFile.js";
 
 export interface Author {
   name: string;
@@ -104,7 +105,7 @@ export class GitHistory {
     });
   }
 
-  private baseExcludes = ["/.history/", "/.keyring/", "/.trash/", ".DS_Store"];
+  private baseExcludes = ["/.history/", "/.keyring/", "/.trash/", ".DS_Store", `${SIBLING_TMP}*`];
   /** 추적하지 않을 경로 묶음(위키 자동 생성 문서, S3에 둔 첨부 …). */
   private excludeGroups = new Map<string, string[]>();
 

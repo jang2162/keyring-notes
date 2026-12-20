@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { serverText } from "./lang.js";
 import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
-import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir } from "node:fs/promises";
 import path from "node:path";
 import {
   applyDocEdits,
@@ -28,6 +28,7 @@ import { foldPath } from "./access.js";
 import type { VaultChange } from "./events.js";
 import { GitHistory, moveTrailer, SYSTEM_AUTHOR, type Author, type CommitInfo } from "./git.js";
 import { isHiddenSegment, isMarkdown, normalizeVaultPath, PathError, resolveInVault } from "./paths.js";
+import { clearTmp, replaceFile } from "./replaceFile.js";
 
 export interface TreeNode {
   name: string;
@@ -281,6 +282,7 @@ export class Vault {
   async init(): Promise<void> {
     await mkdir(this.root, { recursive: true });
     this.realRoot = await realpath(this.root);
+    await clearTmp(this.root);
     await this.git.init();
     await this.exclusive(() => this.commitChanges(this.text().commit.outside, SYSTEM_AUTHOR));
   }
@@ -761,13 +763,13 @@ export class Vault {
           written.push([rel, s]);
           if (s.bytes) {
             await mkdir(path.dirname(s.abs), { recursive: true });
-            await writeFile(s.abs, s.bytes);
+            await replaceFile(this.root, s.abs, s.bytes);
           } else if (s.hash === null) {
             await rm(s.abs, { force: true });
             await this.pruneEmptyDirs(path.dirname(s.abs));
           } else {
             await mkdir(path.dirname(s.abs), { recursive: true });
-            await writeFile(s.abs, s.content ?? "", "utf8");
+            await replaceFile(this.root, s.abs, s.content ?? "");
           }
         }
         // 제목은 연산만으로 정한다(볼트 언어). 링크 갱신은 본문에. 숨김 경로 가리기는 메시지가 아니라
@@ -797,7 +799,7 @@ export class Vault {
             if (s.original === null) await rm(s.abs, { force: true });
             else {
               await mkdir(path.dirname(s.abs), { recursive: true });
-              await writeFile(s.abs, s.original);
+              await replaceFile(this.root, s.abs, s.original);
             }
           } catch (restoreErr) {
             console.error(serverText("server.log.batch_restore_failed"), restoreErr);
