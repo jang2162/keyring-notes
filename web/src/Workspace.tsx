@@ -1278,7 +1278,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
    * 다른 워크스페이스의 문서면(모든 워크스페이스 보기가 아닐 때) 그 워크스페이스로 바꾼다.
    */
   const open = useCallback(
-    async (path: string, opts: { newTab?: boolean; noHistory?: boolean; pane?: string; tabOnly?: boolean } = {}): Promise<void> => {
+    async (path: string, opts: { newTab?: boolean; noHistory?: boolean; pane?: string; tabOnly?: boolean; turn?: number } = {}): Promise<void> => {
       // 화면의 모든 열기(트리·빠른 열기·검색·링크·주소·뒤로 가기)가 여기를 지난다 — 워크스페이스 루트 노트는 열지 않는다(workspaceNote.ts)
       if (isWorkspaceNote(path)) return void toast(t("ws.noteBlocked"));
       if (/\.pdf$/i.test(path)) return setPdfView({ path });
@@ -1301,7 +1301,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       // 이미 있던 탭을 누른 것이면 기다리는 사이 그 탭이 닫혀도 지금 탭을 갈아 끼우지 않는다
       const tabOnly = opts.tabOnly || !!paneOf(before, pane)?.tabs.includes(path);
       if (opts.tabOnly && !paneOf(before, pane)?.tabs.includes(path)) return;
-      const turn = ++openTurn.current.last;
+      // 처음부터 다시 열 때도 사람이 누른 순서는 그대로다
+      const turn = opts.turn ?? ++openTurn.current.last;
       const follow = trail.follow();
       // 같은 탭에서 갈아 끼우면 앞 문서가 어느 칸에도 안 남을 수 있다 — 비어 있는 새 노트면 지운다
       const replaced = paneOf(before, pane)?.active;
@@ -1322,14 +1323,14 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       if (!docsRef.current[path] && !fresh) return;
       if (fresh && !docsRef.current[fresh.path]) updateDocs((s) => upsertDoc(s, fresh));
       // 기다리는 사이 이 노트가 옮겨졌다: 탭은 이미 새 경로다
-      if (follow(path) !== path) return openRef.current(follow(path), { ...opts, ...(tabOnly ? { pane, tabOnly } : {}) });
+      if (follow(path) !== path) return openRef.current(follow(path), { ...opts, turn, ...(tabOnly ? { pane, tabOnly } : {}) });
       const now = paneOf(layoutsRef.current[key] ?? NO_PANES, pane);
       if (tabOnly && !now?.tabs.includes(path)) return;
       if (tabOnly || !opts.newTab) {
         // 나중에 누른 것이 이미 열렸다
         if ((openTurn.current.shown.get(pane) ?? 0) > turn) return;
         // 갈아 끼울 탭이 그사이 바뀌었으면 그 탭을 두고 처음부터 다시 정한다
-        if (!tabOnly && now && now.active !== (replaced ? follow(replaced) : (replaced ?? null))) return openRef.current(path, opts);
+        if (!tabOnly && now && now.active !== (replaced ? follow(replaced) : (replaced ?? null))) return openRef.current(path, { ...opts, turn });
       }
       openTurn.current.shown.set(pane, turn);
       if (switching) {
