@@ -74,6 +74,27 @@ describe("zipChunks", () => {
     expect(file.crc).toBe(crc32(file.data));
   });
 
+  it("받는 쪽이 끊으면 CRC 를 세는 중이어도 다음 조각에서 멈추고 파일을 닫는다", async () => {
+    const stop = new AbortController();
+    let read = 0;
+    let closed = false;
+    const source = {
+      size: 1000,
+      async *read() {
+        try {
+          for (; read < 1000; read++) {
+            if (read === 3) stop.abort();
+            yield new Uint8Array(1);
+          }
+        } finally {
+          closed = true;
+        }
+      },
+    };
+    await expect(zipChunks([{ path: "a.bin", data: source }], stop.signal).next()).rejects.toThrow();
+    expect([read, closed]).toEqual([3, true]);
+  });
+
   it("두 번 읽는 사이 파일이 바뀌면 멈춘다", async () => {
     const changing = (first: string, second: string) => {
       let n = 0;

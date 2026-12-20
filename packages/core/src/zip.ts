@@ -196,10 +196,11 @@ export function endRecords(count: number, start: number, size: number): Uint8Arr
 }
 
 /** 흘려 읽는 동안 크기나 내용이 바뀌면 던진다 — 머리에 적은 값과 다른 파일을 온전한 ZIP 처럼 내보내지 않게 */
-async function* checked(source: ZipSource, path: string, crc?: number): AsyncGenerator<Uint8Array, number> {
+async function* checked(source: ZipSource, path: string, stop?: AbortSignal, crc?: number): AsyncGenerator<Uint8Array, number> {
   let size = 0;
   let sum = 0;
   for await (const chunk of source.read()) {
+    stop?.throwIfAborted();
     size += chunk.length;
     sum = crc32(chunk, sum);
     yield chunk;
@@ -208,7 +209,7 @@ async function* checked(source: ZipSource, path: string, crc?: number): AsyncGen
   return sum;
 }
 
-export async function* zipChunks(entries: Iterable<ZipEntry> | AsyncIterable<ZipEntry>): AsyncGenerator<Uint8Array, void> {
+export async function* zipChunks(entries: Iterable<ZipEntry> | AsyncIterable<ZipEntry>, stop?: AbortSignal): AsyncGenerator<Uint8Array, void> {
   const encoder = new TextEncoder();
   const used = new Set<string>();
   const central: Uint8Array[] = [];
@@ -219,7 +220,7 @@ export async function* zipChunks(entries: Iterable<ZipEntry> | AsyncIterable<Zip
     const source = e.data instanceof Uint8Array ? null : e.data;
     let crc = 0;
     if (source) {
-      const pass = checked(source, e.path);
+      const pass = checked(source, e.path, stop);
       let step = await pass.next();
       while (!step.done) step = await pass.next();
       crc = step.value;
@@ -227,7 +228,7 @@ export async function* zipChunks(entries: Iterable<ZipEntry> | AsyncIterable<Zip
     const record: ZipRecord = { name: encoder.encode(name), mtime: e.mtime, crc, size: source ? source.size : (e.data as Uint8Array).length, offset };
     const head = localHeader(record);
     yield head;
-    if (source) yield* checked(source, e.path, crc);
+    if (source) yield* checked(source, e.path, stop, crc);
     else if (record.size) yield e.data as Uint8Array;
     offset += head.length + record.size;
     central.push(centralHeader(record));

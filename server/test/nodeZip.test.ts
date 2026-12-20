@@ -70,6 +70,18 @@ describe("노드 ZIP: 권한", { timeout: 20_000 }, () => {
     expect(await namesOf(env.agent(rules), "업무/과제")).toEqual(["업무/과제.md", "업무/과제/하위.md", "업무/첨부/도면.png", "업무/첨부/사진.png"].sort());
   });
 
+  it("숨긴 첨부는 이름의 정규화만 다르게 적어도, 코드 안에 적어도 없는 파일과 같다", async () => {
+    const hidden = "업무/비밀/설계도.png".normalize("NFD");
+    const link = (name: string) => `![](비밀/${name}.png) \`![[비밀/${name}.png]]\` ![](비밀/${name.normalize("NFD")}.png) <img src="/업무/비밀/${name}.png">`;
+    await env.owner.batch([write("업무/가.md", link("설계도")), write("업무/나.md", link("없는것"))]);
+    await writeFile(path.join(env.vault.root, hidden), "비밀");
+    await env.vault.absorbOutsideChanges();
+    const zips = [await zipOf(env.agent(rules), "업무/가"), await zipOf(env.agent(rules), "업무/나")].map(readZip);
+    expect(zips.map((z) => z.map((f) => f.name))).toEqual([["업무/가.md"], ["업무/나.md"]]);
+    // 숨기지 않은 사람에게는 들어간다 — 위가 이름을 못 찾아서 통과한 것이 아니다
+    expect(await namesOf(env.owner, "업무/가")).toEqual(["업무/가.md", hidden.normalize("NFC")]);
+  });
+
   it("숨긴 것이 있을 때와 아예 없을 때의 ZIP 이 바이트까지 같다", async () => {
     const before = await zipOf(env.agent(rules), "업무/과제");
     for (const p of ["업무/비밀", "업무/과제/감춤.md"]) await rm(path.join(env.vault.root, p), { recursive: true });
@@ -165,5 +177,52 @@ describe("GET /api/node/zip", { timeout: 20_000 }, () => {
     expect([hidden.status, none.status]).toEqual([404, 404]);
     expect(JSON.stringify(await hidden.json()).replaceAll("비밀", "없음")).toBe(JSON.stringify(await none.json()));
     expect((await get("../밖", agent)).status).toBe(400);
+  });
+
+  it.each([
+    ["내용을 보내는 중", 2],
+    ["CRC 를 세는 중", 1],
+  ])("받는 쪽이 끊으면 연 파일을 닫는다: %s", async (_name, pass) => {
+    await env.owner.batch([write("W/a.md", "글"), { op: "put", path: "W/a/big.bin", data: Buffer.alloc(3 * 1024 * 1024) }]);
+    const { config, app: server } = app();
+    const token = config.issueToken("bot");
+    config.setRule("bot", "W", "read");
+    const reads: { chunks: number; closed: boolean }[] = [];
+    let reached = () => {};
+    const started = new Promise<void>((r) => (reached = r));
+    const open = env.vault.openRaw.bind(env.vault);
+    vi.spyOn(env.vault, "openRaw").mockImplementation(async (...args) => {
+      const raw = await open(...args);
+      if (raw.data instanceof Uint8Array) return raw;
+      const { size, read } = raw.data;
+      const watched = async function* () {
+        const seen = { chunks: 0, closed: false };
+        reads.push(seen);
+        try {
+          for await (const c of read()) {
+            seen.chunks++;
+            if (reads.length === pass) reached();
+            // 끊는 것이 끼어들 틈
+            await new Promise((r) => setTimeout(r, 5));
+            yield c;
+          }
+        } finally {
+          seen.closed = true;
+        }
+      };
+      return { ...raw, data: { size, read: watched } };
+    });
+    const res = await server.request("/api/node/zip?path=W%2Fa", { headers: { authorization: `Bearer ${token}` } });
+    const body = res.body!.getReader();
+    const drain = (async () => {
+      while (!(await body.read()).done);
+    })().catch(() => undefined);
+    await started;
+    await body.cancel();
+    await drain;
+    expect(reads).toHaveLength(pass);
+    const last = reads.at(-1)!;
+    expect(last.closed).toBe(true);
+    expect(last.chunks).toBeLessThan(6);
   });
 });

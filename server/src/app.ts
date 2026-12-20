@@ -114,8 +114,10 @@ function rawResponse(c: Context<Env>, path: string, data: Uint8Array) {
   });
 }
 
-/** 받는 쪽이 끊으면 chunks 도 끝내 열어 둔 파일을 닫는다. 도중에 던지면 연결이 끊겨, 받는 쪽이 잘린 파일을 다 받은 것으로 알지 않는다 */
-function streamOf(chunks: AsyncGenerator<Uint8Array, void>): ReadableStream<Uint8Array<ArrayBuffer>> {
+/** 받는 쪽이 끊으면 stop 으로 알리고(조각을 내지 않고 CRC 를 세는 중일 수 있다) chunks 도 끝내 열어 둔 파일을 닫는다. 도중에 던지면 연결이 끊겨, 받는 쪽이 잘린 파일을 다 받은 것으로 알지 않는다 */
+function streamOf(make: (stop: AbortSignal) => AsyncGenerator<Uint8Array, void>): ReadableStream<Uint8Array<ArrayBuffer>> {
+  const stop = new AbortController();
+  const chunks = make(stop.signal);
   const source: UnderlyingDefaultSource<Uint8Array<ArrayBuffer>> = {
     async pull(controller) {
       const step = await chunks.next();
@@ -123,6 +125,7 @@ function streamOf(chunks: AsyncGenerator<Uint8Array, void>): ReadableStream<Uint
       else controller.enqueue(step.value as Uint8Array<ArrayBuffer>);
     },
     async cancel() {
+      stop.abort();
       await chunks.return();
     },
   };
@@ -710,12 +713,16 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
   // 노드를 ZIP 으로(노트·하위·첨부와 가리키는 노드 밖 첨부). 내용은 읽는 대로 흘려보낸다
   api.get("/node/zip", async (c) => {
     const { node, entries } = await c.var.scoped.exportNode(requirePath(c.req.query("path")));
-    return c.body(streamOf(zipChunks(entries)), 200, {
-      "content-type": "application/zip",
-      "content-disposition": attachmentNamed(`${node.split("/").pop()}.zip`),
-      "cache-control": "no-store",
-      "x-content-type-options": "nosniff",
-    });
+    return c.body(
+      streamOf((stop) => zipChunks(entries, stop)),
+      200,
+      {
+        "content-type": "application/zip",
+        "content-disposition": attachmentNamed(`${node.split("/").pop()}.zip`),
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+      },
+    );
   });
 
   // 휴지통(소유자만): 지운 노트 목록(folder: 워크스페이스, cursor: 앞 쪽의 next)·지우기 직전 내용·되살리기
