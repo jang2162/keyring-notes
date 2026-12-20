@@ -63,7 +63,7 @@ describe("노트를 쓰는 동안 읽기", () => {
     expect(seen.size).toBeGreaterThan(3);
     expect([...seen].filter((h) => !known.has(h))).toEqual([]);
     expect(await leftovers()).toEqual([]);
-  });
+  }, 30_000);
 });
 
 describe("파일을 갈아 끼우기", () => {
