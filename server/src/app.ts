@@ -116,7 +116,7 @@ function rawResponse(c: Context<Env>, path: string, data: Uint8Array) {
 
 /** 받는 쪽이 끊으면 chunks 도 끝내 열어 둔 파일을 닫는다. 도중에 던지면 연결이 끊겨, 받는 쪽이 잘린 파일을 다 받은 것으로 알지 않는다 */
 function streamOf(chunks: AsyncGenerator<Uint8Array, void>): ReadableStream<Uint8Array<ArrayBuffer>> {
-  return new ReadableStream({
+  const source: UnderlyingDefaultSource<Uint8Array<ArrayBuffer>> = {
     async pull(controller) {
       const step = await chunks.next();
       if (step.done) controller.close();
@@ -125,7 +125,9 @@ function streamOf(chunks: AsyncGenerator<Uint8Array, void>): ReadableStream<Uint
     async cancel() {
       await chunks.return();
     },
-  });
+  };
+  // 받는 쪽이 당길 때만 읽는다 — HEAD 요청은 본문을 버리므로 첫 파일도 열지 않는다
+  return new ReadableStream(source, { highWaterMark: 0 });
 }
 
 /** 한글 등 ASCII 밖의 이름은 filename* 로 준다(RFC 6266) */

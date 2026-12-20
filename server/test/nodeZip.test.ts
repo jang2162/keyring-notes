@@ -1,6 +1,6 @@
 import { rm, symlink, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { zipChunks } from "@keyring-notes/core";
 import { collect, readZip } from "../../packages/core/test/readZip.js";
 import type { Level } from "../src/access.js";
@@ -153,6 +153,14 @@ describe("GET /api/node/zip", { timeout: 20_000 }, () => {
     expect(readZip(new Uint8Array(await (await get("업무", agent)).arrayBuffer())).map((f) => f.name)).not.toContain("업무/비밀.md");
 
     expect((await get("업무/과제 (1)")).status).toBe(401);
+
+    // 화면은 내려받기 전에 HEAD 로 묻는다 — 답만 주고 파일은 열지 않는다
+    const opened = vi.spyOn(env.vault, "openRaw");
+    const head = async (p: string) =>
+      server.request(`/api/node/zip?path=${encodeURIComponent(p)}`, { method: "HEAD", headers: { authorization: `Bearer ${agent}` } });
+    expect([(await head("업무/과제 (1)")).status, (await head("업무/비밀")).status]).toEqual([200, 404]);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(opened).not.toHaveBeenCalled();
     const [hidden, none] = [await get("업무/비밀", agent), await get("업무/없음", agent)];
     expect([hidden.status, none.status]).toEqual([404, 404]);
     expect(JSON.stringify(await hidden.json()).replaceAll("비밀", "없음")).toBe(JSON.stringify(await none.json()));

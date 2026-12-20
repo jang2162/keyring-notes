@@ -61,6 +61,26 @@ describe("linkedAttachments", () => {
     expect(of("![x](%E0%A4%A.png)")).toEqual([]);
   });
 
+  it.each([
+    ["표 안의 이스케이프한 세로줄", "| ![[a(1).png\\|300]] |"],
+    ["주소 안의 괄호", "![](../a(1).png)"],
+    ["이스케이프한 괄호", "![](../a\\(1\\).png)"],
+    ["참조 정의", "![그림][1]\n\n[1]: ../a(1).png 'x'"],
+    ["HTML 속성", "<img width=3 src='../a(1).png'>"],
+    ["HTML 엔티티", '<img src="../a&#40;1).png">'],
+    ["프런트매터의 파일 이름", "---\ncover: a(1).png\n---\n"],
+    ["프런트매터의 위키링크", '---\ncover: "[[a(1).png]]"\n---\n'],
+    ["프런트매터의 상대 경로", "---\nimages:\n  - ../a(1).png\n---\n"],
+    ["닫힌 코드 블록 뒤", "````\n```\n````\n![[a(1).png]]"],
+  ])("%s", (_name, content) => {
+    expect(linkedAttachments({ path: "w/sub/n.md", content }, new LinkIndex(["w/a(1).png", "w/b.png"]))).toEqual(["w/a(1).png"]);
+  });
+
+  it("이름만 글에 나온 파일과 밖의 주소는 가리킨 것이 아니다", () => {
+    expect(of("a.png 를 보라. [x](https://e.com/a.png)")).toEqual([]);
+    expect(of("---\nurl: https://e.com/a.png\nnote: 파일은 다음에 올린다. a.png 아님\n---\n")).toEqual([]);
+  });
+
   it("코드와 주석 안의 링크, 노트 링크는 세지 않는다", () => {
     expect(of("`![[a.png]]` `![x](../a.png)` %% ![[a.png]] %%\n```\n![[a.png]]\n![x](../a.png)\n```\n[[n]]")).toEqual([]);
   });
