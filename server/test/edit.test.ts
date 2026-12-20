@@ -110,6 +110,21 @@ describe("edit_document · /api/edit", () => {
     expect(r.data.changed).toEqual([{ startLine: 5, endLine: 5 }]);
   });
 
+  it("프런트매터 바로 아래 블록을 고쳐도 속성이 남는다", async () => {
+    const fm = "---\ntitle: 계획\ntags: [중요]\nsources: [a]\n";
+    for (const [edit, body] of [
+      [{ action: "replace", content: "새 문단 ^p1" }, "새 문단 ^p1\n\n끝\n"],
+      [{ action: "delete" }, "\n끝\n"],
+      [{ action: "insert_before", content: "앞 글" }, "앞 글\n문단 ^p1\n\n끝\n"],
+    ] as const) {
+      await writeFile(path.join(vault.root, NOTE), `${fm}---\n문단 ^p1\n\n끝\n`);
+      const { hash } = await owner.read(NOTE);
+      const r = await rest("POST", "/api/edit", { path: NOTE, baseHash: hash, edits: [{ heading: "^p1", ...edit }] });
+      expect(r.status).toBe(200);
+      expect(r.data.content.replace(/^edited: .*\n/m, "")).toBe(`${fm}---\n${body}`);
+    }
+  });
+
   it("CRLF 문서는 CRLF 그대로 남는다", async () => {
     await writeFile(path.join(vault.root, NOTE), BODY.replace(/\n/g, "\r\n"));
     const { hash } = await owner.read(NOTE);

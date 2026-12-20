@@ -1,5 +1,5 @@
 import { PathError } from "./errors.js";
-import { blockIdLines, blockRange, headingMatcher, headings, parseFrontmatter, type Heading } from "./markdown.js";
+import { blockIdLines, blockRange, frontmatterLineCount, headingMatcher, headings, type Heading } from "./markdown.js";
 
 /** 문서 일부만 고치는 편집(MCP `edit_document`, REST `/api/edit`, 일괄 쓰기의 `edit` 연산)을 계산하는 순수 함수 */
 
@@ -142,6 +142,8 @@ function editSection(content: string, edit: { heading: string; action: SectionAc
       // 끝 줄바꿈이 없으면 섹션 뒤의 빈 줄은 남긴다. 다음 제목이나 문서 끝에 바로 붙지 않게
       return { from: startOf(startLine), to: endOf(given.endsWith("\n") ? endLine : last), text: given.replace(/\n/g, eol) };
     case "append": {
+      // 코드 블록을 가리키는 `^id` 줄 앞에 넣으면 그 ID 가 넣은 글의 것이 된다
+      if (marker && /^\s*(?:`{3,}|~{3,})/.test(lines[last - 1])) return editSection(content, { ...edit, action: "insert_after" }, eol, path, n);
       const at = endOf(last);
       return { from: at, to: at, text: eol + body, lead: eol.length };
     }
@@ -197,7 +199,9 @@ export function applyDocEdits(content: string, edits: DocEdit[], opts: { path: s
   edits.forEach((edit, i) => {
     const c = "oldText" in edit ? replaceText(content, edit, eol, opts.path, i + 1) : editSection(content, edit, eol, opts.path, i + 1);
     const delta = c.text.length - (c.to - c.from);
-    const now = { from: c.from + (c.lead ?? 0), to: c.from + c.text.length };
+    // 줄 중간을 줄바꿈으로 끝나는 글로 바꾸면 그 줄의 나머지가 새 줄로 밀려난다. 그 줄도 바뀐 줄이다
+    const splits = c.text.endsWith("\n") && c.to < content.length && c.to > 0 && content[c.to - 1] !== "\n";
+    const now = { from: c.from + (c.lead ?? 0), to: c.from + c.text.length + (splits ? 1 : 0) };
     spans = spans.flatMap((s) => {
       if (s.to < c.from) return [s];
       if (s.from > c.to) return [{ from: s.from + delta, to: s.to + delta }];
@@ -216,7 +220,7 @@ export function shiftForStamp(ranges: LineRange[], before: string, after: string
   const delta = after.split("\n").length - before.split("\n").length;
   if (delta === 0) return ranges;
   // 시각 줄은 프런트매터의 닫는 줄 바로 앞에 들어간다. 프런트매터가 없었으면(0줄) 모든 줄이 밀린다
-  const close = parseFrontmatter(before).lines;
+  const close = frontmatterLineCount(before);
   const shift = (line: number) => (line >= close ? line + delta : line);
   return ranges.map((r) => ({ startLine: shift(r.startLine), endLine: shift(r.endLine) }));
 }

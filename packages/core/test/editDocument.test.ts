@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { applyDocEdits, parseDocEdits, section, shiftForStamp, stampEdited, type DocEdit, type KeyedError, type SectionAction } from "../src/index.js";
+import {
+  applyDocEdits,
+  blockRange,
+  headings,
+  parseDocEdits,
+  section,
+  shiftForStamp,
+  stampEdited,
+  type DocEdit,
+  type KeyedError,
+  type SectionAction,
+} from "../src/index.js";
 
 const run = (content: string, ...edits: DocEdit[]) => applyDocEdits(content, edits, { path: "a.md" });
 const part = (heading: string, action: SectionAction, content?: string): DocEdit => ({ heading, action, ...(content === undefined ? {} : { content }) });
@@ -132,6 +143,167 @@ describe("섹션 고치기", () => {
   });
 });
 
+const withoutEol = (s: string) => s.replace(/\r\n/g, "\n");
+
+/** `^x` 편집 넷: 지우기·바꾸기·앞뒤에 넣기 */
+const around = (doc: string) => ({
+  replace: run(doc, part("^x", "replace", "새 글 ^x")).content,
+  delete: run(doc, part("^x", "delete")).content,
+  before: run(doc, part("^x", "insert_before", "앞 글")).content,
+  after: run(doc, part("^x", "insert_after", "뒤 글")).content,
+});
+
+describe("블록 ID 편집은 그 블록만 건드린다", () => {
+  const FM = "---\ntitle: 계획\ntags: [중요]\nsources: [a]\n---\n";
+
+  it("`...` 로 닫은 프런트매터 바로 아래의 문단", () => {
+    const fm = "---\ntitle: 계획\n...\n";
+    expect(around(`${fm}문단 ^x\n`)).toEqual({ replace: `${fm}새 글 ^x\n`, delete: fm, before: `${fm}앞 글\n문단 ^x\n`, after: `${fm}문단 ^x\n뒤 글\n` });
+  });
+
+  it("프런트매터 바로 아래의 문단", () => {
+    for (const bom of ["", "\uFEFF"]) {
+      expect(around(`${bom}${FM}문단 ^x\n\n끝\n`)).toEqual({
+        replace: `${bom}${FM}새 글 ^x\n\n끝\n`,
+        delete: `${bom}${FM}\n끝\n`,
+        before: `${bom}${FM}앞 글\n문단 ^x\n\n끝\n`,
+        after: `${bom}${FM}문단 ^x\n뒤 글\n\n끝\n`,
+      });
+    }
+  });
+
+  it("제목 바로 아래의 문단, 바로 아래에 제목이 오는 문단, 제목 줄의 ID", () => {
+    const top = "# T\n## 할 일\n";
+    expect(around(`${top}첫 줄\n문단 ^x\n## 다음\n글\n`)).toEqual({
+      replace: `${top}새 글 ^x\n## 다음\n글\n`,
+      delete: `${top}## 다음\n글\n`,
+      before: `${top}앞 글\n첫 줄\n문단 ^x\n## 다음\n글\n`,
+      after: `${top}첫 줄\n문단 ^x\n뒤 글\n## 다음\n글\n`,
+    });
+    expect(around("# T\n## 할 일 ^x\n글\n").delete).toBe("# T\n글\n");
+  });
+
+  it("목록 항목: 이어진 줄의 ID 도, 첫 줄의 ID 도 그 항목만(이어진 줄까지)", () => {
+    for (const item of ["- 둘\n  이어짐 ^x\n", "- 둘 ^x\n  이어짐\n"]) {
+      expect(around(`- 하나\n${item}- 셋\n`)).toEqual({
+        replace: "- 하나\n새 글 ^x\n- 셋\n",
+        delete: "- 하나\n- 셋\n",
+        before: `- 하나\n앞 글\n${item}- 셋\n`,
+        after: `- 하나\n${item}뒤 글\n- 셋\n`,
+      });
+    }
+    // 중첩한 항목은 다른 항목이다
+    expect(around("- 하나\n  이어짐 ^x\n  - 중첩\n").delete).toBe("  - 중첩\n");
+  });
+
+  it("빈 줄 없이 붙은 다른 블록(목록·인용·표·구분선·코드 블록)을 넣지 않는다", () => {
+    for (const other of ["> 인용\n", "| a |\n| - |\n", "***\n", "- - -\n", "```\n코드\n\n```\n", "- 항목\n"])
+      expect(around(`문단 ^x\n${other}`).delete, other).toBe(other);
+    for (const other of ["***\n", "```\n코드\n\n```\n", "앞 제목\n===\n", "앞 제목\n---\n"]) expect(around(`${other}문단 ^x\n`).delete, other).toBe(other);
+    expect(around("문단\n> 인용 ^x\n").delete).toBe("문단\n");
+    expect(around("- 항목 ^x\n---\n글\n").delete).toBe("---\n글\n");
+    // 문단 바로 아래의 --- 는 그 문단의 밑줄이라 함께 간다
+    expect(around("제목 ^x\n---\n글\n").delete).toBe("글\n");
+  });
+
+  it("`^id` 만 있는 줄은 앞 블록 전체: 표·인용·목록·코드 블록(빈 줄이 들어도)", () => {
+    const blocks = [
+      "| a |\n| - |\n| 1 |\n",
+      "> 하나\n> 둘\n",
+      "- 하나\n  이어짐\n- 둘\n  - 셋\n",
+      "```js\na\n\n# 제목 아님\n\nb ^x\n```\n",
+      "~~~\n```\n\n~~~\n",
+      "- 하나\n  ```\n  a\n\n  b\n  ```\n- 둘\n",
+      "- 하나\n\n    ```\n    a\n\n    b\n    ```\n",
+    ];
+    for (const b of blocks) {
+      for (const [gap, above] of ["", "\n"].flatMap((g) => ["글\n\n", "## 제목\n", FM, ""].map((a) => [g, a]))) {
+        const doc = `${above}${b}${gap}^x\n\n끝\n`;
+        // 항목 안에 네 칸 들여 쓴 코드 블록은 빈 줄로 항목과 떨어져 있어 코드 블록만 가리킨다
+        const kept = b.startsWith("- 하나\n\n") ? `${above}- 하나\n\n` : above;
+        const r = around(doc);
+        expect(r.delete, doc).toBe(`${kept}\n끝\n`);
+        expect(r.replace, doc).toBe(`${kept}새 글 ^x\n${gap}^x\n\n끝\n`);
+        expect(r.before, doc).toBe(doc.replace(doc.slice(kept.length), `앞 글\n${doc.slice(kept.length)}`));
+        expect(r.after, doc).toBe(doc.replace("^x\n\n끝", "^x\n뒤 글\n\n끝"));
+      }
+    }
+    expect(around("할 일:\n- 하나\n- 둘\n^x\n").delete).toBe("할 일:\n");
+  });
+
+  it("코드 블록에 append 하면 ID 줄 뒤에 넣는다: ID 가 넣은 글의 것이 되지 않는다", () => {
+    const doc = "```\na\n\nb\n```\n^x\n";
+    const r = run(doc, part("^x", "append", "더"));
+    expect(r.content).toBe(`${doc}더\n`);
+    expect(section(r.content, { heading: "^x" }).content).toBe("```\na\n\nb\n```");
+  });
+
+  it("프런트매터와 코드 블록 안의 ^id 는 블록 ID 가 아니다", () => {
+    const doc = "---\ntitle: a ^x\n---\n```\n예시 ^x\n```\n\n진짜 ^x\n";
+    expect(around(doc).delete).toBe("---\ntitle: a ^x\n---\n```\n예시 ^x\n```\n\n");
+    expect(failure(() => run(doc.replace("진짜 ^x", "진짜"), part("^x", "delete"))).code).toBe("edit_target_missing");
+  });
+
+  it("무작위 문서: 편집한 범위 밖은 글자까지 그대로이고 프런트매터·제목·코드 블록이 남는다", () => {
+    let seed = 20261220;
+    const rnd = (n: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return Math.floor((seed / 2 ** 32) * n);
+    };
+    const pieces = ["글", "글 ^x", "", "", "## 제목", "# 큰 제목", "- 항목", "- 항목 ^x", "  이어짐", "  이어짐 ^x", "> 인용", "> 인용 ^x", "---", "***"];
+    const blocks = ["```\n코드\n\n# 코드 ^x\n```", "  ~~~\n  코드\n\n  ~~~", "| a |\n| - |\n| 1 |", "^x"];
+    /** 코드 블록의 원문들 */
+    const code = (doc: string) => doc.match(/^ *(```|~~~)\r?\n[^]*?^ *\1/gm) ?? [];
+    const titles = (doc: string) => withoutEol(doc).match(/^#.*$/gm) ?? [];
+    let tried = 0;
+    for (let k = 0; k < 20_000; k++) {
+      const body = Array.from({ length: 1 + rnd(8) }, () => (rnd(3) ? pieces[rnd(pieces.length)] : blocks[rnd(blocks.length)])).join("\n");
+      const fm = rnd(2) ? FM : "";
+      let doc = fm + body + (rnd(2) ? "\n" : "");
+      if (!fm && doc.startsWith("---")) continue;
+      if (rnd(2)) doc = doc.replace(/\n/g, "\r\n");
+      const r = blockRange(doc, "x");
+      if (!r) continue;
+      let out: ReturnType<typeof around>;
+      try {
+        out = around(doc);
+      } catch (e) {
+        expect((e as KeyedError).code).toBe("edit_target_multiple");
+        continue;
+      }
+      tried++;
+      const lines = doc.split("\n");
+      const head = lines.slice(0, r.start - 1).join("\n");
+      const rest = lines.slice(r.end).join("\n");
+      const block = lines.slice(r.start - 1, r.end).join("\n");
+      const why = JSON.stringify(doc);
+      // 넣기: 넣은 줄만 빼면 원래 문서다(끝 줄바꿈이 없던 문서의 끝은 빼고)
+      const without = (after: string, line: string) =>
+        after
+          .split("\n")
+          .filter((l) => l.replace(/\r$/, "") !== line)
+          .join("\n")
+          .replace(/\r?\n$|\r$/, "");
+      expect(without(out.before, "앞 글"), why).toBe(doc.replace(/\r?\n$/, ""));
+      expect(without(out.after, "뒤 글"), why).toBe(doc.replace(/\r?\n$/, ""));
+      // 바꾸기: 블록 앞뒤가 그대로다
+      expect(out.replace.startsWith(head) && out.replace.endsWith(rest), why).toBe(true);
+      // 지우기: 블록(과 그 아래 빈 줄·ID 줄) 말고는 그대로다
+      const tail = out.delete.slice(r.start > 1 ? head.length + 1 : 0);
+      expect(out.delete.startsWith(head) && doc.endsWith(tail), why).toBe(true);
+      expect(rest.slice(0, Math.max(0, rest.length - tail.length)).trim(), why).toMatch(/^(\^x)?$/);
+      if (fm) for (const after of Object.values(out)) expect(withoutEol(after).startsWith(FM), why).toBe(true);
+      // 코드 블록은 반쪽이 되지 않는다: 통째로 남거나 ID 가 가리킨 것만 통째로 빠진다
+      for (const after of [out.before, out.after]) expect(code(after), why).toEqual(code(doc));
+      for (const after of [out.delete, out.replace]) expect(code(after).length, why).toBe(code(doc).length - code(block).length);
+      // 블록 밖의 제목 줄은 모두 남는다
+      for (const after of [out.before, out.after]) expect(titles(after), why).toEqual(titles(doc));
+      for (const after of [out.delete, out.replace]) expect(titles(after), why).toEqual([...titles(head), ...titles(rest)]);
+    }
+    expect(tried).toBeGreaterThan(5_000);
+  });
+});
+
 describe("차례", () => {
   it("앞 편집의 결과 위에 적용한다: 겹치는 편집은 차례가 결과를 정한다", () => {
     const ab = { oldText: "가", newText: "나" };
@@ -145,6 +317,16 @@ describe("차례", () => {
       code: "edit_text_multiple",
       params: { n: 2, lines: "1, 2" },
     });
+  });
+
+  it("줄 중간을 줄바꿈으로 끝나는 글로 바꾸면 밀려난 나머지 줄도 바뀐 줄이다", () => {
+    expect(run("문단 ^x\n뒤\n", { oldText: "문단 ^", newText: "새\n둘\n" })).toEqual({ content: "새\n둘\nx\n뒤\n", changed: [{ startLine: 1, endLine: 3 }] });
+    expect(run("a b\r\n뒤\r\n", { oldText: "a ", newText: "새\n" }).changed).toEqual([{ startLine: 1, endLine: 2 }]);
+    // 줄 전체를 바꾸거나 문서 끝이면 밀려난 것이 없다
+    expect(run("a\n뒤\n", { oldText: "a\n", newText: "b\n" }).changed).toEqual([{ startLine: 1, endLine: 1 }]);
+    expect(run("a", { oldText: "a", newText: "b\n" }).changed).toEqual([{ startLine: 1, endLine: 1 }]);
+    // 섹션을 바꾸며 생긴 끝의 빈 줄도 넣는다
+    expect(run("## A\n글\n## B\n", part("A", "replace", "## A\n새\n"))).toEqual({ content: "## A\n새\n\n## B\n", changed: [{ startLine: 1, endLine: 3 }] });
   });
 
   it("바뀐 줄 범위는 마지막 내용 기준이다: 앞선 범위를 밀고, 겹치면 합친다", () => {
