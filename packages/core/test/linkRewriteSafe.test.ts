@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chainMoves, linkingDocs, noteLocked, rewriteLinks, type LinkRewriteContext } from "../src/index.js";
+import { chainMoves, commentSpans, linkingDocs, noteLocked, rewriteLinks, type LinkRewriteContext } from "../src/index.js";
 import { verified } from "../src/linkEdits.js";
 import { damage, fuzzCase, lockedFuzzCase, NOTE, random } from "./linkFuzz.js";
 
@@ -160,12 +160,19 @@ describe("링크 자동 갱신은 링크의 대상만 바꾼다", () => {
   it("출처를 고친 뒤 YAML 을 다시 읽어 다른 값이 되면 고치지 않는다", () => {
     // 목록 속 목록으로 읽히는 [[이름]] 의 이름에 쉼표가 들면 값이 둘로 갈린다
     expect(rename("---\nsources: [[W/참고]]\n---\n", "W/가, 나.md")).toBeNull();
+    // 프런트매터가 통째로 {…} 면 이름의 쉼표가 속성을 새로 만든다
+    expect(rename("---\n{title: 가, sources: W/참고.md}\n---\n", "W/가, 나.md")).toBeNull();
+    expect(rename("---\n{title: 가, sources: W/참고.md}\n---\n", "W/새것.md")).toBe("---\n{title: 가, sources: W/새것.md}\n---\n");
     // 같은 키가 또 있는 글(YAML 오류)이나 여러 줄에 걸친 값은 다시 읽어 견줄 수 없다
     expect(rename('---\nsources: "W/참고.md|가\n  나"\n---\n', "W/새것.md")).toBeNull();
   });
 
   it("앵커로 다른 속성이 함께 쓰는 출처 값은 고치지 않는다", () => {
     expect(rename("---\nsources: &s W/참고.md\ntitle: *s\n---\n", "W/새것.md")).toBeNull();
+    expect(rename("---\ntitle: &s W/참고.md\nsources: *s\n---\n", "W/새것.md")).toBeNull();
+    // 하나만 두어도 남겼다고 알린다
+    const r = rewriteLinks("---\ntitle: &s W/참고.md\nsources: [*s, W/참고.md]\n---\n", NOTE, NOTE, ctx([["W/참고.md", "W/새것.md"]]));
+    expect(r).toEqual({ content: "---\ntitle: &s W/참고.md\nsources: [*s, W/새것.md]\n---\n", count: 1, left: true });
   });
 
   it("지울 때 세는 링크는 이름에 특수 글자가 있어도 센다", () => {
@@ -317,11 +324,33 @@ describe("무작위 이름: 잠긴 노트", () => {
   }, 60000);
 });
 
+it("프런트매터의 목록을 본문의 목록으로 읽지 않는다", () => {
+  // 표의 칸이 갈려 글자로 보이는 링크다. 앞의 목록을 이어 쓴 줄로 읽으면 표인 줄 모르고 `~~` 를 적는다
+  const table = "| a | b |\n| - | - |\n| ~~글 [[W/참고|별칭]] |\n";
+  for (const front of ["", "---\nsources:\n  - W/다른.md\n---\n"]) {
+    expect(rename(front + table, "W/~~.md"), front).toBeNull();
+    expect(rename(front + table, "W/새것.md"), front).toBe(front + table.replace("참고", "새것"));
+  }
+});
+
 describe("긴 글", () => {
   it("링크가 아주 많은 줄도 던지지 않고 모두 고친다", () => {
     const n = 200000;
     expect(rewriteLinks("[글](참고.md)".repeat(n), NOTE, NOTE, ctx([["W/참고.md", "W/새것.md"]]))?.count).toBe(n);
   }, 30000);
+
+  it("파일을 아주 여러 번 적은 위젯 블록도 고친다", () => {
+    const state = JSON.stringify({ file: "W/참고.md", list: Array(200000).fill({ file: "W/참고.md" }) }, null, 1);
+    const r = rewriteLinks(`\`\`\`keyring-widget\n{"widget":"a/b@1","state":${state}}\n\`\`\`\n`, NOTE, NOTE, ctx([["W/참고.md", "W/새것.md"]]))!;
+    expect([r.count, r.left, r.content.includes("참고")]).toEqual([1, false, false]);
+  }, 30000);
+
+  it("주석이 아주 많은 한 줄도 길이에 비례해 읽는다", () => {
+    const n = 1000000;
+    const t = performance.now();
+    expect(commentSpans("%%".repeat(n), { fence: null, inComment: false })).toHaveLength(n / 2);
+    expect(performance.now() - t).toBeLessThan(2000);
+  }, 60000);
 
   it("프런트매터가 아주 길어도 잠금을 읽는다", () => {
     expect(noteLocked(NOTE, `---\na: [1\n${"b: 1\n".repeat(200000)}locked: true\n---\n`)).toBe(true);

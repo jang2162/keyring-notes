@@ -55,6 +55,18 @@ describe("renderMarkdown: 깨진 퍼센트 인코딩", () => {
     expect(dom("![그림](img/caf%E9.png)").querySelector("img")).not.toBeNull();
   });
 
+  it("이름에 퍼센트 꼴이 글자 그대로 든 이미지는 푼 이름이 없을 때 찾는다", () => {
+    const file = (name: string) => ({ name, path: `w/${name}`, type: "file" as const });
+    const src = (names: string[], url: string) => {
+      const resolver = new LinkResolver([{ name: "w", path: "w", type: "dir", children: names.map(file) }]);
+      const el = document.createElement("div");
+      el.innerHTML = renderMarkdown(`![그림](${url})`, { resolver, docPath: "w/doc.md" }).html;
+      return decodeURIComponent(el.querySelector("img")!.getAttribute("src")!);
+    };
+    expect(src(["a%23b.png"], "a%23b.png")).toContain("w/a%23b.png");
+    expect(src(["a%23b.png", "a#b.png"], "a%23b.png")).toContain("w/a#b.png");
+  });
+
   it("경로와 앵커가 % 하나뿐이어도 던지지 않는다", () => {
     expect(() => html("[a](%#%) ![b](%) [c](x.md#%E0%A4%A)")).not.toThrow();
   });

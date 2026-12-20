@@ -306,6 +306,14 @@ describe("잠긴 노트: 에이전트의 모든 길", () => {
     }
   });
 
+  it("심볼릭 링크로 이어진 잠긴 노트에도 허용한 글자만 적는다", async () => {
+    await device.batch([{ op: "write", path: "업무/A/속.md", content: "[[업무/자유]]\n", baseHash: null }]);
+    await symlink(path.join(vault.root, "업무/A/속.md"), path.join(vault.root, "업무/링크.md"));
+    const before = await disk("업무/A/속.md");
+    await agent.move("업무/자유.md", "업무/R&D.md", await hash("업무/자유.md"));
+    expect(await disk("업무/A/속.md")).toBe(before);
+  });
+
   it("잠겼는지는 상위까지, 이 묶음이 끝난 뒤의 상태로 본다", async () => {
     const free = "업무/자유.md";
     const to = "업무/R&D.md";

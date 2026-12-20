@@ -55,6 +55,10 @@ describe("쓰는 첨부의 판정", () => {
     ["macOS 화면 캡처의 좁은 공백", "![[그림\u202f1.png]]"],
   ])("%s", (_name, text) => expect(used(text)).toEqual([IMG]));
 
+  it("이름에 퍼센트 꼴이 글자 그대로 들고 빈칸만 인코딩한 주소", () => {
+    expect(used("![](가%2Fb%20c.png)", ["W/가%2Fb c.png"])).toHaveLength(1);
+  });
+
   it("이스케이프한 글자와 엔티티가 든 이름", () => {
     expect(used("![](my\\_file\\(1\\).png)", ["W/my_file(1).png"])).toHaveLength(1);
     expect(used('<img src="R&amp;D.png">', ["W/R&D.png"])).toHaveLength(1);

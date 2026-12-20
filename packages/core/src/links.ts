@@ -316,11 +316,7 @@ function sourceEdits(content: string, lines: number, data: Record<string, unknow
     const [start, end] = node.range!;
     const old = block.yaml.slice(start, end);
     // 앵커가 붙은 값은 다른 속성이 함께 쓸 수 있다. 여러 줄에 걸친 값은 줄 수가 달라질 수 있다
-    if (value === node.value) return;
-    if (node.anchor || /[\r\n]/.test(old)) {
-      rw.stuck = true;
-      return;
-    }
+    if (value === node.value || node.anchor || /[\r\n]/.test(old)) return;
     line += block.yaml.slice(counted, start).split("\n").length - 1;
     counted = start;
     out.push({ start: base + start, end: base + end, from: base + start, text, line, kind: "yaml" });
@@ -336,7 +332,6 @@ function sourceEdits(content: string, lines: number, data: Record<string, unknow
     if (!isScalar(inner) || typeof inner.value !== "string" || inner.type !== "PLAIN" || !inner.range) return;
     const v = rw.sourceValue(`[[${inner.value}]]`).slice(2, -2);
     if (yamlScalar(v, "PLAIN", true) === v) put(inner, v, v);
-    else rw.stuck = true;
   };
   for (const pair of doc.contents.items) {
     if (!isScalar(pair.key) || !SOURCE_KEYS.includes(String(pair.key.value))) continue;
@@ -344,7 +339,7 @@ function sourceEdits(content: string, lines: number, data: Record<string, unknow
     if (isSeq(value) && !(value.flow && value.items.length === 1 && isSeq(value.items[0]))) for (const item of value.items) visit(item, value.flow === true);
     else visit(value, false);
   }
-  if (!out.length) return [];
+  if (!out.length) return giveUp();
   const read = parseFrontmatter(applyEdits(content.slice(0, bom + block.end), out));
   /** 출처는 원래 값이거나 기대한 값, 나머지는 원래 값 */
   const same = (was: unknown, now: unknown, source: boolean): boolean =>
@@ -353,7 +348,10 @@ function sourceEdits(content: string, lines: number, data: Record<string, unknow
       : JSON.stringify(now) === JSON.stringify(was) || (source && JSON.stringify(now) === JSON.stringify(renamed(was)));
   const keys = Object.keys(data);
   if (read.error || read.lines !== lines || !read.data || JSON.stringify(Object.keys(read.data)) !== JSON.stringify(keys)) return giveUp();
-  return keys.every((k) => same(data[k], read.data![k], SOURCE_KEYS.includes(k))) ? out : giveUp();
+  if (!keys.every((k) => same(data[k], read.data![k], SOURCE_KEYS.includes(k)))) return giveUp();
+  // 앵커·별칭이 붙은 값처럼 옛 이름으로 둔 출처가 있다
+  if (SOURCE_KEYS.some((k) => JSON.stringify(read.data![k]) !== JSON.stringify(renamed(data[k])))) rw.stuck = true;
+  return out;
 }
 
 /** 고쳐야 할 링크의 편집 전부(안전한지는 아직 보지 않았다). 자리 순서. stuck: 적을 길이 없어 편집도 만들지 못한 링크가 있다 */

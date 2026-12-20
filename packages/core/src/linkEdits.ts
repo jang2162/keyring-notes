@@ -74,13 +74,13 @@ export function lockSafe(content: string, e: LinkEdit): boolean {
 }
 
 /** 주석을 걷어 낸 글(미리보기가 읽는 꼴)과, 원래 자리 → 그 글의 자리 */
-function withoutComments(content: string, bodyLine: number): { text: string; at: (pos: number) => number } {
+function withoutComments(content: string): { text: string; at: (pos: number) => number } {
   if (!content.includes("%%")) return { text: content, at: (pos) => pos };
   const cuts: { start: number; end: number; text: string }[] = [];
   const state: CommentState = { fence: null, inComment: false };
   let offset = 0;
-  for (const [i, line] of content.split("\n").entries()) {
-    if (i >= bodyLine) for (const [from, to] of commentSpans(line, state)) cuts.push({ start: offset + from, end: offset + to, text: "" });
+  for (const line of content.split("\n")) {
+    for (const [from, to] of commentSpans(line, state)) cuts.push({ start: offset + from, end: offset + to, text: "" });
     offset += line.length + 1;
   }
   /** removed[i]: cuts[i] 앞까지 걷어 낸 길이 */
@@ -115,16 +115,19 @@ export function contextual(content: string, bodyLine: number, edits: LinkEdit[])
   const links = edits.flatMap((e, i) => (ok[i] && (e.kind === "wiki" || e.kind === "md") && !parts[i].every((p) => PLAIN.test(p)) ? [i] : []));
   if (!links.length) return edits.filter((_, i) => ok[i]);
   links.sort((a, b) => edits[a].from - edits[b].from);
-  const shown = withoutComments(content, bodyLine);
+  // 프런트매터의 목록이나 기호가 본문까지 이어지는 것으로 읽히지 않게 본문만 훑는다
+  let body = 0;
+  for (let i = 0; i < bodyLine; i++) body = content.indexOf("\n", body) + 1;
+  const shown = withoutComments(content.slice(body));
   const places = placesIn(
     shown.text,
-    links.map((i) => shown.at(edits[i].from)),
+    links.map((i) => shown.at(edits[i].from - body)),
   );
   for (const [n, i] of links.entries()) {
     const e = edits[i];
     const place = places[n];
     const [was, now] = parts[i];
-    const raw = place.literal || (e.kind === "wiki" ? !place.link : shown.at(e.end) > place.end);
+    const raw = place.literal || (e.kind === "wiki" ? !place.link : shown.at(e.end - body) > place.end);
     // 앞에서 열린 `$` 는 처음 만나는 `$` 로만 닫힌다
     const at = e.text.indexOf("$");
     const math = at < 0 ? was.includes("$") : closesMath(e.text[at - 1] ?? content[e.start - 1], e.text[at + 1] ?? content[e.end]);
