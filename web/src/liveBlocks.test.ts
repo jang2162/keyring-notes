@@ -134,7 +134,7 @@ function referenceNames(state: EditorState, math: { from: number; to: number }[]
       name = text.join("\n");
     }
     name = name.trim();
-    if (name) out.push(name);
+    if (name.replace(/<!---?>|<!--.*?-->/g, "").trim()) out.push(name);
   }
   return out;
 }

@@ -5,7 +5,7 @@ import { renderTocRows } from "./markdown";
 import { t } from "./i18n";
 import { tocDepths } from "./toc";
 
-/** 편집 중인 글의 제목 하나. name 은 주석과 블록 ID 를 뺀 원문(toc.ts headingName) */
+/** 편집 중인 글의 제목 하나. name 은 주석과 블록 ID 를 뺀 원문(toc.ts tocName) */
 export interface LiveHeading {
   from: number;
   to: number;

@@ -7,7 +7,7 @@ import { api } from "./api";
 import { t } from "./i18n";
 import { CALLOUT_LINE, frontmatterEnd } from "./liveSyntax";
 import { TocWidget, type LiveHeading } from "./liveToc";
-import { headingName, MAX_TOCS, TOC_TEXT } from "./toc";
+import { MAX_TOCS, tocName, TOC_TEXT } from "./toc";
 import { readMarks, scanMarks, shownHeadings, updateMarks, type TocMark, type TreeHeading } from "./tocMarks";
 import { tocTarget } from "./anchorTarget";
 import { matchChunks, topChunks, type TopChunk } from "./treeChunks";
@@ -223,7 +223,7 @@ function headingOf(doc: Text, c: Cursor, level: number): TreeHeading {
   const first = marks[0];
   const start = setext ? c.from : (first?.to ?? c.to);
   const end = Math.max(start, (setext ? first : marks[1])?.from ?? c.to);
-  return { from: c.from, to: c.to, level, name: headingName(doc.sliceString(start, end)), at: start - c.from, len: end - start, setext };
+  return { from: c.from, to: c.to, level, name: tocName(doc.sliceString(start, end)), at: start - c.from, len: end - start, setext };
 }
 
 /** 커서 자리 노드에서(블록을 품는 노드면 그 안까지) 찾아 out 에 더한다. 커서는 그 노드로 돌아온다. top: 문서 바로 아래의 노드인가 */

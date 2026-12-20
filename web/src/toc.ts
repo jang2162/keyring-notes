@@ -19,11 +19,20 @@ const HEADING_BLOCK_ID = /[ \t]\^[A-Za-z0-9-]+[ \t]*$/;
 /** 제목 원문에서 끝의 블록 ID 를 뺀 것. 제목을 찾는 이름(data-heading)과 목차가 같이 쓴다 */
 export const headingName = (raw: string): string => raw.replace(HEADING_BLOCK_ID, "").trim();
 
+/** HTML 주석을 뺀 글(markdown-it 이 줄 안의 주석으로 보는 꼴) */
+const withoutHtmlComments = (text: string): string => (text.includes("<!--") ? text.replace(/<!---?>|<!--(?:(?!-->)[^])*-->/g, "").trim() : text);
+
+/** 목차에 넣을 제목의 이름. 주석뿐인 제목은 빈 글이고 목차에 넣지 않는다 — 보일 글이 없어 주석 원문이 나온다 */
+export function tocName(raw: string): string {
+  const name = headingName(raw);
+  return withoutHtmlComments(name) && name;
+}
+
 export interface TocEntry {
   level: number;
   /** 제목의 첫 줄(문서 전체 기준, 1부터) */
   line: number;
-  /** 제목 원문(headingName) */
+  /** 제목 원문(tocName) */
   name: string;
   /** 목차에 보일 조각(tocLabel) */
   label: Token[];
@@ -69,7 +78,7 @@ export function tocEntries(tokens: readonly Token[], offset: number, TokenCtor: 
     const h = tokens[i];
     const inline = tokens[i + 1];
     if (h.type !== "heading_open" || h.level !== 0 || !h.map || inline.type !== "inline") continue;
-    const name = headingName(inline.content);
+    const name = tocName(inline.content);
     if (name) out.push({ level: Number(h.tag[1]), line: offset + h.map[0] + 1, name, label: tocLabel(inline.children ?? [], TokenCtor, linkText) });
   }
   return out;
@@ -88,7 +97,7 @@ export function tocDepths(levels: readonly number[]): number[] {
 export function tocRow(row: { depth: number; line: number; name: string; html: string }, docPath: string, escape: (s: string) => string): string {
   return (
     `<li class="toc-d${row.depth}"><a href="#" class="toc-link" data-wikilink="${escape(docPath)}" data-resolved="1"` +
-    ` data-heading="${escape(row.name.toLowerCase())}" data-heading-line="${row.line}">${row.html.trim() || escape(row.name)}</a></li>`
+    ` data-heading="${escape(row.name.toLowerCase())}" data-heading-line="${row.line}">${row.html.trim() || escape(withoutHtmlComments(row.name))}</a></li>`
   );
 }
 

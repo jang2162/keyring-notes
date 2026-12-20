@@ -1,7 +1,7 @@
 import { commentSpans, type CommentState } from "@keyring-notes/core";
 import type { ChangeDesc, Text } from "@codemirror/state";
 import type { LiveHeading } from "./liveToc";
-import { headingName } from "./toc";
+import { tocName } from "./toc";
 
 /**
  * Live Preview 의 목차가 미리보기와 같은 제목을 보이는 데 필요한 것: 주석(%%…%%)과 각주 정의의 자리.
@@ -126,7 +126,7 @@ export function shownHeadings(headings: readonly TreeHeading[], comments: readon
     if (!h.setext) {
       if (pos < end) text += doc.sliceString(pos, end);
       // 뒤의 주석이 빠져 닫는 `#` 이 된 것
-      const name = headingName(text.replace(/(?:^|[ \t])#+[ \t]*$/, ""));
+      const name = tocName(text.replace(/(?:^|[ \t])#+[ \t]*$/, ""));
       if (name) out.push({ from: h.from, to: h.to, level: h.level, name });
       continue;
     }
@@ -135,7 +135,7 @@ export function shownHeadings(headings: readonly TreeHeading[], comments: readon
     const lines = (text + doc.sliceString(pos, end)).replace(/\n[ \t]*$/, "").split("\n");
     // 주석만 있던 줄은 빈 줄이 되어 문단을 가른다. 제목은 마지막 빈 줄 다음부터다
     const blank = lines.reduce((last, l, n) => (l.trim() ? last : n), -1);
-    const name = headingName(lines.slice(blank + 1).join("\n"));
+    const name = tocName(lines.slice(blank + 1).join("\n"));
     if (name) out.push({ from: blank < 0 ? h.from : doc.line(doc.lineAt(start).number + blank + 1).from, to: h.to, level: h.level, name });
   }
   return out;
