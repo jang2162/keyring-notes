@@ -1,4 +1,7 @@
+import { foldPath } from "@keyring-notes/core";
 import { normalizeVaultPath } from "./paths.js";
+
+export { foldPath };
 
 /**
  * 권한 단계. 위 단계는 아래 단계를 모두 포함한다.
@@ -26,12 +29,6 @@ export function normalizeRulePath(p: string): string {
   if (trimmed === "/" || trimmed === "" || trimmed === "*") return "";
   return normalizeVaultPath(trimmed.replace(/\/+$/, "")).normalize("NFC");
 }
-
-/**
- * 대소문자·정규화를 접은 꼴. 대문자로 올렸다 내린다 — ſ(U+017F)·K(U+212A)는 소문자로만 내려서는 s·k 가 되지 않는데 APFS 에서는
- * 같은 이름이다
- */
-export const foldPath = (rel: string) => rel.normalize("NFC").toUpperCase().toLowerCase().normalize("NFC");
 
 /**
  * 접두(규칙 키·검토 대상) `X` 가 경로를 덮는가: 볼트 전체(""), 그 경로 자체, 하위 `X/…`, 노드 노트 `X.md`.

@@ -570,6 +570,8 @@
   "error.level_invalid": "Invalid permission level: {level}",
   "error.line_range": "Invalid line range",
   "error.link_outside": "The link points outside the vault",
+  "error.lock_person_only": "Only a person can lock or unlock notes. Leave the locked field as it is: {path}",
+  "error.locked": "Locked, so it cannot be changed: {path}",
   "error.login_required": "You need to log in",
   "error.markdown_no_put": "Markdown notes cannot be written with put: {path}",
   "error.markdown_only": "Only Markdown notes can be opened",

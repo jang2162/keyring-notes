@@ -35,6 +35,12 @@ export function isMarkdown(relPath: string): boolean {
   return relPath.toLowerCase().endsWith(".md");
 }
 
+/**
+ * 대소문자·정규화를 접은 꼴. 대문자로 올렸다 내린다 — ſ(U+017F)·K(U+212A)는 소문자로만 내려서는 s·k 가 되지 않는데 APFS 에서는
+ * 같은 이름이다
+ */
+export const foldPath = (rel: string) => rel.normalize("NFC").toUpperCase().toLowerCase().normalize("NFC");
+
 /** 폴더 인자 정규화. 빈 값·"/"는 볼트 전체(""). */
 export function normalizeFolder(folder?: string): string {
   if (!folder || folder.trim() === "" || folder.trim() === "/") return "";

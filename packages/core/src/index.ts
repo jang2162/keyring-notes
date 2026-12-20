@@ -20,6 +20,7 @@ export * from "./memory.js";
 export * from "./mentions.js";
 export * from "./merge.js";
 export * from "./nodes.js";
+export * from "./noteLock.js";
 export * from "./paths.js";
 export * from "./settings.js";
 export * from "./settingsMerge.js";

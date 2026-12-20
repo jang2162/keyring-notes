@@ -10,6 +10,8 @@ export interface DocMeta {
   size: number;
   frontmatter: Record<string, unknown> | null;
   tags: string[];
+  /** 스스로 잠긴 노트(noteLocked). YAML 이 깨져 frontmatter 가 null 이어도 있다 */
+  locked?: true;
 }
 
 export interface TaskRow {
@@ -33,6 +35,8 @@ export interface TreeNode {
   rank?: string;
   /** 폴더로 쓰는 노트(프런트매터 folder: true). 아니면 없다 */
   folder?: true;
+  /** 스스로 잠긴 노트(프런트매터 locked). 상위가 잠근 것은 싣지 않는다 */
+  locked?: true;
   /** 수정 시각(ms): 프런트매터 edited, 없으면 파일 시각 */
   edited?: number;
 }

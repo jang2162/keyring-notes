@@ -26,6 +26,7 @@ import {
   type GraphData,
   type Heading,
   type LineRange,
+  type LockRole,
   type LinkRow,
   type LintReport,
   type Section,
@@ -242,10 +243,10 @@ export class ScopedVault {
     return nodes;
   }
 
-  /** 문서 노드에 색인의 프런트매터(icon·sort·rank·folder·edited)와 파일 시각을 붙인다. edited 가 없으면 색인의 파일 시각 */
+  /** 문서 노드에 색인의 프런트매터(icon·sort·rank·folder·locked·edited)와 파일 시각을 붙인다. edited 가 없으면 색인의 파일 시각 */
   private withMeta(nodes: TreeNode[]): TreeNode[] {
-    const metas = new Map<string, Pick<TreeNode, "icon" | "sort" | "rank" | "edited" | "folder">>();
-    for (const d of this.index.docs()) metas.set(d.path, noteTreeMeta(d.frontmatter, d.mtime));
+    const metas = new Map<string, Pick<TreeNode, "icon" | "sort" | "rank" | "edited" | "folder" | "locked">>();
+    for (const d of this.index.docs()) metas.set(d.path, noteTreeMeta(d.frontmatter, d.mtime, d.locked));
     const walk = (ns: TreeNode[]): TreeNode[] =>
       ns.map((n) => (n.type === "dir" ? { ...n, children: walk(n.children ?? []) } : metas.has(n.path) ? { ...n, ...metas.get(n.path) } : n));
     return metas.size ? walk(nodes) : nodes;
@@ -650,12 +651,19 @@ export class ScopedVault {
     return { enabled: true, canSee: (p) => this.canRead(p), fullPaths: true };
   }
 
-  async batch(ops: Op[], message?: string, opts: { updateLinks?: boolean; coalesce?: boolean } = {}): Promise<BatchResult & { pending?: PendingInfo }> {
+  async batch(
+    ops: Op[],
+    message?: string,
+    opts: { updateLinks?: boolean; coalesce?: boolean; /** 통째로 옮기거나 지우는 노드(Vault.batch) */ nodes?: string[] } = {},
+  ): Promise<BatchResult & { pending?: PendingInfo }> {
     if (!Array.isArray(ops)) throw new PathError("field_required", { field: "operations" });
     const level = (rel: string) => this.level(rel);
     checkOpLevels(ops, level);
     const guard = opGuard(level);
     const links = this.linkOptions(opts.updateLinks !== false);
+    // 잠긴 노트: 기기 토큰의 쓰기는 기기 볼트가 이미 판정한 것이라 막지 않는다(막으면 그 기기의 동기화가 멈춘다)
+    const lock: LockRole = this.principal.kind === "agent" ? "agent" : this.principal.device ? "device" : "person";
+    const nodes = opts.nodes;
     // 수정 시각: 동기화 기기(기기 토큰)의 쓰기는 기기의 로컬 볼트가 이미 적었으므로 다시 적지 않는다 — 다시 덮으면
     // 기기와 서버의 해시가 계속 어긋나 동기화마다 같은 노트를 다시 올린다. 그 밖의 쓰기(웹·에이전트·MCP·REST)는 늘 적는다
     const edited = this.principal.kind === "owner" && this.principal.device ? undefined : editedStamp(new Date());
@@ -665,7 +673,7 @@ export class ScopedVault {
       const hasMove = ops.some((op) => op.op === "move");
       if (this.review.needsReview(touched) || (hasMove && this.review.enabled())) {
         // 이동이면 링크 갱신으로 바뀌는 문서까지 보고 검토 대상인지 정한다(그래서 이동은 늘 먼저 dry run)
-        const dry = await this.vault.batch(ops, this.author, { message, guard, dryRun: true, links, edited });
+        const dry = await this.vault.batch(ops, this.author, { message, guard, dryRun: true, links, edited, lock, nodes });
         if (this.review.needsReview([...touched, ...dry.files.map((f) => f.path)])) {
           if (!dry.preview || dry.preview.length === 0) return { rev: null, files: dry.files, linksUpdated: [], linkCount: 0 };
           const proposal = await this.review.create(this.author, ops, message, dry.preview, { enabled: links.enabled !== false, paths: dry.linksUpdated });
@@ -679,11 +687,12 @@ export class ScopedVault {
           };
         }
         // 검토 대상이 아니면 바로 적용하되, 링크 갱신은 방금 본 문서로만(그 사이 검토 대상 문서가 끼어들지 않게)
-        return this.vault.batch(ops, this.author, { message, guard, links: { ...links, only: new Set(dry.linksUpdated) }, edited });
+        return this.vault.batch(ops, this.author, { message, guard, links: { ...links, only: new Set(dry.linksUpdated) }, edited, lock, nodes });
       }
     }
     // 자동 저장 묶기는 사람(소유자)의 웹 편집에만: 에이전트 쓰기는 하나하나 이력에 남긴다
-    return this.vault.batch(ops, this.author, { message, guard, links, coalesce: opts.coalesce === true && this.principal.kind === "owner", edited });
+    const coalesce = opts.coalesce === true && this.principal.kind === "owner";
+    return this.vault.batch(ops, this.author, { message, guard, links, coalesce, edited, lock, nodes });
   }
 
   /** 에이전트가 자기 제안의 처리 결과를 확인할 때. */
@@ -789,7 +798,7 @@ export class ScopedVault {
         if (next !== content) ops.push({ op: "write", path: `${to}.md`, content: next, baseHash: hashContent(data) });
       }
     }
-    const res = await this.batch(ops, this.vault.text().commit.nodeMove(from, to), opts);
+    const res = await this.batch(ops, this.vault.text().commit.nodeMove(from, to), { ...opts, nodes: [from] });
     return { ...res, moved: ops.flatMap((o) => (o.op === "move" ? [[o.from, o.to]] : [])) as [string, string][] };
   }
 
@@ -810,7 +819,7 @@ export class ScopedVault {
     const ops: Op[] = [];
     const listings: Listings = new Map();
     for (const f of files) ops.push({ op: "delete", path: f, baseHash: given?.get(f) ?? hashContent((await this.vault.readRaw(f, listings)).data) });
-    const res = await this.batch(ops, this.vault.text().commit.nodeDelete(node));
+    const res = await this.batch(ops, this.vault.text().commit.nodeDelete(node), { nodes: [node] });
     return res.pending ? { rev: null, deleted: files, pending: res.pending } : { rev: res.rev, deleted: files };
   }
 

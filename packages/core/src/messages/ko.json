@@ -559,6 +559,8 @@
   "error.level_invalid": "권한 값이 잘못되었습니다: {level}",
   "error.line_range": "줄 범위가 잘못되었습니다",
   "error.link_outside": "볼트 밖을 가리키는 링크입니다",
+  "error.lock_person_only": "잠그고 푸는 것은 사람만 할 수 있습니다. locked 필드는 그대로 두세요: {path}",
+  "error.locked": "잠겨 있어 바꿀 수 없습니다: {path}",
   "error.login_required": "로그인이 필요합니다",
   "error.markdown_no_put": "마크다운 문서는 put으로 쓸 수 없습니다: {path}",
   "error.markdown_only": "마크다운 문서만 열 수 있습니다",
