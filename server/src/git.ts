@@ -422,6 +422,15 @@ export class GitHistory {
     return out;
   }
 
+  /**
+   * rev 가 그 경로를 바꿨는가(만들기·지우기·권한까지). 내용을 글로 풀어 견주면 글자가 깨지는 바이트만 다른 것을 놓친다.
+   * 맨 처음 커밋은 빈 트리와, 병합 커밋은 첫 부모와 견준다 — 이력과 바로 앞 내용(`rev^`)이 보는 것과 같다
+   */
+  private async touches(rev: string, relPath: string): Promise<boolean> {
+    const args = ["diff-tree", "-r", "-z", "--root", "--no-commit-id", "--name-only", "--no-renames", "--diff-merges=first-parent"];
+    return (await this.run(["--literal-pathspecs", ...args, rev, "--", relPath])).stdout.split("\0").includes(relPath);
+  }
+
   /** git 명령에 stdin 을 넣고 stdout 바이트를 받는다 */
   private pipe(args: string[], input: string): Promise<Buffer> {
     return new Promise((resolve, reject) => {
@@ -494,12 +503,11 @@ export class GitHistory {
     const missing = () => new NotFoundError("rev_missing", { rev });
     if (!/^[0-9a-f]{7,64}$/i.test(rev) || !(await this.isAncestor(rev))) throw missing();
     const commit = (await this.readCommits([rev])).get(rev);
-    if (!commit) throw missing();
+    if (!commit || !(await this.touches(rev, relPath))) throw missing();
     let from = relPath;
     // 한 커밋 안에서 이어 옮긴 것(A→B→C)도 처음 경로까지 거슬러 간다
     for (const [f, t] of [...(commit.moves ?? [])].reverse()) if (t === from) from = f;
     const content = await this.show(`${rev}^`, from);
-    if (from === relPath && content === (await this.show(rev, relPath))) throw missing();
     if (content !== null || commit.moves !== null) return content === null ? none : { path: from, content };
     const [changes = []] = (await this.changedPaths([rev], true)).values();
     const renamed = changes.find(([status, , to]) => status === "R" && to === relPath)?.[1];

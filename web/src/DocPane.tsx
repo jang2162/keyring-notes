@@ -814,8 +814,8 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
                 renderContext={() => ({ resolver: ctx.resolverRef.current, docPath: docRef.current.path, onLink: ctx.followLinkEl })}
                 readOnly={doc.generated}
                 autoFocus={editorAutoFocus({ touch: isTouch(), focused })}
-                onCursor={(line, col) => {
-                  reading.editorMoved();
+                onCursor={(line, col, rested) => {
+                  if (!rested) reading.editorMoved();
                   ctx.setCursor(pane, { line, col });
                 }}
                 onBlur={() => ctx.onEditorBlur(pane, doc.path)}
