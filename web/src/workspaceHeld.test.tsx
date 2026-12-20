@@ -191,9 +191,11 @@ describe("노드 삭제(Workspace.tsx)", () => {
   const meeting = (day: string, what: string) => `# 회의\n\n## 안건\n\n- ${what}\n\n## 결정\n\n- ${day}까지 정리해서 공유한다\n`;
   const [MINE, OTHER] = [meeting("1일", "배포 일정"), meeting("8일", "예산")];
   const ok = () => document.querySelector<HTMLButtonElement>(".ask-dialog button.on")!;
-  const ask = async () => {
+  /** open: 메뉴가 떠 있는 동안 할 일 */
+  const ask = async (open?: () => void) => {
     await act(async () => void row("a").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
     await pass(50);
+    open?.();
     const item = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((b) => b.textContent!.startsWith("Delete"))!;
     await act(async () => item.click());
     await pass(300);
@@ -257,6 +259,61 @@ describe("노드 삭제(Workspace.tsx)", () => {
     await pass(4000);
     await confirm();
     expect(files()).toEqual(["W/c.md"]);
+  });
+
+  it("답이 모두 늦어도 삭제를 누른 때의 것을 쥔다. 창이 뜨기를 기다리는 사이 온 노트를 지우지 않는다", async () => {
+    await start();
+    server.before = async (_, path) => {
+      if (path === "/api/file/state") await new Promise((r) => setTimeout(r, 4000));
+    };
+    await ask();
+    await pass(4200);
+    server.notes.set(NOTE, OTHER);
+    await pass(8000);
+    server.before = null;
+    await confirm();
+    expect(server.notes.get(NOTE)).toBe(OTHER);
+    expect(told()).toContain(CHANGED);
+  });
+
+  it("저장을 기다리는 사이 온 노트도 지우지 않는다", async () => {
+    await start();
+    await openNote("c");
+    await openNote();
+    server.before = async (method) => {
+      if (method === "PUT") await new Promise((r) => setTimeout(r, 3000));
+    };
+    await act(async () => view().dispatch({ changes: { from: 0, insert: "친 글 " } }));
+    await ask();
+    server.notes.set("W/a/b.md", "그 자리에 온 글\n");
+    await pass(4000);
+    await confirm();
+    expect(server.notes.get("W/a/b.md")).toBe("그 자리에 온 글\n");
+    expect(told()).toContain(CHANGED);
+  });
+
+  it("메뉴를 띄운 사이나 묻는 사이 옮겨졌으면 지우지 않고 알린다", async () => {
+    const go = (from: string, to: string) => {
+      for (const [p, c] of [...server.notes])
+        if (p === `${from}.md` || p.startsWith(`${from}/`)) {
+          server.notes.delete(p);
+          server.notes.set(to + p.slice(from.length), c);
+          server.moves.set(p, to + p.slice(from.length));
+        }
+    };
+    await start();
+    await ask(() => go("W/a", "W/z"));
+    expect(ok()).toBeNull();
+    expect(told()).toEqual([CHANGED]);
+    go("W/z", "W/a");
+    await act(async () => announce("change", { revs: ["back"], paths: ["W/z.md", "W/a.md"] }));
+    await pass(9000);
+    expect(told()).toEqual([]);
+    await ask();
+    go("W/a", "W/y");
+    await confirm();
+    expect(files()).toEqual(["W/c.md", "W/y.md", "W/y/b.md"]);
+    expect(told()).toEqual([CHANGED]);
   });
 
   it("치던 글을 저장한 뒤에 묻고, 아무 일이 없으면 지운다. 되돌리기는 모두 되살린다", async () => {
@@ -328,6 +385,8 @@ describe("대기열 보내기(Workspace.tsx)", () => {
     await start();
     await pass(25_000);
     expect(db.stores.outbox.size).toBe(1);
+    // 서버가 거절한 것이 아니다
+    expect(told()).toEqual([]);
     server.before = null;
     await pass(10_000);
     expect(server.notes.get(NOTE)).toBe("본문\n하나\n");

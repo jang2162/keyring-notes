@@ -73,7 +73,8 @@ describe("트리에서 띄운 것은 그사이 옮겨진 노드를 따라간다"
   it.each([
     ["하위 노트", () => acts.newChild, ["W/b"]],
     ["옮기기", () => acts.moveTo, ["W/b", "node"]],
-    ["삭제", () => acts.remove, ["W/b", "node"]],
+    // 지금 자리를 묻기 전에 지울 것을 쥐어야 하므로 쥔 노드째 넘긴다(Workspace.tsx 의 deleteNode)
+    ["삭제", () => acts.remove, ["W/b", "node", expect.objectContaining({ now: expect.anything() })]],
     ["폴더로 쓰기", () => acts.setFolder, [expect.objectContaining({ path: "W/b", note: "W/b.md" }), true]],
     ["아이콘", () => acts.pickIcon, [expect.objectContaining({ path: "W/b" }), expect.anything()]],
     ["복제", () => acts.duplicate, [expect.objectContaining({ note: "W/b.md" })]],
@@ -89,7 +90,6 @@ describe("트리에서 띄운 것은 그사이 옮겨진 노드를 따라간다"
   it("없어졌거나 다른 노트가 됐으면 하지 않는다", async () => {
     for (const [label, action] of [
       ["하위 노트", acts.newChild],
-      ["삭제", acts.remove],
       ["폴더로 쓰기", acts.setFolder],
     ] as const) {
       menu();

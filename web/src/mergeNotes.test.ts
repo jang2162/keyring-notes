@@ -71,6 +71,18 @@ describe("그 자리에 다른 노트가 왔을 때", () => {
     expect(mergeNotes(head("가", base), head("나", `${base}\n친 글\n`), head("가", theirs))).toBe(head("나", `${theirs}\n친 글\n`));
   });
 
+  it("이웃은 바로 앞뒤의 글줄만 본다. 제목 너머는 보지 않는다", () => {
+    const [base, theirs] = [`${A}\n끝줄:\n`, `${B}\n끝줄:\n`];
+    expect(mergeNotes(base, base.replace("내려오는", "친 글\n\n내려오는"), theirs)).toBeNull();
+    // 뒤의 글줄이 남았다
+    const lead = (text: string) => `첫줄:\n\n${text}`;
+    expect(mergeNotes(lead(A), `친 글\n\n${lead(A)}`, lead(B))).toBe(`친 글\n\n${lead(B)}`);
+    const under = (text: string) => `${text}\n끝줄:\n\n## 메모\n`;
+    const [long, other] = [under(`${A}\n능선에서 만난 사람들과 나눠 먹은 김밥\n`), under(`${B}\n다음 주에는 교통 요금을 따로 정리한다\n`)];
+    expect(otherNote(long, other)).toBe(true);
+    expect(mergeNotes(long, `${long}\n친 글\n`, other)).toBeNull();
+  });
+
   it("고친 곳이 둘인데 하나만 남았으면 합치지 않는다", () => {
     const base = `끝줄:\n\n${A}`;
     const theirs = `끝줄:\n\n${B}`;

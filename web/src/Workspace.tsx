@@ -2437,25 +2437,34 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
 
   /**
    * 노드 삭제: 노드 노트와 하위 전체를 한 번에(한 커밋). 하위 개수를 보여 주고 확인받는다.
-   * 지우기 전에 내용을 읽어 두어 알림의 "되돌리기"가 하위까지 되살린다.
+   * 지우기 전에 내용을 읽어 두어 알림의 "되돌리기"가 하위까지 되살린다. menu: 트리 메뉴가 쥐고 있던 노드
    */
-  const deleteNode = async (node: string) => {
+  const deleteNode = async (node: string, menu?: Held) => {
     // 트리 메뉴에서 워크스페이스 행을 지울 때도 워크스페이스 삭제로(지금 워크스페이스·공통 설정·배치를 같이 걷는다)
     if (!node.includes("/")) return removeWorkspace(node);
-    const n = findNode(nodeTree, node);
-    const counts = n ? countNode(n) : { nodes: 0, attachments: 0 };
-    const name = stemOf(node);
-    const message =
-      counts.nodes || counts.attachments
-        ? t("node.deleteAskChildren", { name, nodes: counts.nodes, attachments: counts.attachments })
-        : t("node.deleteAsk", { name });
-    if (await unsavedBlocksDelete(node)) return;
     await withHeldFiles(node, async (held) => {
+      const at = menu ? await still(menu) : node;
+      if (at === null) return;
+      if (at !== node) {
+        toast(t("node.changedRetry"), { kind: "error" });
+        return void refreshTree();
+      }
+      if (await unsavedBlocksDelete(node)) return;
+      const n = findNode(nodeTree, node);
+      const counts = n ? countNode(n) : { nodes: 0, attachments: 0 };
+      const name = stemOf(node);
+      const message =
+        counts.nodes || counts.attachments
+          ? t("node.deleteAskChildren", { name, nodes: counts.nodes, attachments: counts.attachments })
+          : t("node.deleteAsk", { name });
       if (await confirmDialog(`${message}\n${node}`, t("common.delete"), held.ready)) await removeNode(node, held);
     });
   };
 
-  /** 지울지 묻는 동안 그 노드의 파일을 쥔다(heldNode.ts 의 holdFiles) */
+  /**
+   * 지울지 묻는 동안 그 노드의 파일을 쥔다(heldNode.ts 의 holdFiles). 사람이 삭제를 누른 바로 그때 부른다 —
+   * 다른 것을 기다린 뒤에 쥐면 그사이 그 자리에 온 노트를 쥔다
+   */
   const withHeldFiles = async (node: string, ask: (held: HeldFiles) => Promise<void>) => {
     const held = holdFiles(
       nodeFiles(node, resolverRef.current.paths).filter((p) => !isVaultSettingsPath(p)),
@@ -2526,7 +2535,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         },
       });
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) changed();
+      if (e instanceof ApiError && (e.status === 409 || e.status === 404)) changed();
       else toastError(e);
     }
   };
@@ -2540,8 +2549,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     const n = wsNode(name);
     const attachments = nodeFiles(name, resolver.paths).filter((p) => !/\.md$/i.test(p) && !isVaultSettingsPath(p)).length;
     const ask = t("ws.deleteAsk", { name, nodes: n ? countNode(n).nodes : 0, attachments });
-    if (await unsavedBlocksDelete(name)) return;
     await withHeldFiles(name, async (held) => {
+      if (await unsavedBlocksDelete(name)) return;
       if (await confirmDialog(ask, t("common.delete"), held.ready)) await removeHeldWorkspace(name, held);
     });
   };
@@ -2580,10 +2589,10 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
 
   /** 첨부 하나 지우기: 가리키는 노트 수·이름을 보이고 확인받는다(서버는 휴지통으로, 기기 볼트는 되돌리기 알림만) */
   const deleteAttachment = async (path: string) => {
-    const refs = await api.backlinks(path).catch(() => null);
-    // 물을 때의 내용을 지운다. 그사이 다른 첨부가 그 자리에 왔으면 서버가 거절한다
+    // 누른 때의 내용을 지운다. 그사이 다른 첨부가 그 자리에 왔으면 서버가 거절한다
     const asked = api.readBytes(path);
     asked.catch(() => undefined);
+    const refs = await api.backlinks(path).catch(() => null);
     if (!(await confirmDialog(attachmentDeleteText(path.split("/").pop()!, refs, appMode.local), t("common.delete")))) return;
     try {
       const data = await asked;
@@ -3431,7 +3440,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     move: (p, kind, target) => void (kind === "node" ? moveNodeTo(p, join(target, p.split("/").pop()!)) : moveAttachment(p, join(target, p.split("/").pop()!))),
     moveTo: startMove,
     duplicate: (n) => void duplicateNode(n),
-    remove: (p, kind) => void (kind === "node" ? deleteNode(p) : deleteAttachment(p)),
+    remove: (p, kind, held) => void (kind === "node" ? deleteNode(p, held) : deleteAttachment(p)),
     replace: (p) => void replaceAttachment(p),
     copyPath: (p) => void copyText(p, "path"),
     copyLink: (p) => void copyText(`[[${linkTo(p)}]]`, "link"),
