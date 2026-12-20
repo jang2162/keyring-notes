@@ -1,8 +1,9 @@
-import { readdir, stat, writeFile, mkdir, access, rm, rmdir } from "node:fs/promises";
+import { readdir, stat, mkdir, access, rm, rmdir } from "node:fs/promises";
 import path from "node:path";
 import { SYSTEM_AUTHOR } from "./git.js";
 import { generatedKind, renderWikiIndex, renderWikiLog, schemaTopic, topicCandidate, type LinkRow } from "@keyring-notes/core";
 import type { NoteIndex } from "./noteindex.js";
+import { replaceFile } from "./replaceFile.js";
 import type { Vault } from "./vault.js";
 
 /**
@@ -141,11 +142,13 @@ export class Wiki {
   async regenerate(topic: string): Promise<void> {
     const dir = path.join(this.vault.root, topic, "wiki");
     await mkdir(dir, { recursive: true });
-    await writeFile(
+    const { root } = this.vault;
+    await replaceFile(
+      root,
       path.join(dir, "index.md"),
       this.renderIndex(topic, () => true),
     );
-    await writeFile(path.join(dir, "log.md"), await this.renderLog(topic, () => true));
+    await replaceFile(root, path.join(dir, "log.md"), await this.renderLog(topic, () => true));
   }
 
   render(rel: string, canRead: (p: string) => boolean): Promise<string> | string {
