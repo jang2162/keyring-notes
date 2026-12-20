@@ -338,7 +338,8 @@ describe("블록 ID 편집은 그 블록만 건드린다", () => {
     expect(run("## 할 일 ^x\n$$\na\n$$\n", part("할 일 ^x", "append", "글")).content).toBe("## 할 일 ^x\n$$\na\n$$\n글\n");
   });
 
-  it("긴 줄 하나가 편집을 멈추지 않는다", () => {
+  // 제곱으로 느려지면 이 길이에서 10초쯤 걸린다. 제한은 바쁜 기계에서 걸리지 않을 만큼 둔다
+  it("긴 줄 하나가 편집을 멈추지 않는다", { timeout: 60_000 }, () => {
     for (const long of ["[", "$$", ">", "`", "- ", " ", "<!--", "%%", "|", "#", "[^", "\\"]) {
       for (const doc of [`${long.repeat(100_000)}\n\n글 ^x\n`, `글 ${long.repeat(100_000)} ^x\n`, `${long.repeat(100_000)} ^x\n`]) {
         const start = performance.now();
@@ -347,7 +348,7 @@ describe("블록 ID 편집은 그 블록만 건드린다", () => {
         } catch (e) {
           expect(["edit_block_unclear", "edit_target_missing"]).toContain((e as KeyedError).code);
         }
-        expect(performance.now() - start, long).toBeLessThan(2_000);
+        expect(performance.now() - start, long).toBeLessThan(5_000);
       }
     }
   });
