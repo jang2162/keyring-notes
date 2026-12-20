@@ -37,6 +37,7 @@ import {
   isVaultSettingsPath,
   isTopicName,
   translate,
+  nodeExportPaths,
   nodeFiles,
   moveNodePath,
   noteTreeMeta,
@@ -57,6 +58,7 @@ import {
   parseSearchQuery,
   searchHit,
   type SearchHit,
+  type ZipEntry,
   isTextAttachment,
   type UnusedAttachment,
   type UnusedDeleteResult,
@@ -297,6 +299,35 @@ export class ScopedVault {
       return { path: rel, data: Buffer.from(doc.content) };
     }
     return this.vault.readRaw(rel);
+  }
+
+  /**
+   * 노드를 ZIP 으로 내보낼 때 담을 것: 노트·하위·첨부와 그 노트들이 가리키는 노드 밖 첨부(nodeExportPaths). 링크도 보이는 파일로만
+   * 풀므로 숨긴 첨부를 가리키는 링크는 없는 파일을 가리키는 링크와 같다 — 빠진 것이 있다고 알리지 않는다.
+   * 숨긴 노드는 없는 노드와 같은 오류다
+   */
+  async exportNode(input: string): Promise<{ node: string; entries: AsyncIterable<ZipEntry> }> {
+    const node = normalizeVaultPath(input).replace(/\.md$/i, "");
+    const listings: Listings = new Map();
+    const gone = (e: unknown) => {
+      if (e instanceof NotFoundError) return null;
+      throw e;
+    };
+    const content = (p: string) => (this.generatedDoc(p) !== null ? this.read(p) : this.vault.read(this.requireRead(p), listings)).then((d) => d.content, gone);
+    const paths = await nodeExportPaths(node, await this.visibleFiles(), content);
+    if (!paths.length) throw new NotFoundError("node_missing", { path: node });
+    const entry = async (p: string): Promise<ZipEntry> =>
+      this.generatedDoc(p) !== null
+        ? { path: p, mtime: Date.now(), data: (await this.readRaw(p)).data }
+        : { path: p, ...(await this.vault.openRaw(this.requireRead(p), listings)) };
+    async function* entries() {
+      for (const p of paths) {
+        // 목록을 만든 뒤 사라진 파일은 건너뛴다
+        const e = await entry(p).catch(gone);
+        if (e) yield e;
+      }
+    }
+    return { node, entries: entries() };
   }
 
   /**

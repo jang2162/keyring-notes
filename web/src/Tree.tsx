@@ -50,6 +50,8 @@ export interface TreeActions {
   /** 첨부 내용 바꾸기(같은 경로에 새 파일 — 링크 그대로) */
   replace: (path: string) => void;
   copyPath: (path: string) => void;
+  /** 노드를 하위·첨부와 함께 ZIP 으로 내보낸다 */
+  exportZip: (node: string) => void;
   copyLink: (path: string) => void;
   openOther: (path: string) => void;
   /** 아이콘 고르기(노드 노트의 icon 속성. 노트가 없으면 그때 만든다) */
@@ -365,6 +367,7 @@ export const Tree = forwardRef<
       "-",
       { label: t("tree.copyPath"), run: () => actions.copyPath(n.note ?? n.path) },
       ...(n.note ? [{ label: t("tree.copyLink"), run: () => actions.copyLink(n.note!) }] : []),
+      { label: t("tree.exportZip"), run: () => actions.exportZip(n.path) },
       "-",
       { label: t("tree.deleteNode"), keys: "Delete", danger: true, disabled: stuck, run: () => actions.remove(n.path, "node") },
     ];

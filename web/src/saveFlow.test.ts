@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { flushDocs, logoutLoss, unsavedInNode } from "./saveFlow";
+import { flushDocs, logoutLoss, unsavedAfterSaving, unsavedInNode, unsentAfterSending } from "./saveFlow";
 
 /** 저장하면 깨끗해지는 가짜 저장소. stuck 에 든 문서는 저장해도 그대로 남는다(충돌·저장 실패) */
 const store = (dirty: string[], stuck: string[] = []) => {
@@ -79,5 +79,97 @@ describe("로그아웃하면 사라질 것(logoutLoss)", () => {
 
   it("저장은 다 됐어도 못 보낸 오프라인 저장분이 있으면 묻는다", () => {
     expect(logoutLoss({ dirty: [], files: [], queued: 3 })).toEqual({ unsaved: [], queued: 3 });
+  });
+});
+
+describe("진행 중인 저장을 기다린 뒤 판정하기(unsavedAfterSaving)", () => {
+  /** Workspace 의 save 처럼 저장 중인 문서에는 바로 돌아온다. finish 가 그 저장을 끝낸다 */
+  const busy = (path: string) => {
+    const dirty = new Set([path]);
+    const saving = new Set([path]);
+    const save = vi.fn(async (p: string) => {
+      if (!saving.has(p)) dirty.delete(p);
+    });
+    return {
+      dirty,
+      saving,
+      save,
+      finish: (ok: boolean) => {
+        saving.delete(path);
+        if (ok) dirty.delete(path);
+      },
+      steps: {
+        dirty: () => [...dirty],
+        saving: () => [...saving],
+        flush: (paths: string[]) => flushDocs(paths, { dirty: (p) => dirty.has(p), autosave: true, save }),
+      },
+    };
+  };
+
+  it("치자마자 부르면 먼저 시작한 저장이 끝나기를 기다린다", async () => {
+    const b = busy("W/a.md");
+    setTimeout(() => b.finish(true), 120);
+    expect(await unsavedAfterSaving("W/a", b.steps)).toBeUndefined();
+    expect(b.save).not.toHaveBeenCalled();
+  });
+
+  it("저장하는 사이 더 친 글은 이어서 저장한다", async () => {
+    const b = busy("W/a/b.md");
+    setTimeout(() => b.finish(false), 120);
+    expect(await unsavedAfterSaving("W/a", b.steps)).toBeUndefined();
+    expect(b.save.mock.calls).toEqual([["W/a/b.md"]]);
+  });
+
+  it("저장이 실패하거나 충돌하면 그 문서를 준다. 자동 저장을 껐어도 같다", async () => {
+    const stuck = { dirty: () => ["W/a.md"], saving: () => [] };
+    expect(await unsavedAfterSaving("W/a", { ...stuck, flush: async () => false })).toBe("W/a.md");
+  });
+
+  it("끝나지 않는 저장에 묶이지 않는다", async () => {
+    const b = busy("W/a.md");
+    expect(await unsavedAfterSaving("W/a", b.steps, 150)).toBe("W/a.md");
+    await new Promise((r) => setTimeout(r, 100));
+    expect(b.save).not.toHaveBeenCalled();
+    // 새로 시작한 저장이 끝나지 않을 때
+    const hung = { dirty: () => ["W/a.md"], saving: () => [], flush: () => new Promise(() => {}) };
+    expect(await unsavedAfterSaving("W/a", hung, 150)).toBe("W/a.md");
+  });
+
+  it("다른 노드의 저장은 기다리지도, 시키지도 않는다", async () => {
+    const b = busy("W/other.md");
+    const flush = vi.fn(b.steps.flush);
+    expect(await unsavedAfterSaving("W/a", { ...b.steps, flush })).toBeUndefined();
+    expect(flush).toHaveBeenCalledWith([]);
+  });
+});
+
+describe("대기열에 남은 글을 먼저 보내기(unsentAfterSending)", () => {
+  const queue = (paths: string[], sends: boolean) => {
+    const send = vi.fn(async () => {
+      if (sends) paths = [];
+    });
+    return { pending: async () => paths, sending: () => false, send };
+  };
+
+  it("그 노드의 글이 없으면 보내지 않는다", async () => {
+    const q = queue(["W/other.md"], true);
+    expect(await unsentAfterSending("W/a", q)).toBeUndefined();
+    expect(q.send).not.toHaveBeenCalled();
+  });
+
+  it("보내지면 undefined, 남으면 그 문서", async () => {
+    expect(await unsentAfterSending("W/a", queue(["W/a/b.md"], true))).toBeUndefined();
+    expect(await unsentAfterSending("W/a", queue(["W/a/b.md"], false))).toBe("W/a/b.md");
+  });
+
+  it("이미 보내는 중이면 끝나기를 기다리고, 끝나지 않으면 남은 문서를 준다", async () => {
+    let sending = true;
+    const q = { ...queue(["W/a.md"], true), sending: () => sending };
+    setTimeout(() => (sending = false), 120);
+    expect(await unsentAfterSending("W/a", q)).toBeUndefined();
+    const hung = { ...queue(["W/a.md"], true), sending: () => true };
+    expect(await unsentAfterSending("W/a", hung, 150)).toBe("W/a.md");
+    await new Promise((r) => setTimeout(r, 100));
+    expect(hung.send).not.toHaveBeenCalled();
   });
 });

@@ -18,6 +18,7 @@ const DQUOTE = 34;
 const SQUOTE = 39;
 const LPAREN = 40;
 const RPAREN = 41;
+const COLON = 58;
 const LT = 60;
 const GT = 62;
 const BACKSLASH = 92;
@@ -281,4 +282,67 @@ export function quotedValue(s: string): [string, string, string, string] | null 
     return [s.slice(0, lead), s[lead], s.slice(lead + 1, trail - 1), s.slice(trail)];
   if (lineEnd < 0) return [s.slice(0, lead), "", s.slice(lead, trail), s.slice(trail)];
   return null;
+}
+
+/** 주소 앞의 공백(줄바꿈 하나까지 허락하는 문법이 있어 줄바꿈도 건넌다) 뒤의 자리 */
+function skipSpaces(s: string, from: number): number {
+  let i = from;
+  while (i < s.length && isSpaceCode(s.charCodeAt(i))) i++;
+  return i;
+}
+
+/** `<주소>` 가 닫히는 자리(`>` 다음). 줄 끝이나 이스케이프하지 않은 `<` 를 먼저 만나면 -1 */
+function angleEnd(s: string, open: number): number {
+  for (let i = open + 1; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c === GT) return i + 1;
+    if (c === LT || isLineEndCode(c)) return -1;
+    if (c === BACKSLASH) i++;
+  }
+  return -1;
+}
+
+/** 꺾쇠 없는 주소가 끝나는 자리: 공백이나 짝 없는 괄호 앞. 괄호는 한 겹까지 주소로 친다(`a(1).png`) */
+function bareUrlEnd(s: string, from: number): number {
+  let i = from;
+  /** 열린 괄호의 자리. 닫히지 않으면 주소는 그 앞에서 끝난다 */
+  let open = -1;
+  for (; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (isSpaceCode(c)) break;
+    if (c === BACKSLASH) i++;
+    else if (c === LPAREN) {
+      if (open >= 0) break;
+      open = i;
+    } else if (c === RPAREN) {
+      if (open < 0) break;
+      open = -1;
+    }
+  }
+  return open >= 0 ? open : Math.min(i, s.length);
+}
+
+/**
+ * 주소로 읽힐 수 있는 글 전부: `](주소)` 와 참조 정의 `]: 주소`. `<…>` 로 감쌌으면 꺾쇠까지.
+ * mdlinkMatches 와 달리 링크가 맞는지 보지 않고 넉넉히 찾는다 — 놓치면 안 되는 곳(내보낼 첨부 고르기)에 쓴다.
+ *
+ * 코드에 적힌 여는 괄호가 뒤의 링크를 삼키지 않게 찾은 주소의 안에서도 이어 찾는다. 그래도 선형이다: 꺾쇠 주소는 다음 `<` 에서,
+ * 괄호 안에서 시작한 주소는 그 괄호에서 멈추고, `]:` 는 공백 없이 이어진 글마다 처음 것만 본다.
+ */
+export function looseUrls(s: string): string[] {
+  const out: string[] = [];
+  let definitionEnd = 0;
+  for (let p = s.indexOf("]"); p >= 0; p = s.indexOf("]", p + 1)) {
+    const link = s.charCodeAt(p + 1) === LPAREN;
+    if (!link && (s.charCodeAt(p + 1) !== COLON || p < definitionEnd)) continue;
+    const at = skipSpaces(s, p + 2);
+    let end = s.charCodeAt(at) === LT ? angleEnd(s, at) : -1;
+    if (end < 0) {
+      if (link) end = bareUrlEnd(s, at);
+      else for (end = at; end < s.length && !isSpaceCode(s.charCodeAt(end));) end++;
+    }
+    if (!link) definitionEnd = end;
+    if (end > at) out.push(s.slice(at, end));
+  }
+  return out;
 }

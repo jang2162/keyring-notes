@@ -337,7 +337,7 @@ function InlineTitle({
  * 그리기와 채우기를 DocPane 이 아니라 여기에 둔다 — 여기서 던진 예외는 이 컴포넌트를 감싼 RenderBoundary 에서 멈춰
  * 편집기·제목·다른 칸이 남는다. DocPane 이 직접 그리면 DocPane 이 통째로 내려간다(경계는 자식이 던진 것만 받는다).
  */
-function PreviewBody({
+export function PreviewBody({
   source,
   doc,
   mode,
@@ -349,6 +349,7 @@ function PreviewBody({
   foldVersion,
   onWrote,
   readOnly,
+  print,
 }: {
   readOnly: boolean;
   /** 그릴 본문. 미리보기가 안 보이는 칸은 null(previewSource.ts) */
@@ -365,6 +366,8 @@ function PreviewBody({
   foldVersion: number;
   /** 미리보기 위젯의 쓰기가 성공했다(previewSource.ts usePreviewSource 의 wrote) */
   onWrote: () => void;
+  /** 인쇄할 종이(Print.tsx)를 그린다: 밝은 다이어그램, 접기 없음. 늦게 끝나는 일을 하나씩 받는다 */
+  print?: (work: Promise<unknown>) => void;
 }) {
   const { prefs, resolver } = ctx;
   const [widgetSlots, setWidgetSlots] = useState<HTMLElement[]>([]);
@@ -379,13 +382,13 @@ function PreviewBody({
   // 수식·다이어그램·문서 임베드는 그린 뒤에 채운다(enhance.ts)
   useEffect(() => {
     if (!bodyRef.current) return;
-    return enhance(bodyRef.current, { resolver, docPath: doc.path });
+    return enhance(bodyRef.current, { resolver, docPath: doc.path, print: !!print, track: print });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rendered.html, mode]);
 
   // 접기: 미리보기에 단추를 달고 기억한 대로 접는다
   useLayoutEffect(() => {
-    if (!bodyRef.current || revision) return;
+    if (!bodyRef.current || revision || print) return;
     applyPreviewFolds(bodyRef.current, doc.path, drawnRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rendered.html, mode, foldVersion, revision]);
