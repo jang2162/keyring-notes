@@ -15,14 +15,14 @@ It is for everyone who writes in Keyring Notes.
 
 A note you have open can change elsewhere: in another tab or window, through an agent, or through app sync. If you have no unsaved text, the new content appears by itself, usually within a second. Your cursor, undo history and reading position stay where they were.
 
-- Unsaved text is never replaced. The note also waits while you are composing a character, editing a widget or a property, or viewing a past version.
-- If the note was moved, your tab follows it to the new place.
-- If the note was deleted, the tab stays open with a notice. You can save the text as a copy.
+- Unsaved text is never replaced. Text you saved offline that has not been sent yet counts as unsaved. The note also waits while you are composing a character, editing a widget or a property, or viewing a past version.
+- If the note was moved, your tab follows it to the new place. If you have unsaved text both in the moved note and in a note already open at the new place, the tab stays and a notice appears. Save or discard one of them first, or save your text as a copy.
+- If the note was deleted, the tab stays open with a notice. You can save the text as a copy. The tab then shows the copy.
 - Updates arrive while the tab is visible. When you return to a hidden tab, open notes are checked once. With five or more windows visible in one browser, the four most recently connected ones receive updates, and the others catch up when you click them. If nothing arrives, see [Changes from other places do not appear by themselves](../troubleshooting.md#changes-from-other-places-do-not-appear-by-themselves).
 
 If you have unsaved text, Keyring Notes merges when you save. It merges your changes with theirs against the version you started from. Changes to different parts are combined and saved automatically.
 
-Only when the same line was changed differently are you asked to **Save my changes as a copy** or **Load server version**. Autosave pauses until you choose. The same applies when saves made offline are sent after reconnecting.
+Only when the same line was changed differently are you asked to **Save my changes as a copy** or **Load server version**. Autosave pauses until you choose. **Save my changes as a copy** also keeps what you type while the copy is being saved. **Load server version** asks first, then discards your unsaved text in that note. The same applies when saves made offline are sent after reconnecting.
 
 ## Live Preview
 
