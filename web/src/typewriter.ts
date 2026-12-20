@@ -46,9 +46,6 @@ function offCenter(view: EditorView, box: HTMLElement): number {
 
 const follow = ViewPlugin.fromClass(
   class {
-    /** 커서를 따라 옮기는 중(이번 그리기가 끝날 때까지) */
-    pending = false;
-
     constructor(readonly view: EditorView) {}
 
     update(u: ViewUpdate) {
@@ -59,7 +56,6 @@ const follow = ViewPlugin.fromClass(
 
     /** 멀리 건너뛰면 그 사이 줄의 높이가 어림값이라, 그린 뒤 벗어난 만큼을 다시 맞춘다(passes 번까지) */
     center(passes: number) {
-      this.pending = true;
       this.view.requestMeasure({
         key: this,
         read: (view) => {
@@ -70,7 +66,6 @@ const follow = ViewPlugin.fromClass(
           const before = m?.box.scrollTop;
           if (m && Math.abs(m.by) >= 1) m.box.scrollTop += m.by;
           if (m && m.box.scrollTop !== before && passes > 1) this.center(passes - 1);
-          else this.pending = false;
         },
       });
     }
