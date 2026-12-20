@@ -40,6 +40,10 @@ export interface Prefs {
   editorFont: "sans" | "serif" | "mono";
   editorSize: number;
   lineNumbers: boolean;
+  /** 타자기 모드: 커서 줄을 편집 칸 가운데에 */
+  typewriter: boolean;
+  /** 문단 집중: 커서가 있는 문단만 또렷하게 */
+  paragraphFocus: boolean;
   live: boolean;
   /** 미리보기에서 속성(프런트매터)을 본문 위에도 보이기(기본은 오른쪽 패널 "속성" 탭만) */
   propsInDoc: boolean;
@@ -82,6 +86,8 @@ export const DEFAULT_PREFS: Prefs = {
   editorFont: "sans",
   editorSize: 16,
   lineNumbers: false,
+  typewriter: false,
+  paragraphFocus: false,
   live: true,
   propsInDoc: false,
   showIcons: true,
@@ -103,6 +109,8 @@ export const SYNCED_KEYS = [
   "editorFont",
   "editorSize",
   "lineNumbers",
+  "typewriter",
+  "paragraphFocus",
   "live",
   "readableWidth",
   "autosave",

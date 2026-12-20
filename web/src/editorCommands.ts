@@ -3,7 +3,9 @@ import { HighlightStyle } from "@codemirror/language";
 import { EditorSelection } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
+import { choseongWords } from "@keyring-notes/core";
 import type { LinkCandidate } from "./Editor";
+import { TitleMatcher } from "./titleMatch";
 
 /**
  * 본문 편집기와 표의 칸 편집기(cellEditor.ts)가 함께 쓰는 서식 명령·구문 색·위키링크 자동완성.
@@ -72,6 +74,7 @@ export const headingSizes = HighlightStyle.define([
 
 export /** `[[` 또는 `![[` 뒤에서 문서·첨부 이름을 제안하고, 고르면 `]]`까지 닫아 준다. */
 function wikilinkSource(get: () => LinkCandidate[]) {
+  let matcher: { of: LinkCandidate[]; m: TitleMatcher<LinkCandidate> } | null = null;
   return (ctx: CompletionContext): CompletionResult | null => {
     const m = ctx.matchBefore(/!?\[\[[^\]\n|#[]*$/);
     if (!m) return null;
@@ -80,20 +83,27 @@ function wikilinkSource(get: () => LinkCandidate[]) {
     const from = m.from + open + 2;
     // 링크는 문서를, 임베드(![[)는 첨부를 먼저 보여 준다.
     const rank = (c: LinkCandidate) => Number(embed ? !c.attachment : !!c.attachment);
+    const option = (c: LinkCandidate) => ({
+      // 파일 이름이 NFD 여도 친 글자와 맞게. 넣는 글은 이름 그대로다
+      label: c.label.normalize("NFC"),
+      detail: c.detail,
+      type: c.attachment ? "file" : "text",
+      apply: (view: EditorView, _c: unknown, f: number, to: number) => {
+        const closed = view.state.sliceDoc(to, to + 2) === "]]";
+        const insert = c.label + (closed ? "" : "]]");
+        view.dispatch({ changes: { from: f, to, insert }, selection: { anchor: f + insert.length + (closed ? 2 : 0) } });
+      },
+    });
+    const query = m.text.slice(open + 2);
+    if (choseongWords(query)) {
+      // CodeMirror 의 거르기는 초성을 모르므로 우리가 거르고 차례를 정한다. validFor 가 없어 글자마다 다시 묻는다
+      const all = get();
+      if (matcher?.of !== all) matcher = { of: all, m: new TitleMatcher(all) };
+      const found = matcher.m.rank(query).sort((a, b) => a.tier - b.tier || rank(a.item) - rank(b.item));
+      return { from, filter: false, options: found.slice(0, 100).map((x) => option(x.item)) };
+    }
     const items = [...get()].sort((a, b) => rank(a) - rank(b));
-    return {
-      from,
-      validFor: /^[^\]\n|#[]*$/,
-      options: items.map((c) => ({
-        label: c.label,
-        detail: c.detail,
-        type: c.attachment ? "file" : "text",
-        apply: (view: EditorView, _c: unknown, f: number, to: number) => {
-          const closed = view.state.sliceDoc(to, to + 2) === "]]";
-          const insert = c.label + (closed ? "" : "]]");
-          view.dispatch({ changes: { from: f, to, insert }, selection: { anchor: f + insert.length + (closed ? 2 : 0) } });
-        },
-      })),
-    };
+    // 홀로 쓴 자음이 들어오면 위의 초성 길로 다시 묻는다
+    return { from, validFor: /^[^\]\n|#[ㄱ-ㅎ]*$/, options: items.map(option) };
   };
 }

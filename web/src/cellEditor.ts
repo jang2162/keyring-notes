@@ -354,12 +354,13 @@ class CellPlugin {
     }
     const row = rowOf(m, r.row)!;
     const cell = row.cells[r.col];
-    // → 로 오면 칸 처음, 나머지는 칸 끝
-    if (cell) this.main.dispatch({ selection: { anchor: key === "ArrowRight" ? cell.from : cell.to }, scrollIntoView: true });
+    // → 로 오면 칸 처음, 나머지는 칸 끝. "select" 는 키보드로 커서를 옮겼다는 표시다(typewriter.ts 가 본다)
+    if (cell) this.main.dispatch({ selection: { anchor: key === "ArrowRight" ? cell.from : cell.to }, userEvent: "select", scrollIntoView: true });
     else
       this.main.dispatch({
         selection: { anchor: row.from + row.text.trimEnd().length },
         effects: setVirtualCell.of({ table: m.from, row: r.row, col: r.col }),
+        userEvent: "select",
         scrollIntoView: true,
       });
     return true;
@@ -369,7 +370,7 @@ class CellPlugin {
   private exit(m: TableModel, where: "before" | "after"): boolean {
     const target = exitTarget(this.main.state, m, where);
     if (!target) return true;
-    this.main.dispatch({ ...target, scrollIntoView: true });
+    this.main.dispatch({ ...target, userEvent: target.changes ? "input" : "select", scrollIntoView: true });
     this.main.focus();
     return true;
   }
@@ -521,7 +522,7 @@ function enterFromBody(dir: "up" | "down") {
     if (next.head !== sel.main.head && next.head >= line.from && next.head <= line.to) return false;
     const pos = enterTableFrom(view.state, line.number, dir);
     if (pos === null) return false;
-    view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
+    view.dispatch({ selection: { anchor: pos }, userEvent: "select", scrollIntoView: true });
     return true;
   };
 }

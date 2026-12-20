@@ -1,7 +1,9 @@
 import { File, FileImage, FileText, FileType, Plus, Upload } from "lucide-react";
 import { useMemo, useRef, useState, type DragEvent } from "react";
+import { choseongWords, foldTitle } from "@keyring-notes/core";
 import { api } from "./api";
 import { t } from "./i18n";
+import { TitleMatcher } from "./titleMatch";
 import { tipProps } from "./Tooltip";
 import type { TreeActions } from "./Tree";
 import { Menu, type MenuEntry } from "./ui";
@@ -65,8 +67,19 @@ export function AttachmentList({
   // 목록의 첨부를 끌 때(글자만 실림)는 받지 않는다
   const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files");
   const shown = useMemo(() => {
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    return paths.filter((p) => words.every((w) => p.toLowerCase().includes(w))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const words = foldTitle(q).split(/\s+/).filter(Boolean);
+    const literal = paths.filter((p) => words.every((w) => foldTitle(p).includes(w))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    if (!choseongWords(q)) return literal;
+    // 초성으로 맞은 파일 이름은 글자 그대로 맞은 것 뒤에
+    const taken = new Set(literal);
+    const rest = paths.filter((p) => !taken.has(p)).map((path) => ({ path, label: path.split("/").pop()! }));
+    return [
+      ...literal,
+      ...new TitleMatcher(rest)
+        .rank(q)
+        .filter((x) => x.tier > 0)
+        .map((x) => x.item.path),
+    ];
   }, [paths, q]);
 
   return (
