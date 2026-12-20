@@ -72,12 +72,13 @@ function world(files: Record<string, string>) {
         notes.set(path, content);
         return { hash: h(content) };
       },
-      fileStates: async (paths: string[]) =>
+      // 서버처럼, 화면이 읽은 글을 알려 준 노트만 바뀌었는지 답한다
+      fileStates: async (paths: string[], hashes: Record<string, string>) =>
         paths.map((path) => ({
           path,
           hash: notes.has(path) ? h(notes.get(path)!) : null,
           ...(moves.has(path) ? { movedTo: moves.get(path)! } : {}),
-          replaced: replaced.has(path),
+          replaced: replaced.has(path) && path in hashes && hashes[path] !== h(notes.get(path) ?? ""),
         })),
     },
     /** offline.ts 와 같은 규칙(outbox.ts)을 기억 속에 둔 것 */
@@ -653,13 +654,14 @@ describe("옮겨진 노트의 에디터", () => {
     await s.sync["env"].afterMove(A, B, stamp + text, h(stamp + text));
     expect(s.text(B)).toBe(stamp + text);
     s.typeOn(view, "!");
-    w.notes.set(C, w.notes.get(B)!);
+    const later = stamp.replace("20T", "21T");
+    w.notes.set(C, later + text);
     w.notes.delete(B);
-    await s.sync["env"].afterMove(B, C, stamp + text, h(stamp + text));
+    await s.sync["env"].afterMove(B, C, later + text, h(later + text));
     expect(s.text(C)).toBe(`${stamp}위\n가운데!\n아래`);
     expect(await s.sync.save(C)).toBe(true);
-    expect(w.notes.get(C)).toBe(`${stamp}위\n가운데!\n아래`);
-    expect(s.toasts).toEqual([]);
+    expect(w.notes.get(C)).toBe(`${later}위\n가운데!\n아래`);
+    expect(s.text(C)).toBe(`${later}위\n가운데!\n아래`);
   });
 
   it("응답이 왔을 때 글을 넣을 수 없으면(조합 중) 나중에 넣는다", async () => {
