@@ -26,6 +26,18 @@ function naturalSize(svg: SVGSVGElement): Size {
   return { w: r.width || 300, h: r.height || 150 };
 }
 
+/**
+ * 이 창이 들을 키인가. 이 창 위에도 명령 팔레트·빠른 열기가 뜨므로 그 입력칸에 치는 글자는 가로채지 않는다.
+ * 팔레트를 닫으면 포커스가 body 로 빠진다 — 위에 뜬 것이 없으면 그때도 듣는다
+ */
+function ownsKey(box: Element, target: Node): boolean {
+  if (box.contains(target)) return true;
+  if (target !== document.body) return false;
+  // 위에 뜨는 것은 body 에 나중에 붙는다
+  const others = [...document.querySelectorAll(".kmodal, .modal-backdrop, .ask-dialog, .menu, [role='dialog']")];
+  return !others.some((el) => !box.contains(el) && box.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
 /** html: 정화를 지난 다이어그램(enhance.ts) */
 function DiagramViewer({ html, onClose }: { html: string; onClose: () => void }) {
   const stage = useRef<HTMLDivElement>(null);
@@ -129,8 +141,8 @@ function DiagramViewer({ html, onClose }: { html: string; onClose: () => void })
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
-    // 이 창 위에도 명령 팔레트·빠른 열기가 뜬다. 그 입력칸에 치는 글자를 가로채지 않는다
-    if (!stage.current?.closest(".diagram-viewer")?.contains(e.target as Node)) return;
+    const box = stage.current?.closest(".diagram-viewer");
+    if (!box || !ownsKey(box, e.target as Node)) return;
     const pan = (dx: number, dy: number) => move({ ...view.current, x: view.current.x + dx, y: view.current.y + dy });
     const keys: Record<string, () => void> = {
       "+": () => zoom(STEP),

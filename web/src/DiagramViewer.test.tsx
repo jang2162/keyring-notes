@@ -119,6 +119,35 @@ describe("다이어그램 「크게 보기」", () => {
     expect(viewer()).toBeNull();
   });
 
+  it("위에 뜬 팔레트를 닫아 포커스가 body 로 빠져도 키를 듣는다. 떠 있는 동안에는 듣지 않는다", async () => {
+    open(await drawn("graph J"));
+    const svg = viewer()!.querySelector<SVGSVGElement>(".diagram-stage svg")!;
+    const before = svg.style.width;
+    const press = () => {
+      const e = new KeyboardEvent("keydown", { key: "+", bubbles: true, cancelable: true });
+      document.activeElement!.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    const root = createRoot(document.createElement("div"));
+    act(() =>
+      root.render(
+        <Modal title="" label="팔레트" size="palette" hideHead escapeFromInputs onClose={() => undefined}>
+          <input autoFocus />
+        </Modal>,
+      ),
+    );
+    act(() => (document.activeElement as HTMLElement).blur());
+    expect(document.activeElement).toBe(document.body);
+    expect(press()).toBe(false);
+    expect(svg.style.width).toBe(before);
+    act(() => root.unmount());
+    expect(document.activeElement).toBe(document.body);
+    expect(press()).toBe(true);
+    expect(parseFloat(svg.style.width)).toBeCloseTo(parseFloat(before) * 1.25);
+    await escape();
+    expect(viewer()).toBeNull();
+  });
+
   it("닫으면 창에 단 키 리스너를 모두 뗀다", async () => {
     const add = vi.spyOn(window, "addEventListener");
     const remove = vi.spyOn(window, "removeEventListener");
