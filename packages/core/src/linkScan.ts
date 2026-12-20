@@ -259,31 +259,6 @@ export function angleRanges(s: string): [number, number][] {
   return out;
 }
 
-/**
- * `/^(\s*)(["']?)(.*?)\2(\s*)$/` 의 캡처 [앞 공백, 따옴표, 값, 뒤 공백]. 일치하지 않으면 null(값 안에 줄 끝 글자가 있을 때).
- * 앞뒤 공백을 떼고, 남은 것이 같은 따옴표로 감싸여 있으면 따옴표를 뗀다.
- */
-export function quotedValue(s: string): [string, string, string, string] | null {
-  const n = s.length;
-  let lead = 0;
-  while (lead < n && isSpaceCode(s.charCodeAt(lead))) lead++;
-  if (lead === n) return [s, "", "", ""];
-  let trail = n;
-  while (isSpaceCode(s.charCodeAt(trail - 1))) trail--;
-  // 값 안(앞뒤 공백 사이)에서 마지막 줄 끝 글자의 자리
-  let lineEnd = -1;
-  for (let i = trail - 1; i >= lead; i--)
-    if (isLineEndCode(s.charCodeAt(i))) {
-      lineEnd = i;
-      break;
-    }
-  const quote = s.charCodeAt(lead);
-  if ((quote === DQUOTE || quote === SQUOTE) && trail - 1 > lead && s.charCodeAt(trail - 1) === quote && lineEnd < 0)
-    return [s.slice(0, lead), s[lead], s.slice(lead + 1, trail - 1), s.slice(trail)];
-  if (lineEnd < 0) return [s.slice(0, lead), "", s.slice(lead, trail), s.slice(trail)];
-  return null;
-}
-
 /** 주소 앞의 공백(줄바꿈 하나까지 허락하는 문법이 있어 줄바꿈도 건넌다) 뒤의 자리 */
 function skipSpaces(s: string, from: number): number {
   let i = from;

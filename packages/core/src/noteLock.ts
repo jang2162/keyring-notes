@@ -54,7 +54,9 @@ function lockedLines(yaml: string[]): { from: number; to: number; value: string 
     let to = i + 1;
     while (to < yaml.length && solid(yaml[to]) && indentOf(yaml[to]) > top) to++;
     const value = [m[2] ?? "", ...yaml.slice(i + 1, to)].map((l) => l.replace(/(^|[ \t])#.*/, "").trim()).join(" ");
-    out.push({ from: i, to, value: value.trim().replace(/^["']|["']$/g, "") });
+    // 태그(`!!bool`)와 앵커(`&a`)는 값이 아니다
+    const bare = value.trim().replace(/^(?:[!&]\S*\s+)+/, "");
+    out.push({ from: i, to, value: bare.replace(/^["']|["']$/g, "") });
   }
   return out;
 }
@@ -76,6 +78,13 @@ function lockField(content: string): LockField {
 /** 이 노트가 스스로 잠겼는지(상위의 잠금은 보지 않는다). 공통 설정 파일은 트리에 없어 풀 자리가 없으므로 잠기지 않는다 */
 export function noteLocked(path: string, content: string): boolean {
   return isMarkdown(path) && !isVaultSettingsPath(path) && lockField(content).on;
+}
+
+/** 두 내용의 locked 필드가 같은지. 사람이나 에이전트가 쓴 글이 아닌 갱신(링크 고쳐 쓰기)은 다르면 버린다 */
+export function sameLock(before: string, after: string): boolean {
+  const a = lockField(before);
+  const b = lockField(after);
+  return a.on === b.on && a.mark === b.mark;
 }
 
 /** locked 를 뺀 나머지 속성(순서 그대로의 글) */

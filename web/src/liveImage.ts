@@ -1,4 +1,5 @@
 import { SAFE_URI } from "./markdown";
+import { safeDecode } from "./safeDecode";
 
 /**
  * 줄 안 마크다운 이미지 ![글](주소) 의 주소를 그릴 URL 로 바꾼다.
@@ -9,13 +10,7 @@ export function inlineImageUrl(url: string, resolve: (target: string) => string 
   const src = url.trim();
   if (!src) return null;
   if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(src)) return SAFE_URI.test(src) ? src : null;
-  let decoded = src;
-  try {
-    decoded = decodeURI(src);
-  } catch {
-    /* 잘못된 퍼센트 인코딩은 그대로 찾는다 */
-  }
-  const resolved = resolve(decoded);
+  const resolved = resolve(safeDecode(src));
   return resolved ? rawUrl(resolved) : null;
 }
 

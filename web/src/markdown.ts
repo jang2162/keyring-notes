@@ -284,13 +284,7 @@ md.renderer.rules.image = (tokens, idx, opts, env, self) => {
   const token = tokens[idx];
   const src = String(token.attrGet("src") ?? "");
   if (src && !/^[a-z]+:|^\/\//i.test(src)) {
-    let decoded = src;
-    try {
-      decoded = decodeURI(src);
-    } catch {
-      /* 잘못된 퍼센트 인코딩은 그대로 둔다 */
-    }
-    const rel = vaultRelative(docPath, decoded);
+    const rel = vaultRelative(docPath, safeDecode(src));
     token.attrSet("src", api.rawUrl(resolver.resolve(rel, docPath) ?? rel));
   }
   return defaultImage(tokens, idx, opts, env, self);

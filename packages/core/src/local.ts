@@ -7,7 +7,7 @@ import { linkingDocs, rewriteLinks, type LinkRewriteContext } from "./links.js";
 import { ConflictError, ForbiddenError, NotFoundError, PathError } from "./errors.js";
 import { fromUtf8, sha256Hex, utf8 } from "./hash.js";
 import { analyze, anchorExists, parseFrontmatter, resolveLink, setTaskState, sourceRefs } from "./markdown.js";
-import { assertUnlocked, lockedBy, noteLocked, type LockStep } from "./noteLock.js";
+import { assertUnlocked, lockedBy, noteLocked, sameLock, type LockStep } from "./noteLock.js";
 import { isMarkdown, normalizeFolder, normalizeVaultPath } from "./paths.js";
 import { hasAllTags, parseSearchQuery, searchHit } from "./search.js";
 import type { CommitInfo, DocMeta, LinkRow, SearchHit, TaskRow, TreeNode } from "./types.js";
@@ -1045,7 +1045,8 @@ export class LocalVault {
         for (const e of this.mdEntries()) {
           const to = moves.get(e.path) ?? e.path;
           const r = rewriteLinks(e.content!, e.path, to, ctx);
-          if (!r) continue;
+          // 서버의 Vault.batch 와 같은 안전망: 잠금이 달라지면 이 노트는 고치지 않는다
+          if (!r || !sameLock(e.content!, r.content)) continue;
           if (moves.has(e.path)) contents.set(e.path, r.content);
           else changes.push({ path: e.path, content: r.content });
           linksUpdated.push(to);

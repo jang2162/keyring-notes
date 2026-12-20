@@ -11,6 +11,7 @@ import {
   noteLocked,
   parseVaultSettings,
   rewriteLinks,
+  sameLock,
   shiftForStamp,
   stampEdited,
   vaultLanguage,
@@ -153,6 +154,16 @@ interface Slot {
  * 바뀌면 낡은 목록으로 철자를 판정하게 된다
  */
 export type Listings = Map<string, string[] | null>;
+
+/** 잠금 판정 한 번(묶음 하나) 동안 기억하는 것 */
+interface LockCache {
+  listings: Listings;
+  /** 폴더(절대 경로) → 접은 이름 → 실제 이름들. 파일마다 폴더의 모든 이름을 다시 접으면 한 폴더의 파일 수의 제곱이 된다 */
+  folded: Map<string, Map<string, string[]>>;
+  /** 노트 → 스스로 잠겼는지 */
+  seen: Map<string, boolean>;
+}
+const lockCache = (listings: Listings = new Map()): LockCache => ({ listings, folded: new Map(), seen: new Map() });
 
 /** 자동 저장을 한 커밋으로 묶는 최대 시간(묶음의 첫 저장부터) */
 export const COALESCE_WINDOW_MS = 10 * 60 * 1000;
@@ -513,7 +524,7 @@ export class Vault {
    * 상위는 대소문자·정규화만 다른 이름을 모두 따라간다 — 폴더와 노드 노트의 철자가 서로 다를 수 있다.
    * 색인을 쓰지 않고 파일을 읽는다: 서버 밖에서 방금 잠근 노트를 색인은 모른다
    */
-  private async lockedAround(rel: string, below: boolean, listings: Listings, seen: Map<string, boolean>): Promise<string[]> {
+  private async lockedAround(rel: string, below: boolean, { listings, folded, seen }: LockCache): Promise<string[]> {
     const out = new Set<string>();
     const check = async (note: string) => {
       let on = seen.get(note);
@@ -523,23 +534,30 @@ export class Vault {
       }
       if (on) out.add(note);
     };
-    const list = async (dir: string): Promise<string[]> => {
+    const named = async (dir: string, name: string): Promise<string[]> => {
       const abs = path.join(this.root, dir);
-      let names = listings.get(abs);
-      if (names === undefined) listings.set(abs, (names = await readdir(abs).catch(() => null)));
-      return names ?? [];
+      let table = folded.get(abs);
+      if (!table) {
+        let names = listings.get(abs);
+        if (names === undefined) listings.set(abs, (names = await readdir(abs).catch(() => null)));
+        table = new Map();
+        for (const n of names ?? []) {
+          const key = foldPath(n);
+          const same = table.get(key);
+          if (same) same.push(n);
+          else table.set(key, [n]);
+        }
+        folded.set(abs, table);
+      }
+      return (table.get(name) ?? []).map((n) => (dir ? `${dir}/${n}` : n));
     };
     const segs = foldPath(rel).split("/");
     let dirs = [""];
     for (const [i, seg] of segs.entries()) {
       const next: string[] = [];
       for (const dir of dirs) {
-        for (const name of await list(dir)) {
-          const folded = foldPath(name);
-          const child = dir ? `${dir}/${name}` : name;
-          if (folded === (i < segs.length - 1 ? `${seg}.md` : seg) && isMarkdown(name)) await check(child);
-          if (folded === seg) next.push(child);
-        }
+        for (const note of await named(dir, i < segs.length - 1 ? `${seg}.md` : seg)) if (isMarkdown(note)) await check(note);
+        next.push(...(await named(dir, seg)));
       }
       dirs = next;
     }
@@ -563,9 +581,9 @@ export class Vault {
    * 잠긴 노트를 바꾸는 연산이면 거부한다(core assertUnlocked). 판정은 이 묶음이 시작되기 전의 디스크로 한다.
    * 경로가 볼트 안의 다른 파일을 가리키는 심볼릭 링크를 지나면 실제 파일의 잠금도 본다
    */
-  private async checkLock(step: LockStep, role: LockRole, listings: Listings, seen: Map<string, boolean>): Promise<void> {
+  private async checkLock(step: LockStep, role: LockRole, cache: LockCache): Promise<void> {
     if (role === "device") return;
-    assertUnlocked(step, await this.lockedAround(step.path, step.leaves === true, listings, seen), role);
+    assertUnlocked(step, await this.lockedAround(step.path, step.leaves === true, cache), role);
     // 아직 없는 파일이면 있는 가장 가까운 상위까지 실제 경로를 따라간다
     let real: string | null = null;
     for (let at = step.path, rest = ""; real === null && at !== "."; rest = path.posix.join(path.posix.basename(at), rest), at = path.posix.dirname(at)) {
@@ -576,17 +594,16 @@ export class Vault {
     }
     const target = real === null ? step.path : path.relative(this.realRoot, real).split(path.sep).join("/");
     if (foldPath(target) === foldPath(step.path)) return;
-    if ((await this.lockedAround(target, false, listings, seen)).length) throw new ForbiddenError("locked", { path: step.path });
+    if ((await this.lockedAround(target, false, cache)).length) throw new ForbiddenError("locked", { path: step.path });
   }
 
   /** 그 가운데 잠겨서 지울 수 없는 경로. batch 와 같은 판정을 지금 디스크로 한다 */
   async lockedAmong(paths: string[]): Promise<Set<string>> {
-    const listings: Listings = new Map();
-    const seen = new Map<string, boolean>();
+    const cache = lockCache();
     const out = new Set<string>();
     for (const p of paths) {
       try {
-        await this.checkLock({ path: p, leaves: true }, "agent", listings, seen);
+        await this.checkLock({ path: p, leaves: true }, "agent", cache);
       } catch (e) {
         if (!(e instanceof ForbiddenError)) throw e;
         out.add(p);
@@ -679,8 +696,8 @@ export class Vault {
       // 1) 계획: 가상의 상태 위에서 모든 연산을 검사한다. 디스크는 아직 그대로다.
       // 연산마다 종류와 커밋 메시지 줄(볼트 언어). 자동 저장 묶기는 종류로 판단한다(메시지 글로 판단하지 않는다)
       const T = this.text().commit;
-      const lockSeen = new Map<string, boolean>();
-      const lock = (step: LockStep) => this.checkLock(step, opts.lock ?? "agent", listings, lockSeen);
+      const locks = lockCache(listings);
+      const lock = (step: LockStep) => this.checkLock(step, opts.lock ?? "agent", locks);
       const textOf = (s: Slot, after: string) => ({ original: s.original?.toString("utf8") ?? null, before: s.content, after });
       for (const node of opts.nodes ?? []) await lock({ path: `${node}.md`, leaves: true });
       const verbs: { kind: "create" | "modify" | "append" | "delete" | "move" | "attach"; text: string }[] = [];
@@ -803,7 +820,8 @@ export class Vault {
           const content = existing ? existing.content : ((await this.readBuffer(path.join(this.root, rel)))?.toString("utf8") ?? null);
           if (content === null) continue;
           const r = rewriteLinks(content, origin.get(rel) ?? rel, rel, ctx);
-          if (!r) continue;
+          // rewriteLinks 는 링크의 대상만 바꾼다. 그래도 잠금이 달라졌으면 이 노트는 고치지 않는다(설계 E5)
+          if (!r || !sameLock(content, r.content)) continue;
           // 이동 대상 문서는 이미 create 검사를 받았다. 나머지는 고칠 권한이 없으면 조용히 건너뛴다.
           if (!origin.has(rel)) {
             try {

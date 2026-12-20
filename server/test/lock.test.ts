@@ -3,7 +3,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setLocked, withoutEdited, type TreeNode } from "@keyring-notes/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { BackupService } from "../src/backup.js";
 import { ConfigStore } from "../src/config.js";
@@ -277,6 +277,28 @@ describe("잠긴 노트: 에이전트의 모든 길", () => {
     expect(await disk(A)).toContain("locked: true");
   });
 
+  it("다른 노트의 이름으로 잠긴 노트에 글을 넣거나 숨기거나 잠금을 풀 수 없다", async () => {
+    const text = "---\nsources: 업무/자유.md\nlocked: !!bool true\n---\n앞 [[업무/자유]] 중요한 글 [글](<자유.md>) 뒤 %% 비밀 %%\n";
+    const hidden = /^---\nsources: (.*)\nlocked: !!bool true\n---\n앞 \[\[업무\/[^\]|#]*\]\] 중요한 글 \[글\]\(<[^>]*>\) 뒤 %% 비밀 %%\n$/;
+    let from = "업무/자유.md";
+    await device.batch([{ op: "write", path: A, content: text, baseHash: await hash(A) }]);
+    for (const to of [
+      "업무/자유]]. 넣은 글 [[끝.md",
+      '업무/자유> "t") 넣은 글 [x](<끝.md',
+      "업무/자유%%.md",
+      "업무/자유|승인됨.md",
+      "업무/b: {x.md",
+      '업무/a" #b.md',
+      "업무/<script x>.md",
+    ]) {
+      const res = await rest("POST", "/api/move", { from, to, baseHash: await hash(from) });
+      expect(res.status, to).toBe(200);
+      from = to;
+      expect(withoutEdited((await disk(A))!), to).toMatch(hidden);
+      expect(await code(agent.batch([{ op: "append", path: A, content: "x" }])), to).toBe("locked");
+    }
+  });
+
   it("거부 메시지에 잠근 상위 노드의 이름이 없다", async () => {
     const limited = new ScopedVault(vault, agentPrincipal("좁은", { "업무/A/하위": "delete" }), index);
     const e = await limited.append("업무/A/하위.md", "x").catch((x: Error & { params: unknown }) => x);
@@ -398,6 +420,18 @@ describe("막지 않는 길(E5)", () => {
     await backups.restore(b.name);
     expect(await disk(A)).toBe(was);
   });
+
+  it("한 폴더에 파일이 많아도 파일마다 폴더를 다시 훑지 않는다", async () => {
+    const dir = path.join(vault.root, "업무/많음");
+    await mkdir(dir);
+    const names = Array.from({ length: 6000 }, (_, i) => `그림 ${i}.png`);
+    for (let i = 0; i < names.length; i += 500) await Promise.all(names.slice(i, i + 500).map((n) => writeFile(path.join(dir, n), "")));
+    const spy = vi.spyOn(String.prototype, "normalize");
+    const locked = await vault.lockedAmong(names.map((n) => `업무/많음/${n}`)).finally(() => spy.mockRestore());
+    expect(locked.size).toBe(0);
+    // 이름마다 몇 번씩 접는 것은 되지만 6000×6000 은 아니다
+    expect(spy.mock.calls.length).toBeLessThan(6000 * 20);
+  }, 30000);
 
   it("폴더만 있고 노트가 없어도 판정이 돈다", async () => {
     await mkdir(path.join(vault.root, "업무/빈"), { recursive: true });
