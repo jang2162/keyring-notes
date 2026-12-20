@@ -483,16 +483,21 @@ export class NoteSync {
 
   /**
    * 노트를 잠그거나 푼다(잠글 때 노트가 없으면 만든다). 열린 노트에 저장 안 한 글이 있으면 저장본과 초안 양쪽에서 잠금만 바꾼다 —
-   * 초안에 남으면 다음 저장이 잠금까지 되돌린다. 노트가 그사이 옮겨지거나 없어졌으면 아무것도 쓰지 않고 false
+   * 초안에 남으면 다음 저장이 잠금까지 되돌린다. base: 사람이 본 판(heldNode.ts 의 hash). 서버의 노트가 그 판이 아니면 아무것도 쓰지 않고 false
    */
-  async setLock(note: string, on: boolean): Promise<boolean> {
+  async setLock(note: string, on: boolean, base: () => string | null | undefined): Promise<boolean> {
     await this.settling.get(note)?.catch(() => undefined);
     return this.settle(note, async () => {
       const { api } = this.env;
+      const seen = base();
       const cur = await api.read(note, { fresh: true }).catch((e) => (conflictHash(e) === null ? null : Promise.reject(e)));
-      if (!cur && (!on || (await api.fileStates([note]))[0]?.movedTo)) return false;
+      if (seen === undefined || (cur?.hash ?? null) !== seen || (!cur && !on)) return false;
       const next = setLocked(cur?.content ?? "", on);
-      const hash = cur && next === cur.content ? cur.hash : (await api.write(note, next, cur?.hash ?? null)).hash;
+      // 읽은 뒤에 바뀌었으면 서버가 거절한다
+      const done =
+        cur && next === cur.content ? cur : await api.write(note, next, seen).catch((e) => (conflictHash(e) === undefined ? Promise.reject(e) : null));
+      if (!done) return false;
+      const { hash } = done;
       const d = this.doc(note);
       // 대기분이 있으면 그것을 보낼 때 합치고 화면도 맞춘다
       if (!d || d.unsent) return true;

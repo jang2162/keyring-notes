@@ -274,6 +274,32 @@ describe("지우려고 묻는 동안 쥔 파일", () => {
     expect(gone.held.files()).toBeNull();
   });
 
+  it("hash: 파일 하나의 해시. 이 창의 저장은 따라가고, 없던 파일은 null, 모르거나 옮겨졌으면 undefined 다", async () => {
+    const { w, held, save } = setup([A]);
+    expect(held.hash(A)).toBeUndefined();
+    await held.ready;
+    save(A, "글 하나");
+    w.server.set(A, "다른 노트");
+    expect(held.hash(A)).toBe(h("글 하나"));
+    w.hear("W/a/b.md", "W/b.md");
+    expect(held.hash("W/a/b.md")).toBeUndefined();
+    const states = async (paths: string[]) => paths.map((path) => ({ path, hash: null, ...(path === A ? { movedTo: "W/z.md" } : {}) }));
+    const gone = setup([], { states });
+    await gone.held.ready;
+    expect([gone.held.hash(A), gone.held.hash(PNG)]).toEqual([undefined, null]);
+  });
+
+  it("hash: 화면이 서버와 다르면 undefined 다. 저장 안 한 글이 있어 따라가지 못한 것이면 서버의 해시를 준다. files 는 어느 쪽도 주지 않는다", async () => {
+    const states = async (paths: string[]) => paths.map((path) => ({ path, hash: h("서버의 글") }));
+    for (const draft of ["글", "글 쓰는 중"]) {
+      const { w, held } = setup([A], { states });
+      w.open(A, "글", { draft });
+      const again = holdFiles([A], { ...w.env, states, onOwnWrite: () => () => undefined, within: () => false });
+      await Promise.all([held.ready, again.ready]);
+      expect([again.hash(A), again.files()]).toEqual([draft === "글" ? undefined : h("서버의 글"), null]);
+    }
+  });
+
   it("목록을 얻지 못했거나 답이 늦으면 던진다", async () => {
     await expect(setup([], { states: () => Promise.reject(new TypeError("Failed to fetch")) }).held.ready).rejects.toThrow();
     await expect(setup([], { states: () => new Promise(() => undefined) }, 5).held.ready).rejects.toThrow("no answer");

@@ -216,6 +216,11 @@ async function screen(w: World, paths: string[], { local = false, panes = 1, liv
     },
     sync: null as unknown as NoteSync,
     refresh: null as unknown as NoteRefresh,
+    /** 서버의 지금 노트를 보고 잠그거나 푼다 */
+    setLock: (path: string, on: boolean) => {
+      const seen = w.notes.get(path);
+      return s.sync.setLock(path, on, () => (seen === undefined ? null : h(seen)));
+    },
     /** 대기열을 모두 보낸다 */
     flush: async () => {
       const out = [];
@@ -1251,12 +1256,12 @@ describe("잠긴 노트", () => {
     const s = await screen(w, [A]);
     const view = s.view(A);
     s.type(A, " 하나");
-    await s.sync.setLock(A, true);
+    await s.setLock(A, true);
     s.tree();
     expect(w.notes.get(A)).toBe("---\nlocked: true\n---\n글");
     expect(s.text(A)).toBe("---\nlocked: true\n---\n글 하나");
     expect(isDirty(s.docs[A])).toBe(true);
-    await s.sync.setLock(A, false);
+    await s.setLock(A, false);
     s.tree();
     expect(w.notes.get(A)).toBe("글");
     expect(s.view(A)).toBe(view);
@@ -1273,7 +1278,7 @@ describe("잠긴 노트", () => {
     const s = await screen(w, [A]);
     s.type(A, " 쓰던 글");
     w.notes.set(A, setLocked("위 에이전트\n가운데\n아래", true));
-    await s.sync.setLock(A, false);
+    await s.setLock(A, false);
     expect(await s.sync.save(A)).toBe(true);
     expect(w.notes.get(A)).toBe("위 에이전트\n가운데\n아래 쓰던 글");
     s.check();
@@ -1283,7 +1288,7 @@ describe("잠긴 노트", () => {
     const w = world({ [A]: "글" });
     const s = await screen(w, [A]);
     for (const on of [true, false]) {
-      await s.sync.setLock(A, on);
+      await s.setLock(A, on);
       expect(s.docs[A].doc).toMatchObject({ saved: w.notes.get(A), draft: w.notes.get(A) });
     }
   });
@@ -1291,9 +1296,9 @@ describe("잠긴 노트", () => {
   it("없는 노트를 잠그면 만들고, 없는 노트를 풀 때는 만들지 않는다", async () => {
     const w = world({ [A]: "글" });
     const s = await screen(w, [A]);
-    await s.sync.setLock(P, false);
+    await s.setLock(P, false);
     expect(w.notes.has(P)).toBe(false);
-    await s.sync.setLock(P, true);
+    await s.setLock(P, true);
     expect(w.locked()).toEqual([P]);
   });
 
@@ -1308,7 +1313,7 @@ describe("잠긴 노트", () => {
     w.down.write = false;
     await expect(s.sync.send(w.items()[0])).rejects.toMatchObject({ key: "locked" });
     s.type(A, " 둘둘");
-    await s.sync.setLock(A, false);
+    await s.setLock(A, false);
     return { w, s };
   };
   it("대기분이 남은 채 풀면 초안을 먼저 보내든 대기분을 먼저 보내든 헛충돌이 없다", async () => {
@@ -1391,9 +1396,23 @@ describe("잠긴 노트", () => {
     w.notes.set("W/b.md", "글");
     w.notes.delete(A);
     w.moves.set(A, "W/b.md");
-    for (const on of [true, false]) expect(await s.sync.setLock(A, on)).toBe(false);
+    for (const on of [true, false]) expect(await s.sync.setLock(A, on, () => "h:글")).toBe(false);
     expect([...w.notes]).toEqual([["W/b.md", "글"]]);
-    expect(await s.sync.setLock("W/b.md", true)).toBe(true);
+    expect(await s.setLock("W/b.md", true)).toBe(true);
+  });
+
+  it("사람이 본 판이 아니면 쓰지 않는다. 읽은 뒤에 바뀐 것은 서버가 거절한다", async () => {
+    const w = world({ [A]: "글" });
+    const s = await screen(w, [A]);
+    for (const base of [undefined, null, h("다른 글")]) expect(await s.sync.setLock(A, true, () => base)).toBe(false);
+    const read = w.api.read;
+    w.api.read = async (...args: Parameters<typeof read>) => {
+      const d = await read(...args);
+      w.notes.set(A, "읽은 뒤에 온 글");
+      return d;
+    };
+    expect(await s.setLock(A, true)).toBe(false);
+    expect([w.notes.get(A), s.text(A)]).toEqual(["읽은 뒤에 온 글", "글"]);
   });
 
   it("풀자마자 다른 곳에서 다시 잠그면 글을 남긴 채 다시 잠긴 것을 안다", async () => {
@@ -1419,7 +1438,7 @@ describe("잠긴 노트", () => {
     const w = world({ [A]: "글" });
     const s = await screen(w, [A]);
     s.type(A, " 쓰던 글");
-    await s.sync.setLock(A, true);
+    await s.setLock(A, true);
     s.tree();
     const copy = (await s.sync.saveCopy(A))!;
     expect(w.notes.get(copy)).toBe("글 쓰던 글");

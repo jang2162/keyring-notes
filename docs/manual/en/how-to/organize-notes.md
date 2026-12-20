@@ -65,6 +65,7 @@ Lock a note to keep agents, and yourself, from changing it by accident. Right-cl
 - You can't edit, rename, move or delete anything that is locked, check off its tasks, or add notes or files there. You also can't move or delete a note that has a locked note under it.
 - You can still read, search, copy, duplicate and pin locked notes, and view their history.
 - To unlock, click **Unlock** in the bar above the note, or choose **Unlock** in the menus. If a note above holds the lock, the bar names it and unlocks that one.
+- If the note changes or moves while the menu is open, it is neither locked nor unlocked, and a notice tells you. Open the menu again and retry.
 - Agents can't lock or unlock. Their writes to a locked note are refused, whatever their permission.
 - If a note you have open is locked or unlocked elsewhere, the bar appears or disappears by itself, usually within a second. If you were typing, your text stays in the editor. Unlock the note to save it, or click **Save my changes as a copy**.
 - When another note is renamed or moved, links to it are still updated inside locked notes. If the new name has characters other than letters, numbers, emoji, spaces, `/ . _ - ,` and matching `( )`, a wikilink or source in a locked note keeps the old name, and a notice names the note.

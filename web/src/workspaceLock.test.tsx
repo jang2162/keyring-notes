@@ -52,12 +52,15 @@ function fakeServer(notes: Map<string, string>) {
     writes: [] as string[],
     /** 트리 요청을 붙잡을 때: 답하는 함수를 여기에 쌓는다 */
     heldTrees: null as null | (() => void)[],
+    /** 답하기 전에 기다리거나 실패시킨다 */
+    before: null as null | ((path: string, method: string) => void | Promise<void>),
     async handle(url: string, init?: RequestInit): Promise<Response> {
       const { pathname, searchParams } = new URL(url, "http://x");
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
       if (init?.method && init.method !== "GET" && pathname !== "/api/file/state" && body?.path !== "keyring-settings.md")
         s.changes.push(`${init.method} ${pathname} ${body?.path ?? body?.from}`);
+      await s.before?.(pathname, init?.method ?? "GET");
       const locked = [...notes].filter(([p, c]) => setLocked(c, true) === c && p).map(([p]) => p);
       if (pathname === "/api/tree") {
         const dir = (path: string): object => {
@@ -343,6 +346,7 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
     await pass(50);
   };
   const told = () => [...document.querySelectorAll(".toast-msg")].map((e) => e.textContent);
+  const CHANGED = "The note changed in the meantime, so its lock was left as it was. Try again.";
   /** 이 창이 알림을 듣기 전에 서버에서 바뀐다 */
   const unheard = (change: (notes: Map<string, string>) => void) => change(server.notes);
   const lock = (path: string) => (notes: Map<string, string>) => void notes.set(path, setLocked(notes.get(path) ?? "", true));
@@ -421,25 +425,76 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
       return item(on ? "Unlock" : "Lock");
     };
 
-    it.each([false, true])("옮겨진 노트를 따라간다. 그 자리에 온 다른 노트는 그대로다(풀기: %s)", async (on) => {
-      const at = await begin(on);
-      unheard(move(NOTE, "W/c.md"));
-      unheard((n) => void n.set(NOTE, setLocked("여기에 온 글\n", on)));
-      // 자리에 다른 노트가 있으면 서버는 옮겨 갔다고 답하지 않는다. 닫힌 노트는 하지 않고, 열린 노트는 다른 노트인 것을 안다
-      await click(at);
-      expect(server.notes.get(NOTE)).toBe(setLocked("여기에 온 글\n", on));
-      expect(server.notes.get("W/c.md")).toBe(setLocked("본문\n", on));
-      expect(told()).toEqual(["The note or its children changed in the meantime. Try again."]);
+    /** 틀이 같아 글로는 가르지 못하는 두 노트 */
+    const meeting = (who: string) => `---\nowner: 처음\n---\n# 면담 기록\n\n이름: ${who}\n\n## 요즘 하는 일\n\n## 어려운 점\n\n## 다음에 이야기할 것\n\n끝\n`;
+
+    it.each([false, true])("아무 일이 없으면 그 노트만 바꾼다(풀기: %s)", async (on) => {
+      await click(await begin(on));
+      expect([server.notes.get(NOTE), server.notes.get("W/b.md")]).toEqual([setLocked("본문\n", !on), "다른 노트\n"]);
+      expect(told()).toEqual([]);
     });
 
-    it.each([false, true])("옮겨 가기만 했으면 새 자리에서 한다(풀기: %s)", async (on) => {
-      const at = await begin(on);
-      unheard(move(NOTE, "W/c.md"));
+    for (const came of [false, true])
+      it.each([false, true])(`옮겨졌으면 따라가지 않고 알린다(풀기: %s, 그 자리에 다른 노트: ${came})`, async (on) => {
+        const at = await begin(on);
+        unheard(move(NOTE, "W/c.md"));
+        if (came) unheard((n) => void n.set(NOTE, setLocked("여기에 온 글\n", on)));
+        await click(at);
+        await pass(1000);
+        expect(server.notes.get(NOTE)).toBe(came ? setLocked("여기에 온 글\n", on) : undefined);
+        expect(server.notes.get("W/c.md")).toBe(setLocked("본문\n", on));
+        expect([told(), server.changes]).toEqual([[CHANGED], []]);
+      });
+
+    for (const heard of [false, true])
+      it.each([false, true])(`틀이 같은 다른 노트와 맞바뀌면 어느 것도 바꾸지 않고 알린다(풀기: %s, 알림을 들음: ${heard})`, async (on) => {
+        const [mine, other] = [setLocked(meeting("민수"), on), setLocked(meeting("영희"), on)];
+        server.notes.set(NOTE, mine).set("W/b.md", other);
+        await start();
+        if (opened) await openNote();
+        await show();
+        const at = item(on ? "Unlock" : "Lock");
+        server.notes.set(NOTE, other).set("W/b.md", mine);
+        if (heard) {
+          await act(async () => announce("change", { revs: ["r"], paths: [NOTE, "W/b.md"] }));
+          await pass(1000);
+        }
+        await click(at);
+        expect([server.notes.get(NOTE), server.notes.get("W/b.md")]).toEqual([other, mine]);
+        expect([told(), server.changes]).toEqual([[CHANGED], []]);
+      });
+
+    it("메뉴를 연 사이 다른 곳에서 고쳐졌으면 알리고, 다시 하면 된다", async () => {
+      const at = await begin(false);
+      unheard((n) => void n.set(NOTE, "본문\n에이전트가 더한 줄\n"));
       await click(at);
+      expect(told()).toEqual([CHANGED]);
+      expect(server.changes).toEqual([]);
       await pass(1000);
-      expect(server.notes.has(NOTE)).toBe(false);
-      expect(server.notes.get("W/c.md")).toBe(setLocked("본문\n", !on));
-      expect(told()).toEqual([]);
+      await show();
+      await click(item("Lock"));
+      expect(server.notes.get(NOTE)).toBe(setLocked("본문\n에이전트가 더한 줄\n", true));
+    });
+
+    it("서버가 답하지 않았으면 하지 않고 알린다", async () => {
+      server.before = (path) => {
+        if (path === "/api/file/state") throw new TypeError("Failed to fetch");
+      };
+      const at = await begin(false);
+      server.before = null;
+      await click(at);
+      expect(server.changes).toEqual([]);
+      expect(told()).toEqual(["Could not check the note, so its lock was left as it was. Try again."]);
+    });
+
+    it("답이 늦으면 기다렸다가, 물은 때의 노트가 그대로일 때만 한다", async () => {
+      server.before = async (path) => {
+        if (path === "/api/file/state") await new Promise((r) => setTimeout(r, 4000));
+      };
+      await click(await begin(false));
+      expect(server.changes).toEqual([]);
+      await pass(5000);
+      expect(server.notes.get(NOTE)).toBe(setLocked("본문\n", true));
     });
 
     it("지워졌으면 잠긴 빈 노트를 만들지 않는다", async () => {
@@ -449,5 +504,75 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
       expect(server.notes.has(NOTE)).toBe(false);
       expect(server.changes).toEqual([]);
     });
+
+    it("메뉴를 열기 전에 지워진 것을 이 창이 몰랐어도 만들지 않는다", async () => {
+      await start();
+      if (opened) await openNote();
+      unheard((n) => void n.delete(NOTE));
+      await show();
+      await click(item("Lock"));
+      expect([server.notes.has(NOTE), server.changes]).toEqual([false, []]);
+    });
+  });
+
+  it("노트 없는 폴더를 잠그면 노트를 만든다", async () => {
+    server.notes.set("W/f/c.md", "하위\n");
+    await start();
+    await menu("W/f");
+    await click(item("Lock"));
+    expect(server.notes.get("W/f.md")).toBe(setLocked("", true));
+  });
+
+  describe("저장을 기다린 뒤의 「잠그기」", () => {
+    /** 친 글이 저장되는 동안 메뉴에서 잠그기를 누른다 */
+    const lockWhileSaving = async (then: () => void) => {
+      await start();
+      await openNote();
+      await type("친 글");
+      server.before = async (path, method) => {
+        if (path === "/api/file" && method === "PUT") await new Promise((r) => setTimeout(r, 2000));
+      };
+      await menu();
+      await click(item("Lock"));
+      await pass(1800);
+      then();
+      server.before = null;
+      await pass(3000);
+    };
+
+    it("이 창이 저장해 바뀐 것은 따라가 잠근다", async () => {
+      await lockWhileSaving(() => undefined);
+      expect(server.notes.get(NOTE)).toBe(setLocked("본문\n친 글", true));
+      expect(told()).toEqual([]);
+    });
+
+    it("기다리는 사이 다른 노트가 그 자리에 오면 잠그지 않고 알린다", async () => {
+      await lockWhileSaving(() => {
+        server.notes.set("W/b.md", "본문\n친 글").set(NOTE, "다른 노트\n");
+      });
+      expect([server.notes.get(NOTE), server.notes.get("W/b.md")]).toEqual(["다른 노트\n", "본문\n친 글"]);
+      expect(told()).toEqual([CHANGED]);
+    });
+  });
+
+  it("잠긴 노트에 쓰던 글이 남아 화면이 서버를 따라가지 못했어도 띠와 메뉴에서 풀 수 있다", async () => {
+    for (const how of ["띠", "메뉴"]) {
+      server.notes.set(NOTE, "위\n\n가운데\n\n아래\n");
+      await act(async () => root.render(<></>));
+      await start();
+      await openNote();
+      await type("쓰던 글");
+      server.notes.set(NOTE, "위 고침\n\n가운데\n\n아래\n");
+      await lockElsewhere(true);
+      expect(banner()).toBe(true);
+      if (how === "띠") await click([...box.querySelectorAll("button")].find((b) => b.textContent === "Unlock")!);
+      else {
+        await menu();
+        await click(item("Unlock"));
+      }
+      await pass(5000);
+      expect(told()).not.toContain(CHANGED);
+      expect(server.notes.get(NOTE)).toBe("위 고침\n\n가운데\n\n아래\n쓰던 글");
+    }
   });
 });

@@ -185,7 +185,7 @@ import { followVault } from "./changeFeed";
 import { NoteRefresh } from "./noteRefresh";
 import { NoteSync, type NoteSyncEnv } from "./noteSync";
 import { currentWorkspace, holdsWorkspace } from "./heldWorkspace";
-import { holdFiles, holdNode, MoveTrail, type Held, type HeldFiles } from "./heldNode";
+import { holdFiles, holdNode, MoveTrail, type Held, type HeldFiles, type MenuHeld } from "./heldNode";
 import { remapPosition } from "./useReadPosition";
 import { canPrint, PrintStage, type PrintJob } from "./Print";
 import { exportNodeZip } from "./exportZip";
@@ -552,7 +552,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   const [keysOpen, setKeysOpen] = useState(false);
   const [fileView, setFileView] = useState<string | null>(null);
   const [printJob, setPrintJob] = useState<PrintJob | null>(null);
-  const [docMenu, setDocMenu] = useState<{ x: number; y: number; held: Held } | null>(null);
+  const [docMenu, setDocMenu] = useState<{ x: number; y: number; held: MenuHeld } | null>(null);
   /** 탭 오른쪽 클릭 메뉴 */
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; pane: string; path: string } | null>(null);
   /** 탭을 끄는 동안: 끌기 시작한 칸과 탭. 칸마다 놓을 자리를 덮는다 */
@@ -991,6 +991,17 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       exists: (n) => nodeExists(n, resolverRef.current.paths),
       moved: (from, to) => afterMoveRef.current(from, to, null, null),
     });
+  const holdPaths = (paths: string[], within: (p: string) => boolean): HeldFiles =>
+    holdFiles(paths, { trail, docs: () => docsRef.current, states: (p) => api.fileStates(p), onOwnWrite, within });
+  /** 메뉴는 한 번에 하나만 뜬다. 고르지 않고 닫은 메뉴가 쥔 것은 다음 메뉴가 놓는다 */
+  const menuFile = useRef<HeldFiles | null>(null);
+  const holdMenu = (node: string): MenuHeld => {
+    menuFile.current?.release();
+    // 앱 밖에서 만든 노트는 확장자가 대문자일 수 있다(`글.MD`)
+    const path = findNode(nodeTree, node)?.note ?? `${node}.md`;
+    const file = (menuFile.current = holdPaths([path], () => false));
+    return { ...hold(node), note: { path, file } };
+  };
   /** 쥐고 있던 노드의 지금 자리. 없어졌거나 다른 노트가 됐거나 그사이 잠겼으면 알리고 null. locked: 잠긴 노드에도 하는 일 */
   const still = async (held: Held, o: { locked?: boolean } = {}): Promise<string | null> => {
     const node = await held.now();
@@ -2520,9 +2531,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
    * 다른 것을 기다린 뒤에 쥐면 그사이 그 자리에 온 노트를 쥔다
    */
   const withHeldFiles = async (node: string, ask: (held: HeldFiles) => Promise<void>) => {
-    const held = holdFiles(
+    const held = holdPaths(
       nodeFiles(node, resolverRef.current.paths).filter((p) => !isVaultSettingsPath(p)),
-      { trail, docs: () => docsRef.current, states: (paths) => api.fileStates(paths), onOwnWrite, within: (p) => nodeFiles(node, [p]).length > 0 },
+      (p) => nodeFiles(node, [p]).length > 0,
     );
     try {
       await ask(held);
@@ -2858,16 +2869,23 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
 
   /**
    * 잠그기·풀기: 노드 노트의 locked 만 바꾼다(잠글 때 노트가 없으면 만든다). 잠그기 전에 그 노드 안의 저장 안 한 것과 보낼 것을 먼저
-   * 저장하고, 못 하면 잠그지 않는다 — 잠근 뒤에는 저장할 수 없다
+   * 저장하고, 못 하면 잠그지 않는다 — 잠근 뒤에는 저장할 수 없다. 메뉴를 열 때 본 노트에만 건다: 다른 노트가 잠기거나 풀려도
+   * 사람은 모른다. 그사이 바뀌거나 옮겨졌으면 따라가지 않고 알린다
    */
-  const setNodeLock = async (held: Held, on: boolean) => {
-    let node = await still(held, { locked: true });
-    if (node === null) return;
+  const setNodeLock = async ({ note: { path, file } }: MenuHeld, on: boolean) => {
+    if (menuFile.current === file) menuFile.current = null;
+    try {
+      await lockHeld(path, file, on);
+    } finally {
+      file.release();
+    }
+  };
+  const lockHeld = async (path: string, file: HeldFiles, on: boolean) => {
+    const node = stripMd(path);
     if (on) {
-      const target = node;
       // 메뉴를 열며 시작된 저장은 끝나기를 기다린다
-      const blocked = await whileSaving(target, async () => {
-        const left = await exportBlocker(target, {
+      const blocked = await whileSaving(node, async () => {
+        const left = await exportBlocker(node, {
           notes: savingSteps,
           // 노드 밖의 그림은 잠근 뒤에도 저장되므로 막지 않는다
           drawings: { flush: () => flushDataFiles(), unsaved: () => unsavedDataFiles().map((path) => ({ path, owners: [] })) },
@@ -2877,13 +2895,22 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         return !!left;
       });
       if (blocked) return;
-      // 저장을 기다리는 사이 옮겨졌을 수 있다. 닫힌 노트는 대기분을 보내며 내용이 바뀌므로 다시 견주지 않고 옮긴 자리만 따른다
-      node = docsRef.current[`${held.at()}.md`] ? await still(held, { locked: true }) : held.at();
-      if (node === null) return;
     }
     try {
-      // 앱 밖에서 만든 노트는 확장자가 대문자일 수 있다(`글.MD`)
-      if (!(await noteSync.setLock(findNode(nodeTree, node)?.note ?? `${node}.md`, on))) toast(t("node.changedRetry"), { kind: "error" });
+      await file.ready;
+    } catch {
+      return void toast(t("lock.unknown"), { kind: "error" });
+    }
+    /** 노트 없는 노드만 새로 만든다. 트리에 있던 노트가 없어졌으면 지워진 것이다 */
+    const base = () => {
+      const hash = file.hash(path);
+      return hash === null && (findNode(nodeTree, node)?.note || !nodeExists(node, resolverRef.current.paths)) ? undefined : hash;
+    };
+    try {
+      if (!(await noteSync.setLock(path, on, base))) {
+        toast(t("lock.changed"), { kind: "error" });
+        void noteRefresh.current.refresh(null);
+      }
       vaultChanged();
       await refreshTree();
     } catch (e) {
@@ -3562,6 +3589,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     togglePin,
     setChildSort: (n, sort) => void setChildSort(n, sort),
     setFolder: (n, on) => void setFolder(n, on),
+    holdMenu,
     setLock: (held, on) => void setNodeLock(held, on),
     reorder: (p, before) => void reorderNode(p, before),
     moveSibling: (p, dir) => moveSibling(dir, p),
@@ -4390,12 +4418,12 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     saveConflictCopy,
     lockOf,
     lockFixed: locks.fixed,
-    setNodeLock: (node, on) => setNodeLock(hold(node), on),
+    setNodeLock: (node, on) => setNodeLock(holdMenu(node), on),
     takeServer,
     rollback,
     setMode: (pane, m) => setLayout((l) => setPaneMode(l, pane, m)),
     setCursor: (pane, c) => setCursors((cs) => (cs[pane]?.line === c.line && cs[pane]?.col === c.col ? cs : { ...cs, [pane]: c })),
-    setDocMenu: (at) => setDocMenu(docRef.current && { ...at, held: hold(stripMd(docRef.current.path)) }),
+    setDocMenu: (at) => setDocMenu(docRef.current && { ...at, held: holdMenu(stripMd(docRef.current.path)) }),
     dailyStep,
     openDaily: (offset, w) => void openDaily(offset, w),
     clearTitleFocus: () => setTitleFocus(null),

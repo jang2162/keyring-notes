@@ -30,13 +30,15 @@ describe("트리에서 띄운 것은 그사이 옮겨진 노드를 따라간다"
   };
   let to: string | null;
   const draw = () => {
+    const hold = (path: string): Held => ({
+      at: () => (path === "W/a" && to !== null ? to : path),
+      now: async () => (path === "W/a" ? to : path),
+      lock: () => null,
+    });
     const actions = {
       ...acts,
-      hold: (path: string): Held => ({
-        at: () => (path === "W/a" && to !== null ? to : path),
-        now: async () => (path === "W/a" ? to : path),
-        lock: () => null,
-      }),
+      hold,
+      holdMenu: hold,
       still: (held: Held) => held.now(),
       pinned: () => false,
     } as unknown as TreeActions;

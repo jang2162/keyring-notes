@@ -4,7 +4,7 @@
  */
 import { stripMd } from "@keyring-notes/core";
 import type { FileState, OwnWrite } from "./api";
-import type { DocStore } from "./openDocs";
+import { isUnsaved, type DocStore } from "./openDocs";
 
 /** 이 창이 아는 옮김을 순서대로 적어 둔다 */
 export class MoveTrail {
@@ -93,11 +93,18 @@ export interface HeldFiles {
   ready: Promise<void>;
   /** 지워도 되는 것: 물을 때의 파일과 해시(이 창이 그 위에 저장한 것은 따라간다). 그사이 달라졌으면 null */
   files(): Map<string, string> | null;
+  /** 파일 하나의 해시(이 창이 그 위에 저장한 것은 따라간다). 물을 때 없던 파일이면 null, 모르거나 그사이 옮겨졌거나 본 것과 다르면 undefined */
+  hash(path: string): string | null | undefined;
   release(): void;
 }
 
+/** 메뉴를 연 노드. 노드 노트의 파일도 함께 쥔다(잠그기·풀기) */
+export interface MenuHeld extends Held {
+  note: { path: string; file: HeldFiles };
+}
+
 /**
- * 지우려고 묻는 동안 쥐고 있는 파일들. 되돌리기 어려운 일이므로 새 자리를 따라가지 않고, 물을 때 본 것과 다르면 하지 않는다.
+ * 지우거나 잠그려는 동안 쥐고 있는 파일들. 되돌리기 어려운 일이므로 새 자리를 따라가지 않고, 물을 때 본 것과 다르면 하지 않는다.
  * 확인한 다음에 새로 읽은 해시로 지우면 그사이 그 자리에 온 다른 노트가 지워진다
  */
 export function holdFiles(
@@ -112,29 +119,33 @@ export function holdFiles(
   // 이 창의 화면이 서버보다 늦었으면 사람이 본 글이 아니다
   const seen = paths.flatMap((p) => {
     const d = env.docs()[p]?.doc;
-    return d && !d.generated && d.hash ? [[p, d.hash] as const] : [];
+    return d && !d.generated && d.hash ? [{ path: p, hash: d.hash, unsaved: isUnsaved(env.docs()[p]) }] : [];
   });
   const listed = new Map<string, string | null>();
   const list = async () => {
     const chunks = Array.from({ length: Math.ceil(paths.length / LIST_MAX) }, (_, i) => paths.slice(i * LIST_MAX, (i + 1) * LIST_MAX));
-    for (const states of await Promise.all(chunks.map((c) => env.states(c)))) for (const s of states) listed.set(s.path, s.hash);
+    for (const states of await Promise.all(chunks.map((c) => env.states(c)))) for (const s of states) if (!s.movedTo) listed.set(s.path, s.hash);
   };
   let timer: ReturnType<typeof setTimeout>;
   const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new TypeError("no answer")), limit)));
   const ready = Promise.race([list(), late]).finally(() => clearTimeout(timer));
   ready.catch(() => undefined);
 
+  const now = (p: string) => (listed.has(p) && follow(p) === p ? latest(p, listed.get(p)!) : undefined);
+  const asSeen = (s: (typeof seen)[number]) => latest(s.path, s.hash) === now(s.path);
+  // 저장 안 한 글이 있으면 화면은 서버를 따라가지 못한다(잠긴 노트에 남은 글). 그때도 풀 수 있어야 한다
+  const hash = (p: string) => (seen.every((s) => s.path !== p || s.unsaved || asSeen(s)) ? now(p) : undefined);
   const files = () => {
     const out = new Map<string, string>();
     for (const p of paths) {
-      const hash = latest(p, listed.get(p) ?? null);
-      if (hash === null || follow(p) !== p) return null;
-      out.set(p, hash);
+      const h = now(p);
+      if (!h) return null;
+      out.set(p, h);
     }
-    for (const [p, hash] of seen) if (latest(p, hash) !== out.get(p)) return null;
+    if (!seen.every(asSeen)) return null;
     // 묻기 전에 시작한 저장이 만든 노트
     for (const w of own) if (w.base === null && !out.has(w.path) && env.within(w.path)) out.set(w.path, latest(w.path, w.hash)!);
     return out;
   };
-  return { ready, files, release };
+  return { ready, files, hash, release };
 }

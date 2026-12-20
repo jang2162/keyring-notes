@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, 
 import { ArrowRight, Check, ChevronRight, File, FileImage, FileText, FileType, Folder, FolderOpen, Lock, LockOpen, Paperclip, Plus } from "lucide-react";
 import { tipProps } from "./Tooltip";
 import { stripMd, type ChildSort, type VaultNode } from "@keyring-notes/core";
-import type { Held } from "./heldNode";
+import type { Held, MenuHeld } from "./heldNode";
 import type { Prefs } from "./prefs";
 import { Menu, type MenuEntry, type MenuItem } from "./ui";
 import { t } from "./i18n";
@@ -34,6 +34,8 @@ export const stemOf = (p: string) => p.split("/").pop()!.replace(/\.md$/i, "");
 export interface TreeActions {
   /** 메뉴나 이름 칸을 띄운 동안 노드를 쥐고 있는다. 그사이 옮겨져도 옛 자리에 쓰지 않게(heldNode.ts) */
   hold: (node: string) => Held;
+  /** 메뉴를 연 노드. 잠그기와 풀기는 이때 본 노트에만 건다 */
+  holdMenu: (node: string) => MenuHeld;
   /** 쥐고 있던 노드의 지금 자리. 없어졌거나 다른 노트가 됐으면 알리고 null */
   still: (held: Held, o?: { locked: boolean }) => Promise<string | null>;
   /** 노드 열기(노트가 없으면 빈 노드로 연다) */
@@ -68,7 +70,7 @@ export interface TreeActions {
   /** 「폴더로 쓰기」 켜고 끄기(노드 노트의 folder 속성. 켤 때 노트가 없으면 그때 만든다) */
   setFolder: (node: VaultNode, on: boolean) => void;
   /** 잠그기·풀기(노드 노트의 locked 속성. 잠글 때 노트가 없으면 그때 만든다) */
-  setLock: (held: Held, on: boolean) => void;
+  setLock: (held: MenuHeld, on: boolean) => void;
   /** 하위 노트 정렬 고르기(node null 이면 지금 워크스페이스의 맨 위). 부모 노트의 sort 를 적고, 노트가 없으면 만든다 */
   setChildSort: (node: VaultNode | null, sort: ChildSort) => void;
   /** 커스텀 순서 바꾸기: 같은 부모 안에서 path 를 beforePath 앞으로(null 이면 맨 뒤) */
@@ -188,9 +190,9 @@ export const Tree = forwardRef<
   const renaming = renamingAt && (renamingAt.held?.at() ?? renamingAt.path);
   const setRenaming = (path: string | null, kind: "node" | "file" = "node") =>
     setRenamingAt(path === null ? null : { path, held: kind === "node" ? actions.hold(path) : null });
-  const [menu, setMenuAt] = useState<{ x: number; y: number; row: Row | null; held: Held | null } | null>(null);
+  const [menu, setMenuAt] = useState<{ x: number; y: number; row: Row | null; held: MenuHeld | null } | null>(null);
   const setMenu = (at: { x: number; y: number; row: Row | null } | null) =>
-    setMenuAt(at && { ...at, held: at.row?.kind === "node" ? actions.hold(at.row.node.path) : null });
+    setMenuAt(at && { ...at, held: at.row?.kind === "node" ? actions.holdMenu(at.row.node.path) : null });
   /** 「하위 노트 정렬」 을 누르면 같은 자리에 띄우는 둘째 메뉴 */
   const [sortMenu, setSortMenu] = useState<{ x: number; y: number; node: VaultNode; held: Held } | null>(null);
   // 조회순으로 정렬한 목록은 이 기기의 조회 기록이 바뀌면 다시 정렬한다
@@ -335,7 +337,7 @@ export const Tree = forwardRef<
     if (path !== null) run(nodeAt(node, path));
   };
 
-  const menuFor = (r: Row | null, held: Held | null): MenuEntry[] => {
+  const menuFor = (r: Row | null, held: MenuHeld | null): MenuEntry[] => {
     if (!r) return root ? [{ label: t("tree.newNote"), run: () => actions.newChild("") }] : [];
     if (r.kind === "attachments") return [];
     if (r.kind === "file")
