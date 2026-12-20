@@ -1,3 +1,4 @@
+import { isEditableBlock } from "./editableBlock.js";
 import { PathError } from "./errors.js";
 import { blockIdLines, blockRange, frontmatterLineCount, headingMatcher, headings, type Heading } from "./markdown.js";
 
@@ -96,6 +97,7 @@ function headingPath(hs: Heading[], idx: number): string {
 
 /**
  * 고칠 섹션의 줄 범위. section() 과 같은 범위지만 여러 곳에 맞으면 첫 번째를 고르지 않고 거부한다.
+ * 블록 ID 는 그 범위가 블록 하나인 것이 확실할 때만 받는다(editableBlock.ts).
  * marker: 블록 ID 가 블록 아래에 따로 있는 줄(`^id`)이면 그 번호
  */
 function sectionRange(content: string, heading: string, path: string, n: number): LineRange & { marker?: number } {
@@ -105,6 +107,8 @@ function sectionRange(content: string, heading: string, path: string, n: number)
     if (lines.length > 1) throw new PathError("edit_target_multiple", { path, n, heading: name, places: listed(lines.map(String)) });
     const r = blockRange(content, name);
     if (!r) throw new PathError("edit_target_missing", { path, n, heading: name });
+    if (!isEditableBlock(content, r, lines[0]))
+      throw new PathError("edit_block_unclear", { path, n, heading: name, lines: r.start === r.end ? String(r.start) : `${r.start}-${r.end}` });
     return { startLine: r.start, endLine: r.end, ...(lines[0] > r.end ? { marker: lines[0] } : {}) };
   }
   const hs = headings(content);

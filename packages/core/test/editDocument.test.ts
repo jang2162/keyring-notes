@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyDocEdits,
   blockRange,
+  SECTION_ACTIONS,
   parseDocEdits,
   section,
   shiftForStamp,
@@ -171,7 +172,7 @@ describe("블록 ID 편집은 그 블록만 건드린다", () => {
     }
   });
 
-  it("제목 바로 아래의 문단, 바로 아래에 제목이 오는 문단, 제목 줄의 ID", () => {
+  it("제목 바로 아래의 문단, 바로 아래에 제목이 오는 문단", () => {
     const top = "# T\n## 할 일\n";
     expect(around(`${top}첫 줄\n문단 ^x\n## 다음\n글\n`)).toEqual({
       replace: `${top}새 글 ^x\n## 다음\n글\n`,
@@ -179,7 +180,6 @@ describe("블록 ID 편집은 그 블록만 건드린다", () => {
       before: `${top}앞 글\n첫 줄\n문단 ^x\n## 다음\n글\n`,
       after: `${top}첫 줄\n문단 ^x\n뒤 글\n## 다음\n글\n`,
     });
-    expect(around("# T\n## 할 일 ^x\n글\n").delete).toBe("# T\n글\n");
   });
 
   it("목록 항목: 이어진 줄의 ID 도, 첫 줄의 ID 도 그 항목만(이어진 줄까지)", () => {
@@ -191,46 +191,153 @@ describe("블록 ID 편집은 그 블록만 건드린다", () => {
         after: `- 하나\n${item}뒤 글\n- 셋\n`,
       });
     }
-    // 중첩한 항목은 다른 항목이다
-    expect(around("- 하나\n  이어짐 ^x\n  - 중첩\n").delete).toBe("  - 중첩\n");
+    // 할 일, 번호, 딸린 것이 있는 이웃 항목, 문서 끝
+    expect(around("- [ ] 예약 ^x\n- [ ] 결제\n").delete).toBe("- [ ] 결제\n");
+    expect(around("1. 하나\n   - 안\n   ```\n   코드\n   ```\n2. 둘 ^x\n3. 셋\n").delete).toBe("1. 하나\n   - 안\n   ```\n   코드\n   ```\n3. 셋\n");
+    expect(around("글\n\n- 하나\n\n- 둘 ^x").delete).toBe("글\n\n- 하나\n\n");
   });
 
-  it("빈 줄 없이 붙은 다른 블록(목록·인용·표·구분선·코드 블록)을 넣지 않는다", () => {
-    for (const other of ["> 인용\n", "| a |\n| - |\n", "***\n", "- - -\n", "```\n코드\n\n```\n", "- 항목\n"])
-      expect(around(`문단 ^x\n${other}`).delete, other).toBe(other);
-    for (const other of ["***\n", "```\n코드\n\n```\n", "앞 제목\n===\n", "앞 제목\n---\n"]) expect(around(`${other}문단 ^x\n`).delete, other).toBe(other);
-    expect(around("문단\n> 인용 ^x\n").delete).toBe("문단\n");
-    expect(around("- 항목 ^x\n---\n글\n").delete).toBe("---\n글\n");
-    // 문단 바로 아래의 --- 는 그 문단의 밑줄이라 함께 간다
-    expect(around("제목 ^x\n---\n글\n").delete).toBe("글\n");
-  });
-
-  it("`^id` 만 있는 줄은 앞 블록 전체: 표·인용·목록·코드 블록(빈 줄이 들어도)", () => {
+  it("`^id` 만 있는 줄은 앞 블록 전체: 표·인용·콜아웃·목록·문단·코드 블록(빈 줄이 들어도)", () => {
     const blocks = [
       "| a |\n| - |\n| 1 |\n",
       "> 하나\n> 둘\n",
+      "> [!todo] 이번 주\n> - [ ] 예약\n>\n> 글\n",
       "- 하나\n  이어짐\n- 둘\n  - 셋\n",
+      "- 하나\n  ```\n  a\n  ```\n- 둘\n",
+      "1. 하나\n2. 둘\n",
+      "문단\n둘째 줄\n",
       "```js\na\n\n# 제목 아님\n\nb ^x\n```\n",
       "~~~\n```\n\n~~~\n",
-      "- 하나\n  ```\n  a\n\n  b\n  ```\n- 둘\n",
-      "- 하나\n\n    ```\n    a\n\n    b\n    ```\n",
     ];
     for (const b of blocks) {
       for (const [gap, above] of ["", "\n"].flatMap((g) => ["글\n\n", "## 제목\n", FM, ""].map((a) => [g, a]))) {
         const doc = `${above}${b}${gap}^x\n\n끝\n`;
-        // 항목 안에 네 칸 들여 쓴 코드 블록은 빈 줄로 항목과 떨어져 있어 코드 블록만 가리킨다
-        const kept = b.startsWith("- 하나\n\n") ? `${above}- 하나\n\n` : above;
         const r = around(doc);
-        expect(r.delete, doc).toBe(`${kept}\n끝\n`);
-        expect(r.replace, doc).toBe(`${kept}새 글 ^x\n${gap}^x\n\n끝\n`);
-        expect(r.before, doc).toBe(doc.replace(doc.slice(kept.length), `앞 글\n${doc.slice(kept.length)}`));
+        expect(r.delete, doc).toBe(`${above}\n끝\n`);
+        expect(r.replace, doc).toBe(`${above}새 글 ^x\n${gap}^x\n\n끝\n`);
+        expect(r.before, doc).toBe(`${above}앞 글\n${doc.slice(above.length)}`);
         expect(r.after, doc).toBe(doc.replace("^x\n\n끝", "^x\n뒤 글\n\n끝"));
       }
     }
-    expect(around("할 일:\n- 하나\n- 둘\n^x\n").delete).toBe("할 일:\n");
-    // 빈 줄 없이 붙은 종류가 다른 목록은 남는다. 안에 든 목록은 종류가 달라도 함께 간다
-    expect(around("- 앞\n1. 하나\n   - 안\n2. 둘\n\n^x\n").delete).toBe("- 앞\n");
-    expect(around("- 앞\n* 하나\n* 둘\n^x\n").delete).toBe("- 앞\n");
+  });
+
+  it("위에 닫힌 코드·수식·HTML·주석·콜아웃이 있어도 떨어져 있으면 된다", () => {
+    for (const above of [
+      "```js\na\n\n$$\n```\n\n",
+      "$$\na\n\nb\n$$\n\n",
+      "$$ a $$\n\n",
+      "<details>\n\n글\n\n</details>\n\n",
+      "<!-- 주석\n\n-->\n\n",
+      "%% 주석\n\n$$\n%%\n\n",
+      "> [!note] 콜아웃\n> ```\n> a\n> ```\n\n",
+      "- 하나\n  - 둘\n    ```\n    a\n    ```\n\n",
+      "- 하나\n  $$\n  a\n  $$\n\n",
+      "[^1]: 각주\n\n",
+      "| a |\n| - |\n\n",
+    ]) {
+      expect(around(`${above}문단 ^x\n\n$$\na\n$$\n`).delete, above).toBe(`${above}\n$$\na\n$$\n`);
+      expect(around(`${above}| a |\n| - |\n\n^x\n`).delete, above).toBe(above);
+    }
+  });
+
+  it("범위가 분명하지 않으면 다섯 동작 모두 거부하고 줄 범위를 알린다", () => {
+    const unclear = [
+      // 콜아웃과 인용 안
+      "> [!todo] 이번 주\n> - [ ] 예약 ^x\n> - [ ] 결제\n> - [ ] 보고서",
+      "> 첫 문단\n>\n> 둘째 ^x",
+      "> 인용 ^x",
+      "> 인용\n글\n> 인용 ^x",
+      "> 인용\n글\n\n^x",
+      // 수식
+      "다음과 같다 ^x\n$$\nE = mc^2\n$$",
+      "$$\na\n$$\n문단 ^x",
+      "$$\na\n$$\n\n^x",
+      "$$\na\n\nb\n$$\n\n^x",
+      "$$\na\n\n문단 ^x\n\nb\n$$",
+      "- $$\n  a\n\n문단 ^x\n\n$$",
+      "- 정의 ^x\n$$\na = b\n$$",
+      "- 정의 ^x\n$$\na\n\nb\n$$",
+      "글 $$ a\nb ^x",
+      // 각주·링크 정의
+      "[^1]: 하나 ^x\n[^2]: 둘",
+      "문단 ^x\n[^1]: 각주",
+      "- 정의 ^x\n[^1]: 각주",
+      "[이름]: /u\n문단 ^x",
+      "[여러\n줄]: /u\n문단 ^x",
+      // HTML 과 주석
+      "문단 ^x\n<details>\n글\n</details>",
+      "- 정의 ^x\n<div>글</div>",
+      "<div>글</div>\n\n^x",
+      "<div>\n## 제목\n문단 ^x\n</div>",
+      "<pre>\n\n문단 ^x\n\n</pre>",
+      "<!-- 여기부터\n\n문단 ^x\n\n-->",
+      "%%\n\n문단 ^x\n\n%%",
+      "문단 %% 여기부터\n둘째 ^x\n\n끝 %% 글",
+      // `^id` 줄을 들여 쓰거나 글과 붙임
+      "- 하나\n- 둘\n\n  ^x\n- 셋",
+      "문단\n\n  ^x",
+      "문단\n\n^x\n뒤 글",
+      // 종류가 다른 줄이 빈 줄 없이 붙음
+      "| a | b |\n2) 둘\n  이어짐\n   1. 깊이\n\n\n^x\n1. 하나",
+      "* 별\n***\n글\n2) 둘\n2) 둘\n   1. 깊이\n\n^x",
+      "|---|---|\n2) 둘\n   1. 깊이\n글\n\n\n^x\n***",
+      "할 일:\n- 하나\n- 둘\n\n^x",
+      "- 앞\n* 하나\n* 둘\n\n^x",
+      "- 하나\n## 제목\n- 둘\n글\n* 셋 ^x",
+      "문단 ^x\n> 인용",
+      "문단 ^x\n| a |\n| - |",
+      "a | b\n--- | ---\n1 | 2 ^x",
+      "| a |\n| b | c |\n| - | - |\n\n^x",
+      "| a |\n| - | - |\n\n^x",
+      "문단 ^x\n***",
+      "***\n문단 ^x",
+      "제목 ^x\n---",
+      "제목 ^x\n===",
+      "문단 ^x\n```\n코드\n```",
+      "```\n코드\n```\n문단 ^x",
+      "문단\n```\n코드\n```\n\n^x",
+      // 제목, 딸린 것이 있는 항목, 안쪽 항목, 빈 줄로 나뉜 목록의 일부
+      "## 할 일 ^x\n글",
+      "## 할 일\n\n^x",
+      "- 하나 ^x\n  - 중첩",
+      "- 하나 ^x\n  ```\n  코드\n  ```",
+      "- 하나 ^x\n\n  둘째 문단",
+      "- 하나\n  - 중첩 ^x",
+      "- 하나\n\n- 둘\n\n^x",
+      "- 하나\n  ```\n  a\n\n  b\n  ```\n- 둘\n\n^x",
+      "    코드 ^x",
+      // 홀로 있는 CR 은 미리보기에서 줄바꿈이다
+      "글\r- 둘 ^x",
+    ];
+    for (const body of unclear) {
+      for (const doc of [body, `${FM}${body}\n`, `## 앞\n\n글\n\n${body}\n\n끝\n`, `글\n\n${body}\n`.replace(/\n/g, "\r\n")]) {
+        const r = blockRange(doc, "x");
+        // 주석·HTML 처럼 읽기에서도 보이는 것은 범위가 있다. 어느 쪽이든 고치지 않는다
+        const lines = r && (r.start === r.end ? `${r.start}` : `${r.start}-${r.end}`);
+        for (const action of SECTION_ACTIONS) {
+          const { code, params } = failure(() => run(doc, part("^x", action, action === "delete" ? undefined : "새 글")));
+          expect(code, `${action} ${JSON.stringify(doc)}`).toBe("edit_block_unclear");
+          expect(params).toEqual({ path: "a.md", n: 1, heading: "^x", lines });
+        }
+      }
+    }
+    // 글 바꾸기와 제목 섹션은 그대로 된다
+    expect(run("> - [ ] 예약 ^x\n> - [ ] 결제\n", { oldText: "> - [ ] 예약 ^x\n", newText: "" }).content).toBe("> - [ ] 결제\n");
+    expect(run("## 할 일 ^x\n$$\na\n$$\n", part("할 일 ^x", "append", "글")).content).toBe("## 할 일 ^x\n$$\na\n$$\n글\n");
+  });
+
+  it("긴 줄 하나가 편집을 멈추지 않는다", () => {
+    for (const long of ["[", "$$", ">", "`", "- ", " ", "<!--", "%%", "|", "#", "[^", "\\"]) {
+      for (const doc of [`${long.repeat(100_000)}\n\n글 ^x\n`, `글 ${long.repeat(100_000)} ^x\n`, `${long.repeat(100_000)} ^x\n`]) {
+        const start = performance.now();
+        try {
+          run(doc, part("^x", "delete"));
+        } catch (e) {
+          expect(["edit_block_unclear", "edit_target_missing"]).toContain((e as KeyedError).code);
+        }
+        expect(performance.now() - start, long).toBeLessThan(2_000);
+      }
+    }
   });
 
   it("코드 블록에 append 하면 ID 줄 뒤에 넣는다: ID 가 넣은 글의 것이 되지 않는다", () => {
@@ -252,14 +359,15 @@ describe("블록 ID 편집은 그 블록만 건드린다", () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return Math.floor((seed / 2 ** 32) * n);
     };
-    const pieces = ["글", "글 ^x", "", "", "## 제목", "# 큰 제목", "- 항목", "- 항목 ^x", "  이어짐", "  이어짐 ^x", "> 인용", "> 인용 ^x", "---", "***"];
+    const common = ["글", "글 ^x", "", "", "", "## 제목", "# 큰 제목", "- 항목", "- 항목 ^x", "  이어짐", "  이어짐 ^x"];
+    const pieces = [...common, ...common, "> 인용", "> 인용 ^x", "---", "***", "$$", "[^1]: 각주", "<div>", "%%", "  ^x"];
     const blocks = ["```\n코드\n\n# 코드 ^x\n```", "  ~~~\n  코드\n\n  ~~~", "| a |\n| - |\n| 1 |", "^x"];
     /** 코드 블록의 원문들 */
     const code = (doc: string) => doc.match(/^ *(```|~~~)\r?\n[^]*?^ *\1/gm) ?? [];
     const titles = (doc: string) => withoutEol(doc).match(/^#.*$/gm) ?? [];
     let tried = 0;
     for (let k = 0; k < 20_000; k++) {
-      const body = Array.from({ length: 1 + rnd(8) }, () => (rnd(3) ? pieces[rnd(pieces.length)] : blocks[rnd(blocks.length)])).join("\n");
+      const body = Array.from({ length: 1 + rnd(8) }, () => (rnd(5) ? pieces[rnd(pieces.length)] : blocks[rnd(blocks.length)])).join("\n");
       const fm = rnd(2) ? FM : "";
       let doc = fm + body + (rnd(2) ? "\n" : "");
       if (!fm && doc.startsWith("---")) continue;
@@ -270,7 +378,7 @@ describe("블록 ID 편집은 그 블록만 건드린다", () => {
       try {
         out = around(doc);
       } catch (e) {
-        expect((e as KeyedError).code).toBe("edit_target_multiple");
+        expect(["edit_target_multiple", "edit_block_unclear"]).toContain((e as KeyedError).code);
         continue;
       }
       tried++;
@@ -302,7 +410,7 @@ describe("블록 ID 편집은 그 블록만 건드린다", () => {
       for (const after of [out.before, out.after]) expect(titles(after), why).toEqual(titles(doc));
       for (const after of [out.delete, out.replace]) expect(titles(after), why).toEqual([...titles(head), ...titles(rest)]);
     }
-    expect(tried).toBeGreaterThan(5_000);
+    expect(tried).toBeGreaterThan(1_000);
   });
 });
 

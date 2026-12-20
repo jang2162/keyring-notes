@@ -125,6 +125,24 @@ describe("edit_document · /api/edit", () => {
     }
   });
 
+  it("블록의 범위가 분명하지 않으면 거부하고 문서는 그대로다", async () => {
+    await writeFile(path.join(vault.root, NOTE), "> [!todo] 이번 주\n> - [ ] 예약 ^x\n> - [ ] 결제\n");
+    const before = await owner.read(NOTE);
+    const n = await commits();
+    for (const action of ["replace", "append", "insert_before", "insert_after", "delete"]) {
+      const edit = { heading: "^x", action, ...(action === "delete" ? {} : { content: "새 글" }) };
+      expect(await rest("POST", "/api/edit", { path: NOTE, baseHash: before.hash, edits: [edit] })).toMatchObject({
+        status: 400,
+        data: { code: "edit_block_unclear", params: { path: NOTE, n: 1, heading: "^x", lines: "1-3" } },
+      });
+      const mcp = await call("edit_document", { path: NOTE, base_hash: before.hash, edits: [edit] });
+      expect(mcp.error).toBe(true);
+      expect(mcp.text).toContain("old_text");
+    }
+    expect(await owner.read(NOTE)).toEqual(before);
+    expect(await commits()).toBe(n);
+  });
+
   it("CRLF 문서는 CRLF 그대로 남는다", async () => {
     await writeFile(path.join(vault.root, NOTE), BODY.replace(/\n/g, "\r\n"));
     const { hash } = await owner.read(NOTE);
