@@ -11,6 +11,7 @@ import {
   READ_DRAIN_WAIT_MS,
   renameDataFileOwner,
   resetDataFilesForTest,
+  unsavedDataFileOwners,
   unsavedDataFiles,
   type DataFileHandle,
   type DataFileIO,
@@ -247,6 +248,19 @@ describe("자동 저장 끔", () => {
     expect(unsavedDataFiles()).toEqual([]);
     expect(await flushDataFiles()).toBe(true);
     expect(io.replaces()).toHaveLength(1);
+  });
+
+  it("저장하지 못한 파일은 고친 노트와 열고 있는 노트를 함께 준다. 고친 노트를 닫아도 남는다", async () => {
+    const { open } = setup({ autosave: () => false });
+    const a = open("n1.md");
+    open("n2.md");
+    track(a.write(enc("a1"), (await a.read()).hash));
+    const owners = () => unsavedDataFileOwners().map((f) => [f.path, [...new Set(f.owners)].sort()]);
+    expect(owners()).toEqual([[P, ["n1.md", "n2.md"]]]);
+    a.release();
+    expect(owners()).toEqual([[P, ["n1.md", "n2.md"]]]);
+    await flushDataFiles();
+    expect(unsavedDataFileOwners()).toEqual([]);
   });
 
   it("같은 경로를 두 노트가 열었으면 한 노트를 버려도 바이트는 남는다", async () => {
