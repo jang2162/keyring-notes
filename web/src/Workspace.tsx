@@ -52,6 +52,7 @@ import {
   Waypoints,
   ChevronsDownUp,
   ChevronsUpDown,
+  Maximize2,
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -260,6 +261,7 @@ import {
 import { onNewVersion } from "./pwaUpdate";
 import { tearOutAt } from "./tearOut";
 import { DockTitle } from "./DockTitle";
+import { FocusBar, focusStatus, otherSaveIssue, useFocusMode } from "./FocusMode";
 import { DRAG_REGION, DRAG_SELF } from "./windowChrome";
 import { switcherSpot } from "./topbar";
 import { isTouch } from "./touch";
@@ -643,6 +645,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   /** 지금 배치의 칸들(읽는 순서) */
   const panes = useMemo(() => panesOf(layout), [layout]);
   const focusedPane = panes.find((p) => p.id === layout.focused);
+  const focusMode = useFocusMode(!!focusedPane?.active);
   /** 지금 배치의 모든 칸의 탭 */
   const allTabs = panes.flatMap((p) => p.tabs);
   /** 활성 칸의 문서(오른쪽 패널·상태 표시줄·명령의 대상) */
@@ -2677,17 +2680,32 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   };
 
   // ── 패널
+  /** 집중 모드에서 패널을 부르면 나가서 그 패널을 연다 — 숨은 채로 열고 닫히면 아무 일도 없어 보인다. 나갔으면 true(부른 쪽은 닫지 말고 연다) */
+  const leaveForPanel = () => {
+    if (!focusMode.on) return false;
+    focusMode.leave();
+    return true;
+  };
+  const toggleFocusMode = () => {
+    setDrawer(null);
+    setTabSheet(null);
+    setMoreOpen(false);
+    focusMode.toggle();
+  };
   const toggleLeft = () => {
+    if (leaveForPanel()) return narrow() ? setDrawer("left") : setPrefs({ leftOpen: true });
     if (narrow()) return setDrawer((d) => (d === "left" ? null : "left"));
     setPrefs((p) => ({ leftOpen: !p.leftOpen }));
   };
   /** 오른쪽 패널을 그 탭으로 연다(이미 열려 있으면 탭만 바꾼다) */
   const showRight = (tab: Prefs["rightTab"]) => {
+    focusMode.leave();
     setPrefs({ rightTab: tab });
     if (narrow()) setDrawer("right");
     else setPrefs({ rightOpen: true });
   };
   const toggleRight = (tab?: Prefs["rightTab"]) => {
+    if (leaveForPanel()) return showRight(tab ?? prefs.rightTab);
     if (narrow()) {
       if (tab) setPrefs({ rightTab: tab });
       return setDrawer((d) => (d === "right" && (!tab || tab === rightTab) ? null : "right"));
@@ -2695,10 +2713,11 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     setPrefs((p) => (tab && p.rightOpen && p.rightTab !== tab ? { rightTab: tab } : { rightOpen: !p.rightOpen, ...(tab ? { rightTab: tab } : {}) }));
   };
   const showLeft = (view: Prefs["leftView"]) => {
+    const left = leaveForPanel();
     if (narrow()) {
       setPrefs({ leftView: view });
       setDrawer((d) => (d === "left" && prefs.leftView === view ? null : "left"));
-    } else setPrefs((p) => (p.leftOpen && p.leftView === view ? { leftOpen: false } : { leftOpen: true, leftView: view }));
+    } else setPrefs((p) => (!left && p.leftOpen && p.leftView === view ? { leftOpen: false } : { leftOpen: true, leftView: view }));
     if (view === "search") setTimeout(() => searchInput.current?.focus(), 0);
   };
 
@@ -2812,7 +2831,12 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       group: g.nav,
       label: t("cmd.search"),
       keys: "Mod+Shift+F",
-      run: () => (setPrefs({ leftOpen: true, leftView: "search" }), narrow() && setDrawer("left"), setTimeout(() => searchInput.current?.focus(), 0)),
+      run: () => (
+        focusMode.leave(),
+        setPrefs({ leftOpen: true, leftView: "search" }),
+        narrow() && setDrawer("left"),
+        setTimeout(() => searchInput.current?.focus(), 0)
+      ),
     },
     { id: "back", group: g.nav, label: t("cmd.back"), keys: "Mod+Alt+ArrowLeft", run: () => goNav(-1) },
     { id: "forward", group: g.nav, label: t("cmd.forward"), keys: "Mod+Alt+ArrowRight", run: () => goNav(1) },
@@ -2893,7 +2917,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
             id: "reveal",
             group: g.nav,
             label: t("cmd.reveal"),
-            run: () => (setPrefs({ leftOpen: true, leftView: "files" }), setTimeout(() => treeRef.current?.reveal(), 0)),
+            run: () => (focusMode.leave(), setPrefs({ leftOpen: true, leftView: "files" }), setTimeout(() => treeRef.current?.reveal(), 0)),
           },
         ]
       : []),
@@ -2982,6 +3006,21 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     { id: "history", group: g.view, label: t("panel.history"), run: () => toggleRight("history") },
     { id: "live", group: g.view, label: live ? t("cmd.liveOff") : t("cmd.liveOn"), run: () => setPrefs({ live: !live }) },
     { id: "props", group: g.view, label: t("cmd.props"), run: () => toggleRight("props") },
+    ...(focusedPane?.active
+      ? [{ id: "focus-mode", group: g.view, label: focusMode.on ? t("focus.leave") : t("focus.enter"), keys: "Mod+.", run: toggleFocusMode }]
+      : []),
+    {
+      id: "typewriter",
+      group: g.view,
+      label: prefs.typewriter ? t("cmd.typewriterOff") : t("cmd.typewriterOn"),
+      run: () => setPrefs({ typewriter: !prefs.typewriter }),
+    },
+    {
+      id: "paragraph-focus",
+      group: g.view,
+      label: prefs.paragraphFocus ? t("cmd.paragraphFocusOff") : t("cmd.paragraphFocusOn"),
+      run: () => setPrefs({ paragraphFocus: !prefs.paragraphFocus }),
+    },
     { id: "lines", group: g.view, label: prefs.lineNumbers ? t("cmd.linesOff") : t("cmd.linesOn"), run: () => setPrefs({ lineNumbers: !prefs.lineNumbers }) },
     {
       id: "width",
@@ -3727,10 +3766,11 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         "-",
         { label: t("doc.openOther"), icon: Columns2, run: () => void openOther(doc.path) },
         { label: t("cmd.modeSplit"), run: () => setFocusedMode("split") },
+        { label: t("focus.enter"), icon: Maximize2, keys: keyOf("focus-mode"), run: toggleFocusMode },
         {
           label: t("cmd.reveal"),
           icon: LocateFixed,
-          run: () => (setPrefs({ leftOpen: true, leftView: "files" }), setTimeout(() => treeRef.current?.reveal(), 0)),
+          run: () => (focusMode.leave(), setPrefs({ leftOpen: true, leftView: "files" }), setTimeout(() => treeRef.current?.reveal(), 0)),
         },
         "-",
         { label: t("tree.copyPath"), run: () => void copyText(doc.path, "path") },
@@ -4137,6 +4177,12 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     "review-waiting": () => setReviewOpen(true),
   };
   const moreStatus: MoreStatusLine[] = moreStatusLines(moreInput).map((l) => ({ ...l, run: statusRun[l.id] }));
+  /** newTab: 이미 열린 칸이나 탭으로 가고, 지금 탭의 노트를 갈아 끼우지 않는다. 누른 단추는 사라지므로 포커스를 그 노트로 옮긴다 */
+  const goToIssue = async (path: string) => {
+    await open(path, { newTab: true });
+    if (!isTouch()) focusPaneEl(curLayout().focused);
+  };
+  const otherIssue = focusMode.on ? otherSaveIssue(docs, doc?.path ?? null) : null;
   const entryRun: Record<MoreEntryId, () => void> = {
     daily: () => void openDaily(0),
     tags: () => showLeft("tags"),
@@ -4177,7 +4223,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   return (
     <IconLookup.Provider value={iconOf}>
       <div
-        className={`shell${prefs.leftOpen ? " left-open" : " left-closed"}${rightOpen && doc && !isNarrow ? " right-open" : ""}${rightFloat ? " right-float" : ""}${drawer ? ` drawer-${drawer}` : ""}${rl ? " rail-labels" : ""}${isNarrow && kbUp ? " kb-up" : ""}`}
+        className={`shell${prefs.leftOpen ? " left-open" : " left-closed"}${rightOpen && doc && !isNarrow ? " right-open" : ""}${rightFloat ? " right-float" : ""}${drawer ? ` drawer-${drawer}` : ""}${rl ? " rail-labels" : ""}${isNarrow && kbUp ? " kb-up" : ""}${focusMode.on ? " focus-mode" : ""}`}
         style={{
           ["--left-w" as string]: `${prefs.leftWidth}px`,
           ["--right-w" as string]: `${prefs.rightWidth}px`,
@@ -4198,6 +4244,16 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
             onNew={() => (setTabSheet(null), void createDoc())}
             canNew={!!ws || wsNames.length > 0}
             onClose={() => setTabSheet(null)}
+          />
+        )}
+        {focusMode.on && (
+          <FocusBar
+            status={focusStatus(moreStatus)}
+            other={otherIssue}
+            otherName={otherIssue && docLabel(otherIssue.path)}
+            onOther={() => otherIssue && void goToIssue(otherIssue.path)}
+            keys={keyOf("focus-mode")}
+            onLeave={focusMode.leave}
           />
         )}
         <div className="left-dock">

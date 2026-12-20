@@ -755,6 +755,8 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
                 onFiles={(files) => ctx.uploadFiles(files, doc.path)}
                 live={live}
                 lineNumbers={prefs.lineNumbers}
+                typewriter={prefs.typewriter}
+                paragraphFocus={prefs.paragraphFocus}
                 foldFrontmatter
                 onShowProps={() => ctx.showRight("props")}
                 foldKey={revision ? undefined : doc.path}

@@ -29,6 +29,17 @@ With semantic search set up, **Semantic** next to the search box finds notes clo
 
 To find text inside the open note, use the find bar (`Ctrl/Cmd+F`), see [Edit notes](edit-notes.md#find-and-replace-in-a-note).
 
+## Find Korean names by initial consonants
+
+Places that filter by name also match the initial consonants of Korean names. They include quick open (`Ctrl/Cmd+O`), moving a note, `[[` suggestions and the file list.
+
+- `ㅎㅇㄹ` finds "회의록".
+- You can mix consonants with full syllables, as in `회ㅇㄹ`. A full syllable must match exactly.
+- While you type, a consonant can attach to the syllable before it, as in `횡ㄹ`. That finds "회의록" too.
+- Names that contain the typed text as it is come before names that match by initial consonants.
+
+Search in the note text does not use initial consonants.
+
 ## Outline
 
 The **Outline** in the right panel lists the note's headings. Click one to jump there in the editor and the preview. Use ▸/▾ on the left to fold and unfold that section.

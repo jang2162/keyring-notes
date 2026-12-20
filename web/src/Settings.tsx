@@ -605,6 +605,18 @@ function SectionBody({
           <Row label="settings.lineNumbers" query={query} synced="lineNumbers" sharedText={onOff(sharedPref("lineNumbers"))}>
             <Toggle label={t("settings.lineNumbers")} value={prefs.lineNumbers} onChange={set("lineNumbers")} />
           </Row>
+          <Row label="settings.typewriter" hint="settings.typewriterHint" query={query} synced="typewriter" sharedText={onOff(sharedPref("typewriter"))}>
+            <Toggle label={t("settings.typewriter")} value={prefs.typewriter} onChange={set("typewriter")} />
+          </Row>
+          <Row
+            label="settings.paragraphFocus"
+            hint="settings.paragraphFocusHint"
+            query={query}
+            synced="paragraphFocus"
+            sharedText={onOff(sharedPref("paragraphFocus"))}
+          >
+            <Toggle label={t("settings.paragraphFocus")} value={prefs.paragraphFocus} onChange={set("paragraphFocus")} />
+          </Row>
           <Row label="settings.propsInDoc" hint="settings.propsInDocHint" query={query} synced="propsInDoc" sharedText={onOff(sharedPref("propsInDoc"))}>
             <Toggle label={t("settings.propsInDoc")} value={prefs.propsInDoc} onChange={set("propsInDoc")} />
           </Row>

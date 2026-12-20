@@ -13,7 +13,7 @@ Click the gear at the bottom of the rail, press `Ctrl/Cmd+,`, or go to `#/:setti
 | **General** | Theme, show icons, labels on the side bar, reset |
 | **Language** | Display language, vault language, language packs. On a server also agent language and server language |
 | **Marketplace** | Installed packages, browse and install themes and languages, repositories, see [Install packages](install-packages.md) |
-| **Editor** | Autosave, Live Preview, font and size, readable width, line numbers, properties above the document |
+| **Editor** | Autosave, Live Preview, font and size, readable width, line numbers, typewriter mode, paragraph focus, properties above the document |
 | **Files & links** | New link format, files in the tree, backlinks at the end of the document, daily display |
 | **Workspaces** | Workspaces and their daily, template and attachment folders |
 | **Shortcuts** | Keyboard shortcuts (desktop and web only) |
@@ -25,7 +25,7 @@ Search settings with the box at the top left, in the current language or in Engl
 
 ## Settings that follow you
 
-Settings marked **All devices** are stored in the vault's shared settings file and used by every device, web and app. They cover appearance: theme, display language, show icons, side bar labels, files in the tree, sorting and daily display. They cover the editor: font and size, line numbers, Live Preview, readable width, autosave and shortcuts. They also cover properties above the document and backlinks at the end of the document.
+Settings marked **All devices** are stored in the vault's shared settings file and used by every device, web and app. They cover appearance: theme, display language, show icons, side bar labels, files in the tree, sorting and daily display. They cover the editor: font and size, line numbers, Live Preview, readable width, typewriter mode, paragraph focus, autosave and shortcuts. They also cover properties above the document and backlinks at the end of the document.
 
 - Turn on **Different on this device only** for an item to keep its value on this device only. It then stops following the shared value, which is shown dimmed next to it.
 - The value used is: this device's override, then the shared value, then the default.
@@ -36,6 +36,15 @@ These stay on this device only: panel widths and open state, the left view and r
 ## Theme
 
 **Theme** in **General** offers **System**, **Light**, **Dark** and the themes installed from the marketplace. Installed themes, contrast warnings and **Back to the default theme** are described in [Install packages](install-packages.md#pick-a-theme).
+
+## Typewriter mode and paragraph focus
+
+Two settings in **Editor** help you keep your eyes on the text. Both are off by default. You can also turn them on and off in the command palette.
+
+- **Typewriter mode** keeps the line with the cursor in the middle of the editor. The page moves when you type or move the cursor with the keyboard. It does not move when you click or select with the mouse. Near the top of a note there is nothing to scroll, so the line stays where it is.
+- **Paragraph focus** dims everything except the paragraph with the cursor. If a selection covers several paragraphs, they all stay clear. Each list item counts as its own paragraph. The note looks normal again when the cursor leaves the editor.
+
+To hide everything around the note as well, see [Focus mode](arrange-tabs-and-panes.md#focus-mode).
 
 ## The shared settings file
 

@@ -790,6 +790,17 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* 다 붙이면 가운데가 좁아질 때(rightPanelFloats): 오른쪽 패널을 가운데 위에 띄우고 바깥을 누르면 닫는다 */
 .shell.right-float .right-panel { position: fixed; top: 0; bottom: 0; right: 0; z-index: 30; width: min(var(--right-w), 90vw); box-shadow: 0 0 24px rgb(0 0 0 / 0.25); }
 .panel-backdrop { position: fixed; inset: 0; z-index: 29; background: rgb(0 0 0 / 0.3); }
+/* 집중 모드(FocusMode.tsx): 노트와 얇은 윗줄만. 떼어 내지 않고 감추기만 해 나가면 패널의 스크롤·입력이 그대로다 */
+.shell.focus-mode { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "focus" "center"; }
+.shell.focus-mode > :is(.left-dock, .resizer, .right-panel, .statusbar, .bottom-bar, .nav-backdrop, .panel-backdrop), .shell.focus-mode :is(.tabbar, .doc-head) { display: none; }
+.focus-bar { grid-area: focus; display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); min-height: var(--top-h); padding: 0 var(--sp-2) 0 max(var(--sp-2), var(--lights-w)); }
+.focus-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; }
+.focus-bar > .icon-btn { flex: none; }
+/* 좁으면 이름만 줄인다 — 무슨 문제인지와 나가기 단추는 늘 보여야 한다 */
+.focus-other { max-width: 100%; min-width: 0; }
+.focus-other-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.focus-other > :not(.focus-other-name) { flex: none; white-space: nowrap; }
+.shell.focus-mode .toasts { bottom: calc(env(safe-area-inset-bottom) + var(--sp-3)); }
 
 /* 창 높이가 단추보다 낮으면 상태 바 위로 넘치지 않고 좌측 바 안에서 세로로 스크롤한다(폭이 좁아 스크롤 막대는 숨김) */
 .rail { width: var(--rail-w); flex-shrink: 0; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: var(--sp-2) 0; border-right: 1px solid var(--border); overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
@@ -1273,6 +1284,8 @@ button.status-item:hover { background: var(--hover); color: var(--fg); border: n
   .tree-open { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 44px; min-width: 44px; height: 36px; padding: 0; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--muted); }
   .tree-open:hover, .tree-open:active { background: var(--hover); color: var(--fg); border: none; }
   .icon-btn { width: 36px; height: 36px; }
+  .focus-bar .icon-btn { width: 44px; height: 44px; }
+  .focus-bar button.status-item { min-height: 44px; }
   .tree-add { width: 36px; height: 36px; }
   .markdown-body input.task, .cm-editor input.cm-lp-task { width: 20px; height: 20px; }
   .settings-tab { min-height: 44px; }

@@ -4,6 +4,12 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ## [Unreleased]
 
+### Added
+
+- Focus mode (`Ctrl/Cmd+.`) hides the panels, tabs, status bar and bottom bar and leaves only the note. Save problems and conflicts in any open note, and the offline state, still show.
+- Typewriter mode keeps the line you are writing in the middle of the editor, and paragraph focus dims everything except the current paragraph. Both are off by default in Settings → Editor.
+- Quick open, moving a note, `[[` suggestions and the file list now find Korean names by initial consonants, such as `ㅎㅇㄹ` for "회의록".
+
 ### Changed
 
 - New logo: a note hanging from a key ring. It replaces the old icon in the browser tab, the installed web app and the desktop and mobile apps, and now also appears on the login screen and on the home screen before you create a workspace. An already installed web app may keep the old icon until the browser updates it or you install it again.
