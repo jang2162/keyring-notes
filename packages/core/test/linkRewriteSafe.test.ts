@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chainMoves, linkingDocs, noteLocked, rewriteLinks, type LinkRewriteContext } from "../src/index.js";
+import { verified } from "../src/linkEdits.js";
 import { damage, fuzzCase, NOTE, random } from "./linkFuzz.js";
 
 const FILES = ["W/노트.md", "W/참고.md", "W/다른.md", "W/그림.png"];
@@ -103,6 +104,25 @@ describe("링크 자동 갱신은 링크의 대상만 바꾼다", () => {
   it("지울 때 세는 링크는 이름에 특수 글자가 있어도 센다", () => {
     const files = [...FILES, "W/a]b$.png"];
     expect(linkingDocs([{ path: NOTE, content: "![그림](a%5Db%24.png)" }], "W/a]b$.png", files)).toEqual([{ path: NOTE, count: 1 }]);
+  });
+});
+
+describe("고친 뒤를 다시 읽어 본다(verified)", () => {
+  const edit = (content: string, old: string, text: string) => {
+    const start = content.indexOf(old);
+    const line = content.slice(0, start).split("\n").length - 1;
+    return { start, end: start + old.length, from: content.indexOf("["), text, line, kind: "wiki" as const };
+  };
+  const kept = (content: string, text: string) => verified(content, content.split("\n"), 0, [edit(content, "참고", text)]).length;
+
+  it("링크·코드·주석의 경계가 달라지는 편집은 앞에서 거르지 못했어도 버린다", () => {
+    for (const text of ["a]] 글 [[b", "a|b", "a#b", "a%%b", "a]]"]) expect(kept("[[참고]] 글 %% 비밀 %%", text), text).toBe(0);
+    expect(kept("[[참고]] 글 `코드`", "a`b")).toBe(0);
+    expect(kept("[[참고]] 글 %% 비밀 %% `코드`", "새 이름")).toBe(1);
+  });
+
+  it("줄 끝의 주석 상태가 달라지면 버린다(다음 줄들이 숨는다)", () => {
+    expect(kept("[[참고]]\n중요한 글", "a%%")).toBe(0);
   });
 });
 

@@ -117,15 +117,18 @@ describe("기기 볼트의 잠금", () => {
   });
 
   it("다른 노트의 이름으로 잠긴 노트에 글을 넣거나 잠금을 풀 수 없다", async () => {
-    const { v, store, hash } = await vault();
-    const text = "---\nsources: W/자유.md\nlocked: !!bool true\n---\n앞 [[W/자유]] 중요한 글 [글](<자유.md>)\n";
-    store.touch("W/A.md", text);
-    let from = "W/자유.md";
-    for (const to of ["W/자유]]. 넣은 글 [[끝.md", 'W/자유> "t") 넣은 글 [x](<끝.md', "W/자유%%.md", "W/자유|승인됨.md", "W/b: {x.md"]) {
-      await v.move(from, to, await hash(from));
-      from = to;
-      const now = withoutEdited(new TextDecoder().decode((await store.read("W/A.md"))!));
-      expect(now, to).toMatch(/^---\nsources: .*\nlocked: !!bool true\n---\n앞 \[\[W\/[^\]|#]*\]\] 중요한 글 \[글\]\(<[^>]*>\)\n$/);
+    const note = (src: string, wiki: string, url: string) =>
+      `---\nsources: ${src}\nlocked: !!bool true\n---\n앞 [[${wiki}]] 중요한 글 [글](<${url}>) %% 비밀 %%\n`;
+    const cases: [string, string, string, string][] = [
+      ["W/자유]]. 넣은 글 [[끝.md", "W/자유.md", "W/자유", "자유%5D%5D. 넣은 글 %5B%5B끝.md"],
+      ["W/자유%%.md", "W/자유.md", "W/자유", "자유%25%25.md"],
+      ["W/b: {x.md", '"W/b: {x.md"', "W/b: {x", "./b%3A %7Bx.md"],
+    ];
+    for (const [to, ...expected] of cases) {
+      const { v, store, hash } = await vault();
+      store.touch("W/A.md", note("W/자유.md", "W/자유", "자유.md"));
+      await v.move("W/자유.md", to, await hash("W/자유.md"));
+      expect(withoutEdited(new TextDecoder().decode((await store.read("W/A.md"))!)), to).toBe(note(...(expected as [string, string, string])));
       expect(await code(v.write("W/A/새.md", "x", null)), to).toBe("locked");
     }
   });
