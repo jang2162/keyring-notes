@@ -40,10 +40,14 @@ export class KeyringBlockWidget extends WidgetType {
     const edit = view.state.field(widgetEditField, false);
     // 편집기가 화면 밖으로 치웠다 다시 만든 위젯도 수정 중 초안·시작 상태·포커스를 이어받는다. 미리보기가 시작한 수정은 이어받지 않는다
     const resume = widgetResume(edit, OWNER, edit?.from === this.from);
+    const { owner } = this;
     const m = mountKeyringWidget(dom, {
       body: this.body,
       readOnly: view.state.readOnly,
-      owner: this.owner(),
+      // 열어 둔 채로 노트가 옮겨진다
+      get owner() {
+        return owner();
+      },
       resume,
       write: (state, version) => {
         const b = block();

@@ -463,10 +463,11 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     });
   });
   api.post("/file/state", async (c) => {
-    const { paths } = await c.req.json();
+    const { paths, hashes } = await c.req.json();
     if (!Array.isArray(paths)) throw new PathError("field_required", { field: "paths" });
     if (paths.length > 500) throw new PathError("ops_too_many", { max: 500 });
-    return c.json({ files: await c.var.scoped.fileStates(paths.map(requirePath)) });
+    const known = new Map(Object.entries(hashes ?? {}).filter((e): e is [string, string] => typeof e[1] === "string"));
+    return c.json({ files: await c.var.scoped.fileStates(paths.map(requirePath), known) });
   });
 
   // ── 마켓(소유자만 — 쿠키 로그인 또는 기기 토큰). 설치 API 는 따로 없다: 공통 설정의 잠금을 쓰는 것이 설치다 ──

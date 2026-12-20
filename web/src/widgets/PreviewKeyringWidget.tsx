@@ -1,4 +1,4 @@
-import { useEffect, type MutableRefObject } from "react";
+import { useEffect, useRef, type MutableRefObject } from "react";
 import type { EditorHandle } from "../Editor";
 import { widgetResume } from "./blockEdit";
 import { mountKeyringWidget } from "./mount";
@@ -20,11 +20,15 @@ export function PreviewKeyringWidget(p: {
   history: boolean;
   /** 이 노트 경로 — 데이터 파일 쓰기의 주인 */
   owner: string;
+  /** 노트의 번호(openDocs.ts 의 OpenDoc.id). 다른 노트가 되면 다시 붙이고, 옮기기만 했으면 그대로 둔다 */
+  note: number;
   handle: MutableRefObject<EditorHandle | null>;
   /** 쓰기가 성공했다 — 나란히 보기의 미리보기가 기다리지 않고 새 본문을 그린다(previewSource.ts previewWrote) */
   onWrote: () => void;
 }): null {
-  const { el, body, line, readOnly, history, owner, handle, onWrote } = p;
+  const { el, body, line, readOnly, history, owner, note, handle, onWrote } = p;
+  const ownerRef = useRef(owner);
+  ownerRef.current = owner;
   useEffect(() => {
     const h = () => handle.current;
     const edit = readOnly ? null : h()?.widgetEdit();
@@ -34,7 +38,9 @@ export function PreviewKeyringWidget(p: {
       body,
       readOnly: readOnly || !h(),
       history,
-      owner,
+      get owner() {
+        return ownerRef.current;
+      },
       resume,
       // body 는 그린 때의 본문 — 낡은 미리보기의 줄 번호가 다른 위젯 블록을 가리키면 쓰지 않는다(previewSource.ts sameWidgetBlock)
       write: (state, version) => {
@@ -54,6 +60,6 @@ export function PreviewKeyringWidget(p: {
       },
     });
     return () => m.destroy();
-  }, [el, body, line, readOnly, history, owner, handle, onWrote]);
+  }, [el, body, line, readOnly, history, note, handle, onWrote]);
   return null;
 }

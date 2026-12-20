@@ -10,6 +10,7 @@ import { t } from "./i18n";
 import type { LiveRenderContext } from "./liveBlocks";
 import { frontmatterEnd } from "./liveSyntax";
 import { renderInlineMarkdown } from "./markdown";
+import { movesNote } from "./notePath";
 import { cellEditing } from "./cellEditor";
 import { applyAction, colMenu, dropIndex, rowMenu, type MenuAction, type TableAction } from "./tableMenu";
 import { cellText, parseTable, type TableModel } from "./tableModel";
@@ -148,11 +149,13 @@ class TableWidget extends WidgetType {
   constructor(
     readonly text: string,
     readonly getCtx: GetCtx,
+    /** 그릴 때의 노트 경로 */
+    readonly path: string,
   ) {
     super();
   }
   eq(o: TableWidget) {
-    return o.text === this.text;
+    return o.text === this.text && o.path === this.path;
   }
   toDOM(view: EditorView) {
     const wrap = document.createElement("div");
@@ -234,6 +237,8 @@ class TableWidget extends WidgetType {
     want(thead, 1);
     want(tbody, m.body.length);
     let painted = false;
+    const samePath = wrap.dataset.note === this.path;
+    wrap.dataset.note = this.path;
     rows.forEach((row, r) => {
       const tr = r === 0 ? thead.rows[0] : tbody.rows[r - 1];
       while (tr.cells.length > m.columns) tr.deleteCell(-1);
@@ -246,7 +251,7 @@ class TableWidget extends WidgetType {
         if (cell.dataset.row !== String(r)) cell.dataset.row = String(r);
         if (cell.dataset.col !== String(c)) cell.dataset.col = String(c);
         if (cell.style.textAlign !== align) cell.style.textAlign = align;
-        if (cell.classList.contains("cm-lp-cell-editing") || cell.dataset.raw === raw) continue;
+        if (cell.classList.contains("cm-lp-cell-editing") || (samePath && cell.dataset.raw === raw)) continue;
         paintCell(cell, raw, ctx);
         painted = true;
       }
@@ -541,7 +546,7 @@ export function openMenu(at: { x: number; y: number }, items: MenuEntry[], label
 function buildTables(state: EditorState, getCtx: GetCtx): DecorationSet {
   const ranges: Range<Decoration>[] = [];
   for (const tb of tableRanges(state)) {
-    const widget = new TableWidget(state.sliceDoc(tb.from, tb.to), getCtx);
+    const widget = new TableWidget(state.sliceDoc(tb.from, tb.to), getCtx, getCtx()?.docPath ?? "");
     ranges.push(Decoration.replace({ widget, block: true }).range(tb.from, tb.to));
   }
   return Decoration.set(ranges);
@@ -551,7 +556,7 @@ function tableField(getCtx: GetCtx) {
   return StateField.define<DecorationSet>({
     create: (state) => buildTables(state, getCtx),
     update: (deco, tr) =>
-      tr.docChanged || tr.state.field(rawField) !== tr.startState.field(rawField, false) || syntaxTree(tr.state) !== syntaxTree(tr.startState)
+      tr.docChanged || movesNote(tr) || tr.state.field(rawField) !== tr.startState.field(rawField, false) || syntaxTree(tr.state) !== syntaxTree(tr.startState)
         ? buildTables(tr.state, getCtx)
         : deco,
     provide: (f) => [EditorView.decorations.from(f), drawnBlocks.of(tableRanges)],

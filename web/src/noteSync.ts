@@ -8,7 +8,7 @@ import type { Doc, FileState } from "./api";
 import type { EditorHandle } from "./Editor";
 import type { RefreshDeps } from "./noteRefresh";
 import { outboxFailure, saveFailedOffline, type offline } from "./offline";
-import { isDirty, isUnsaved, patchDoc, setConflict, setSave, syncDoc, unqueued, type DocStore, type OpenDoc } from "./openDocs";
+import { isDirty, isUnsaved, patchDoc, serverWrote, setConflict, setSave, syncDoc, unqueued, type DocStore, type OpenDoc } from "./openDocs";
 import { carries, type NamedItem } from "./outbox";
 
 export interface NoteSyncEnv {
@@ -30,7 +30,7 @@ export interface NoteSyncEnv {
   api: {
     read(path: string, opts: { fresh: true }): Promise<Doc>;
     write(path: string, content: string, baseHash: string | null, opts?: { coalesce?: boolean }): Promise<{ hash: string }>;
-    fileStates(paths: string[]): Promise<FileState[]>;
+    fileStates(paths: string[], hashes: Record<string, string>): Promise<FileState[]>;
   };
   outbox: Pick<typeof offline, "queue" | "done" | "fate" | "rename" | "pendingFor" | "saveDoc">;
   /** 사본의 경로. offline: 대기열의 글이 겹쳤을 때 */
@@ -38,7 +38,9 @@ export interface NoteSyncEnv {
   errorText(e: unknown): string;
   /** 저장 안 한 글이 있는 노트가 이 자리에서 없어졌다(movedTo: 옮겨 갔지만 따라가지 못한다) */
   missing(path: string, movedTo?: string): void;
-  /** 탭·기록·고정까지 새 경로로 옮긴다(글은 renameDoc) */
+  /** 그 자리에 온 다른 노트로 바꾼다. 에디터를 새로 만든다(replaceDoc) */
+  replace(path: string, doc: Doc): void;
+  /** 탭·기록·고정까지 새 경로로 옮긴다(글은 renameDoc 과 moved) */
   afterMove(from: string, to: string, content: string | null, hash: string | null): Promise<void>;
   saved(before: OpenDoc, content: string, auto: boolean): void;
   merged(): void;
@@ -99,6 +101,19 @@ export class NoteSync {
     // 저장소만 바꾸면 에디터의 옛 글이 새 해시로 저장되어 남의 글을 지운다
     for (const h of this.env.editors(path)) h.syncContent(draft);
     this.env.update((s) => syncDoc(s, path, next));
+  }
+
+  /**
+   * 노트를 옮긴 뒤, 옮기며 서버가 적은 글(상대 링크, 수정 시각)을 넣는다. 응답을 기다리는 동안 친 글은 남긴다(serverWrote).
+   * 지금 넣을 수 없으면 false — 나중에 다시 읽어 맞춘다
+   */
+  moved(path: string, content: string, hash: string): boolean {
+    const d = this.doc(path);
+    if (!d) return true;
+    if (d.unsent || d.draft !== d.saved || d.saved === content) this.patch(path, (x) => serverWrote(x, content, hash));
+    else if (this.busy(path)) return false;
+    else this.put(path, { saved: content, hash });
+    return true;
   }
 
   /** 저장했으면(대기열에 넣은 것 포함) true */
@@ -440,9 +455,10 @@ export class NoteSync {
       busy: (p) => this.saving.has(p) || this.busy(p),
       renaming: env.renaming,
       fate: (p, id) => env.outbox.fate(p, id),
-      states: (paths) => env.api.fileStates(paths),
+      states: (paths) => env.api.fileStates(paths, Object.fromEntries(paths.flatMap((p) => (env.docs()[p]?.doc.hash ? [[p, env.docs()[p].doc.hash]] : [])))),
       read: (p) => env.api.read(p, { fresh: true }),
-      apply: (p, d) => {
+      apply: (p, d, replaced) => {
+        if (replaced) return env.replace(p, d);
         this.put(p, { saved: d.content, hash: d.hash, generated: d.generated === true });
         env.update((s) => setConflict(s, p, null));
       },

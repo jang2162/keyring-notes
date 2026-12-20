@@ -31,8 +31,8 @@ export function mirrorSpec(state: EditorState, changes: ChangeSet, fallback: str
   return diff ? { changes: diff, annotations } : null;
 }
 
-/** docKey(경로#판)의 경로 */
-const pathOfKey = (key: string): string => key.slice(0, key.lastIndexOf("#"));
+/** docKey(openDocs.ts 의 docKeyOf)에서 판을 뺀 것: 같은 노트면 같다 */
+const noteOfKey = (key: string): string => key.slice(0, key.lastIndexOf("#"));
 
 /**
  * 뷰 업데이트 하나에서 밖(초안·다른 칸)으로 내보낼 변경. 초안은 이 칸에서 친 변경으로만 고친다 —
@@ -40,12 +40,12 @@ const pathOfKey = (key: string): string => key.slice(0, key.lastIndexOf("#"));
  * 방금 받은 새 판을 덮는다. 칸이 다른 문서로 바뀐 뒤 치우기 전의 뷰에 친 글은 그 뷰의 문서 것이다 — 버리면 사라진다
  */
 export function outgoingChanges(transactions: readonly Transaction[], createdKey: string, currentKey: string): ChangeSet[] {
-  if (createdKey !== currentKey && pathOfKey(createdKey) === pathOfKey(currentKey)) return [];
+  if (createdKey !== currentKey && noteOfKey(createdKey) === noteOfKey(currentKey)) return [];
   return transactions.filter((tr) => tr.docChanged && tr.annotation(mirrored) !== true).map((tr) => tr.changes);
 }
 
 /**
- * 칸 source 의 에디터(docKey = 문서 경로#판)에서 생긴 변경을 넣어도 되는 다른 칸들.
+ * 칸 source 의 에디터(sourceKey)에서 생긴 변경을 넣어도 되는 다른 칸들.
  * 배치상 그 문서를 보고 있고, 그 칸의 에디터가 **같은 docKey 로 만들어진 것**이어야 한다 — 배치는 바뀌었는데
  * 아직 다시 그리기 전이면 그 칸의 에디터는 다른 문서의 것이라, 넣으면 그 문서가 덮어써진다.
  */

@@ -18,8 +18,8 @@ export interface RefreshDeps {
   fate(path: string, id: string): Promise<"queued" | "sent" | "gone">;
   states(paths: string[]): Promise<FileState[]>;
   read(path: string): Promise<Doc>;
-  /** 새 내용으로 바꾼다. 저장 안 한 글이 없을 때만 부른다 */
-  apply(path: string, doc: Doc): void;
+  /** 새 내용으로 바꾼다. 저장 안 한 글이 없을 때만 부른다. replaced: 그 자리에 다른 노트가 왔다 */
+  apply(path: string, doc: Doc, replaced: boolean): void;
   /** 내용은 그대로인데 이 기기의 사본이라고 표시돼 있었거나, 지워졌다가 돌아왔다 */
   alive(path: string): void;
   gone(path: string): void;
@@ -129,7 +129,7 @@ export class NoteRefresh {
   }
 
   /** 미뤄야 하면 언제 다시 볼지, 끝났으면 null */
-  private async settle({ path, hash, movedTo }: FileState): Promise<(() => boolean) | null> {
+  private async settle({ path, hash, movedTo, replaced }: FileState): Promise<(() => boolean) | null> {
     const { deps } = this;
     let e = deps.docs()[path];
     if (movedTo) {
@@ -175,7 +175,7 @@ export class NoteRefresh {
     // 읽는 사이 글을 치기 시작했거나 저장했거나 대기열에 넣었으면 그대로 둔다. 다음 저장이 충돌로 가서 3방향 병합이 맡는다
     const now = deps.docs()[path]?.doc;
     if (this.stopped || now?.hash !== e.doc.hash || now.saved !== e.doc.saved || this.held(path)) return clean;
-    deps.apply(path, doc);
+    deps.apply(path, doc, !!replaced);
     return null;
   }
 

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, createRef, type RefObject } from "react";
+import { undo } from "@codemirror/commands";
 import { createRoot, type Root } from "react-dom/client";
 import { EditorView } from "@codemirror/view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +11,8 @@ import { ApiError, type Doc } from "./api";
 import { Editor, type EditorHandle } from "./Editor";
 import { NoteRefresh } from "./noteRefresh";
 import { NoteSync, type NoteSyncEnv } from "./noteSync";
-import { docKeyOf, isDirty, isUnsaved, renameDoc, serverWrote, setDraft, upsertDoc, type DocStore } from "./openDocs";
+import { docKeyOf, isDirty, isUnsaved, renameDoc, replaceDoc, setDraft, upsertDoc, type DocStore } from "./openDocs";
+import { LinkResolver } from "./markdown";
 import { acceptedIds, carries, named, settleItem, stack, type NamedItem, type OutboxItem } from "./outbox";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -32,12 +34,14 @@ const offlineError = () => new TypeError("Failed to fetch");
 function world(files: Record<string, string>) {
   const notes = new Map(Object.entries(files));
   const moves = new Map<string, string>();
+  const replaced = new Set<string>();
   const box = new Map<string, OutboxItem>();
   const sent: string[] = [];
   let ids = 0;
   const w = {
     notes,
     moves,
+    replaced,
     box,
     /** 저장만, 읽기만 실패하게 한다 */
     down: { write: false, read: false },
@@ -69,7 +73,12 @@ function world(files: Record<string, string>) {
         return { hash: h(content) };
       },
       fileStates: async (paths: string[]) =>
-        paths.map((path) => ({ path, hash: notes.has(path) ? h(notes.get(path)!) : null, ...(moves.has(path) ? { movedTo: moves.get(path)! } : {}) })),
+        paths.map((path) => ({
+          path,
+          hash: notes.has(path) ? h(notes.get(path)!) : null,
+          ...(moves.has(path) ? { movedTo: moves.get(path)! } : {}),
+          replaced: replaced.has(path),
+        })),
     },
     /** offline.ts 와 같은 규칙(outbox.ts)을 기억 속에 둔 것 */
     outbox: {
@@ -109,31 +118,43 @@ function world(files: Record<string, string>) {
 }
 type World = ReturnType<typeof world>;
 
+const resolver = new LinkResolver(
+  ["W", "X"].map((dir) => ({ name: dir, path: dir, type: "dir" as const, children: [{ name: "그림.png", path: `${dir}/그림.png`, type: "file" as const }] })),
+);
+
 /** 노트들을 실제 저장소와 실제 에디터로 열어 둔 창 하나 */
-async function screen(w: World, paths: string[], local = false) {
+async function screen(w: World, paths: string[], { local = false, panes = 1, live = false } = {}) {
   const el = document.body.appendChild(document.createElement("div"));
   const root = createRoot(el);
   roots.push(root);
   let docs: DocStore = {};
-  const handles = new Map<string, RefObject<EditorHandle | null>>();
+  const handles = new Map<number, RefObject<EditorHandle | null>[]>();
   const draw = () =>
     act(() =>
       root.render(
         Object.values(docs).map(({ doc }) => {
-          if (!handles.has(doc.path)) handles.set(doc.path, createRef<EditorHandle>());
-          return (
-            <div key={doc.path} data-note={doc.path}>
+          if (!handles.has(doc.id))
+            handles.set(
+              doc.id,
+              Array.from({ length: panes }, () => createRef<EditorHandle>()),
+            );
+          const refs = handles.get(doc.id)!;
+          return refs.map((handle, i) => (
+            // 칸은 노트가 바뀌어도 그대로다(에디터를 새로 만들지는 docKey 가 정한다)
+            <div key={`${Object.keys(docs).indexOf(doc.path)}:${i}`} data-note={doc.path}>
               <Editor
-                handle={handles.get(doc.path)!}
+                handle={handle}
                 docKey={docKeyOf(doc)}
                 initial={doc.draft}
-                live={false}
+                live={live}
+                renderContext={() => ({ resolver: resolver, docPath: doc.path })}
                 onChange={(text) => update((s) => setDraft(s, doc.path, text, docKeyOf(doc)))}
+                onChanges={(changes) => refs.forEach((r, j) => j !== i && r.current?.applyChanges(changes, docs[doc.path].doc.draft))}
                 onSave={() => undefined}
                 linkCandidates={() => []}
               />
             </div>
-          );
+          ));
         }),
       ),
     );
@@ -145,7 +166,12 @@ async function screen(w: World, paths: string[], local = false) {
       return docs;
     },
     doc: (path: string) => docs[path]?.doc,
-    view: (path: string) => EditorView.findFromDOM(el.querySelector<HTMLElement>(`[data-note="${path}"] .cm-editor`)!)!,
+    view: (path: string, pane = 0) => EditorView.findFromDOM(el.querySelectorAll<HTMLElement>(`[data-note="${path}"] .cm-editor`)[pane])!,
+    /** 커서 자리에 이어 친다 */
+    typeOn: (view: EditorView, text: string) => {
+      const { from, to } = view.state.selection.main;
+      view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length }, userEvent: "input.type" });
+    },
     text: (path: string) => s.view(path).state.doc.toString(),
     /** 글 끝이나 after 뒤에 친다 */
     type: (path: string, text: string, after?: string) => {
@@ -181,8 +207,8 @@ async function screen(w: World, paths: string[], local = false) {
     docs: () => docs,
     update,
     editors: (p) => {
-      const hd = handles.get(p)?.current;
-      return hd && docs[p] && hd.docKey === docKeyOf(docs[p].doc) ? [hd] : [];
+      const d = docs[p]?.doc;
+      return d ? handles.get(d.id)!.flatMap((r) => (r.current?.docKey === docKeyOf(d) ? [r.current] : [])) : [];
     },
     remapPosition: () => undefined,
     viewingRevision: () => false,
@@ -193,10 +219,15 @@ async function screen(w: World, paths: string[], local = false) {
     outbox: w.outbox,
     copyPath: (p) => p.replace(".md", " (사본).md"),
     errorText: String,
+    replace: (path, d) => {
+      update((x) => replaceDoc(x, { path, saved: d.content, draft: d.content, hash: d.hash, generated: false }));
+      draw();
+    },
     afterMove: async (from, to, content, hash) => {
       await w.outbox.rename(from, to);
-      update((x) => renameDoc(x, from, to, (d) => (content === null || hash === null ? d : serverWrote(d, content, hash))));
+      update((x) => renameDoc(x, from, to));
       draw();
+      if (content === null || hash === null || !s.sync.moved(to, content, hash)) void s.refresh.refresh([to]);
     },
     saved: () => undefined,
     merged: () => void s.toasts.push("merged"),
@@ -329,6 +360,32 @@ describe("대기열에 든 글", () => {
     await s.sync.send(w.items()[0]);
     await vi.waitFor(() => expect(w.notes.get(A)).toBe("위\n가운데\n아래\n대기한 글 더"));
     expect(s.toasts).toEqual([]);
+  });
+
+  it("두 번 이어 대기열에 넣어도 서버가 준 글이 기준으로 남아, 다음 저장이 충돌 없이 합쳐진다", async () => {
+    const { w, s } = await queued();
+    w.down.write = true;
+    s.type(A, " 하나");
+    await s.sync.save(A);
+    w.down.write = false;
+    expect(w.items()).toMatchObject([{ baseContent: "위\n가운데\n아래" }]);
+    w.notes.set(A, "위 에이전트\n가운데\n아래");
+    s.type(A, " 둘");
+    expect(await s.sync.save(A)).toBe(true);
+    expect(w.notes.get(A)).toBe("위 에이전트\n가운데\n아래\n대기한 글 하나 둘");
+    expect(s.toasts).toEqual(["merged"]);
+  });
+
+  it("옛 판의 창이 대기분의 글만 바꿔치면, 이 창의 글은 저장 안 한 글로 남아 다시 저장된다", async () => {
+    const { w, s } = await queued();
+    w.box.set(A, { ...w.box.get(A)!, content: "위 옛 판의 글\n가운데\n아래" });
+    expect(await s.flush()).toEqual([{ kind: "sent" }]);
+    expect(w.notes.get(A)).toBe("위 옛 판의 글\n가운데\n아래");
+    expect(s.text(A)).toContain("대기한 글");
+    expect(isDirty(s.docs[A])).toBe(true);
+    expect(await s.sync.save(A)).toBe(true);
+    expect(w.notes.get(A)).toBe("위 옛 판의 글\n가운데\n아래\n대기한 글");
+    s.check();
   });
 
   it("보내다 합쳐지면 화면도 합친 글이 된다", async () => {
@@ -544,6 +601,146 @@ describe("옮겨 간 자리의 쓰던 글", () => {
   });
 });
 
+describe("옮겨진 노트의 에디터", () => {
+  const B = "X/b.md";
+  const C = "W/c.md";
+  const text = "위\n가운데\n아래";
+  const stamp = "---\nedited: 2026-12-20T00:00:00Z\n---\n";
+  /** 다른 곳에서 A 를 B 로 옮겼다 */
+  const move = (w: World, content = stamp + text) => {
+    w.notes.delete(A);
+    w.notes.set(B, content);
+    w.moves.set(A, B);
+  };
+  const setup = async (opts?: Parameters<typeof screen>[2]) => {
+    const w = world({ [A]: text });
+    const s = await screen(w, [A], opts);
+    const view = s.view(A);
+    view.dispatch({ selection: { anchor: text.indexOf("\n아래") } });
+    return { w, s, view };
+  };
+
+  it("치는 중에 옮겨도 이어 친 글이 같은 자리에 있고, 되돌리기가 된다", async () => {
+    const { w, s, view } = await setup();
+    s.typeOn(view, " 앞");
+    move(w);
+    await s.refresh.refresh(null);
+    expect(s.view(B)).toBe(view);
+    s.typeOn(view, "뒤");
+    expect(await s.sync.save(B)).toBe(true);
+    s.typeOn(view, "끝");
+    expect(await s.sync.save(B)).toBe(true);
+    expect(w.notes.get(B)).toBe(`${stamp}위\n가운데 앞뒤끝\n아래`);
+    expect([...w.notes.keys()]).toEqual([B]);
+    expect(s.toasts).toEqual(["merged"]);
+    while (undo(view));
+    expect(s.text(B)).toBe(stamp + text);
+    s.check();
+  });
+
+  it("쓰던 글이 없을 때도 커서가 같은 글에 남는다", async () => {
+    const { w, s, view } = await setup();
+    move(w);
+    await s.refresh.refresh(null);
+    s.typeOn(view, "!");
+    expect(s.text(B)).toBe(`${stamp}위\n가운데!\n아래`);
+    s.check();
+  });
+
+  it("이 창에서 옮기면 응답에 든 글을 넣고, 응답을 기다리는 동안 친 글은 남긴다", async () => {
+    const { w, s, view } = await setup();
+    move(w);
+    await s.sync["env"].afterMove(A, B, stamp + text, h(stamp + text));
+    expect(s.text(B)).toBe(stamp + text);
+    s.typeOn(view, "!");
+    w.notes.set(C, w.notes.get(B)!);
+    w.notes.delete(B);
+    await s.sync["env"].afterMove(B, C, stamp + text, h(stamp + text));
+    expect(s.text(C)).toBe(`${stamp}위\n가운데!\n아래`);
+    expect(await s.sync.save(C)).toBe(true);
+    expect(w.notes.get(C)).toBe(`${stamp}위\n가운데!\n아래`);
+    expect(s.toasts).toEqual([]);
+  });
+
+  it("응답이 왔을 때 글을 넣을 수 없으면(조합 중) 나중에 넣는다", async () => {
+    const { w, s } = await setup();
+    move(w);
+    s.busy.add(B);
+    await s.sync["env"].afterMove(A, B, stamp + text, h(stamp + text));
+    await s.refresh.refresh(null);
+    expect(s.text(B)).toBe(text);
+    s.busy.delete(B);
+    await vi.waitFor(() => expect(s.text(B)).toBe(stamp + text), 3000);
+    s.refresh.stop();
+  });
+
+  it("두 칸에 연 노트는 두 칸 모두 이어 쓴다", async () => {
+    const { w, s, view } = await setup({ panes: 2 });
+    const other = s.view(A, 1);
+    other.dispatch({ selection: { anchor: text.length } });
+    s.typeOn(view, " 앞");
+    move(w);
+    await s.refresh.refresh(null);
+    expect([s.view(B, 0), s.view(B, 1)]).toEqual([view, other]);
+    s.typeOn(other, "!");
+    s.typeOn(view, "뒤");
+    expect(await s.sync.save(B)).toBe(true);
+    expect(w.notes.get(B)).toBe(`${stamp}위\n가운데 앞뒤\n아래!`);
+    expect(other.state.doc.toString()).toBe(s.text(B));
+  });
+
+  it("치고 있던 표 칸이 열린 채로 남는다", async () => {
+    const table = "위\n\n| 가 | 나 |\n| --- | --- |\n| 칸 | 둘 |\n";
+    const w = world({ [A]: table });
+    const s = await screen(w, [A], { live: true });
+    const view = s.view(A);
+    act(() => view.dispatch({ selection: { anchor: table.indexOf("칸") + 1 } }));
+    act(() => view.focus());
+    const cell = () => view.dom.querySelector<HTMLElement>(".cm-lp-cell-editing .cm-editor");
+    await vi.waitFor(() => expect(cell()).not.toBeNull());
+    const inner = EditorView.findFromDOM(cell()!)!;
+    s.typeOn(inner, "앞");
+    move(w, stamp + table);
+    await act(() => s.refresh.refresh(null));
+    expect(EditorView.findFromDOM(cell()!)).toBe(inner);
+    s.typeOn(inner, "뒤");
+    await act(() => s.sync.save(B));
+    expect(w.notes.get(B)).toBe(stamp + table.replace("칸", inner.state.doc.toString()));
+    expect(inner.state.doc.toString()).toContain("앞뒤");
+  });
+
+  it("상대 그림은 새 자리를 기준으로 다시 그린다", async () => {
+    const image = "위\n\n글 ![그림](그림.png) 글\n";
+    const w = world({ [A]: image });
+    const s = await screen(w, [A], { live: true });
+    const src = () =>
+      decodeURIComponent(
+        s
+          .view(s.doc(A) ? A : B)
+          .dom.querySelector(".cm-lp-inline-img")
+          ?.getAttribute("src") ?? "",
+      );
+    expect(src()).toContain("W/그림.png");
+    move(w, image);
+    await s.refresh.refresh(null);
+    expect(src()).toContain("X/그림.png");
+  });
+
+  it("같은 자리에 온 다른 노트에는 앞 노트의 실행 취소 기록이 섞이지 않는다", async () => {
+    const w = world({ [A]: text, [C]: "다른 노트" });
+    const s = await screen(w, [A]);
+    s.view(A).dispatch({ changes: { from: 0, to: 2 }, userEvent: "delete" });
+    expect(await s.sync.save(A)).toBe(true);
+    w.notes.set(A, "다른 노트");
+    w.replaced.add(A);
+    await s.refresh.refresh(null);
+    expect(s.text(A)).toBe("다른 노트");
+    undo(s.view(A));
+    expect(s.text(A)).toBe("다른 노트");
+    s.check();
+  });
+});
+
 describe("충돌을 정리하기", () => {
   const conflicted = async () => {
     const w = world({ [A]: "글" });
@@ -686,7 +883,7 @@ describe("충돌을 정리하기", () => {
 describe("기기 볼트", () => {
   it("쓰기가 실패하면 대기열에 넣지 않고 저장 실패로 알린다", async () => {
     const w = world({ [A]: "글" });
-    const s = await screen(w, [A], true);
+    const s = await screen(w, [A], { local: true });
     w.down.write = true;
     s.type(A, "!");
     expect(await s.sync.save(A)).toBe(false);

@@ -23,6 +23,7 @@ import { foldAllParsed, foldedLineNumbers, foldLevel, foldMemory, parseView } fr
 import { CODE_FOLD_MIN_LINES, onFoldsChange } from "./folds";
 import { t } from "./i18n";
 import { lineNumberGutter } from "./lineSelect";
+import { notePathChanged } from "./notePath";
 import { diffChange, mirrorSpec, outgoingChanges } from "./mirror";
 import {
   endWidgetEdit,
@@ -604,6 +605,12 @@ export function Editor({
   useEffect(() => {
     viewRef.current?.dispatch({ effects: foldSlot.current.reconfigure(foldFrontmatter ? frontmatterFold(showProps) : []) });
   }, [foldFrontmatter]);
+
+  // 옮겨진 노트: 에디터는 그대로 두고 자리를 기준으로 푸는 것(상대 링크·그림)만 다시 그린다
+  const notePath = renderContext?.()?.docPath;
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: notePathChanged.of(null) });
+  }, [notePath]);
 
   // 편집 중 렌더링 켜고 끄기(에디터를 다시 만들지 않는다)
   useEffect(() => {

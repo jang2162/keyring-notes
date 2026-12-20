@@ -5,6 +5,8 @@
  */
 
 export interface OpenDoc {
+  /** 연 노트마다 다른 번호. 옮겨도 그대로라 그 노트의 에디터를 이어 쓴다. 같은 자리에 다른 노트가 오면 새 번호다 */
+  id: number;
   path: string;
   /** 서버에 저장된 내용과 그 해시. 저장할 때 baseHash로 보낸다(노트 없는 노드는 ""). */
   saved: string;
@@ -48,10 +50,22 @@ export interface DocEntry {
 
 export type DocStore = Record<string, DocEntry>;
 
+/** 아직 저장소에 없는 문서 */
+export type NewDoc = Omit<OpenDoc, "id" | "seq">;
+
+let lastId = 0;
+
 /** 새로 읽은 문서: conflict null, seq 는 있던 것 + 1 */
-export function upsertDoc(s: DocStore, doc: Omit<OpenDoc, "seq">): DocStore {
-  const seq = (s[doc.path]?.doc.seq ?? 0) + 1;
-  return { ...s, [doc.path]: { doc: { ...doc, seq }, save: { kind: doc.unsent ? "queued" : "idle" }, conflict: null } };
+export function upsertDoc(s: DocStore, doc: NewDoc): DocStore {
+  const { id = ++lastId, seq = 0 } = s[doc.path]?.doc ?? {};
+  return { ...s, [doc.path]: { doc: { ...doc, id, seq: seq + 1 }, save: { kind: doc.unsent ? "queued" : "idle" }, conflict: null } };
+}
+
+/** 그 자리에 다른 노트가 왔다. 에디터를 이어 쓰면 앞 노트의 실행 취소 기록이 이 노트에 섞인다 */
+export function replaceDoc(s: DocStore, doc: NewDoc): DocStore {
+  const rest = { ...s };
+  delete rest[doc.path];
+  return upsertDoc(rest, doc);
 }
 
 /**
@@ -60,7 +74,7 @@ export function upsertDoc(s: DocStore, doc: Omit<OpenDoc, "seq">): DocStore {
  * 옛 해시를 두면 다음 저장이 충돌(409)로 가서 기존 3방향 병합이 맡는다.
  * 이 기기에 남은 사본은 이미 열린 글보다 새것이 아니라 넣지 않는다. 읽는 사이 대기열에 들어간 글도 저장 안 한 글이다
  */
-export function reloadDoc(s: DocStore, doc: Omit<OpenDoc, "seq">): DocStore {
+export function reloadDoc(s: DocStore, doc: NewDoc): DocStore {
   const e = s[doc.path];
   if (!e) return upsertDoc(s, doc);
   if (doc.cachedOffline || (e.doc.unsent && e.doc.unsent.id !== doc.unsent?.id)) return s;
@@ -117,8 +131,8 @@ export function patchDoc(s: DocStore, path: string, patch: (d: OpenDoc) => OpenD
   return doc === e.doc ? s : { ...s, [path]: { ...e, doc } };
 }
 
-/** 에디터를 만든 문서 판: 경로#seq. 뷰·핸들이 어느 판의 것인지는 이 키로 가린다 */
-export const docKeyOf = (d: Pick<OpenDoc, "path" | "seq">): string => `${d.path}#${d.seq}`;
+/** 에디터를 만든 문서 판: id#seq. 뷰·핸들이 어느 판의 것인지는 이 키로 가린다. 경로는 들어 있지 않다(옮겨도 같은 에디터다) */
+export const docKeyOf = (d: Pick<OpenDoc, "id" | "seq">): string => `${d.id}#${d.seq}`;
 
 /**
  * fromKey 판의 뷰가 보낸 초안. 저장소의 판이 이미 다르면 버린다 — 다시 읽기·합치기로 seq 가 오른 직후, 그 뷰를 다시 만들기
@@ -142,18 +156,22 @@ export function renameClash(s: DocStore, from: string, to: string): "none" | "ke
   return guarded(s[from]) ? "blocked" : "keep";
 }
 
-/** 경로를 바꾼다. to 에 지킬 글이 있으면 덮지 않는다(renameClash) */
-export function renameDoc(s: DocStore, from: string, to: string, patch?: (d: OpenDoc) => OpenDoc): DocStore {
-  const e = s[from];
+/** 경로를 바꾼다. 에디터는 이어 쓴다. to 에 지킬 글이 있으면 덮지 않는다(renameClash) */
+export function renameDoc(s: DocStore, from: string, to: string): DocStore {
   const clash = renameClash(s, from, to);
-  if (!e || clash === "blocked") return s;
+  if (from === to || clash === "blocked") return s;
+  const e = s[from];
+  if (clash === "keep") {
+    if (!e) return s;
+    const rest = { ...s };
+    delete rest[from];
+    return rest;
+  }
+  // 열지 않은 노트가 열린 자리로 왔다
+  if (!e) return s[to] ? replaceDoc(s, s[to].doc) : s;
   const rest = { ...s };
   delete rest[from];
-  if (clash === "keep") return rest;
-  // 그 자리를 보던 에디터가 옮겨 온 글을 자기 것으로 알고 옛 글을 되돌려 보내지 않게 판을 올린다
-  const there = from === to ? undefined : s[to];
-  const moved = { ...e.doc, path: to, seq: there ? Math.max(there.doc.seq, e.doc.seq) + 1 : e.doc.seq };
-  return { ...rest, [to]: { ...e, doc: patch ? patch(moved) : moved } };
+  return { ...rest, [to]: { ...e, doc: { ...e.doc, path: to } } };
 }
 
 export const isDirty = (e: DocEntry): boolean => e.doc.draft !== e.doc.saved && !e.doc.generated;

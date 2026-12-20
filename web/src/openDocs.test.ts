@@ -9,6 +9,7 @@ import {
   reloadDoc,
   renameClash,
   renameDoc,
+  replaceDoc,
   serverWrote,
   setConflict,
   setDraft,
@@ -16,10 +17,11 @@ import {
   unqueued,
   upsertDoc,
   type DocStore,
+  type NewDoc,
   type OpenDoc,
 } from "./openDocs";
 
-const doc = (path: string, saved: string, draft = saved, extra: Partial<OpenDoc> = {}): Omit<OpenDoc, "seq"> => ({
+const doc = (path: string, saved: string, draft = saved, extra: Partial<NewDoc> = {}): NewDoc => ({
   path,
   saved,
   hash: `h-${saved}`,
@@ -34,7 +36,7 @@ describe("열린 문서 저장소", () => {
     expect(s1["a.md"].doc.seq).toBe(1);
     const dirtyState = setConflict(setSave(s1, "a.md", { kind: "error", message: "e" }), "a.md", { currentHash: "h" });
     const s2 = upsertDoc(dirtyState, doc("a.md", "y"));
-    expect(s2["a.md"]).toEqual({ doc: { ...doc("a.md", "y"), seq: 2 }, save: { kind: "idle" }, conflict: null });
+    expect(s2["a.md"]).toEqual({ doc: { ...doc("a.md", "y"), id: s1["a.md"].doc.id, seq: 2 }, save: { kind: "idle" }, conflict: null });
   });
 
   it("patchDoc: 없는 경로는 같은 객체를 돌려준다", () => {
@@ -59,8 +61,9 @@ describe("열린 문서 저장소", () => {
     const s1 = upsertDoc({}, doc("a.md", "x"));
     const key1 = docKeyOf(s1["a.md"].doc);
 
-    it("docKeyOf: 경로#seq", () => {
-      expect(key1).toBe("a.md#1");
+    it("docKeyOf: 노트와 판마다 다르다. 닫았다 다시 연 노트도 다르다", () => {
+      const keys = [s1, upsertDoc(s1, doc("a.md", "y")), upsertDoc({}, doc("a.md", "x")), replaceDoc(s1, doc("a.md", "x"))].map((s) => docKeyOf(s["a.md"].doc));
+      expect(new Set(keys).size).toBe(4);
     });
 
     it("같은 판이면 초안을 바꾼다", () => {
@@ -69,7 +72,6 @@ describe("열린 문서 저장소", () => {
 
     it("다시 읽어 판이 오른 뒤(옛 뷰를 다시 만들기 전)에 옛 뷰가 보낸 초안은 버린다", () => {
       const s2 = upsertDoc(s1, doc("a.md", "server"));
-      expect(docKeyOf(s2["a.md"].doc)).toBe("a.md#2");
       expect(setDraft(s2, "a.md", "xy", key1)).toBe(s2);
       expect(s2["a.md"].doc.draft).toBe("server");
     });
@@ -95,20 +97,30 @@ describe("열린 문서 저장소", () => {
 
   it("renameDoc: 키와 path 를 함께 바꾼다", () => {
     const s = upsertDoc({}, doc("a.md", "x"));
-    const r = renameDoc(s, "a.md", "b.md", (d) => ({ ...d, draft: "moved" }));
+    const r = renameDoc(s, "a.md", "b.md");
     expect(Object.keys(r)).toEqual(["b.md"]);
-    expect(r["b.md"].doc.path).toBe("b.md");
-    expect(r["b.md"].doc.draft).toBe("moved");
+    expect(r["b.md"].doc).toEqual({ ...s["a.md"].doc, path: "b.md" });
+    expect(docKeyOf(r["b.md"].doc)).toBe(docKeyOf(s["a.md"].doc));
     expect(renameDoc(s, "z.md", "y.md")).toBe(s);
   });
 
   describe("renameDoc: 옮겨 간 자리에 이미 열린 노트", () => {
     const open = (p: string, q: string) => upsertDoc(upsertDoc({}, doc("p.md", "P", p)), doc("q.md", "Q", q));
 
-    it("지킬 글이 없으면 옮겨 온 글로 바꾸고, 그 자리의 에디터를 다시 만들게 판을 올린다", () => {
-      const r = renameDoc(open("P 쓰던 글", "Q"), "p.md", "q.md");
+    it("지킬 글이 없으면 옮겨 온 노트로 바꾼다. 옮겨 온 쪽의 에디터를 이어 쓰고 그 자리의 에디터는 새로 만든다", () => {
+      const s = open("P 쓰던 글", "Q");
+      const r = renameDoc(s, "p.md", "q.md");
       expect(Object.keys(r)).toEqual(["q.md"]);
-      expect(r["q.md"].doc).toMatchObject({ draft: "P 쓰던 글", seq: 2 });
+      expect(r["q.md"].doc.draft).toBe("P 쓰던 글");
+      expect(docKeyOf(r["q.md"].doc)).toBe(docKeyOf(s["p.md"].doc));
+    });
+
+    it("열지 않은 노트가 와도 그 자리의 에디터를 이어 쓰지 않는다. 저장 안 한 글이 있으면 남긴다", () => {
+      const s = open("P", "Q");
+      const r = renameDoc(s, "닫힌 노트.md", "q.md");
+      expect(docKeyOf(r["q.md"].doc)).not.toBe(docKeyOf(s["q.md"].doc));
+      const dirty = open("P", "Q 쓰던 글");
+      expect(renameDoc(dirty, "닫힌 노트.md", "q.md")).toBe(dirty);
     });
 
     it("그 자리에 저장 안 한 글·대기열의 글·충돌이 있으면 그 글을 남기고 저장된 쪽을 치운다", () => {
@@ -146,12 +158,12 @@ describe("응답이 돌아왔을 때 그사이 친 글", () => {
   };
 
   it("reloadDoc: 처음 읽는 문서는 그대로 넣는다", () => {
-    expect(reloadDoc({}, doc("a.md", "x"))["a.md"].doc).toEqual({ ...doc("a.md", "x"), seq: 1 });
+    expect(reloadDoc({}, doc("a.md", "x"))["a.md"].doc).toMatchObject({ ...doc("a.md", "x"), seq: 1 });
   });
 
   it("reloadDoc: 저장 안 한 변경이 없으면 서버 본문으로 바꾸고 에디터를 다시 만든다", () => {
     const s = reloadDoc(upsertDoc({}, doc("a.md", "x")), doc("a.md", "y"));
-    expect(s["a.md"].doc).toEqual({ ...doc("a.md", "y"), seq: 2 });
+    expect(s["a.md"].doc).toMatchObject({ ...doc("a.md", "y"), seq: 2 });
   });
 
   it("reloadDoc: 읽는 사이 친 글이 있으면 초안을 남긴다 — 서버 본문이 그대로면 해시만 맞춘다", () => {
@@ -182,13 +194,13 @@ describe("응답이 돌아왔을 때 그사이 친 글", () => {
   });
 
   it("serverWrote: 대기열에 든 글은 서버가 쓴 내용으로 바꾸지 않는다", () => {
-    const d: OpenDoc = { ...doc("a.md", "대기한 글", "대기한 글", { unsent: { id: "1", base: "x" } }), seq: 1 };
+    const d: OpenDoc = { ...doc("a.md", "대기한 글", "대기한 글", { unsent: { id: "1", base: "x" } }), id: 1, seq: 1 };
     expect(serverWrote(d, "x", "h2")).toEqual({ ...d, hash: "h2" });
     expect(serverWrote(d, "x 링크 고침", "h2")).toBe(d);
   });
 
   it("unqueued: 저장 안 한 글로 돌리고 기준을 서버의 글로 한다. 기준을 모르면 null", () => {
-    const d = (base: string | null, hash = "h"): OpenDoc => ({ ...doc("a.md", "대기", "대기 더", { unsent: { id: "1", base }, hash }), seq: 1 });
+    const d = (base: string | null, hash = "h"): OpenDoc => ({ ...doc("a.md", "대기", "대기 더", { unsent: { id: "1", base }, hash }), id: 1, seq: 1 });
     expect(unqueued(d("x"))).toMatchObject({ saved: "x", draft: "대기 더", unsent: undefined });
     expect(unqueued(d(null, ""))).toMatchObject({ saved: "", draft: "대기 더" });
     expect(unqueued(d(null))).toBeNull();
@@ -199,7 +211,7 @@ describe("응답이 돌아왔을 때 그사이 친 글", () => {
     expect(reloadDoc(gen, doc("index.md", "y", "y", { generated: true }))["index.md"].doc.draft).toBe("y");
   });
 
-  const open = (saved: string, draft = saved): OpenDoc => ({ ...doc("a.md", saved, draft), seq: 3 });
+  const open = (saved: string, draft = saved): OpenDoc => ({ ...doc("a.md", saved, draft), id: 1, seq: 3 });
 
   it("serverWrote: 초안이 쓴 내용과 같으면 저장본·해시만 맞추고 에디터를 다시 만들지 않는다", () => {
     expect(serverWrote(open("x"), "x", "h2")).toEqual({ ...open("x"), hash: "h2" });

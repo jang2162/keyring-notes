@@ -60,6 +60,9 @@ export function parseMoveTrailer(message: string): [string, string][] | null {
   return moves;
 }
 
+/** 그 자리의 파일이 바뀌었는지 볼 때 거슬러 올라가는 변경 수(replacedSince) */
+const REPLACED_LOOK = 30;
+
 type Deletion = CommitInfo & { deleted: string[]; blobIndex: boolean; moves: [string, string][] | null };
 
 /**
@@ -231,6 +234,24 @@ export class GitHistory {
       at = to;
     }
     return at;
+  }
+
+  /**
+   * rel 을 known 내용으로 알고 있는 화면이 볼 때, 지금 그 자리의 파일이 다른 파일인가: 그 뒤에 지우고 새로 만들었거나 다른 것을 옮겨 왔다.
+   * 최근 변경만 본다. 그보다 오래 머문 파일은 그대로인 것으로 친다
+   */
+  async replacedSince(rel: string, known: (data: Buffer) => boolean): Promise<boolean> {
+    const args = ["log", `--max-count=${REPLACED_LOOK}`, "--no-renames", "--name-status", `--format=${RECORD}%H`, "--", rel];
+    const log = (await this.run(args, { allowFail: true })).stdout
+      .split(RECORD)
+      .slice(1)
+      .map((r) => r.split("\n"))
+      .map(([rev, ...rest]) => ({ rev, status: rest.find(Boolean)?.[0] }));
+    const commits = await this.readCommits(log.filter((c) => c.status === "M").map((c) => c.rev));
+    // 자리를 맞바꾼 커밋에는 고친 것(M)으로 나온다. 처음 만든 것(앞선 이력이 없는 A)은 바뀐 것이 아니다
+    const at = log.findIndex((c, i) => (c.status === "A" ? i < log.length - 1 : [...chainMoves(commits.get(c.rev)?.moves ?? []).values()].includes(rel)));
+    if (at < 0) return false;
+    return !(await this.readMany(log.slice(0, at + 1).map(({ rev }) => ({ rev, path: rel })))).some((data) => data && known(data));
   }
 
   /** 이미 스테이징된 변경만 커밋한다(없으면 null). */

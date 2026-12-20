@@ -182,11 +182,13 @@ import {
   isUnsaved,
   renameClash,
   renameDoc,
+  replaceDoc,
   setDraft,
   reloadDoc,
   serverWrote,
   upsertDoc,
   type DocStore,
+  type NewDoc,
   type OpenDoc,
   type SaveState,
 } from "./openDocs";
@@ -939,7 +941,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   };
 
   /** 문서를 읽는다(저장소에는 넣지 않는다). 노트 없는 노드면 빈 노드로. 못 읽으면 알리고 null */
-  const fetchDoc = useCallback(async (path: string): Promise<Omit<OpenDoc, "seq"> | null> => {
+  const fetchDoc = useCallback(async (path: string): Promise<NewDoc | null> => {
     try {
       const d = await api.read(path);
       return {
@@ -1025,6 +1027,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         action: { label: t("common.open"), run: () => void openRef.current(p, { newTab: true }) },
       });
     },
+    // 앞 노트의 에디터에 친 글이 갈 곳을 잃지 않게 한 번에 바꾼다(load 와 같다)
+    replace: (path, d) =>
+      flushSync(() => updateDocs((s) => replaceDoc(s, { path, saved: d.content, draft: d.content, hash: d.hash, generated: d.generated === true }))),
     afterMove: (from, to, content, hash) => afterMoveRef.current(from, to, content, hash),
     saved: (before, content, auto) => {
       // 노트 없는 노드에 처음 쓰면 노트가 생겼다(트리 아이콘·노드 모양)
@@ -2040,8 +2045,6 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       setMigration(null);
       vaultChanged();
       await refreshTree();
-      const cur = docRef.current;
-      if (cur && moves.some((m) => m.to === cur.path)) await load(cur.path);
       toast([t("daily.migrated", { count: moves.length }), r.linkCount ? t("links.fixed", { count: r.linkCount }) : ""].filter(Boolean).join(" "), {
         kind: "success",
       });
@@ -2125,14 +2128,16 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     closedTabs.current = closedTabs.current.map((p) => (p === from ? to : p));
     // 열린 탭 메뉴도 따라간다 — 탭을 우클릭하면 제목 칸이 blur 되어 이름 바꾸기가 메뉴보다 먼저 끝난다(옛 경로로 닫기·새 창 열기를 하지 않게)
     setTabMenu((m) => (m && m.path === from ? { ...m, path: to } : m));
-    const opened = !!docsRef.current[from];
-    // 내용이 그대로면(상대 링크를 고치지 않았으면) 에디터를 다시 만들지 않는다. 응답을 기다리는 동안 친 글은 남긴다(openDocs.ts 의 serverWrote)
-    // 옛 경로의 편집기에 친 글은 갈 곳이 없으므로 탭과 문서와 화면을 한 번에 바꾼다
+    closeRevisions(from);
+    closeRevisions(to);
+    // 탭과 문서와 화면을 한 번에 바꾼다. 다시 그리기 전의 편집기는 옛 경로를 알고 있어 그사이 친 글과 저장이 갈 곳이 없고,
+    // 새 자리를 보던 칸은 편집기가 다른 노트의 것으로 바뀐다
     flushSync(() => {
       setAllLayouts((l) => renamePath(l, from, to));
-      updateDocs((s) => renameDoc(s, from, to, (d) => (content === null || hash === null ? d : serverWrote(d, content, hash))));
+      updateDocs((s) => renameDoc(s, from, to));
     });
-    if (opened && (content === null || hash === null)) await load(to);
+    // 기다리지 않는다: 다시 읽는 중에 여기로 왔을 수 있다(noteRefresh.ts 의 moved)
+    if (content === null || hash === null || !noteSync.moved(to, content, hash)) void noteRefresh.current.refresh([to]);
   };
 
   afterMoveRef.current = afterMove;

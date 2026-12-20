@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Doc } from "./api";
 import { NoteRefresh, type RefreshDeps } from "./noteRefresh";
-import { isDirty, patchDoc, renameDoc, setConflict, syncDoc, unqueued, upsertDoc, type DocStore } from "./openDocs";
+import { isDirty, patchDoc, renameDoc, replaceDoc, setConflict, syncDoc, unqueued, upsertDoc, type DocStore } from "./openDocs";
 
 const h = (s: string) => `h:${s}`;
 
@@ -14,6 +14,7 @@ function world(files: Record<string, string>) {
     moves,
     docs: {} as DocStore,
     tabs: [] as string[],
+    replaced: new Set<string>(),
     busy: new Set<string>(),
     renaming: new Set<string>(),
     fate: "queued" as "queued" | "sent" | "gone",
@@ -46,7 +47,12 @@ function world(files: Record<string, string>) {
     states: async (paths) => {
       w.states(paths);
       if (w.fail-- > 0) throw new Error("연결 없음");
-      return paths.map((path) => ({ path, hash: server.has(path) ? h(server.get(path)!) : null, ...(moves.has(path) ? { movedTo: moves.get(path)! } : {}) }));
+      return paths.map((path) => ({
+        path,
+        hash: server.has(path) ? h(server.get(path)!) : null,
+        ...(moves.has(path) ? { movedTo: moves.get(path)! } : {}),
+        replaced: w.replaced.has(path),
+      }));
     },
     read: async (path): Promise<Doc> => {
       w.read(path);
@@ -57,7 +63,10 @@ function world(files: Record<string, string>) {
       w.during?.();
       return { path, content, hash: h(content) };
     },
-    apply: (path, d) => void (w.docs = syncDoc(w.docs, path, { saved: d.content, hash: d.hash })),
+    apply: (path, d, replaced) =>
+      void (w.docs = replaced
+        ? replaceDoc(w.docs, { path, saved: d.content, draft: d.content, hash: d.hash, generated: false })
+        : syncDoc(w.docs, path, { saved: d.content, hash: d.hash })),
     alive: (path) => void (w.docs = setConflict(w.docs, path, null)),
     gone: (path) => void (w.docs = setConflict(w.docs, path, { currentHash: null })),
     moved: async (from, to) => void (w.docs = renameDoc(setConflict(setConflict(w.docs, from, null), to, null), from, to)),
@@ -80,6 +89,16 @@ describe("열린 노트를 다른 곳의 변경에 맞추기", () => {
     await w.refresh.refresh(["a.md", "안 연 노트.md"]);
     expect(w.docs["a.md"].doc).toMatchObject({ draft: "새글", saved: "새글", hash: h("새글"), seq: 1 });
     expect(w.states).toHaveBeenCalledExactlyOnceWith(["a.md"]);
+  });
+
+  it("그 자리에 다른 노트가 왔으면 에디터를 이어 쓰지 않는다", async () => {
+    const w = world({ "a.md": "옛글" });
+    const { id } = w.docs["a.md"].doc;
+    w.server.set("a.md", "다른 노트");
+    w.replaced.add("a.md");
+    await w.refresh.refresh(["a.md"]);
+    expect(w.draft("a.md")).toBe("다른 노트");
+    expect(w.docs["a.md"].doc.id).not.toBe(id);
   });
 
   it("해시가 같으면 본문을 읽지 않는다", async () => {
