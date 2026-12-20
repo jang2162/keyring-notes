@@ -2,7 +2,7 @@ import { parse as parseYaml } from "yaml";
 import { PathError } from "./errors.js";
 import { dailyLinkDate, dailyNotesOn, type DailyLookup } from "./daily.js";
 import { widgetFileRefs } from "./keyringWidget.js";
-import { isolateLinks } from "./bidi.js";
+import { hasRtl, linkParts } from "./bidi.js";
 import { wikilinkLabels, wikilinkMatches } from "./linkScan.js";
 
 export interface Heading {
@@ -587,8 +587,10 @@ export interface Analysis {
   /** 프런트매터 sources의 링크 대상 */
   sources: string[];
   title: string;
-  /** 한 줄 요약: 프런트매터 summary/description, 없으면 본문 첫 문단. 화면에 보일 글이라 링크였던 자리에 방향 격리 문자가 있을 수 있다 */
+  /** 한 줄 요약: 프런트매터 summary/description, 없으면 본문 첫 문단. */
   summary: string;
+  /** summary 에서 위키링크였던 자리 [처음, 다음](summaryOf). 화면이 방향을 격리해 그린다 */
+  summaryLinks?: [number, number][];
   frontmatter: Record<string, unknown> | null;
   tags: string[];
   links: string[];
@@ -615,6 +617,31 @@ function collectTags(fm: Record<string, unknown> | null, bodyLines: string[], fe
   });
   out.delete("");
   return [...out].sort();
+}
+
+/** 요약: 링크는 글만, 강조 기호는 빼고, 120자까지. summaryLinks 는 오른쪽에서 왼쪽으로 쓰는 글자가 든 요약에만 있다(linkParts 와 같은 까닭) */
+function summaryOf(raw: string): Pick<Analysis, "summary" | "summaryLinks"> {
+  let summary = "";
+  const links: [number, number][] = [];
+  const add = (part: string, link: boolean) => {
+    const from = summary.length;
+    summary += part.replace(/[*_`]/g, "");
+    if (link && summary.length > from) links.push([from, summary.length]);
+  };
+  const rtl = hasRtl(raw);
+  // 글로 풀리지 않고 남는 링크(`[[그림[1].png]]`)도 링크로 센다
+  for (const p of wikilinkLabels(raw))
+    if (p.link || !rtl) add(p.text, p.link);
+    else for (const q of linkParts(p.text)) add(q.text, !!q.link);
+  const chars = [...summary];
+  let end = summary.length;
+  if (chars.length > 120) {
+    const cut = chars.slice(0, 119).join("");
+    end = cut.length;
+    summary = cut + "…";
+  }
+  const kept = links.filter(([from]) => from < end).map(([from, to]): [number, number] => [from, Math.min(to, end)]);
+  return { summary, ...(rtl && kept.length ? { summaryLinks: kept } : {}) };
 }
 
 /** 인덱스에 넣을 문서 정보를 한 번에 뽑는다. */
@@ -657,11 +684,9 @@ export function analyze(relPath: string, content: string): Analysis {
       break;
     }
   }
-  summary = wikilinkLabels(isolateLinks(summary)).replace(/[*_`]/g, "");
-  if ([...summary].length > 120) summary = [...summary].slice(0, 119).join("") + "…";
   return {
     title: fmTitle || h1 || fileName,
-    summary,
+    ...summaryOf(summary),
     sources: sourceTargets(fm.data),
     frontmatter: fm.data,
     tags: collectTags(fm.data, bodyLines, fenced),

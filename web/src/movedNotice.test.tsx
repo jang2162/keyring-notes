@@ -32,6 +32,13 @@ describe("이동을 마친 알림", () => {
     expect(shown()).toEqual([]);
   });
 
+  it("이름마다 글의 방향을 격리하고, 글자는 더하지 않는다", () => {
+    act(() => toastMoved(["שלום, 나 을(를) 옮겼습니다."], ["W/שלום.md", "W/나.md"]));
+    expect(shown()).toEqual(["שלום, 나 을(를) 옮겼습니다. 노트 2개에는 옛 이름의 링크가 남았습니다(שלום, 나)."]);
+    expect([...box.querySelectorAll(".toast-msg bdi")].map((e) => e.textContent)).toEqual(["שלום", "나"]);
+    act(() => box.querySelector<HTMLElement>(".toast-close")!.click());
+  });
+
   it("옛 이름의 링크가 남은 노트가 있으면 이름을 알리고 닫을 때까지 둔다", () => {
     act(() => toastMoved(["옮겼습니다."], ["W/가.md", "W/나.md", "W/다.md", "W/라.md"]));
     act(() => vi.advanceTimersByTime(3_600_000));

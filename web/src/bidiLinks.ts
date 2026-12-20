@@ -32,7 +32,7 @@ export const numberIsolates = (text: string, isolated: readonly (readonly [numbe
   numbersAfter(text, isolated).map(([a, b]) => number.range(line + a, line + b));
 
 /**
- * 편집기의 원문에서 위키링크마다 글의 방향을 격리한다(미리보기의 .wikilink, 원문 조각의 isolateLinks 와 같은 규칙). 원문 모드와
+ * 편집기의 원문에서 위키링크마다 글의 방향을 격리한다(미리보기의 .wikilink, 원문 조각의 LinkText.tsx 와 같은 규칙). 원문 모드와
  * Live Preview 의 커서가 있는 줄에는 링크가 글자 그대로 보인다. 오른쪽에서 왼쪽으로 쓰는 글자가 있는 줄만 본다
  */
 function build(view: EditorView): { links: DecorationSet; isolates: DecorationSet } {

@@ -32,7 +32,13 @@ function differences(s: string): string[] {
     wiki.map((m) => [m.start, m.end]),
     ranges(s, MASKED_WIKILINK_RE),
   );
-  same("wikilinkLabels", wikilinkLabels(s), s.replace(LABEL_RE, "$2"));
+  same(
+    "wikilinkLabels",
+    wikilinkLabels(s)
+      .map((p) => p.text)
+      .join(""),
+    s.replace(LABEL_RE, "$2"),
+  );
   same(
     "mdlinkMatches",
     mdlinkMatches(s),

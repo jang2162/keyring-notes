@@ -3,7 +3,7 @@ import MarkdownIt from "markdown-it";
 import type { StateBlock, StateCore, StateInline, Token } from "markdown-it";
 import footnote from "markdown-it-footnote";
 import mark from "markdown-it-mark";
-import { frontmatterBlock, isolateLinks, LinkIndex, stripComments, type DailyLookup } from "@keyring-notes/core";
+import { frontmatterBlock, LinkIndex, linkParts, stripComments, type DailyLookup } from "@keyring-notes/core";
 import { api, type TreeNode } from "./api";
 import { t } from "./i18n";
 import { decodedPaths, safeDecode } from "./safeDecode";
@@ -587,6 +587,12 @@ export interface RenderOptions extends RenderContext {
   tocSource?: string;
 }
 
+/** 원문을 글자 그대로 보일 HTML. 위키링크마다 방향을 격리한다(LinkText.tsx 와 같다) */
+const linkTextHtml = (s: string) =>
+  linkParts(s)
+    .map((p) => (p.link ? `<bdi dir="ltr">${escapeHtml(p.text)}</bdi>` : escapeHtml(p.text)))
+    .join("");
+
 export function renderMarkdown(content: string, ctx: RenderOptions): Rendered {
   const split = bodyOf(content);
   const frontmatter = ctx.hideFrontmatter ? null : split.frontmatter;
@@ -594,7 +600,7 @@ export function renderMarkdown(content: string, ctx: RenderOptions): Rendered {
   const body = stripComments(split.body);
   let html = "";
   if (frontmatter !== null) {
-    html += `<pre class="frontmatter">${escapeHtml(isolateLinks(frontmatter))}</pre>`;
+    html += `<pre class="frontmatter">${linkTextHtml(frontmatter)}</pre>`;
   }
   const lineOffset = (ctx.lineBase ?? 0) + split.lineOffset;
   const env: RenderEnv = { ...ctx, widgets: [], keyringWidgets: [], lineOffset, docId: ctx.docId ?? "d" };

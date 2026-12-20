@@ -1,7 +1,7 @@
-import { isolateLinks } from "@keyring-notes/core";
 import { diffLines } from "diff";
 import { useMemo } from "react";
 import { t } from "./i18n";
+import { LinkText } from "./LinkText";
 
 export interface DiffRow {
   kind: "add" | "del" | "ctx" | "fold";
@@ -53,7 +53,7 @@ export function DiffView({ before, after }: { before: string | null; after: stri
         {rows.map((r, i) => (
           <div key={i} className={`diff-${r.kind}`}>
             <span className="diff-sign">{SIGN[r.kind]}</span>
-            {isolateLinks(r.text) || " "}
+            {r.text ? <LinkText text={r.text} /> : " "}
           </div>
         ))}
       </pre>

@@ -1,8 +1,9 @@
-import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactElement } from "react";
+import { Fragment, useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactElement, type ReactNode } from "react";
 import { DocIcon, IconLookup } from "./IconPicker";
-import { BUILTIN_FIELDS, isolate, isolateLinks, parseFieldInput, setFrontmatterField } from "@keyring-notes/core";
+import { BUILTIN_FIELDS, parseFieldInput, partsAt, setFrontmatterField } from "@keyring-notes/core";
 import { api, ApiError, appMode, type ListWidgetResult, type WidgetResult, type WidgetRow } from "./api";
 import { fmtNumber, t } from "./i18n";
+import { Isolated, LinkText } from "./LinkText";
 import { errorText } from "./toast";
 
 // 미리보기는 타이핑할 때마다 다시 그려지므로, 같은 위젯 원문의 결과를 저장 전까지 재사용한다.
@@ -49,7 +50,15 @@ async function setField(row: WidgetRow, field: string, value: unknown): Promise<
 const editable = (field: string) => !BUILTIN_FIELDS.has(field);
 
 /** 화면에 보일 값: 목록의 값마다, 글 안의 링크마다 방향을 격리한다(묶고 견주는 데는 formatValue) */
-const shownValue = (v: unknown): string => (Array.isArray(v) ? v.map((x) => isolate(shownValue(x))).join(", ") : isolateLinks(formatValue(v)));
+const shownValue = (v: unknown): ReactNode =>
+  Array.isArray(v)
+    ? v.map((x, i) => (
+        <Fragment key={i}>
+          {i > 0 && ", "}
+          <Isolated>{shownValue(x)}</Isolated>
+        </Fragment>
+      ))
+    : formatValue(v) && <LinkText text={formatValue(v)} />;
 
 const groupKey = (v: unknown) => formatValue(v) || t("widget.noValue");
 
@@ -93,7 +102,7 @@ export function Widget({ source, onOpen, onChanged }: Props) {
       }}
     >
       <DocIcon icon={iconOf(path)} />
-      {isolateLinks(label)}
+      <LinkText text={label} />
     </a>
   );
 
@@ -265,7 +274,7 @@ function FieldCell({ value, label, onSave }: { value: unknown; label: string; on
   }
   return (
     <button className={`field-cell${busy ? " busy" : ""}`} title={t("widget.clickToEdit", { label })} onClick={start} disabled={busy}>
-      {shownValue(value) || <span className="field-empty">—</span>}
+      {formatValue(value) ? shownValue(value) : <span className="field-empty">—</span>}
     </button>
   );
 }
@@ -288,7 +297,11 @@ function Card({
   return (
     <div className="widget-card" draggable={draggable} onDragStart={draggable ? (e) => e.dataTransfer.setData("text/x-keyring-path", row.path) : undefined}>
       <div className="widget-card-title">{link(row.path, row.title)}</div>
-      {row.summary && <div className="widget-card-summary">{row.summary}</div>}
+      {row.summary && (
+        <div className="widget-card-summary">
+          <LinkText text={row.summary} parts={partsAt(row.summary, row.summaryLinks)} />
+        </div>
+      )}
       {columns
         .filter((c) => c !== "title")
         .map((c) => (
@@ -414,7 +427,7 @@ function TaskList({
               <li key={task.line} className={task.done ? "done" : undefined}>
                 <label>
                   <input type="checkbox" checked={task.done} disabled={busy !== null} onChange={(e) => toggle(g.path, g.hash, task.line, e.target.checked)} />{" "}
-                  {isolateLinks(task.text)}
+                  <LinkText text={task.text} />
                 </label>
               </li>
             ))}

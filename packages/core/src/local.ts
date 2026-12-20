@@ -256,6 +256,7 @@ export class LocalVault {
       path: entry.path,
       title: a.title,
       summary: a.summary,
+      ...(a.summaryLinks ? { summaryLinks: a.summaryLinks } : {}),
       hash: entry.hash!,
       mtime: entry.mtime,
       size: entry.size,

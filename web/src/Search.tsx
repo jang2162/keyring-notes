@@ -1,9 +1,9 @@
 import { Folder, X } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { isolateLinks } from "@keyring-notes/core";
 import type { SearchHit } from "./api";
 import { fmtNumber, t } from "./i18n";
 import { DocIcon } from "./IconPicker";
+import { LinkText } from "./LinkText";
 import {
   chipAfterRemove,
   filterActive,
@@ -161,13 +161,20 @@ export function SearchResults({
             <a href={href(h.path)} className={h.path === current ? "active" : ""} onClick={go(h.path, h.line, h.snippet)}>
               <span className="hit-title">
                 <DocIcon icon={iconOf(h.path)} />
-                <span className="hit-name">{isolateLinks(h.title)}</span> {h.score !== undefined && <span className="hit-score">{h.score.toFixed(2)}</span>}
+                <span className="hit-name">
+                  <LinkText text={h.title} />
+                </span>{" "}
+                {h.score !== undefined && <span className="hit-score">{h.score.toFixed(2)}</span>}
               </span>
               <span className="hit-path">
                 {h.path}
                 {!h.matches && h.line > 1 ? ` · ${t("search.line", { line: h.line })}` : ""}
               </span>
-              {!h.matches && h.snippet && <span className="hit-snippet">{isolateLinks(h.snippet)}</span>}
+              {!h.matches && h.snippet && (
+                <span className="hit-snippet">
+                  <LinkText text={h.snippet} />
+                </span>
+              )}
             </a>
             {lines.length > 0 && (
               <ul className="hit-lines">
@@ -178,7 +185,7 @@ export function SearchResults({
                         {m.line}
                       </span>
                       <span className="hit-line-text" aria-hidden>
-                        {isolateLinks(m.snippet)}
+                        <LinkText text={m.snippet} />
                       </span>
                     </a>
                   </li>

@@ -58,6 +58,8 @@ export interface QueryRow {
   hash: string;
   /** 한 줄 요약(cards) */
   summary?: string;
+  /** summary 에서 노트 이름이 든 자리 [처음, 다음]. 오른쪽에서 왼쪽으로 쓰는 글자가 있을 때만 */
+  summaryLinks?: [number, number][];
 }
 
 export type WidgetResult =
@@ -325,7 +327,7 @@ export function runWidget(spec: WidgetSpec, docs: DocMeta[], tasks: TaskRow[]): 
     path: d.path,
     title: d.title,
     hash: d.hash,
-    ...(spec.type === "cards" || spec.type === "kanban" ? { summary: d.summary } : {}),
+    ...(spec.type === "cards" || spec.type === "kanban" ? { summary: d.summary, ...(d.summaryLinks ? { summaryLinks: d.summaryLinks } : {}) } : {}),
     values: Object.fromEntries(fields.map((c) => [c, fieldOf(d, c) ?? null])),
   }));
   if (spec.type === "plugin") {

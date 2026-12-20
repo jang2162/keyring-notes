@@ -89,7 +89,6 @@ import {
   flattenNodes,
   headings,
   inWorkspace,
-  isolateLinks,
   isVaultSettingsPath,
   moveNodePath,
   nodeFiles,
@@ -126,6 +125,7 @@ import { useSyncStatus } from "./Sync";
 import { attachmentDeleteText, extOf, sameKind } from "./attachmentManage";
 import { chooseDialog, confirmDialog, promptDialog } from "./dialog";
 import { mentionTarget, References, UnlinkedMentions } from "./Links";
+import { LinkText } from "./LinkText";
 import { LogoMark } from "./Logo";
 import { DEFAULT_PREFS, setPrefs, usePrefs, type Prefs } from "./prefs";
 import { toastMoved } from "./movedNotice";
@@ -3858,7 +3858,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
                     paneRefs.current.get(layout.focused)?.api.current?.scrollToAnchor({ heading: h.text.toLowerCase() });
                   }}
                 >
-                  {isolateLinks(h.text)}
+                  <span>
+                    <LinkText text={h.text} />
+                  </span>
                 </button>
               </li>
             ))}

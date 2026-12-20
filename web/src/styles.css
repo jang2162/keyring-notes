@@ -189,7 +189,7 @@ button.on:not(.switch):disabled { background: var(--bg-soft); color: var(--muted
 .markdown-body blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--border); color: var(--muted); }
 .markdown-body a { color: var(--accent); }
 .markdown-body .wikilink { text-decoration: none; border-bottom: 1px dashed currentColor; }
-/* 노트 이름이 히브리어·아랍어여도 옆의 숫자 순서가 바뀌지 않게(docs/guides/ui.md 「잠긴 노트」). 한 덩어리 글은 core 의 isolateLinks */
+/* 노트 이름이 히브리어·아랍어여도 옆의 숫자 순서가 바뀌지 않게(docs/guides/ui.md 「잠긴 노트」). 한 덩어리 글은 LinkText.tsx */
 .markdown-body .wikilink, .link-name, :is(.backlinks, .widget) :is(a, .meta, .broken, .count, .widget-field), .hit-name, .hit-score { unicode-bidi: isolate; }
 .markdown-body .wikilink.unresolved { color: var(--muted); }
 .markdown-body pre.frontmatter { font-size: var(--fs-sm); color: var(--muted); border-left: 3px solid var(--accent); }

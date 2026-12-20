@@ -5,6 +5,8 @@ export interface DocMeta {
   path: string;
   title: string;
   summary: string;
+  /** summary 에서 위키링크였던 자리(analyze) */
+  summaryLinks?: [number, number][];
   hash: string;
   mtime: number;
   size: number;

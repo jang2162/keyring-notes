@@ -1,5 +1,5 @@
 export * from "./analysis.js";
-export { hasRtl, isolate, isolateLinks } from "./bidi.js";
+export { hasRtl, linkParts, partsAt, type LinkPart } from "./bidi.js";
 export * from "./childSort.js";
 export * from "./choseong.js";
 export * from "./color.js";

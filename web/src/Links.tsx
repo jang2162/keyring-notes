@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { api, type MentionsInfo, type SourcesInfo } from "./api";
 import { LinkResolver } from "./markdown";
-import { blockText, isolateLinks, linkMentions, pdfAnnotations, section, type Mention } from "@keyring-notes/core";
+import { blockText, linkMentions, pdfAnnotations, section, type Mention } from "@keyring-notes/core";
 import { t } from "./i18n";
+import { LinkText } from "./LinkText";
 import { errorText } from "./toast";
 
 /** [[ ]] 안에 쓸 이름: 파일 이름만으로 이 문서를 가리키면 파일 이름, 아니면 확장자 뺀 경로 */
@@ -41,7 +42,11 @@ function SourceQuote({ path, anchor }: { path: string; anchor: string }) {
   if (text === undefined) return null;
   if (text === null) return <div className="source-quote broken">{anchor.startsWith("^") ? t("links.noBlock") : t("links.noHeading")}</div>;
   const short = text.length > 280 ? `${text.slice(0, 280)}…` : text;
-  return <blockquote className="source-quote">{isolateLinks(short)}</blockquote>;
+  return (
+    <blockquote className="source-quote">
+      <LinkText text={short} />
+    </blockquote>
+  );
 }
 
 /**
@@ -120,7 +125,7 @@ export function UnlinkedMentions({
                   onOpen(d.path);
                 }}
               >
-                {isolateLinks(d.title)}
+                <LinkText text={d.title} />
               </a>{" "}
               <span className="meta">{d.path}</span>{" "}
               {d.mentions.length > 1 && (
@@ -132,9 +137,9 @@ export function UnlinkedMentions({
                 {d.mentions.map((m) => (
                   <li key={`${m.line}:${m.start}`}>
                     <span className="mention-context">
-                      {isolateLinks(m.context.slice(0, m.contextAt))}
+                      <LinkText text={m.context.slice(0, m.contextAt)} />
                       <mark>{m.context.slice(m.contextAt, m.contextAt + m.text.length)}</mark>
-                      {isolateLinks(m.context.slice(m.contextAt + m.text.length))}
+                      <LinkText text={m.context.slice(m.contextAt + m.text.length)} />
                     </span>{" "}
                     <button
                       className="link-btn"
@@ -166,7 +171,7 @@ export function References({ refs, onOpen }: { refs: SourcesInfo; onOpen: (p: st
         else window.open(api.rawUrl(p), "_blank", "noreferrer");
       }}
     >
-      {label}
+      <LinkText text={label} />
     </a>
   );
   return (
@@ -195,7 +200,7 @@ export function References({ refs, onOpen }: { refs: SourcesInfo; onOpen: (p: st
           <ul>
             {refs.citedBy.map((b) => (
               <li key={b.path}>
-                {link(b.path, isolateLinks(b.title))} <span className="meta">{b.path}</span>
+                {link(b.path, b.title)} <span className="meta">{b.path}</span>
               </li>
             ))}
           </ul>
@@ -206,7 +211,7 @@ export function References({ refs, onOpen }: { refs: SourcesInfo; onOpen: (p: st
         <ul>
           {refs.linkedBy.map((b) => (
             <li key={b.path}>
-              {link(b.path, isolateLinks(b.title))} <span className="meta">{b.path}</span>
+              {link(b.path, b.title)} <span className="meta">{b.path}</span>
             </li>
           ))}
         </ul>

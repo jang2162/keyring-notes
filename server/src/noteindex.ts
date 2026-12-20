@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { analyze, dailyOfPath, noteLocked, resolveLink, type DailyLookup, type DocMeta, type TaskRow } from "@keyring-notes/core";
 import { hashContent } from "./vault.js";
 
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 export type { DocMeta, TaskRow } from "@keyring-notes/core";
 
@@ -49,7 +49,7 @@ export class NoteIndex {
     this.db.exec(`
       DROP TABLE IF EXISTS docs; DROP TABLE IF EXISTS tags; DROP TABLE IF EXISTS links;
       DROP TABLE IF EXISTS tasks; DROP TABLE IF EXISTS fts;
-      CREATE TABLE docs (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, title TEXT NOT NULL, summary TEXT NOT NULL,
+      CREATE TABLE docs (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, title TEXT NOT NULL, summary TEXT NOT NULL, summary_links TEXT,
         hash TEXT NOT NULL, mtime REAL NOT NULL, size INTEGER NOT NULL, fm TEXT, locked INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE tags (path TEXT NOT NULL, tag TEXT NOT NULL);
       CREATE INDEX tags_tag ON tags(tag); CREATE INDEX tags_path ON tags(path);
@@ -91,8 +91,18 @@ export class NoteIndex {
     const a = analyze(rel, content);
     this.removeRow(rel);
     const res = this.db
-      .prepare("INSERT INTO docs (path, title, summary, hash, mtime, size, fm, locked) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(rel, a.title, a.summary, hashContent(content), mtime, size, a.frontmatter ? JSON.stringify(a.frontmatter) : null, noteLocked(rel, content) ? 1 : 0);
+      .prepare("INSERT INTO docs (path, title, summary, summary_links, hash, mtime, size, fm, locked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(
+        rel,
+        a.title,
+        a.summary,
+        a.summaryLinks ? JSON.stringify(a.summaryLinks) : null,
+        hashContent(content),
+        mtime,
+        size,
+        a.frontmatter ? JSON.stringify(a.frontmatter) : null,
+        noteLocked(rel, content) ? 1 : 0,
+      );
     this.db.prepare("INSERT INTO fts (rowid, path, title, body) VALUES (?, ?, ?, ?)").run(res.lastInsertRowid, rel, a.title, content);
     const tag = this.db.prepare("INSERT INTO tags (path, tag) VALUES (?, ?)");
     for (const t of a.tags) tag.run(rel, t);
@@ -219,10 +229,11 @@ export class NoteIndex {
     const tagMap = new Map<string, string[]>();
     for (const r of this.tagRows()) tagMap.set(r.path, [...(tagMap.get(r.path) ?? []), r.tag]);
     return (
-      this.db.prepare("SELECT path, title, summary, hash, mtime, size, fm, locked FROM docs ORDER BY path").all() as {
+      this.db.prepare("SELECT path, title, summary, summary_links, hash, mtime, size, fm, locked FROM docs ORDER BY path").all() as {
         path: string;
         title: string;
         summary: string;
+        summary_links: string | null;
         hash: string;
         mtime: number;
         size: number;
@@ -233,6 +244,7 @@ export class NoteIndex {
       path: r.path,
       title: r.title,
       summary: r.summary,
+      ...(r.summary_links ? { summaryLinks: JSON.parse(r.summary_links) } : {}),
       hash: r.hash,
       mtime: r.mtime,
       size: r.size,

@@ -100,12 +100,12 @@ export function wikilinkMatches(s: string): WikilinkMatch[] {
 }
 
 /**
- * `s.replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2")` — 위키링크를 보이는 글로 바꾼다(`[[대상|별칭]]` → 별칭, `[[대상]]` → 대상).
- * 줄바꿈에서 멈추지 않는 것이 wikilinkMatches 와 다르다(요약은 한 덩어리 글이다).
+ * 위키링크를 보이는 글로 바꾼 조각들(`[[대상|별칭]]` → 별칭, `[[대상]]` → 대상). 이으면
+ * `s.replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2")` 과 같다. 줄바꿈에서 멈추지 않는 것이 wikilinkMatches 와 다르다(요약은 한 덩어리 글이다).
  */
-export function wikilinkLabels(s: string): string {
+export function wikilinkLabels(s: string): { text: string; link: boolean }[] {
   const close = stopFinder(s, (c) => c === RBRACKET);
-  let out = "";
+  const out: { text: string; link: boolean }[] = [];
   let last = 0;
   let from = 0;
   for (let p = s.indexOf("[[", from); p >= 0; p = s.indexOf("[[", from)) {
@@ -116,10 +116,11 @@ export function wikilinkLabels(s: string): string {
     }
     let bar = p + 2;
     while (bar < q && s[bar] !== "|") bar++;
-    out += s.slice(last, p) + s.slice(bar < q ? bar + 1 : p + 2, q);
+    out.push({ text: s.slice(last, p), link: false }, { text: s.slice(bar < q ? bar + 1 : p + 2, q), link: true });
     last = from = q + 2;
   }
-  return last === 0 ? s : out + s.slice(last);
+  out.push({ text: s.slice(last), link: false });
+  return out;
 }
 
 export interface MdlinkMatch {
