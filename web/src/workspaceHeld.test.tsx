@@ -728,6 +728,24 @@ describe("아이콘과 폴더로 쓰기(Workspace.tsx)", () => {
     expect(told()).toEqual([]);
   });
 
+  it.each(BOTH)("답을 기다리는 사이 화면이 그 자리에 온 노트로 바뀌었으면, 거기에 글을 쳤어도 %s 를 적지 않고 알린다", async (_, pick) => {
+    noAutosave();
+    await start();
+    await openNote();
+    // 묻기는 늦고 읽기는 된다. 화면은 온 노트로 바뀌는데 고른 일은 제한(ASK_MS)까지 기다린다
+    await pick("a", () => {
+      server.before = (_, path) => (path === "/api/file/state" ? new Promise((r) => setTimeout(r, 2000)) : undefined);
+      return elsewhere(NOTE, "전혀 다른 노트\n");
+    });
+    await pass(1800);
+    expect(draft()).toBe("전혀 다른 노트\n");
+    await type("여기 친 글");
+    await pass(1500);
+    expect(draft()).toBe("전혀 다른 노트\n여기 친 글");
+    expect(server.notes.get(NOTE)).toBe("전혀 다른 노트\n");
+    expect(told()).toEqual(["The note changed in the meantime. Try again."]);
+  });
+
   it.each(BOTH)("고르는 사이 남의 변경과 합쳐졌어도, 저장 안 한 글이 있으면 %s 를 초안에 적는다", async (_, pick, field) => {
     const text = (third: string, end = "") =>
       ["산에 오르며 본 나무", "장부에 적은 지출", third, "강가에서 주운 돌", "부엌에서 끓인 국물", "창가에 둔 화분"].join("\n\n") + end;

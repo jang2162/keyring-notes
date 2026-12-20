@@ -111,9 +111,9 @@ export interface HoldFilesEnv extends Pick<HoldEnv, "trail" | "docs" | "states">
   within(path: string): boolean;
 }
 
-/** 메뉴를 연 노드. 노드 노트의 파일도 함께 쥔다(잠그기·풀기) */
+/** 메뉴를 연 노드. 노드 노트의 파일도 함께 쥔다(잠그기·풀기). key: 그때 열려 있던 편집기의 판(docKeyOf) */
 export interface MenuHeld extends Held {
-  note: { path: string; file: HeldFiles };
+  note: { path: string; file: HeldFiles; key: string | null };
 }
 
 /**

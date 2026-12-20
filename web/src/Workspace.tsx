@@ -1015,7 +1015,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     // 앱 밖에서 만든 노트는 확장자가 대문자일 수 있다(`글.MD`)
     const path = findNode(nodeTree, node)?.note ?? `${node}.md`;
     const file = (menuFile.current = holdPaths([path], () => false));
-    return { ...hold(node), note: { path, file } };
+    const open = docsRef.current[path]?.doc;
+    return { ...hold(node), note: { path, file, key: open ? docKeyOf(open) : null } };
   };
   /** 쥐고 있던 노드의 지금 자리. 없어졌거나 다른 노트가 됐거나 그사이 잠겼으면 알리고 null. locked: 잠긴 노드에도 하는 일 */
   const still = async (held: Held, o: { locked?: boolean } = {}): Promise<string | null> => stillHere(held, await held.now(), o);
@@ -2968,7 +2969,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
    * 초안에 적었으면 true. 그 밖의 노트는 서버에 쓴다
    */
   const setField = async (held: MenuHeld, change: (text: string) => string): Promise<boolean> => {
-    const { path, file } = held.note;
+    const { path, file, key } = held.note;
     /** 편집기에 떠 있는 이 노트. 과거 버전을 보는 중이면 편집기가 가려져 있다 */
     const onScreen = () => {
       const cur = docRef.current;
@@ -2988,8 +2989,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         if (node !== undefined && stillHere(held, node) === null) return false;
         if (conflicted(path)) return false;
         if (lockOfRef.current(path) !== null) return refuse(t("error.locked", { path }));
-        // 저장 안 한 글이 있으면 화면의 것이 사람이 본 노트다
-        if (!isUnsaved(docsRef.current[path]) && !file.shown(path)) return refuse(t("doc.changedRetry"));
+        // 저장 안 한 글이 있으면 화면의 것이 사람이 본 노트다. 기다리는 사이 화면이 온 노트로 바뀐 뒤에 친 글이면 아니다
+        const seen = isUnsaved(docsRef.current[path]) && docKeyOf(cur) === key;
+        if (!seen && !file.shown(path)) return refuse(t("doc.changedRetry"));
         try {
           editorHandle.current!.setContent(change(cur.draft));
           return true;
