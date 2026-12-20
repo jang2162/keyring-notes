@@ -15,6 +15,8 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 - Structure check can now find attachments that nothing uses. Preview them, choose which to delete, and on a server restore them from the trash. Files added or changed in the last 24 hours and wiki sources under `raw/` are left out, and files that can't be restored are marked and not selected.
 - **Print / Save as PDF** in the note menu and the command palette prints the preview in light colors with folded content open, after images, formulas, diagrams and widgets have loaded.
 - **Export as ZIP** in the tree menu, the note menu and the command palette downloads a note, its child notes and the attachments they use, at their vault paths. It waits for unsaved changes first, and says so instead of exporting old content when something can't be saved or sent. The REST API has it as `GET /api/node/zip?path=`, limited to what the caller can read.
+- Notes now open where you last read them, in editing, Live Preview and preview, and after a restart. Switching between editing and preview keeps the same line at the top. The position is kept on this device.
+- The History tab can show what changed in a past version, or compare that version with the note as it is now. The REST API has the version before a given one as `GET /api/revision/previous`, or 404 `rev_missing` for a revision that is not in the note's history.
 
 ### Changed
 
@@ -27,6 +29,9 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 - Links to a heading or block no longer stop at an earlier link to the same heading or block in the preview.
 - Deleting a note right after typing in it no longer fails with a message to save first. The app now waits for the save to finish.
+- Opening another note in the same tab no longer starts at the previous note's scroll position.
+- Change review no longer marks the last line as changed when only the line break at the end of the file differs.
+- Change review no longer freezes on very different long notes. It shows the whole old text as removed and the whole new text as added, and says so.
 - Desktop app: a failed update now says why and what to do, for example to move the app to the Applications folder, instead of showing the raw error.
 - The server no longer fails to start when it cannot create or read the marketplace package folder (`KEYRING_PACKAGES_DIR`). Notes work as usual, only marketplace packages are unavailable, and the log says why.
 - Agents that are given only the server address now find the usage guide: the root page points to `/llms.txt`, and requests that prefer Markdown or plain text over HTML get the guide directly.

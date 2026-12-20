@@ -79,6 +79,44 @@ describe("다시 연 노트의 커서", () => {
     expect(line()).toBeLessThan(830);
   });
 
+  describe("실제 선택", () => {
+    /** Chromium 처럼: 빈 줄의 DOM 을 커서 줄로 다시 쓰는 사이 실제 선택이 글 맨 앞으로 밀린다. jsdom 에서는 저절로 나지 않는다 */
+    const losing = (view: EditorView) => {
+      const dispatch = view.dispatch.bind(view) as (...specs: unknown[]) => void;
+      view.dispatch = (...specs: unknown[]) => {
+        dispatch(...specs);
+        document.getSelection()!.collapse(view.contentDOM, 0);
+      };
+    };
+    const changed = () => document.dispatchEvent(new Event("selectionchange"));
+
+    it("커서를 두는 사이 밀려도 커서 줄에 다시 놓는다(안 놓으면 문서 맨 앞으로 돌아간다)", () => {
+      const { view, handle, line, top } = open();
+      view.focus();
+      changed();
+      losing(view);
+      handle.restCursor(box, top);
+      changed();
+      expect(line()).toBeGreaterThanOrEqual(1500);
+      expect(line()).toBeLessThan(1530);
+      const { focusNode, focusOffset } = document.getSelection()!;
+      expect(view.posAtDOM(focusNode!, focusOffset)).toBe(view.state.selection.main.head);
+    });
+
+    it("포커스가 다른 곳(다른 칸, 표 칸 편집기)에 있으면 그쪽의 선택을 건드리지 않는다", () => {
+      const { handle, line, top } = open();
+      const other = document.body.appendChild(document.createElement("div"));
+      other.tabIndex = 0;
+      other.textContent = "다른 칸의 글";
+      other.focus();
+      document.getSelection()!.collapse(other.firstChild, 2);
+      handle.restCursor(box, top);
+      expect(line()).toBeGreaterThanOrEqual(1500);
+      expect(document.getSelection()!.focusNode).toBe(other.firstChild);
+      expect(document.getSelection()!.focusOffset).toBe(2);
+    });
+  });
+
   /** 막 연 편집기는 앞 3천 자쯤만 파싱한다. 가운데가 그보다 뒤에 온다 */
   const around = (middle: string[]) => [...Array.from({ length: 300 }, (_, i) => `문단 ${i + 1} 은 조금 긴 글이다`), "", ...middle, "", "끝"].join("\n");
   const table = ["| 가 | 나 |", "| --- | --- |", ...Array.from({ length: 400 }, (_, i) => `| 칸 ${i} | 값 |`)];
