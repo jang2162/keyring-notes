@@ -12,6 +12,7 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 - A paragraph with only `[TOC]` now shows a table of contents of the note's headings, in the preview and Live Preview. Click a heading to go to it. Up to 10 are drawn per note.
 - Mermaid diagrams have an **Enlarge** button that opens them in a window where you can zoom and move them.
 - Agents can change part of a note without sending the whole note: the new MCP tool `edit_document` (REST `POST /api/edit`, and the `edit` operation in `batch_write` and `/api/batch`) replaces text that appears exactly once, or replaces, extends, inserts around or deletes a section. It returns the new hash and the changed line ranges.
+- Structure check can now find attachments that nothing uses. Preview them, choose which to delete, and on a server restore them from the trash. Files added or changed in the last 24 hours and wiki sources under `raw/` are left out, and files that can't be restored are marked and not selected.
 
 ### Changed
 

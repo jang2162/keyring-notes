@@ -15,7 +15,16 @@ export interface TreeNode {
   locked?: true;
 }
 
-import { sha256Hex, type ChildSort, type Mention, type PropertyStat, type TrashPage } from "@keyring-notes/core";
+import {
+  sha256Hex,
+  type ChildSort,
+  type Mention,
+  type PropertyStat,
+  type TrashPage,
+  type UnusedAttachment,
+  type UnusedDeleteResult,
+  type UnusedReport,
+} from "@keyring-notes/core";
 import { isNetworkError, offline } from "./offline";
 import { bumpRawVersion, versioned } from "./rawVersion";
 
@@ -576,6 +585,10 @@ const remoteApi = {
     return data as IngestResult;
   },
   lint: (folder?: string) => request<LintReport>("GET", `/api/lint${folder ? `?folder=${q(folder)}` : ""}`),
+  /** 어디에서도 쓰지 않는 첨부(folder: 워크스페이스·노드 안만) */
+  unusedAttachments: (folder?: string) => request<UnusedReport>("GET", `/api/unused-attachments${folder ? `?folder=${q(folder)}` : ""}`),
+  /** 고른 첨부를 다시 판정해 여전히 안 쓰는 것만 지운다. kept: 남긴 것 */
+  deleteUnusedAttachments: (files: UnusedAttachment[]) => request<UnusedDeleteResult>("POST", "/api/unused-attachments/delete", { files }),
   sources: (path: string) => request<SourcesInfo>("GET", `/api/sources?path=${q(path)}`),
   properties: () => request<{ properties: PropertyStat[] }>("GET", "/api/properties").then((r) => r.properties),
   mentions: (path: string) => request<MentionsInfo>("GET", `/api/mentions?path=${q(path)}`),

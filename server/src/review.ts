@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { editedStamp } from "@keyring-notes/core";
+import { editedStamp, isTextAttachment } from "@keyring-notes/core";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { atLeast, covers, foldPath } from "./access.js";
@@ -186,6 +186,39 @@ export class ReviewQueue {
       out.push(await this.summarize(p));
     }
     return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  /**
+   * 기다리는 제안이 담은 글(쓸 내용·경로·미리보기)과 글 첨부의 바이트가 든 파일. 승인되면 볼트에 들어가므로 안 쓰는 첨부의
+   * 판정이 함께 본다. 깨진 제안 파일은 원문 그대로 준다
+   */
+  async pendingContents(): Promise<{ texts: string[]; files: string[] }> {
+    const texts: string[] = [];
+    const files: string[] = [];
+    const gather = (v: unknown) => {
+      if (typeof v === "string") texts.push(v);
+      else if (v && typeof v === "object") Object.values(v).forEach(gather);
+    };
+    for (const id of await readdir(this.dir).catch(() => [] as string[])) {
+      if (!ID_RE.test(id)) continue;
+      const raw = await readFile(path.join(this.dir, id, "proposal.json"), "utf8").catch((e: NodeJS.ErrnoException) => {
+        if (e.code === "ENOENT") return null;
+        throw e;
+      });
+      if (raw === null) continue;
+      let p: Proposal;
+      try {
+        p = JSON.parse(raw) as Proposal;
+      } catch {
+        texts.push(raw);
+        continue;
+      }
+      if (p.status !== "pending") continue;
+      gather(p.ops);
+      gather(p.preview);
+      for (const op of p.ops) if (op.op === "put" && isTextAttachment(op.path)) files.push(path.join(this.dir, id, op.dataFile));
+    }
+    return { texts, files };
   }
 
   async pendingCount(): Promise<number> {

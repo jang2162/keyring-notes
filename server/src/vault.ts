@@ -193,6 +193,8 @@ export class Vault {
 
   /** S3에 둔 첨부를 내용 해시로 받는다(BlobStore.attach 가 건다). 휴지통이 S3 보관 첨부를 되살릴 때 쓴다 */
   blobSource: ((sha256: string) => Promise<Uint8Array | null>) | null = null;
+  /** 같은 것을 메모리에 올리지 않고 파일로 받는다. 저장소에 없으면 false, 받지 못하면 던진다 */
+  blobFile: ((sha256: string, file: string) => Promise<boolean>) | null = null;
 
   /** 서버가 만드는 파일(위키 index·log)처럼 API로 쓸 수 없는 경로인지. */
   readOnly: (rel: string) => boolean = () => false;
@@ -282,9 +284,30 @@ export class Vault {
     await this.exclusive(() => this.commitChanges(this.text().commit.outside, SYSTEM_AUTHOR));
   }
 
+  /**
+   * 바뀐 횟수와 최근에 바뀐 경로(null 은 볼트 전체일 수 있음). 잠금 밖에서 볼트를 읽고 판정한 쪽이 쓰기 직전에(guard 안에서)
+   * changeSeq 를 대 보고, 달라졌으면 changesSince 로 그사이 바뀐 것만 다시 본다
+   */
+  changeSeq = 0;
+  private recentChanges: (string[] | null)[] = [];
+
+  private noteChange(paths: string[] | null) {
+    this.changeSeq++;
+    this.recentChanges.push(paths);
+    if (this.recentChanges.length > 200) this.recentChanges.shift();
+  }
+
+  /** seq 뒤에 바뀐 경로. 기록이 모자라거나 전체가 바뀌었을 수 있으면 null */
+  changesSince(seq: number): string[] | null {
+    const n = this.changeSeq - seq;
+    if (n === 0) return [];
+    const recent = this.recentChanges.slice(-n);
+    return recent.length < n || recent.includes(null) ? null : (recent as string[][]).flat();
+  }
+
   /** 쓰기를 잠시 막고 fn을 실행한다(백업 복원처럼 볼트 전체를 바꾸는 작업). */
   maintenance<T>(fn: () => Promise<T>): Promise<T> {
-    return this.exclusive(fn);
+    return this.exclusive(() => fn().finally(() => this.noteChange(null)));
   }
 
   /** 서버 밖(다른 에디터 등)에서 생긴 변경을 커밋한다. 백업 직전에 부른다. */
@@ -292,6 +315,11 @@ export class Vault {
     // 백업 직전에도 부른다: 백업에 들어간 커밋은 이후 자동 저장이 고쳐 쓰지 않게 묶음을 끊는다
     this.amendable = null;
     return this.exclusive(() => this.commitChanges(this.text().commit.outside, SYSTEM_AUTHOR));
+  }
+
+  /** 그 경로들의 지금 디스크 내용만 커밋한다. 서버 밖에서 넣은 파일은 이력에 없어 그대로 지우면 되살릴 수 없고 커밋도 실패한다 */
+  recordOutside(paths: string[]): Promise<string | null> {
+    return this.exclusive(() => this.commitChanges(this.text().commit.outside, SYSTEM_AUTHOR, paths));
   }
 
   /** 변경이 커밋된 직후(다음 쓰기보다 먼저) 바뀐 경로 목록으로 호출된다. 인덱스 갱신용. */
@@ -815,6 +843,7 @@ export class Vault {
         // 끝 문단은 이동 트레일러(휴지통이 이동과 삭제를 가른다 — git.ts moveTrailer). 제목 줄이 아니라 이력 화면에는 안 보인다
         const body = [message, ...(lines.length > 0 ? [lines.join("\n")] : []), moveTrailer(moveList)].join("\n\n");
         const rev = await this.commitOrAmend(body, author, changed, verbs, opts.coalesce === true && !opts.message);
+        this.noteChange(changed.map(([rel]) => rel));
         if (changed.some(([rel]) => !rel.includes("/"))) this.refreshRoots();
         for (const fn of this.listeners) {
           try {
