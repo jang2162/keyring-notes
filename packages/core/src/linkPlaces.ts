@@ -29,6 +29,8 @@ interface Block {
   /** 이 덩어리를 연 줄의 인용 겹과, 목록 항목이면 그 글이 시작하는 칸 */
   quotes?: number;
   indent?: number;
+  /** 빈 줄을 건너는 HTML 블록의 끝 표시 */
+  until?: RegExp;
 }
 
 /**
@@ -57,9 +59,20 @@ const endOfSpaces = (s: string, i: number) => {
 /** 앞 문단을 끝내는 줄(인용 표시 뒤): 제목과 글머리 목록 */
 const BREAKS = / {0,3}(?:(#{1,6})(?:[ \t]|$)|[-*+][ \t]+\S)/y;
 const TABLE_RULE = /^[ \t>]*[|:\- \t]*-[|:\- \t]*$/;
-/** 빈 줄까지 HTML 로 읽는 블록의 첫 줄: CommonMark 의 블록 태그, 주석·선언, 태그 하나만 있는 줄 */
+/** 빈 줄을 건너 끝 표시가 있는 줄까지 HTML 로 읽는 블록 [첫 줄, 끝 표시] */
+const HTML_UNTIL: [RegExp, RegExp][] = [
+  [/^<(?:script|pre|style|textarea)(?:[\s>]|$)/i, /<\/(?:script|pre|style|textarea)>/i],
+  [/^<!--/, /-->/],
+  [/^<\?/, /\?>/],
+  [/^<![A-Za-z]/, />/],
+  [/^<!\[CDATA\[/, /\]\]>/],
+];
+/** 빈 줄까지 HTML 로 읽는 블록의 첫 줄: CommonMark 의 블록 태그 */
 const HTML_BLOCK =
-  /^<(?:[!?]|\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|pre|script|search|section|source|style|summary|table|tbody|td|textarea|tfoot|th|thead|title|tr|track|ul)(?:[\s/>]|$)|\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>\s*$)/i;
+  /^<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|pre|script|search|section|source|style|summary|table|tbody|td|textarea|tfoot|th|thead|title|tr|track|ul)(?:[\s/>]|$)/i;
+/** 태그 하나만 있는 줄도 빈 줄까지 HTML 이다. 문단 가운데서는 아니다 */
+const ONE_TAG = /^<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>\s*$/;
+const opensHtml = (rest: string) => HTML_BLOCK.test(rest) || HTML_UNTIL.some(([first]) => first.test(rest));
 
 /** 목록, 제목, 펜스를 여는 줄(인용 표시와 들여쓰기 뒤) */
 const OPENS = /[-*+][ \t]|\d+[.)][ \t]|#{1,6}(?:[ \t]|$)|`{3}|~{3}/y;
@@ -124,17 +137,22 @@ function blocks(text: string): Block[] {
     const rest = line.slice(skip(MARK, line, 0));
     const start = at;
     at = end + 1;
+    if (open?.until && quotesOf(line) >= open.quotes! && (!rest || indentOf(line) >= open.indent!)) {
+      open.end = end;
+      if (open.until.test(rest)) open = null;
+      continue;
+    }
     if (!rest.trim()) {
       open = null;
       table = -1;
       continue;
     }
-    if (open?.kind === "html") {
+    if (open?.kind === "html" && !open.until) {
       open.end = end;
       continue;
     }
     if (table >= 0) {
-      if (quotesOf(line) === table && !endsTable(line) && !HTML_BLOCK.test(rest)) {
+      if (quotesOf(line) === table && !endsTable(line) && !opensHtml(rest)) {
         for (const c of cells(line, start)) out.push(c);
         continue;
       }
@@ -162,13 +180,16 @@ function blocks(text: string): Block[] {
       table = quotesOf(line);
       continue;
     }
-    const html = HTML_BLOCK.test(rest);
+    const html: boolean = opensHtml(rest) || (!open && ONE_TAG.test(rest));
+    // 네 칸 넘게 들여쓴 줄은 코드거나 앞 문단이다
+    const until = /(?:\t| {4})$/.test(line.slice(0, line.length - rest.length)) ? undefined : HTML_UNTIL.find(([first]) => first.test(rest))?.[1];
     BREAKS.lastIndex = skip(SHALLOW_QUOTE, line, 0);
     const breaks = BREAKS.exec(line);
     const quote = open !== null && /^ {0,3}>/.test(line) && quotesOf(line) > open.quotes!;
-    if (!open || html || breaks || quote) out.push((open = { start, end, kind: html ? "html" : "text", quotes: quotesOf(line), indent: itemIndent(line) }));
+    if (!open || html || breaks || quote)
+      out.push((open = { start, end, kind: html ? "html" : "text", quotes: quotesOf(line), indent: itemIndent(line), until }));
     else open.end = end;
-    if (breaks?.[1]) open = null;
+    if (breaks?.[1] || until?.test(rest)) open = null;
   }
   return out;
 }
