@@ -232,7 +232,7 @@ The result has the new `hash` and `changed`, the line ranges that changed (`[{st
 - The new name can't be written there safely, for example a name with `|` or `%%`, or special characters in a locked note.
 - You can't write the note.
 
-Some links are not updated and not listed: `[[note\|alias]]` in a table, wikilinks to names with brackets such as `[[[Done] Plan]]`, reference definitions (`[ref]: note.md`), and Markdown links with a title in parentheses or with brackets in their text. The structure check (`/api/lint`) doesn't report these reliably either, so check them yourself after a move.
+Some links are not updated and not listed: `[[note\|alias]]` in a table, wikilinks to names with brackets such as `[[[Done] Plan]]`, reference definitions (`[ref]: note.md`), Markdown links with a title in parentheses or with brackets in their text, and wikilinks in properties other than `sources`. The structure check (`/api/lint`) doesn't report these reliably either, so check them yourself after a move.
 
 ### Errors
 
