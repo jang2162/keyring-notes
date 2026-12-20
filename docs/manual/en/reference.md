@@ -319,6 +319,7 @@ Press `Ctrl/Cmd+/` to see the full list, and change shortcuts in Settings → **
 | Edit ↔ preview | `Ctrl/Cmd+E` |
 | Back / forward | `Ctrl/Cmd+Alt+←` / `Ctrl/Cmd+Alt+→` |
 | Left / right panel | `Ctrl/Cmd+Shift+E` / `Ctrl/Cmd+Alt+B` |
+| Focus mode | `Ctrl/Cmd+.`. Esc also leaves it |
 | Today's note | `Ctrl/Cmd+Shift+D` |
 | Settings | `Ctrl/Cmd+,` |
 | Rename | F2 |

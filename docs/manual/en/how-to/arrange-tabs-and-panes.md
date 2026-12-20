@@ -38,7 +38,7 @@ On a touch screen, such as a phone or a tablet, a few things work differently. W
 
 ## Open notes quickly
 
-- `Ctrl/Cmd+O` opens a note by name. Partial matches work, and open tabs and recent notes come first. `Ctrl+Enter` opens the result in a new tab.
+- `Ctrl/Cmd+O` opens a note by name. Partial matches work, and open tabs and recent notes come first. Korean names can be found by [initial consonants](find-notes.md#find-korean-names-by-initial-consonants). `Ctrl+Enter` opens the result in a new tab.
 - `Ctrl/Cmd+P` opens the command palette, with every command and its shortcut.
 - With no note open, the home screen offers New note, Today's note, Quick open, Search, pinned notes and recent notes.
 
@@ -64,6 +64,20 @@ The same note open in several panes has one draft. What you type in one pane sho
 On narrow screens (800px or less) only the focused pane shows, and the layout comes back when the window is wider. **Side by side** is not offered there.
 
 Keyboard shortcuts for moving between panes are in [Reference](../reference.md#keyboard-shortcuts).
+
+## Focus mode
+
+Focus mode hides the panels, the tabs, the note's header, the status bar and the bottom bar, so that only the note is left.
+
+1. Press `Ctrl/Cmd+.`, or choose **Focus mode** in the command palette or the note's **⋯** menu.
+2. To leave, press the same shortcut or Esc, or click the button at the top right. On a touch screen the back button works too.
+
+- Esc first closes what is open on top, such as a dialog, the find bar or a suggestion list. With text selected in the editor, the first Esc clears the selection.
+- Save problems, conflicts, offline state and sync failures still show at the top.
+- Split panes stay split. Opening a side panel with a shortcut leaves focus mode and shows that panel.
+- Focus mode is not remembered. It is off when you open the app again.
+
+Combine it with [typewriter mode and paragraph focus](customize-settings.md#typewriter-mode-and-paragraph-focus).
 
 ## Open a note in its own window
 
