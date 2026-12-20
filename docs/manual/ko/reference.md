@@ -161,6 +161,7 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | POST | `/api/move` | `{from, to, baseHash, updateLinks?}` | 노트·첨부 옮기기·이름 바꾸기. 링크는 기본으로 고칩니다 → `linksUpdated`(고친 노트), `linkCount` |
 | POST | `/api/move` | `{from, to, node: true, updateLinks?}` | 노드 옮기기·이름 바꾸기: `A.md` 와 `A/` 안 전체를 한 커밋으로 → `moved[[from, to]]`, `linksUpdated`, `linkCount` |
 | POST | `/api/node/delete` | `{path, files[{path, baseHash}]}` | 노드를 하위째 한 커밋으로 지우기. 클라이언트가 본 파일 목록·해시와 다르면 409 |
+| GET | `/api/node/zip?path=` | | 노드를 ZIP 파일로 받기: 노트와 그 아래 전체, 그리고 그 노트들이 링크하거나 임베드한 볼트 다른 곳의 첨부. 파일 이름은 볼트 경로입니다. 읽을 수 있는 것만 들어갑니다. 볼 수 없는 노드면 404 |
 | POST | `/api/batch` | `{message?, operations: [{op, ...}], updateLinks?}` | 일괄 쓰기. `op` 는 `write`, `append`, `delete`, `move`, `put`(`data` 는 base64, `baseHash` 를 주면 있는 첨부의 내용 교체). 같은 일괄 쓰기의 연쇄 이동(A→B→C)은 합쳐서 링크를 고칩니다. `files` 에는 실제로 바뀐 파일만 |
 | POST | `/api/attachment?path=` | 파일 바이트, 헤더 `x-keyring-upload: 1` | 첨부 새로 만들기(50MB 까지). 이미 있으면 409 |
 | PUT | `/api/attachment?path=&baseHash=` | 파일 바이트, 헤더 `x-keyring-upload: 1` | 같은 경로에 첨부 내용만 바꾸기(링크가 그대로 이어집니다). `baseHash` 는 지금 바이트의 sha256: 바뀌었으면 `currentHash` 와 함께 409, 파일이 없으면 404. `write` 권한이 필요합니다. 옛 바이트는 이력에 남습니다 → `path`, `hash` |
