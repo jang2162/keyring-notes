@@ -24,6 +24,7 @@ import { applyPreviewFolds, revealInPreview, togglePreviewFold } from "./preview
 import { selectPreviewBody, takesPreviewSelectAll } from "./previewSelect";
 import { previewFoldSource, previewPlan, usePreviewSource } from "./previewSource";
 import { RenderBoundary } from "./RenderBoundary";
+import { RevisionDiff, type RevisionCompare } from "./RevisionDiff";
 import { safeDecode } from "./safeDecode";
 import { formatCombo } from "./shortcuts";
 import { tipProps } from "./Tooltip";
@@ -429,6 +430,11 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
   /** 접힌 상태가 바뀔 때 올린다(미리보기를 다시 맞춘다) */
   const [foldVersion, setFoldVersion] = useState(0);
   const [refs, setRefs] = useState<SourcesInfo | null>(null);
+  /** 과거 판의 변경점 보기(끔이면 null). 다른 판을 골라도 이어지고, 과거 판 보기를 닫으면 꺼진다 */
+  const [compare, setCompare] = useState<RevisionCompare | null>(null);
+  useEffect(() => {
+    if (!revision) setCompare(null);
+  }, [revision]);
   const docRef = useRef(doc);
   docRef.current = doc;
   const stateRef = useRef({ mode, revision });
@@ -707,6 +713,20 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
       {revision && (
         <div className="banner revision">
           {t("history.viewing", { rev: revision.commit.rev.slice(0, 7), author: revision.commit.author, date: fmtDateTime(revision.commit.date) })}
+          <button className={compare ? "on" : ""} aria-pressed={!!compare} onClick={() => setCompare(compare ? null : "own")}>
+            {t("history.changes")}
+          </button>
+          {compare && (
+            <Segmented
+              label={t("history.compare")}
+              value={compare}
+              onChange={setCompare}
+              options={[
+                { value: "own", label: t("history.compareOwn") },
+                { value: "now", label: t("history.compareNow") },
+              ]}
+            />
+          )}
           {revision.content !== null && <button onClick={() => void ctx.rollback(pane)}>{t("history.rollbackThis")}</button>}
           <button onClick={() => ctx.setRevision(pane, null)}>{t("common.close")}</button>
         </div>
@@ -782,20 +802,24 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
                   {ctx.docLabel(doc.path, { plain: true })}
                 </h1>
               )}
-              <RenderBoundary resetKey={doc.path} source={previewSource ?? ""}>
-                <PreviewBody
-                  source={previewSource}
-                  doc={doc}
-                  mode={mode}
-                  revision={revision}
-                  handle={handle}
-                  ctx={ctx}
-                  bodyRef={previewRef}
-                  drawnRef={drawnRef}
-                  foldVersion={foldVersion}
-                  onWrote={previewWrote}
-                />
-              </RenderBoundary>
+              {revision && compare ? (
+                <RevisionDiff path={doc.path} rev={revision.commit.rev} content={revision.content} current={doc.draft} compare={compare} />
+              ) : (
+                <RenderBoundary resetKey={doc.path} source={previewSource ?? ""}>
+                  <PreviewBody
+                    source={previewSource}
+                    doc={doc}
+                    mode={mode}
+                    revision={revision}
+                    handle={handle}
+                    ctx={ctx}
+                    bodyRef={previewRef}
+                    drawnRef={drawnRef}
+                    foldVersion={foldVersion}
+                    onWrote={previewWrote}
+                  />
+                </RenderBoundary>
+              )}
               {prefs.backlinksInDoc && !revision && refs && (
                 <References
                   refs={refs}

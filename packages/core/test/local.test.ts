@@ -111,6 +111,36 @@ describe("로컬 볼트", () => {
     expect(v.lint().issues.map((i) => i.kind)).toContain("broken_link");
   });
 
+  it("바로 앞 버전: 첫 버전은 없고, 이름이 바뀐 노트는 옛 경로의 내용을 찾는다", async () => {
+    const { v } = await vault({ "a.md": "원래" });
+    const a = await v.read("a.md");
+    const b = await v.write("a.md", "고침", a.hash);
+    await v.move("a.md", "폴더/b.md", b.hash);
+    const before = async (p: string, i: number) => {
+      const r = await v.previousRevision(p, v.history(p)[i].rev);
+      return { path: r.path, content: unstamped(r.content) };
+    };
+    // 이동 기록의 앞 버전은 옛 경로의 것
+    expect(await before("폴더/b.md", 0)).toEqual({ path: "a.md", content: "고침" });
+    // 옛 이름으로 본 이동 기록(지워진 것)의 앞 버전
+    expect(await before("a.md", 0)).toEqual({ path: "a.md", content: "고침" });
+    expect(await before("a.md", 1)).toEqual({ path: "a.md", content: "원래" });
+    expect((await v.previousRevision("a.md", v.history("a.md")[2].rev)).content).toBeNull();
+    await expect(v.previousRevision("a.md", "없는기록")).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("바로 앞 버전: 앱 밖에서 이름을 바꾼 노트(한 기록의 지우기+만들기)도 짝을 찾는다", async () => {
+    const { v, store } = await vault({ "a.md": "처음" });
+    const a = await v.read("a.md");
+    const b = await v.write("a.md", "같은 내용", a.hash);
+    await store.remove("a.md");
+    store.touch("b.md", b.content);
+    await v.rescan();
+    await v.write("c.md", "새 노트", null);
+    expect(await v.previousRevision("b.md", v.history("b.md")[0].rev)).toEqual({ path: "a.md", content: b.content });
+    expect((await v.previousRevision("c.md", v.history("c.md")[0].rev)).content).toBeNull();
+  });
+
   it("이동하면 링크를 같은 기록 안에서 함께 고친다", async () => {
     const { v } = await vault({
       "업무/계획.md": "# 계획\n[회의](회의록.md)",

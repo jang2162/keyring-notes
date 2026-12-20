@@ -329,6 +329,35 @@ describe("과거 리비전은 지금 이력에 있는 커밋의 파일만 내준
     await expect(agent.revision("Work/Private/alpha.md", revs[0])).rejects.toBeInstanceOf(NotFoundError);
   });
 
+  it("바로 앞 버전: 첫 버전은 없고, 이름이 바뀐 커밋은 옛 경로의 내용을 준다", async () => {
+    const revs = (await owner.history("Work/Open.md")).map((c) => c.rev);
+    expect(await owner.previousRevision("Work/Open.md", revs[0])).toMatchObject({ path: "Work/Open.md", content: expect.stringContaining("첫 내용") });
+    expect((await owner.previousRevision("Work/Open.md", revs[1])).content).toBeNull();
+    await owner.move("Work/Open.md", "Work/Renamed.md", (await owner.read("Work/Open.md")).hash);
+    const moved = (await owner.history("Work/Renamed.md"))[0].rev;
+    for (const rev of [moved, moved.slice(0, 10)])
+      expect(await owner.previousRevision("Work/Renamed.md", rev)).toMatchObject({ path: "Work/Open.md", content: expect.stringContaining("둘째 내용") });
+    await expect(owner.previousRevision("Work/Renamed.md", "zzz")).rejects.toThrow();
+  });
+
+  it("바로 앞 버전: 서버 밖에서 옮긴 커밋(트레일러 없음)도 옛 경로를 찾는다", async () => {
+    const body = Array.from({ length: 20 }, (_, i) => `줄 ${i}`).join("\n");
+    await owner.write("Work/Old.md", body, null);
+    git("mv", "Work/Old.md", "Work/New.md");
+    git("-c", "user.name=x", "-c", "user.email=x@test", "commit", "-m", "밖에서 옮김");
+    const r = await owner.previousRevision("Work/New.md", git("rev-parse", "HEAD"));
+    expect(r).toMatchObject({ path: "Work/Old.md", content: expect.stringContaining("줄 19") });
+  });
+
+  it("바로 앞 버전: 옛 경로가 숨김이면 에이전트에게 이름도 내용도 주지 않는다", async () => {
+    const agent = agentOf({ Work: "read", "Work/Private": "hidden" });
+    await owner.move("Work/Private/alpha.md", "Work/공개.md", (await owner.read("Work/Private/alpha.md")).hash);
+    const rev = git("rev-parse", "HEAD");
+    expect(await agent.previousRevision("Work/공개.md", rev)).toEqual({ path: "Work/공개.md", content: null });
+    expect((await owner.previousRevision("Work/공개.md", rev)).content).toContain("숨김 본문");
+    await expect(agent.previousRevision("Work/Private/alpha.md", rev)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
   it("커밋이 아니거나 지금 이력에 없는 리비전은 받지 않는다", async () => {
     const tree = git("rev-parse", "HEAD^{tree}");
     const dangling = git("-c", "user.name=x", "-c", "user.email=x@test", "commit-tree", tree, "-m", "이력 밖 커밋");

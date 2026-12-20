@@ -1,6 +1,6 @@
 # Edit notes
 
-This guide covers writing in the editor: saving, links, formatting, properties, templates and offline editing.
+This guide covers writing in the editor: saving, links, formatting, properties, templates, past versions and offline editing.
 
 It is for everyone who writes in Keyring Notes.
 
@@ -109,6 +109,15 @@ The right panel's **Properties** tab shows frontmatter fields as inputs that mat
 - **New note from template** asks for a title and creates a new note under the current node.
 
 Template variables are listed in [Reference](../reference.md#template-variables).
+
+## See what changed in a past version
+
+Open the **History** tab in the right panel and pick a version to read it. Then press **Changes** above the note to see which lines were added and removed.
+
+- **Changed in this version** compares it with the version right before it. If the note was renamed in that version, the earlier path is shown. The first version is shown as all added.
+- **Compare with now** compares it with the note as it is now, including text you have not saved yet.
+- The `edited` time that the app writes on each save is left out of the comparison.
+- **Roll back to this version** brings the old content back as a new version.
 
 ## Edit offline
 

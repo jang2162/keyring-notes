@@ -520,6 +520,9 @@ const remoteApi = {
   restoreTrash: (id: string, paths: string[]) => request<{ restored: [string, string][]; lost: number }>("POST", "/api/trash/restore", { id, paths }),
   history: (path: string) => request<{ commits: CommitInfo[] }>("GET", `/api/history?path=${q(path)}`).then((r) => r.commits),
   revision: (path: string, rev: string) => request<{ content: string | null }>("GET", `/api/revision?path=${q(path)}&rev=${rev}`).then((r) => r.content),
+  /** 그 버전이 바꾸기 바로 앞의 내용과 그때의 경로(이름이 바뀐 버전이면 옛 경로). 첫 버전이면 content 가 null */
+  previousRevision: (path: string, rev: string) =>
+    request<{ path: string; content: string | null }>("GET", `/api/revision/previous?path=${q(path)}&rev=${rev}`),
   rollback: (path: string, rev: string, baseHash: string | null) => request<Doc>("POST", "/api/rollback", { path, rev, baseHash }),
   /** 검색(SearchOptions 참고) */
   search: (query: string, opts: SearchOptions = {}) => {

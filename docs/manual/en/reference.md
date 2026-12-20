@@ -166,6 +166,7 @@ For writes, pass the last read `hash` as `base_hash` (`null` for a new note). If
 | GET | `/api/raw?path=` | | Raw attachment file |
 | GET | `/api/history?path=` | | A note's commits, with authors. `path` is one literal path, not a pattern |
 | GET | `/api/revision?path=&rev=` | | Content at a revision. `content` is `null` when the path is not a file at that revision, or when `rev` is not a commit in the current history |
+| GET | `/api/revision/previous?path=&rev=` | | Content right before `rev` changed the note → `path`, `content`. `path` is the earlier path when `rev` renamed the note. `content` is `null` for the first version, or when the earlier path is hidden from you |
 | POST | `/api/rollback` | `{path, rev, baseHash}` | Roll back to a past revision, as a new commit |
 | GET | `/api/trash` | `?folder=&cursor=` | Trash, owner only: deletes newest first → `items[{id, date, author, node, notes, attachments, lost}]`, `next` (the last commit read; pass it as `cursor` for older deletes, `null` when done). Moves made on the server and paths in use are left out |
 | GET | `/api/trash/preview?id=&path=` | | A deleted note's content just before the delete. Owner only |

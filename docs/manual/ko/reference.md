@@ -167,6 +167,7 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | GET | `/api/raw?path=` | | 첨부 원본 파일 |
 | GET | `/api/history?path=` | | 노트의 커밋 목록(작성자 포함). `path` 는 패턴이 아니라 글자 그대로의 경로 하나입니다 |
 | GET | `/api/revision?path=&rev=` | | 특정 리비전의 내용. 그 리비전에 그 경로의 파일이 없거나 `rev` 가 지금 이력의 커밋이 아니면 `content` 는 `null` 입니다 |
+| GET | `/api/revision/previous?path=&rev=` | | `rev` 가 노트를 바꾸기 바로 앞의 내용 → `path`, `content`. `rev` 에서 이름이 바뀌었으면 `path` 는 옛 경로입니다. 첫 버전이거나 옛 경로가 숨김이면 `content` 는 `null` 입니다 |
 | POST | `/api/rollback` | `{path, rev, baseHash}` | 과거 리비전으로 되돌리기(새 커밋) |
 | GET | `/api/trash` | `?folder=&cursor=` | 휴지통(소유자만): 삭제를 최근 것부터 → `items[{id, date, author, node, notes, attachments, lost}]`, `next`(마지막으로 읽은 커밋. 더 오래된 삭제를 볼 때 `cursor` 로 넘김, 끝이면 `null`). 서버에서 옮긴 노트와 지금 쓰이는 경로는 빠집니다 |
 | GET | `/api/trash/preview?id=&path=` | | 지운 노트의 지우기 직전 내용(소유자만) |

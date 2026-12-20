@@ -1,40 +1,12 @@
-import { diffLines } from "diff";
 import { useCallback, useEffect, useState } from "react";
 import { api, review, type LintKind, type LintReport, type Proposal, type ProposalSummary } from "./api";
+import { DiffView } from "./DiffView";
 import { Modal, useCloseGuard } from "./Modal";
 import { promptDialog } from "./dialog";
 import { errorText } from "./toast";
 import { fmtDateTime, t } from "./i18n";
 
 const msg = errorText;
-
-/** 줄 단위 diff. 바뀌지 않은 긴 구간은 앞뒤 3줄만 남기고 접는다. */
-function DiffView({ before, after }: { before: string | null; after: string | null }) {
-  const parts = diffLines(before ?? "", after ?? "");
-  const rows: { kind: "add" | "del" | "ctx" | "fold"; text: string }[] = [];
-  parts.forEach((p, i) => {
-    const lines = p.value.replace(/\n$/, "").split("\n");
-    if (p.added) lines.forEach((t) => rows.push({ kind: "add", text: t }));
-    else if (p.removed) lines.forEach((t) => rows.push({ kind: "del", text: t }));
-    else if (lines.length > 8) {
-      const head = i === 0 ? [] : lines.slice(0, 3);
-      const tail = i === parts.length - 1 ? [] : lines.slice(-3);
-      head.forEach((t) => rows.push({ kind: "ctx", text: t }));
-      rows.push({ kind: "fold", text: t("review.unchanged", { count: lines.length - head.length - tail.length }) });
-      tail.forEach((t) => rows.push({ kind: "ctx", text: t }));
-    } else lines.forEach((t) => rows.push({ kind: "ctx", text: t }));
-  });
-  return (
-    <pre className="diff">
-      {rows.map((r, i) => (
-        <div key={i} className={`diff-${r.kind}`}>
-          <span className="diff-sign">{r.kind === "add" ? "+" : r.kind === "del" ? "−" : " "}</span>
-          {r.text || " "}
-        </div>
-      ))}
-    </pre>
-  );
-}
 
 /** 변경 검토 대기열(W5): 에이전트 제안의 diff를 보고 승인·거절. */
 export function ReviewPanel({ onClose, onChanged, onOpen }: { onClose: () => void; onChanged: () => void; onOpen: (p: string) => void }) {

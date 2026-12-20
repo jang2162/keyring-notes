@@ -457,4 +457,24 @@ export class GitHistory {
     const [object] = await this.catBatch([`${rev}:${relPath}`]);
     return object?.type === "blob" ? object.data.toString("utf8") : null;
   }
+
+  /**
+   * rev 가 바꾸기 바로 앞의 내용과 그때의 경로. 이름이 바뀐 커밋이면 옛 경로의 것이고, 앞 버전이 없으면(첫 버전) content 가 null.
+   * 이동은 트레일러로 가르고, 트레일러가 없는 커밋만 git 의 이름 바꾸기 짝짓기(-M)로 찾는다(describeDeletions 와 같은 순서)
+   */
+  async previous(rev: string, relPath: string): Promise<{ path: string; content: string | null }> {
+    const none = { path: relPath, content: null };
+    if (!/^[0-9a-f]{7,64}$/i.test(rev)) throw new PathError("rev_invalid");
+    if (!(await this.isAncestor(rev))) return none;
+    const commit = (await this.readCommits([rev])).get(rev);
+    if (!commit) return none;
+    let from = relPath;
+    // 한 커밋 안에서 이어 옮긴 것(A→B→C)도 처음 경로까지 거슬러 간다
+    for (const [f, t] of [...(commit.moves ?? [])].reverse()) if (t === from) from = f;
+    const content = await this.show(`${rev}^`, from);
+    if (content !== null || commit.moves !== null) return content === null ? none : { path: from, content };
+    const [changes = []] = (await this.changedPaths([rev], true)).values();
+    const renamed = changes.find(([status, , to]) => status === "R" && to === relPath)?.[1];
+    return renamed ? { path: renamed, content: await this.show(`${rev}^`, renamed) } : none;
+  }
 }

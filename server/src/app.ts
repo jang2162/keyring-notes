@@ -707,6 +707,12 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     return c.json(await c.var.scoped.revision(requirePath(c.req.query("path")), rev));
   });
 
+  api.get("/revision/previous", async (c) => {
+    const rev = c.req.query("rev");
+    if (!rev) throw new PathError("field_required", { field: "rev" });
+    return c.json(await c.var.scoped.previousRevision(requirePath(c.req.query("path")), rev));
+  });
+
   api.post("/rollback", async (c) => {
     const body = await c.req.json();
     if (typeof body.rev !== "string") throw new PathError("field_required", { field: "rev" });
