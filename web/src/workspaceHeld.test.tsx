@@ -6,6 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./persist", () => ({ requestPersist: vi.fn(async () => null) }));
 
+/** 기기 볼트의 맥락. 여기서는 변경 알림만 쓴다 */
+const device = vi.hoisted(() => ({ ctx: null as object | null }));
+vi.mock("./local/boot", () => ({
+  get localContext() {
+    return device.ctx;
+  },
+}));
+
 import { DEFAULT_PREFS, setPrefs } from "./prefs";
 import { Workspace } from "./Workspace";
 
@@ -177,6 +185,7 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "locks");
+  device.ctx = null;
   setPrefs(DEFAULT_PREFS);
 });
 
@@ -297,6 +306,73 @@ describe("노드 삭제(Workspace.tsx)", () => {
     expect(told()).toContain(CHANGED);
   });
 
+  it("기기 볼트: 동기화나 다른 편집기가 바꿨다는 알림도 본다", async () => {
+    let changed: (paths: string[], source: string) => void = () => undefined;
+    device.ctx = {
+      vault: { onChange: (f: typeof changed) => ((changed = f), () => undefined) },
+      sync: { get: () => null, subscribe: () => () => undefined },
+    };
+    await startClosed();
+    slowly(1000);
+    await ask();
+    server.notes.set("W/a/b.md", OTHER);
+    await act(async () => changed(["W/a/b.md"], "sync"));
+    await pass(5000);
+    await confirm();
+    expect(server.notes.get("W/a/b.md")).toBe(OTHER);
+    expect(told()).toContain(CHANGED);
+  });
+
+  it("알림을 다시 이었을 뿐 바뀐 것이 없으면 지운다", async () => {
+    await startClosed();
+    await ask();
+    await act(async () => announce("hello", { rev: "r0" }));
+    await confirm();
+    expect(files()).toEqual(["W/c.md"]);
+  });
+
+  it("지울 글을 읽는 사이에 늦은 알림이 와도 지우지 않는다", async () => {
+    await startClosed();
+    slowly(1000);
+    await ask();
+    server.notes.set("W/a/b.md", OTHER);
+    await pass(5000);
+    server.before = async (method, path, body) => {
+      if (method === "GET" && path === "/api/file" && body.path === "W/a/b.md") announce("change", { revs: ["late"], paths: ["W/a/b.md"] });
+    };
+    await confirm();
+    expect(server.notes.get("W/a/b.md")).toBe(OTHER);
+    expect(told()).toContain(CHANGED);
+  });
+
+  it("메뉴의 물음이 목록보다 늦게 답해도 기다렸다가 지운다", async () => {
+    await startClosed();
+    // 메뉴는 노트 하나만 묻는다
+    server.before = async (_, path, body) => {
+      if (path === "/api/file/state" && body.paths!.length === 1) await new Promise((r) => setTimeout(r, 8000));
+    };
+    await ask();
+    await pass(4000);
+    await confirm();
+    expect(files()).toHaveLength(3);
+    await pass(8000);
+    expect(files()).toEqual(["W/c.md"]);
+    expect(told()).not.toContain(CHANGED);
+  });
+
+  it("노트 메뉴를 띄운 사이 바뀐 노트도 지우지 않는다. 화면은 이미 새 글이어도 같다", async () => {
+    await start();
+    await openNote();
+    await act(async () => box.querySelector<HTMLElement>('[aria-label="Note menu"]')!.click());
+    await pass(300);
+    await elsewhere(NOTE, OTHER);
+    await act(async () => [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((b) => b.textContent!.startsWith("Delete"))!.click());
+    await pass(300);
+    await confirm();
+    expect(server.notes.get(NOTE)).toBe(OTHER);
+    expect(told()).toContain(CHANGED);
+  });
+
   it("이 창의 저장이 낸 알림이나 밖의 노트의 알림이 남의 변경과 섞여 와도 지운다", async () => {
     await start();
     await openNote();
@@ -320,7 +396,9 @@ describe("노드 삭제(Workspace.tsx)", () => {
     expect(server.notes.get("W/a/그림.png")).toBe("남의 그림");
     expect(server.changes.filter((c) => c.includes("/api/node/delete"))).toEqual([]);
     expect(told()).toContain(CHANGED);
+    // 앞선 변경의 알림이 늦게 와도 알린 다음이면 된다
     await ask();
+    await heard(["W/a/그림.png"]);
     await confirm();
     expect(files()).toEqual(["W/c.md"]);
   });
@@ -336,8 +414,13 @@ describe("노드 삭제(Workspace.tsx)", () => {
       expect(box.textContent).toContain("옛 글");
     });
 
-    it("삭제는 한 번 알린 다음에는 된다", async () => {
-      await ask();
+    it.each([false, true])("삭제는 한 번 알린 다음에는 된다(확인한 뒤에 또 바뀜: %s)", async (again) => {
+      if (again) {
+        await ask();
+        await confirm();
+        await ask();
+        server.notes.set(NOTE, meeting("9일", "또 바뀜"));
+      } else await ask();
       await confirm();
       expect(server.notes.has(NOTE)).toBe(true);
       expect(told()).toContain(CHANGED);
@@ -372,7 +455,13 @@ describe("노드 삭제(Workspace.tsx)", () => {
     if (clash) server.notes.set("W/c.md", "에이전트가 통째로 바꿈\n");
     await act(async () => view().dispatch({ changes: { from: 0, to: 2, insert: "쓰던 글 " } }));
     await pass(4000);
-    if (clash) expect(box.querySelector(".banner.conflict")).not.toBeNull();
+    if (clash) {
+      // 쓰던 글을 도로 지워도 충돌은 남는다
+      await act(async () => view().dispatch({ changes: { from: 0, to: 5, insert: "옆 " } }));
+      await pass(100);
+      expect(view().state.doc.toString()).toBe("옆 노트\n");
+      expect(box.querySelector(".banner.conflict")).not.toBeNull();
+    }
     await act(async () => [...document.querySelectorAll<HTMLElement>(".toast button")].find((b) => b.textContent === "Undo")!.click());
     await pass(1000);
     expect(tabs()).toEqual(["W/c.md", "W/a.md*"]);
@@ -520,6 +609,42 @@ describe("노드 삭제(Workspace.tsx)", () => {
   });
 });
 
+describe("폴더로 쓰기(Workspace.tsx)", () => {
+  const asFolder = async () => {
+    await act(async () => void row("a").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    await pass(300);
+    await act(async () => [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((b) => b.textContent!.startsWith("Use as folder"))!.click());
+    await pass(500);
+  };
+
+  it("충돌한 노트에는 적지 않고 먼저 정하라고 알린다", async () => {
+    await start();
+    await openNote();
+    server.notes.set(NOTE, "에이전트가 통째로 바꿈\n");
+    await act(async () => view().dispatch({ changes: { from: 0, to: 2, insert: "쓰던 글" } }));
+    await pass(4000);
+    expect(box.querySelector(".banner.conflict")).not.toBeNull();
+    await asFolder();
+    expect(server.notes.get(NOTE)).toBe("에이전트가 통째로 바꿈\n");
+    expect(view().state.doc.toString()).toBe("쓰던 글\n");
+    expect(told().join()).toContain("Save");
+  });
+
+  it("연결이 없으면 보고 있는 노트의 초안에 적고, 이어지면 간다", async () => {
+    await start();
+    await openNote();
+    server.before = () => Promise.reject(new TypeError("Failed to fetch"));
+    await asFolder();
+    expect(told()).toEqual([]);
+    await pass(5000);
+    server.before = null;
+    await act(async () => void window.dispatchEvent(new Event("online")));
+    await pass(5000);
+    expect(server.notes.get(NOTE)).toContain("folder: true");
+    expect(server.notes.get(NOTE)).toContain("본문\n");
+  });
+});
+
 describe("탭 열기(Workspace.tsx)", () => {
   it("먼저 누른 노트의 응답이 늦게 와도 나중에 누른 노트를 밀어내지 않는다", async () => {
     for (const n of ["b", "c"]) server.notes.set(`W/${n}.md`, `${n} 의 글\n`);
@@ -592,6 +717,60 @@ describe("탭 열기(Workspace.tsx)", () => {
       expect(text()).toBe("c 의 글\n");
       expect(tabs()).toEqual(["W/a.md", "W/c.md*", "W/b.md"]);
     });
+
+    it("보던 탭을 다시 눌러도 나중에 누른 것이다", async () => {
+      wait = { "W/b.md": 1000 };
+      // jsdom 이 스스로 보내는 hashchange 까지 지난 뒤에 누른다
+      await go("b", 100);
+      await act(async () => row("a").click());
+      await pass(3000);
+      expect([text(), tabs()]).toEqual(["본문\n", ["W/a.md*"]]);
+    });
+
+    it("다른 워크스페이스의 노트를 읽는 사이 여기서 누른 것이 있으면 옮겨 가지 않는다", async () => {
+      server.notes.set("X/x.md", "x 의 글\n");
+      server.before = async (_, path, body) => {
+        if (path === "/api/file" && body.path === "X/x.md") await new Promise((r) => setTimeout(r, 1000));
+      };
+      location.hash = "#/X%2Fx.md";
+      await act(async () => void window.dispatchEvent(new Event("hashchange")));
+      await go("c", 3000);
+      expect([text(), tabs()]).toEqual(["c 의 글\n", ["W/c.md*"]]);
+    });
+  });
+
+  it("열린 탭이 없을 때 새 탭으로 연 것도 나중에 누른 것의 뒤에 붙는다", async () => {
+    for (const n of ["b", "c"]) server.notes.set(`W/${n}.md`, `${n} 의 글\n`);
+    await startClosed();
+    server.before = (_, path, body) => (path === "/api/file" && body.path === "W/b.md" ? new Promise((r) => setTimeout(r, 3000)) : undefined);
+    await act(async () => void row("b").dispatchEvent(new MouseEvent("auxclick", { button: 1, bubbles: true, cancelable: true })));
+    await openNote("c");
+    await pass(5000);
+    expect(tabs()).toEqual(["W/c.md*", "W/b.md"]);
+  });
+
+  it("읽는 사이 다른 칸으로 갔으면 포커스도 주소도 거기 둔다. 노트는 누른 칸에 열린다", async () => {
+    for (const n of ["b", "c"]) server.notes.set(`W/${n}.md`, `${n} 의 글\n`);
+    const pane = (id: string, tab: string) => ({ id, tabs: [tab], active: tab, mode: "split" });
+    const root = { dir: "row", sizes: [0.5, 0.5], children: [pane("p1", NOTE), pane("p2", "W/c.md")] };
+    localStorage.setItem("keyring:pane-tree", JSON.stringify({ W: { root, focused: "p1" } }));
+    await start();
+    expect(tabs()).toEqual(["W/a.md*", "W/c.md*"]);
+    server.before = (_, path, body) => (path === "/api/file" && body.path === "W/b.md" ? new Promise((r) => setTimeout(r, 2000)) : undefined);
+    await openNote("b");
+    const other = [...box.querySelectorAll<HTMLElement>('.tab[role="tab"]')].find((e) => e.dataset.tip === "W/c.md")!;
+    await act(async () => other.querySelector<HTMLElement>(".tab-name")!.click());
+    await pass(500);
+    const here = location.hash;
+    await pass(4000);
+    expect(tabs()).toEqual(["W/a.md", "W/b.md*", "W/c.md*"]);
+    expect([location.hash, JSON.parse(localStorage.getItem("keyring:pane-tree")!).W.focused]).toEqual([here, "p2"]);
+    // 「뒤로」 는 보던 c 의 앞으로 간다
+    await act(
+      async () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", code: "ArrowLeft", ctrlKey: true, altKey: true, bubbles: true })),
+    );
+    await pass(1000);
+    expect(location.hash).toBe("#/W%2Fa.md");
   });
 
   describe("여는 순간 그 자리에 노트가 오면", () => {
@@ -722,6 +901,28 @@ describe("대기열 보내기(Workspace.tsx)", () => {
     await pass(20_000);
     expect(seen.slice(2, 5)).toEqual(["W/c.md", "W/d.md", NOTE]);
     expect([...db.stores.outbox.keys()]).toEqual([NOTE, "W/b.md"]);
+  });
+
+  it.each([
+    ["보낸 것", null],
+    ["거절된 것", 400],
+  ])("답이 없는 것이 둘이어도 사이에 %s이 있으면 서버는 답하는 것이니 멈추지 않는다", async (_, status) => {
+    queued("q1", "본문\n하나\n");
+    for (const n of ["b", "c", "d"]) other(n);
+    silent([NOTE, "W/c.md"]);
+    server.refuse = (path) => (path === "W/b.md" ? status : null);
+    await start();
+    await pass(42_000);
+    expect(server.notes.get("W/d.md")).toBe("새 글\n");
+  });
+
+  it("답이 없는 것이 셋이면 오래 못 보낸 것부터 차례가 돌아간다", async () => {
+    queued("q1", "본문\n하나\n");
+    for (const n of ["b", "c"]) other(n);
+    const seen = silent([NOTE, "W/b.md", "W/c.md"]);
+    await start();
+    await pass(170_000);
+    expect(seen.slice(0, 6)).toEqual([NOTE, "W/b.md", "W/c.md", NOTE, "W/b.md", "W/c.md"]);
   });
 
   describe("거절 알림", () => {

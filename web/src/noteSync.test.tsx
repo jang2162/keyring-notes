@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { assertUnlocked, lockedBy, noteLocked, setLocked } from "@keyring-notes/core";
+import { assertUnlocked, lockedBy, noteLocked, setFrontmatterField, setLocked } from "@keyring-notes/core";
 import { act, createRef, type RefObject } from "react";
 import { undo } from "@codemirror/commands";
 import { createRoot, type Root } from "react-dom/client";
@@ -1414,6 +1414,16 @@ describe("잠긴 노트", () => {
     };
     expect(await s.setLock(A, true)).toBe(false);
     expect([w.notes.get(A), s.text(A)]).toEqual(["읽은 뒤에 온 글", "글"]);
+  });
+
+  it("치던 앞머리가 깨져 있어도 서버의 노트에는 쓰고, 치던 글은 그대로 둔다", async () => {
+    const w = world({ [A]: "글" });
+    const s = await screen(w, [A]);
+    const broken = "---\ntags: [가\n---\n글";
+    act(() => s.view(A).dispatch({ changes: { from: 0, to: s.text(A).length, insert: broken } }));
+    const folder = (text: string) => setFrontmatterField(text, "folder", true);
+    expect(await s.sync.rewrite(A, folder, () => h("글"))).toBe(true);
+    expect([w.notes.get(A), s.doc(A).draft]).toEqual(["---\nfolder: true\n---\n글", broken]);
   });
 
   it("풀자마자 다른 곳에서 다시 잠그면 글을 남긴 채 다시 잠긴 것을 안다", async () => {

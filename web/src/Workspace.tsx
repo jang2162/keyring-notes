@@ -1878,7 +1878,6 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
               continue;
             }
             silent = 0;
-            lateItems.current.delete(rootId(item));
             done.push(item.path);
             if (r.kind === "copied") conflicts.push(r.copy);
             else (r.kind === "sent" ? synced : merged).push(item.path);

@@ -334,6 +334,18 @@ describe("지우려고 묻는 동안 쥔 파일", () => {
     expect([held.files()!.get(A), held.hash(A)]).toEqual([h("글"), h("글")]);
   });
 
+  it("물음이 닿기 전에 이 창의 저장이 끝났으면 목록에는 저장 뒤의 해시가 온다. 그것도 아는 글이다", async () => {
+    let arrive = () => undefined as void;
+    const gate = new Promise<void>((r) => (arrive = r));
+    const states = async (paths: string[]) => gate.then(() => paths.map((path) => ({ path, hash: h(path === A ? "이 창이 저장" : path) })));
+    const { held, save, others } = setup([], { states });
+    others([A]);
+    save(A, "이 창이 저장");
+    arrive();
+    await held.ready;
+    expect(held.files()!.get(A)).toBe(h("이 창이 저장"));
+  });
+
   it("놓으면 더 듣지 않는다", async () => {
     const { held, others } = setup();
     await held.ready;
@@ -362,6 +374,21 @@ describe("지우려고 묻는 동안 쥔 파일", () => {
     const fourth = again();
     await fourth.ready;
     expect(fourth.files()!.get(A)).toBe(h("또 온 글"));
+  });
+
+  it("바로 앞에 알린 것만 본 것으로 친다", async () => {
+    const { w, held, again, told } = setup([A]);
+    w.server.set(A, "다른 곳에서 고친 글");
+    await held.ready;
+    const first = again();
+    await first.ready;
+    first.refused();
+    const other = holdFiles(["W/c.md"], { ...w.env, ...quiet, told, within: () => false });
+    await other.ready;
+    other.refused();
+    const second = again();
+    await second.ready;
+    expect(second.files()).toBeNull();
   });
 
   it("목록을 얻지 못했거나 답이 늦으면 던진다", async () => {
