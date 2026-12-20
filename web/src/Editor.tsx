@@ -1,7 +1,7 @@
 import { autocompletion, completionKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { codeFolding, foldCode, foldedRanges, foldGutter, foldNodeProp, syntaxHighlighting, unfoldCode, unfoldEffect } from "@codemirror/language";
+import { codeFolding, foldCode, foldedRanges, foldGutter, foldNodeProp, syntaxHighlighting, syntaxTree, unfoldCode, unfoldEffect } from "@codemirror/language";
 import { classHighlighter } from "@lezer/highlight";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorSelection, EditorState, type ChangeSet, type StateEffect } from "@codemirror/state";
@@ -31,6 +31,7 @@ import {
   widgetGoneNow,
   type WidgetDraftChange,
 } from "./widgets/blockEdit";
+import { editorSide, firstPlainLine, type AnchorSide } from "./scrollAnchor";
 import { previewTaskToggle, previewWidgetWrite } from "./previewSource";
 import { toast } from "./toast";
 
@@ -72,6 +73,10 @@ export interface EditorHandle {
   /** 본문 바깥을 눌렀을 때: 본문 위쪽이면 아무것도 안 하고 false. 본문 아래면 끝에, 옆이면 그 줄에 커서를 두고 포커스 */
   focusAt(x: number, y: number): boolean;
   hasFocus(): boolean;
+  /** 스크롤 자리 재기·되돌리기(scrollAnchor.ts). scroller: 이 에디터를 담은 스크롤 칸 */
+  anchorSide(scroller: HTMLElement): AnchorSide;
+  /** 막 연 노트(커서를 옮기거나 고친 적 없음)면 커서를 화면에 보이는 첫 글 줄에 둔다 */
+  restCursor(scroller: HTMLElement): void;
   /** 접기: 지금 위치 접기·펴기, 모두 접기·펴기, 이 수준 제목만 보기, 그 줄(1부터) 접기 바꾸기 */
   fold(what: "here" | "unfold-here" | "all" | "unfold-all" | "level"): void;
   toggleFoldLine(line: number): void;
@@ -245,6 +250,8 @@ export function Editor({
     /** 이 뷰를 만든 문서. 다시 그려 docKey 가 바뀌면 이 뷰는 곧 없어질 낡은 뷰다 */
     const createdKey = docKey;
     const folds = foldMemory(() => foldKeyRef.current);
+    let moved = false;
+    const measured = new Set<() => void>();
     const view = new EditorView({
       parent: host.current!,
       state: EditorState.create({
@@ -318,7 +325,9 @@ export function Editor({
             }
             // 접은 것을 이 기기에 기억한다(내용이 바뀌어 줄이 밀리면 새 줄로)
             folds.update(u);
+            if (u.geometryChanged) measured.forEach((fn) => fn());
             if (u.selectionSet || u.docChanged) {
+              moved = true;
               const head = u.state.selection.main.head;
               const line = u.state.doc.lineAt(head);
               callbacks.current.onCursor?.(line.number, head - line.from + 1);
@@ -438,6 +447,18 @@ export function Editor({
         },
         hasFocus() {
           return view.hasFocus;
+        },
+        anchorSide(scroller) {
+          return editorSide(view, scroller, (fn) => {
+            measured.add(fn);
+            return () => void measured.delete(fn);
+          });
+        },
+        restCursor(scroller) {
+          // 파싱이 끝까지 가지 않았으면 두지 않는다: 아직 그리지 않은 표·되살리지 못한 접기(editorFolds.ts)를 커서가 펴 버린다
+          if (moved || syntaxTree(view.state).length < view.state.doc.length) return;
+          const at = firstPlainLine(view, scroller);
+          if (at !== null) view.dispatch({ selection: { anchor: at } });
         },
         fold(what) {
           if (what === "here") foldCode(view);

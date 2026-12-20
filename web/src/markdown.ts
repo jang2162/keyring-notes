@@ -490,6 +490,14 @@ md.core.ruler.push("fold_lines", (state: StateCore) => {
   }
 });
 
+// 읽던 자리(scrollAnchor.ts)에 쓰는 줄 범위: 블록의 첫 줄과 다음 줄(문서 전체 기준, 1부터). 접기가 쓰는 data-line 과 따로 둔다 —
+// 그쪽은 접을 수 있는 블록을 고르는 데도 쓴다
+const LINE_BLOCKS = new Set(["paragraph_open", "heading_open", "table_open", "fence", "code_block", "hr"]);
+md.core.ruler.push("scroll_lines", (state: StateCore) => {
+  const offset = ctxOf(state.env).lineOffset;
+  for (const t of state.tokens) if (t.map && LINE_BLOCKS.has(t.type)) t.attrSet("data-lines", `${offset + t.map[0] + 1}-${offset + t.map[1] + 1}`);
+});
+
 // "- [ ] 할 일" 목록을 체크박스로. data-task-line은 문서 전체 기준 줄 번호(1부터).
 md.core.ruler.push("tasks", (state) => {
   const offset = ctxOf(state.env).lineOffset;

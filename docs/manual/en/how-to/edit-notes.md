@@ -35,6 +35,16 @@ Live Preview is on by default. Turn it off from the status bar or in Settings â†
 
 In **Side by side**, the preview updates when you pause typing. If you add or remove lines and click the preview right away, that click is ignored while the preview catches up. The same happens when your click is what saves a widget you were editing. Click again.
 
+## Pick up where you left off
+
+A note opens where you last read it, also after you restart the app. This works in editing, Live Preview, preview and **Side by side**. Switching between these views keeps the same line at the top.
+
+- The position is a line of the note, not a distance in pixels. It stays right when the window width or font size changes. If the note got shorter and the line is gone, the note opens at the end.
+- When a note is open in two panes, each pane keeps its own position.
+- A link to a heading or block, or a search result, goes to its own place instead.
+- The position follows the note when you move or rename it in this app. A new note opens at the top.
+- Positions of the 300 notes you read most recently are kept on this device, separately for each vault. The note file is unchanged.
+
 ## Edit tables
 
 In Live Preview, tables are drawn even when the cursor is in them, and you edit them in place. Tables inside quotes, lists and callouts stay as source.
