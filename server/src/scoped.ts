@@ -22,8 +22,10 @@ import {
   unlinkedMentions,
   type Mention,
   wikilinkTargets,
+  type DocEdit,
   type GraphData,
   type Heading,
+  type LineRange,
   type LinkRow,
   type LintReport,
   type Section,
@@ -129,7 +131,7 @@ export function checkOpLevels(ops: Op[], level: (rel: string) => Level): void {
       require(normalizeVaultPath(op.to), "append");
     } else if (op.op === "put") {
       require(normalizeVaultPath(op.path), "append");
-    } else if (op.op === "write" || op.op === "append" || op.op === "delete") {
+    } else if (op.op === "write" || op.op === "append" || op.op === "edit" || op.op === "delete") {
       require(normalizeVaultPath(op.path), op.op === "delete" ? "delete" : "append");
     } else {
       throw new PathError("op_unknown", { op: String((op as { op: unknown }).op) });
@@ -723,21 +725,23 @@ export class ScopedVault {
 
   /**
    * 문서 하나를 바꾼다. 검토 대기열에 올라가면(pending) 볼트는 그대로이고,
-   * content·hash는 승인 뒤의 내용·해시를 돌려준다.
+   * content·hash는 제안한 내용의 것이다(승인할 때 수정 시각을 새로 적으므로 승인 뒤의 해시와 다르다).
    */
   private async single(
     op: Op,
     opts: { updateLinks?: boolean; coalesce?: boolean } = {},
-  ): Promise<Doc & { rev: string | null; pending?: PendingInfo; linksUpdated: string[]; linkCount: number }> {
+  ): Promise<Doc & { rev: string | null; pending?: PendingInfo; linksUpdated: string[]; linkCount: number; changed?: LineRange[] }> {
     if (op.op === "put") throw new PathError("put_batch_only");
     const res = await this.batch([op], undefined, opts);
     const target = normalizeVaultPath(op.op === "move" ? op.to : op.path);
+    const changed = op.op === "edit" ? { changed: res.files.find((f) => f.path === target)?.changed ?? [] } : {};
     if (res.pending) {
       const p = res.preview?.find((f) => f.path === target);
       return {
         path: target,
         content: p?.after ?? "",
         hash: p?.afterHash ?? "",
+        ...changed,
         rev: null,
         pending: res.pending,
         linksUpdated: res.linksUpdated,
@@ -756,7 +760,7 @@ export class ScopedVault {
       };
     }
     const doc = await this.vault.read(target);
-    return { ...doc, rev: res.rev, linksUpdated: res.linksUpdated, linkCount: res.linkCount };
+    return { ...doc, ...changed, rev: res.rev, linksUpdated: res.linksUpdated, linkCount: res.linkCount };
   }
 
   /** coalesce: 자동 저장. 같은 문서를 잇달아 저장하면 직전 커밋에 합친다(소유자만, Vault.COALESCE_WINDOW_MS 안) */
@@ -766,6 +770,11 @@ export class ScopedVault {
 
   append(path: string, content: string, baseHash?: string | null) {
     return this.single({ op: "append", path, content, baseHash });
+  }
+
+  /** 문서 일부만 고친다(있는 문서만). changed: 바뀐 줄 범위(검토 대기열에 올라갔으면 승인 뒤의 번호) */
+  edit(path: string, edits: DocEdit[], baseHash: string) {
+    return this.single({ op: "edit", path, edits, baseHash });
   }
 
   /** 이동·이름 바꾸기. updateLinks(기본 켬)면 이 문서를 가리키던 링크를 같은 커밋에서 고친다(linksUpdated). */

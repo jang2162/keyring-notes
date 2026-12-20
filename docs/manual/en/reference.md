@@ -100,14 +100,48 @@ Tool descriptions and error text follow the server's **Agent language** setting 
 | `semantic_search` | Semantic search, when the server has an embedding model |
 | `my_proposals` | Results of the change proposals you submitted |
 | `write_document` / `append_document` | Write / append to the end |
+| `edit_document` | Change parts of an existing note without sending the rest. Needs `write`. See [Edit part of a note](#edit-part-of-a-note) |
 | `move_document` / `delete_document` | Move / delete. Moving updates links to the note in the same commit (turn off with `update_links: false`). Results include `linksUpdated` and `linkCount` |
-| `batch_write` | Several write, append, delete and move operations in one commit. If any fails, none is applied. Moves update links too (`update_links`) |
+| `batch_write` | Several write, edit, append, delete and move operations in one commit. If any fails, none is applied. Moves update links too (`update_links`) |
 | `issue_token` | Issue a token `<your name>-<name>` with `name` and `rules` (needs `issue`). Returns `{name, token, mcp}` once. See [Issued tokens](#issued-tokens) |
 | `list_issued_tokens` | Your issued tokens, as an array of `{name, rules, createdAt, lastUsed}`. No token values |
 | `rotate_issued_token` | Reissue one of your issued tokens by its full `name`. The old token stops working immediately. Returns `{name, token, mcp}` once |
 | `revoke_issued_token` | Delete one of your issued tokens by its full `name` |
 
-For writes, pass the last read `hash` as `base_hash` (`null` for a new note). If it differs from the server version, the result is `conflict` with `current_hash`, and nothing is written. A write into a review-target folder returns `pending`. The vault stays unchanged, and the returned `hash` is the hash after approval.
+For writes, pass the last read `hash` as `base_hash` (`null` for a new note). If it differs from the server version, the result is `conflict` with `current_hash`, and nothing is written. A write into a review-target folder returns `pending`. The vault stays unchanged. After approval the hash differs from the returned one, because the edit time is written again: read the note before the next write.
+
+### Edit part of a note
+
+`edit_document` takes `path`, `base_hash` and `edits`, a list of one or more edits:
+
+```json
+{
+  "path": "Work/Plan.md",
+  "base_hash": "<hash you last read>",
+  "edits": [
+    { "old_text": "due Friday", "new_text": "due Monday" },
+    { "heading": "Plan > Tasks", "action": "append", "content": "- [ ] Book the room" }
+  ]
+}
+```
+
+- **Replace text:** `old_text` must appear exactly once in the note. Otherwise the edit is rejected, and the error lists the lines where it appears. An empty `new_text` deletes it.
+- **Edit a section:** `heading` is written as in `read_section`: a heading, a `Parent > Child` path or a block ID like `^p3`. The section is the range `read_section` returns, with its heading line and subheadings. If `heading` matches more than one place, the edit is rejected, and the error lists the line and heading path of each. A block ID works only when the block stands clearly on its own: a paragraph, a list item without nested content, or the code block, table, quote or list above a separate `^id` line. Otherwise the edit is rejected with the line range, and you replace text with `old_text` instead.
+
+| `action` | Result |
+| --- | --- |
+| `replace` | `content` replaces the whole section, heading line included |
+| `append` | `content` goes right after the section's last non-blank line |
+| `insert_before` / `insert_after` | `content` goes before / after the whole section |
+| `delete` | The whole section is removed |
+
+Section content is inserted as whole lines. Add blank lines yourself where a new paragraph needs them. If a block ID stands on its own line below the block, `insert_after` goes below that line and `delete` removes it too.
+
+Edits apply in order, each on the result of the previous ones. If one fails, nothing changes. `base_hash` is always required, and the note must already exist. In a CRLF note, line endings are ignored when matching, and new text uses CRLF.
+
+The result has the new `hash` and `changed`, the line ranges that changed (`[{startLine, endLine}]`). For deleted text, the range is the line now at that place.
+
+`batch_write` accepts the same edits as the operation `{op: "edit", path, base_hash, edits}`. A batch can have up to 500 operations, and each edit counts as one.
 
 ## REST API
 
@@ -156,12 +190,13 @@ For writes, pass the last read `hash` as `base_hash` (`null` for a new note). If
 | POST | `/api/task` | `{path, line, done, baseHash}` | Toggle a task |
 | PUT | `/api/file` | `{path, content, baseHash, coalesce?}` | Write. `baseHash: null` for a new note. With `coalesce: true` (web autosave, owner only), consecutive saves of the same note are grouped into one commit for 10 minutes |
 | POST | `/api/append` | `{path, content, baseHash?}` | Append to the end |
+| POST | `/api/edit` | `{path, baseHash, edits: [...]}` | Edit part of a note, as in [Edit part of a note](#edit-part-of-a-note). An edit is `{oldText, newText}` or `{heading, action, content?}`. Needs `write`. 404 if the note is missing → the note, `changed[{startLine, endLine}]` |
 | DELETE | `/api/file` | `{path, baseHash}` | Delete, attachments included. For attachments `baseHash` is the sha256 of the bytes |
 | POST | `/api/move` | `{from, to, baseHash, updateLinks?}` | Move or rename a note or attachment. Links update by default → `linksUpdated` (updated notes), `linkCount` |
 | POST | `/api/move` | `{from, to, node: true, updateLinks?}` | Move or rename a node: `A.md` and everything in `A/` in one commit → `moved[[from, to]]`, `linksUpdated`, `linkCount` |
 | POST | `/api/node/delete` | `{path, files[{path, baseHash}]}` | Delete a node with its children in one commit. 409 if the files differ from the list and hashes the client saw |
 | GET | `/api/node/zip?path=` | | Download a node as a ZIP file: the note, everything under it, and the attachments its notes link to or embed elsewhere in the vault. Entry names are vault paths. Only what you can read is included. 404 for a node you can't see |
-| POST | `/api/batch` | `{message?, operations: [{op, ...}], updateLinks?}` | Batch write. `op` is `write`, `append`, `delete`, `move` or `put` (`data` in base64; with `baseHash` it replaces an existing attachment). Chained moves (A→B→C) in one batch are combined for link updates. `files` lists only files that changed |
+| POST | `/api/batch` | `{message?, operations: [{op, ...}], updateLinks?}` | Batch write. `op` is `write`, `edit` (`edits` as in `/api/edit`), `append`, `delete`, `move` or `put` (`data` in base64; with `baseHash` it replaces an existing attachment). Chained moves (A→B→C) in one batch are combined for link updates. `files` lists only files that changed |
 | POST | `/api/attachment?path=` | file bytes, header `x-keyring-upload: 1` | Create a new attachment, up to 50 MB. 409 if it exists |
 | PUT | `/api/attachment?path=&baseHash=` | file bytes, header `x-keyring-upload: 1` | Replace an attachment's bytes at the same path, so links keep working. `baseHash` is the sha256 of the current bytes: 409 with `currentHash` if it changed, 404 if the file is missing. Needs `write`. The old bytes stay in history → `path`, `hash` |
 | GET | `/api/raw?path=` | | Raw attachment file |

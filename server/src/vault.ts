@@ -4,10 +4,12 @@ import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
 import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
+  applyDocEdits,
   chainMoves,
   dailyLookup,
   parseVaultSettings,
   rewriteLinks,
+  shiftForStamp,
   stampEdited,
   vaultLanguage,
   vaultText,
@@ -15,6 +17,8 @@ import {
   workspaceOf,
   type ChildSort,
   type DailyLookup,
+  type DocEdit,
+  type LineRange,
   type VaultLang,
   type VaultSettings,
   type VaultText,
@@ -65,12 +69,14 @@ export function hashContent(content: string | Buffer): string {
  * 일괄 쓰기의 연산 하나.
  * - write: 문서 전체를 쓴다. baseHash가 null이면 새 문서 생성.
  * - append: 문서 끝에 덧붙인다(없으면 만든다). baseHash를 주면 그 버전일 때만.
+ * - edit: 있는 문서의 일부만 고친다(core applyDocEdits). baseHash가 현재 버전과 같아야 한다. 새 문서는 만들지 않는다.
  * - delete / move: baseHash가 현재 버전과 같아야 한다. 문서와 첨부(바이트 해시) 모두 된다.
  *   이동은 문서 → 문서, 첨부 → 첨부만(확장자 .md를 바꿔 종류를 바꿀 수는 없다).
  */
 export type Op =
   | { op: "write"; path: string; content: string; baseHash: string | null }
   | { op: "append"; path: string; content: string; baseHash?: string | null }
+  | { op: "edit"; path: string; baseHash: string; edits: DocEdit[] }
   | { op: "delete"; path: string; baseHash: string }
   | { op: "move"; from: string; to: string; baseHash: string }
   /**
@@ -106,10 +112,17 @@ export interface LinkUpdateOptions {
   only?: Set<string>;
 }
 
+export interface BatchFile {
+  path: string;
+  hash: string | null;
+  /** edit 로 고친 문서: 바뀐 줄 범위(저장된 내용 기준 — 수정 시각 줄까지 적은 뒤의 번호) */
+  changed?: LineRange[];
+}
+
 export interface BatchResult {
   rev: string | null;
   /** 실제로 바뀐 파일과 새 해시. 삭제된 문서는 null. 찾느라 읽기만 한 문서는 넣지 않는다(숨김 경로가 새지 않게). */
-  files: { path: string; hash: string | null }[];
+  files: BatchFile[];
   /** 이동 때 링크를 고친 문서(이동한 문서 자신 포함)와 고친 링크 수 */
   linksUpdated: string[];
   linkCount: number;
@@ -125,6 +138,8 @@ interface Slot {
   hash: string | null;
   /** 새로 쓸 바이트(첨부: put·이동해 온 것). */
   bytes?: Uint8Array;
+  /** edit 로 바뀐 줄 범위(지금 content 기준). 문서를 통째로 쓰면 버린다 */
+  changed?: LineRange[];
 }
 
 /**
@@ -470,7 +485,8 @@ export class Vault {
     opts: { message?: string; guard?: Guard; dryRun?: boolean; links?: LinkUpdateOptions; coalesce?: boolean; edited?: string } = {},
   ): Promise<BatchResult> {
     if (ops.length === 0) throw new PathError("ops_empty");
-    if (ops.length > 500) throw new PathError("ops_too_many", { max: 500 });
+    // 편집은 하나하나 문서를 다시 훑으므로 연산 하나가 아니라 편집 수로 센다
+    if (ops.reduce((n, op) => n + (op.op === "edit" ? op.edits.length : 1), 0) > 500) throw new PathError("ops_too_many", { max: 500 });
     const guard = opts.guard ?? (() => undefined);
 
     const resolved = new Map<string, string>();
@@ -498,6 +514,8 @@ export class Vault {
           await want(op.path, "bin");
         } else if (op.op === "delete") {
           await want(op.path, "any");
+        } else if (op.op === "edit") {
+          await want(op.path);
         } else {
           if (typeof op.content !== "string") throw new PathError("field_required", { field: "content" });
           await want(op.path);
@@ -520,8 +538,9 @@ export class Vault {
         }
         return s;
       };
-      const set = (s: Slot, content: string | null) => {
+      const set = (s: Slot, content: string | null, changed?: LineRange[]) => {
         s.content = content;
+        s.changed = changed;
         s.bytes = undefined;
         s.hash = content === null ? null : hashContent(content);
       };
@@ -543,7 +562,7 @@ export class Vault {
           if (a.hash !== op.baseHash) throw new ConflictError(a.hash, "conflict_path", { path: from });
           if (from === to) continue;
           if (b.hash !== null) throw new ConflictError(b.hash, "file_exists", { path: to });
-          if (isMarkdown(from)) set(b, a.content);
+          if (isMarkdown(from)) set(b, a.content, a.changed);
           else {
             // 첨부는 바이트를 그대로 옮긴다(S3 보관 첨부도 볼트에는 파일이 있다)
             b.bytes = a.bytes ?? a.original!;
@@ -582,7 +601,15 @@ export class Vault {
           guard(s.content === null ? "create" : "append", rel);
           if (op.baseHash !== undefined && s.hash !== op.baseHash) throw new ConflictError(s.hash, "conflict_path", { path: rel });
           verbs.push(s.content === null ? { kind: "create", text: T.create(rel) } : { kind: "append", text: T.append(rel) });
-          set(s, s.content === null ? op.content : appendText(s.content, op.content));
+          set(s, s.content === null ? op.content : appendText(s.content, op.content), s.changed);
+        } else if (op.op === "edit") {
+          // 중간에 넣는 것도 수정이라 결과가 덧붙이기와 같아도 modify 다
+          guard("modify", rel);
+          if (s.content === null) throw new NotFoundError("doc_missing", { path: rel });
+          if (s.hash !== op.baseHash) throw new ConflictError(s.hash, "conflict_path", { path: rel });
+          const r = applyDocEdits(s.content, op.edits, { path: rel, prior: s.changed });
+          verbs.push({ kind: "modify", text: T.modify(rel) });
+          set(s, r.content, r.changed);
         } else {
           if (s.hash === null) throw new NotFoundError(isMarkdown(rel) ? "doc_missing" : "file_missing", { path: rel });
           guard("delete", rel);
@@ -640,7 +667,9 @@ export class Vault {
             }
           }
           if (!existing) resolvedAbs.set(rel, (await this.resolve(rel, relinkListings)).abs);
-          set(await slot(rel), r.content);
+          const target = await slot(rel);
+          // 링크 고치기는 줄 안에서만 일어나 줄 번호가 그대로다
+          set(target, r.content, target.changed);
           linksUpdated.push(rel);
           linkCount += r.count;
         }
@@ -653,7 +682,7 @@ export class Vault {
           if (s.content === null || s.bytes !== undefined || !isMarkdown(rel)) continue;
           if (s.original !== null && hashContent(s.original) === s.hash) continue;
           const stamped = stampEdited(rel, s.content, opts.edited);
-          if (stamped !== s.content) set(s, stamped);
+          if (stamped !== s.content) set(s, stamped, s.changed && shiftForStamp(s.changed, s.content, stamped));
         }
       }
 
@@ -661,7 +690,7 @@ export class Vault {
         const before = s.original === null ? null : hashContent(s.original);
         return before !== s.hash;
       });
-      const files = changed.map(([p, s]) => ({ path: p, hash: s.hash }));
+      const files: BatchFile[] = changed.map(([p, s]) => ({ path: p, hash: s.hash, ...(s.changed ? { changed: s.changed } : {}) }));
       if (opts.dryRun) {
         // 검사만 하고 디스크는 그대로 둔다(변경 검토 대기열용)
         const preview = changed.map(([rel, s]) => {

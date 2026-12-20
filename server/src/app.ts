@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { PLUGIN_NAME_RE, WIDGET_FRAME_SCRIPT_HASH, zipChunks, type LockEntry } from "@keyring-notes/core";
+import { parseDocEdits, PLUGIN_NAME_RE, WIDGET_FRAME_SCRIPT_HASH, zipChunks, type LockEntry } from "@keyring-notes/core";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -633,6 +633,12 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     return c.json(await c.var.scoped.append(requirePath(body.path), body.content, base));
   });
 
+  // 문서 일부만 고치기: edits 는 { oldText, newText } 또는 { heading, action, content? }
+  api.post("/edit", async (c) => {
+    const body = await c.req.json();
+    return c.json(await c.var.scoped.edit(requirePath(body.path), parseDocEdits(body.edits), requireHash(body.baseHash)));
+  });
+
   api.delete("/file", async (c) => {
     const body = await c.req.json();
     return c.json(await c.var.scoped.delete(requirePath(body.path), requireHash(body.baseHash)));
@@ -673,6 +679,8 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
             content: o.content,
             baseHash: o.baseHash === undefined ? undefined : optionalHash(o.baseHash),
           };
+        case "edit":
+          return { op: "edit", path: requirePath(o.path), edits: parseDocEdits(o.edits), baseHash: requireHash(o.baseHash) };
         case "delete":
           return { op: "delete", path: requirePath(o.path), baseHash: requireHash(o.baseHash) };
         case "move":

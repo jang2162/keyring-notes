@@ -101,14 +101,48 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | `semantic_search` | 의미 검색. 서버에 임베딩 모델이 있을 때 |
 | `my_proposals` | 내가 올린 변경 제안의 처리 결과 |
 | `write_document` / `append_document` | 쓰기 / 끝에 덧붙이기 |
+| `edit_document` | 있는 노트의 일부만 고치기. 나머지는 보내지 않아도 됩니다. `write` 권한이 필요합니다. [노트 일부만 고치기](#노트-일부만-고치기)를 보세요 |
 | `move_document` / `delete_document` | 옮기기 / 지우기. 옮기면 이 노트를 가리키는 링크를 같은 커밋에서 고칩니다(`update_links: false` 로 끔). 결과에 `linksUpdated` 와 `linkCount` 가 붙습니다 |
-| `batch_write` | 쓰기·덧붙이기·지우기·옮기기 여럿을 한 커밋으로. 하나라도 실패하면 아무것도 반영하지 않습니다. 옮기기는 링크도 고칩니다(`update_links`) |
+| `batch_write` | 쓰기·일부 고치기·덧붙이기·지우기·옮기기 여럿을 한 커밋으로. 하나라도 실패하면 아무것도 반영하지 않습니다. 옮기기는 링크도 고칩니다(`update_links`) |
 | `issue_token` | `name` 과 `rules` 로 토큰 `<내 이름>-<name>` 을 발급(`issue` 필요). `{name, token, mcp}` 를 한 번만 돌려줍니다. [하위 토큰](#하위-토큰)을 보세요 |
 | `list_issued_tokens` | 내가 발급한 하위 토큰. `{name, rules, createdAt, lastUsed}` 의 배열이고 토큰 값은 없습니다 |
 | `rotate_issued_token` | 내가 발급한 하위 토큰을 전체 `name` 으로 재발급. 이전 토큰은 바로 쓸 수 없게 됩니다. `{name, token, mcp}` 를 한 번만 돌려줍니다 |
 | `revoke_issued_token` | 내가 발급한 하위 토큰을 전체 `name` 으로 지우기 |
 
-쓸 때는 마지막으로 읽은 `hash` 를 `base_hash` 로 넘기세요(새 노트는 `null`). 서버 버전과 다르면 `conflict` 와 `current_hash` 를 돌려주고 아무것도 쓰지 않습니다. 검토 대상 폴더에 쓰면 `pending` 을 돌려줍니다. 볼트는 그대로이고, 돌려준 `hash` 는 승인 뒤의 해시입니다.
+쓸 때는 마지막으로 읽은 `hash` 를 `base_hash` 로 넘기세요(새 노트는 `null`). 서버 버전과 다르면 `conflict` 와 `current_hash` 를 돌려주고 아무것도 쓰지 않습니다. 검토 대상 폴더에 쓰면 `pending` 을 돌려줍니다. 볼트는 그대로입니다. 승인할 때 수정 시각을 새로 적으므로 승인 뒤의 해시는 돌려준 `hash` 와 다릅니다. 다음에 쓰기 전에 노트를 다시 읽으세요.
+
+### 노트 일부만 고치기
+
+`edit_document` 는 `path`, `base_hash` 와 편집 하나 이상의 목록 `edits` 를 받습니다.
+
+```json
+{
+  "path": "Work/Plan.md",
+  "base_hash": "<hash you last read>",
+  "edits": [
+    { "old_text": "due Friday", "new_text": "due Monday" },
+    { "heading": "Plan > Tasks", "action": "append", "content": "- [ ] Book the room" }
+  ]
+}
+```
+
+- **글 바꾸기:** `old_text` 는 노트에 정확히 한 번 나와야 합니다. 아니면 거부하고, 여러 번 나왔으면 오류에 그 줄 번호를 적습니다. `new_text` 를 비우면 지웁니다.
+- **섹션 고치기:** `heading` 은 `read_section` 과 같은 꼴입니다: 제목, `상위 > 하위` 경로, `^p3` 같은 블록 ID. 섹션은 `read_section` 이 돌려주는 범위이고, 제목 줄과 하위 제목을 포함합니다. `heading` 이 여러 곳에 맞으면 거부하고, 오류에 각 줄 번호와 제목 경로를 적습니다. 블록 ID 는 블록이 분명히 따로 있을 때만 됩니다: 문단, 딸린 내용이 없는 목록 항목, 따로 있는 `^id` 줄 위의 코드 블록·표·인용·목록. 아니면 거부하고 줄 범위를 알려 주니 `old_text` 로 글을 바꾸세요.
+
+| `action` | 결과 |
+| --- | --- |
+| `replace` | 제목 줄을 포함한 섹션 전체를 `content` 로 바꿉니다 |
+| `append` | 섹션의 마지막 글 줄 바로 뒤에 `content` 를 넣습니다 |
+| `insert_before` / `insert_after` | 섹션 전체의 앞 / 뒤에 `content` 를 넣습니다 |
+| `delete` | 섹션 전체를 지웁니다 |
+
+섹션에 넣는 글은 온전한 줄로 들어갑니다. 새 문단에 필요한 빈 줄은 직접 넣으세요. 블록 ID 가 블록 아래에 따로 있는 줄이면 `insert_after` 는 그 줄 아래에 넣고, `delete` 는 그 줄도 지웁니다.
+
+편집은 앞 편집의 결과 위에 차례로 적용합니다. 하나라도 실패하면 아무것도 바뀌지 않습니다. `base_hash` 는 늘 필요하고, 노트가 이미 있어야 합니다. CRLF 노트에서는 줄바꿈 차이를 무시하고 찾으며, 새 글은 CRLF 로 넣습니다.
+
+결과에는 새 `hash` 와 바뀐 줄 범위 `changed`(`[{startLine, endLine}]`)가 있습니다. 지운 글은 지금 그 자리에 있는 줄을 줍니다.
+
+`batch_write` 도 같은 편집을 연산 `{op: "edit", path, base_hash, edits}` 로 받습니다. 일괄 쓰기 하나에 연산을 500개까지 넣을 수 있고, 편집은 하나하나 셉니다.
 
 ## REST API
 
@@ -157,12 +191,13 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | POST | `/api/task` | `{path, line, done, baseHash}` | 할 일 체크 |
 | PUT | `/api/file` | `{path, content, baseHash, coalesce?}` | 쓰기. 새 노트는 `baseHash: null`. `coalesce: true`(웹 자동 저장, 소유자만)면 같은 노트의 잇단 저장을 10분 동안 한 커밋으로 묶습니다 |
 | POST | `/api/append` | `{path, content, baseHash?}` | 끝에 덧붙이기 |
+| POST | `/api/edit` | `{path, baseHash, edits: [...]}` | 노트 일부만 고치기([노트 일부만 고치기](#노트-일부만-고치기)). 편집은 `{oldText, newText}` 또는 `{heading, action, content?}`. `write` 권한이 필요합니다. 노트가 없으면 404 → 노트, `changed[{startLine, endLine}]` |
 | DELETE | `/api/file` | `{path, baseHash}` | 지우기(첨부 포함). 첨부의 `baseHash` 는 바이트의 sha256 |
 | POST | `/api/move` | `{from, to, baseHash, updateLinks?}` | 노트·첨부 옮기기·이름 바꾸기. 링크는 기본으로 고칩니다 → `linksUpdated`(고친 노트), `linkCount` |
 | POST | `/api/move` | `{from, to, node: true, updateLinks?}` | 노드 옮기기·이름 바꾸기: `A.md` 와 `A/` 안 전체를 한 커밋으로 → `moved[[from, to]]`, `linksUpdated`, `linkCount` |
 | POST | `/api/node/delete` | `{path, files[{path, baseHash}]}` | 노드를 하위째 한 커밋으로 지우기. 클라이언트가 본 파일 목록·해시와 다르면 409 |
 | GET | `/api/node/zip?path=` | | 노드를 ZIP 파일로 받기: 노트와 그 아래 전체, 그리고 그 노트들이 링크하거나 임베드한 볼트 다른 곳의 첨부. 파일 이름은 볼트 경로입니다. 읽을 수 있는 것만 들어갑니다. 볼 수 없는 노드면 404 |
-| POST | `/api/batch` | `{message?, operations: [{op, ...}], updateLinks?}` | 일괄 쓰기. `op` 는 `write`, `append`, `delete`, `move`, `put`(`data` 는 base64, `baseHash` 를 주면 있는 첨부의 내용 교체). 같은 일괄 쓰기의 연쇄 이동(A→B→C)은 합쳐서 링크를 고칩니다. `files` 에는 실제로 바뀐 파일만 |
+| POST | `/api/batch` | `{message?, operations: [{op, ...}], updateLinks?}` | 일괄 쓰기. `op` 는 `write`, `edit`(`edits` 는 `/api/edit` 와 같음), `append`, `delete`, `move`, `put`(`data` 는 base64, `baseHash` 를 주면 있는 첨부의 내용 교체). 같은 일괄 쓰기의 연쇄 이동(A→B→C)은 합쳐서 링크를 고칩니다. `files` 에는 실제로 바뀐 파일만 |
 | POST | `/api/attachment?path=` | 파일 바이트, 헤더 `x-keyring-upload: 1` | 첨부 새로 만들기(50MB 까지). 이미 있으면 409 |
 | PUT | `/api/attachment?path=&baseHash=` | 파일 바이트, 헤더 `x-keyring-upload: 1` | 같은 경로에 첨부 내용만 바꾸기(링크가 그대로 이어집니다). `baseHash` 는 지금 바이트의 sha256: 바뀌었으면 `currentHash` 와 함께 409, 파일이 없으면 404. `write` 권한이 필요합니다. 옛 바이트는 이력에 남습니다 → `path`, `hash` |
 | GET | `/api/raw?path=` | | 첨부 원본 파일 |
