@@ -22,9 +22,117 @@ export async function flushDocs(paths: string[], s: FlushSteps): Promise<boolean
   return !list.some(s.dirty);
 }
 
-/** 그 노드(노드 노트와 하위) 안의 저장 안 한 문서 하나. dirty: 저장 안 한 문서 경로. 없으면 undefined */
+/**
+ * 그 노드(노드 노트와 하위) 안의 저장 안 한 문서 하나. dirty: 저장 안 한 문서 경로. 없으면 undefined.
+ * 정규화는 맞춰 견준다 — 열린 문서의 경로는 주소에 적힌 대로(NFC), 트리의 노드는 디스크의 이름대로(NFD 일 수 있다)다
+ */
 export function unsavedInNode(dirty: string[], node: string): string | undefined {
-  return dirty.find((p) => p === `${node}.md` || p.startsWith(node + "/"));
+  const inside = node.normalize("NFC");
+  return dirty.find((p) => {
+    const path = p.normalize("NFC");
+    return path === `${inside}.md` || path.startsWith(inside + "/");
+  });
+}
+
+/** 진행 중인 저장·전송을 기다리는 한도(ms). 저장 요청에는 시간 제한이 없어, 답이 오지 않으면 내보내기·삭제가 영영 묶인다 */
+const SETTLE_LIMIT = 10_000;
+
+/** work 를 limit 까지만 기다린다. work 에 건네는 until 은 조건이 참이 되면 true, 그 전에 한도가 지나면 false 다(그 뒤의 일은 시작하지 않는다) */
+async function settle(limit: number, work: (until: (done: () => boolean) => Promise<boolean>) => Promise<void>): Promise<void> {
+  let late = false;
+  const until = async (done: () => boolean) => {
+    while (!late && !done()) await new Promise((r) => setTimeout(r, 50));
+    return !late;
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const over = new Promise<void>((r) => {
+    timer = setTimeout(() => {
+      late = true;
+      r();
+    }, limit);
+  });
+  try {
+    await Promise.race([work(until), over]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * 노드를 지우거나 내보내기 전: 그 안의 문서를 저장해 보고, 그래도 저장 안 한 문서 하나(없으면 undefined).
+ * 메뉴를 열면 편집기가 포커스를 잃어 저장이 먼저 시작된다. 그동안 부른 저장은 바로 돌아오므로 끝나기를 기다려야 한다
+ */
+export async function unsavedAfterSaving(
+  node: string,
+  s: { dirty: () => string[]; saving: () => string[]; flush: (paths: string[]) => Promise<unknown> },
+  limit = SETTLE_LIMIT,
+): Promise<string | undefined> {
+  const idle = () => unsavedInNode(s.saving(), node) === undefined;
+  await settle(limit, async (until) => {
+    if (!(await until(idle))) return;
+    await s.flush(s.dirty().filter((p) => unsavedInNode([p], node) !== undefined));
+    // 저장하는 사이 자동 저장이 이어서 시작했을 수 있다
+    await until(idle);
+  });
+  return unsavedInNode(s.dirty(), node);
+}
+
+/** 그 노드의 글이 오프라인 대기열(pending)에 있으면 보내 보고, 그래도 남은 문서 하나(없으면 undefined) */
+export async function unsentAfterSending(
+  node: string,
+  s: { pending: () => Promise<string[]>; sending: () => boolean; send: () => Promise<unknown> },
+  limit = SETTLE_LIMIT,
+): Promise<string | undefined> {
+  const left = async () => unsavedInNode(await s.pending(), node);
+  if (!(await left())) return undefined;
+  await settle(limit, async (until) => {
+    if ((await until(() => !s.sending())) && (await left())) await s.send();
+  });
+  return left();
+}
+
+export interface ExportSteps {
+  notes: Parameters<typeof unsavedAfterSaving>[1];
+  /** 그림(데이터 파일). unsaved: 저장 안 한 파일과 그것을 연 노트들 */
+  drawings: { flush: () => Promise<unknown>; unsaved: () => { path: string; owners: string[] }[] };
+  /** 오프라인 대기열. 기기 볼트는 null */
+  outbox: Parameters<typeof unsentAfterSending>[1] | null;
+}
+
+/**
+ * 노드를 내보내기 전: 노트와 그림을 저장하고 대기열을 보낸 뒤, 옛 내용으로 담길 파일 하나와 그 까닭(없으면 undefined).
+ * 그림은 노드 안에 있거나 노드 안의 노트가 연 것만 막는다 — 다른 노트의 그림이 저장되지 않아도 이 ZIP 은 온전하다
+ */
+export async function exportBlocker(node: string, s: ExportSteps, limit = SETTLE_LIMIT): Promise<{ path: string; why: "unsaved" | "unsent" } | undefined> {
+  const note = await unsavedAfterSaving(node, s.notes, limit);
+  if (note) return { path: note, why: "unsaved" };
+  await settle(limit, async () => void (await s.drawings.flush()));
+  const drawing = s.drawings.unsaved().find((f) => unsavedInNode([f.path, ...f.owners], node) !== undefined);
+  if (drawing) return { path: drawing.path, why: "unsaved" };
+  const unsent = s.outbox ? await unsentAfterSending(node, s.outbox, limit) : undefined;
+  return unsent ? { path: unsent, why: "unsent" } : undefined;
+}
+
+/**
+ * 노드마다 저장을 기다리는 일(check)을 한 번에 하나만 받는다. 이미 기다리는 노드면 check 를 부르지 않고 true(그만둔다)다 —
+ * 두 번 누른 삭제가 확인 창을 둘 띄우지 않게. slow(ms) 넘게 걸리면 notice 로 알리고, 끝나면 notice 가 준 함수로 걷는다
+ */
+export function settleGate(notice: () => () => void, slow = 1000): (node: string, check: () => Promise<boolean>) => Promise<boolean> {
+  const busy = new Set<string>();
+  return async (node, check) => {
+    const key = node.normalize("NFC");
+    if (busy.has(key)) return true;
+    busy.add(key);
+    let close = () => {};
+    const timer = setTimeout(() => (close = notice()), slow);
+    try {
+      return await check();
+    } finally {
+      clearTimeout(timer);
+      close();
+      busy.delete(key);
+    }
+  };
 }
 
 /**

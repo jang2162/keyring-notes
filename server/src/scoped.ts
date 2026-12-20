@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { atLeast, foldPath, levelOf, type Level, type Policy, type Principal } from "./access.js";
 import { agentText, type AgentLang } from "./agentText.js";
 import type { ConfigStore } from "./config.js";
@@ -33,6 +36,7 @@ import {
   isVaultSettingsPath,
   isTopicName,
   translate,
+  nodeExportPaths,
   nodeFiles,
   moveNodePath,
   noteTreeMeta,
@@ -53,12 +57,18 @@ import {
   parseSearchQuery,
   searchHit,
   type SearchHit,
+  type ZipEntry,
+  isTextAttachment,
+  type UnusedAttachment,
+  type UnusedDeleteResult,
+  type UnusedReport,
 } from "@keyring-notes/core";
 import { BLOB_INDEX } from "./blobs.js";
 import type { DocMeta, NoteIndex } from "./noteindex.js";
 import type { ReviewQueue } from "./review.js";
 import type { SemanticIndex } from "./embeddings.js";
 import { isMarkdown, normalizeVaultPath, PathError } from "./paths.js";
+import { fileChunks, SMALL_FILE, type TrashedFile, UnusedCleaner } from "./unused.js";
 import { isSchemaPath, schemaTemplate, type Wiki } from "./wiki.js";
 import {
   ConflictError,
@@ -288,6 +298,35 @@ export class ScopedVault {
       return { path: rel, data: Buffer.from(doc.content) };
     }
     return this.vault.readRaw(rel);
+  }
+
+  /**
+   * 노드를 ZIP 으로 내보낼 때 담을 것: 노트·하위·첨부와 그 노트들이 가리키는 노드 밖 첨부(nodeExportPaths). 링크도 보이는 파일로만
+   * 풀므로 숨긴 첨부를 가리키는 링크는 없는 파일을 가리키는 링크와 같다 — 빠진 것이 있다고 알리지 않는다.
+   * 숨긴 노드는 없는 노드와 같은 오류다
+   */
+  async exportNode(input: string): Promise<{ node: string; entries: AsyncIterable<ZipEntry> }> {
+    const node = normalizeVaultPath(input).replace(/\.md$/i, "");
+    const listings: Listings = new Map();
+    const gone = (e: unknown) => {
+      if (e instanceof NotFoundError) return null;
+      throw e;
+    };
+    const content = (p: string) => (this.generatedDoc(p) !== null ? this.read(p) : this.vault.read(this.requireRead(p), listings)).then((d) => d.content, gone);
+    const paths = await nodeExportPaths(node, await this.visibleFiles(), content);
+    if (!paths.length) throw new NotFoundError("node_missing", { path: node });
+    const entry = async (p: string): Promise<ZipEntry> =>
+      this.generatedDoc(p) !== null
+        ? { path: p, mtime: Date.now(), data: (await this.readRaw(p)).data }
+        : { path: p, ...(await this.vault.openRaw(this.requireRead(p), listings)) };
+    async function* entries() {
+      for (const p of paths) {
+        // 목록을 만든 뒤 사라진 파일은 건너뛴다
+        const e = await entry(p).catch(gone);
+        if (e) yield e;
+      }
+    }
+    return { node, entries: entries() };
   }
 
   /**
@@ -1074,6 +1113,78 @@ export class ScopedVault {
     }
     const res = await this.batch(ops, this.vault.text().commit.restoreDeleted(item.node ?? (item.notes[0] ?? item.attachments[0]).replace(/\.md$/i, "")));
     return { restored, lost, rev: res.rev };
+  }
+
+  // ── 안 쓰는 첨부 정리(소유자 화면만. 에이전트 도구는 없다) ──
+
+  private cleaner(): UnusedCleaner {
+    if (this.principal.kind !== "owner") throw new ForbiddenError("unused_owner_only");
+    return new UnusedCleaner(this.vault, {
+      wiki: this.wiki,
+      pending: async () => (await this.review?.pendingContents()) ?? { texts: [], files: [] },
+      trashed: () => this.trashedContents(),
+    });
+  }
+
+  unusedAttachments(opts: { folder?: string } = {}): Promise<UnusedReport> {
+    return this.cleaner().find(normalizeFolder(opts.folder));
+  }
+
+  deleteUnusedAttachments(files: UnusedAttachment[]): Promise<UnusedDeleteResult> {
+    return this.cleaner().delete(files, this.author);
+  }
+
+  /** 휴지통에 있는(되살릴 수 있는) 노트와 글 첨부의 지우기 직전 내용. 큰 것은 흘려 읽고, 작은 것만 조금씩 모아 읽는다 */
+  private async *trashedContents(): AsyncGenerator<TrashedFile> {
+    const ctx = await this.trashContext("");
+    const { git } = this.vault;
+    let after: string | null = null;
+    for (;;) {
+      const page: Awaited<ReturnType<Vault["git"]["deletions"]>> = await git.deletions(after, 200);
+      const specs: { rev: string; path: string }[] = [];
+      for (const c of page.commits) {
+        const found = await this.trashItem(c, ctx);
+        if (!found) continue;
+        for (const p of [...found.item.notes, ...found.item.attachments.filter(isTextAttachment)]) {
+          const sha = found.s3.get(p);
+          if (sha) yield* this.trashedBlob(p, sha);
+          else specs.push({ rev: `${c.rev}^`, path: p });
+        }
+      }
+      const sizes = await git.sizes(specs);
+      for (let i = 0; i < specs.length;) {
+        const { rev, path: p } = specs[i];
+        if ((sizes[i] ?? 0) > SMALL_FILE) {
+          yield { path: p, open: () => git.stream(rev, p) };
+          i++;
+          continue;
+        }
+        const from = i;
+        for (let bytes = 0; i < specs.length && (sizes[i] ?? 0) <= SMALL_FILE && bytes < 8 * SMALL_FILE; i++) bytes += sizes[i] ?? 0;
+        const group = specs.slice(from, i);
+        for (const [k, data] of (await git.readMany(group)).entries()) if (data) yield { path: group[k].path, open: () => [data] };
+      }
+      if (!page.more || !page.last) return;
+      after = page.last;
+    }
+  }
+
+  /** S3 에 둔 휴지통의 글 첨부 하나를 임시 파일로 받아 준다. 저장소에 없는 것은 되살릴 수도 없으므로 건너뛴다 */
+  private async *trashedBlob(p: string, sha: string): AsyncGenerator<TrashedFile> {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "keyring-trash-"));
+    try {
+      const file = path.join(dir, "blob");
+      let got: boolean;
+      try {
+        got = (await this.vault.blobFile?.(sha, file)) ?? false;
+      } catch {
+        yield { path: p, open: null };
+        return;
+      }
+      if (got) yield { path: p, open: () => fileChunks(file) };
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }
 
   /** 에이전트가 자기 권한 표를 확인할 때. 하위 토큰이면 발급자 이름을 함께 준다 */

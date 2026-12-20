@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { parseDocEdits, PLUGIN_NAME_RE, WIDGET_FRAME_SCRIPT_HASH, type LockEntry } from "@keyring-notes/core";
+import { parseDocEdits, PLUGIN_NAME_RE, WIDGET_FRAME_SCRIPT_HASH, zipChunks, type LockEntry } from "@keyring-notes/core";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -112,6 +112,31 @@ function rawResponse(c: Context<Env>, path: string, data: Uint8Array) {
     "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
     "x-content-type-options": "nosniff",
   });
+}
+
+/** 받는 쪽이 끊으면 stop 으로 알리고(조각을 내지 않고 CRC 를 세는 중일 수 있다) chunks 도 끝내 열어 둔 파일을 닫는다. 도중에 던지면 연결이 끊겨, 받는 쪽이 잘린 파일을 다 받은 것으로 알지 않는다 */
+function streamOf(make: (stop: AbortSignal) => AsyncGenerator<Uint8Array, void>): ReadableStream<Uint8Array<ArrayBuffer>> {
+  const stop = new AbortController();
+  const chunks = make(stop.signal);
+  const source: UnderlyingDefaultSource<Uint8Array<ArrayBuffer>> = {
+    async pull(controller) {
+      const step = await chunks.next();
+      if (step.done) controller.close();
+      else controller.enqueue(step.value as Uint8Array<ArrayBuffer>);
+    },
+    async cancel() {
+      stop.abort();
+      await chunks.return();
+    },
+  };
+  // 받는 쪽이 당길 때만 읽는다 — HEAD 요청은 본문을 버리므로 첫 파일도 열지 않는다
+  return new ReadableStream(source, { highWaterMark: 0 });
+}
+
+/** 한글 등 ASCII 밖의 이름은 filename* 로 준다(RFC 6266) */
+function attachmentNamed(name: string): string {
+  const encoded = encodeURIComponent(name.normalize("NFC")).replace(/['()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename*=UTF-8''${encoded}`;
 }
 
 function requireHash(value: unknown): string {
@@ -685,6 +710,21 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     return rawResponse(c, path, data);
   });
 
+  // 노드를 ZIP 으로(노트·하위·첨부와 가리키는 노드 밖 첨부). 내용은 읽는 대로 흘려보낸다
+  api.get("/node/zip", async (c) => {
+    const { node, entries } = await c.var.scoped.exportNode(requirePath(c.req.query("path")));
+    return c.body(
+      streamOf((stop) => zipChunks(entries, stop)),
+      200,
+      {
+        "content-type": "application/zip",
+        "content-disposition": attachmentNamed(`${node.split("/").pop()}.zip`),
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+      },
+    );
+  });
+
   // 휴지통(소유자만): 지운 노트 목록(folder: 워크스페이스, cursor: 앞 쪽의 next)·지우기 직전 내용·되살리기
   api.get("/trash", async (c) => {
     return c.json(await c.var.scoped.trash({ folder: c.req.query("folder"), cursor: c.req.query("cursor") || undefined }));
@@ -705,6 +745,18 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     if (typeof body.id !== "string") throw new PathError("field_required", { field: "id" });
     const paths = Array.isArray(body.paths) ? body.paths.map((p: unknown) => requirePath(p)) : undefined;
     return c.json(await c.var.scoped.restoreTrash(body.id, paths));
+  });
+
+  // 안 쓰는 첨부(소유자만): 찾기와, 화면이 본 것(경로·크기·시각)을 다시 판정해 지우기
+  api.get("/unused-attachments", async (c) => c.json(await c.var.scoped.unusedAttachments({ folder: c.req.query("folder") })));
+  api.post("/unused-attachments/delete", async (c) => {
+    const body = await c.req.json();
+    if (!Array.isArray(body.files)) throw new PathError("array_required", { field: "files" });
+    const files = body.files.map((f: Record<string, unknown>) => {
+      if (typeof f?.size !== "number" || typeof f.mtime !== "number") throw new PathError("field_required", { field: "size, mtime" });
+      return { path: requirePath(f.path), size: f.size, mtime: f.mtime, restorable: f.restorable !== false };
+    });
+    return c.json(await c.var.scoped.deleteUnusedAttachments(files));
   });
 
   api.get("/history", async (c) => c.json({ commits: await c.var.scoped.history(requirePath(c.req.query("path"))) }));

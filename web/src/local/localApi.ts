@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, KeyedError, NotFoundError, type LocalVault } from "@keyring-notes/core";
+import { ConflictError, ForbiddenError, KeyedError, NotFoundError, zipChunks, type LocalVault } from "@keyring-notes/core";
 import { ApiError, type VaultApi } from "../api";
 import { t } from "../i18n";
 import { bumpRawVersion, swapImageSrc, versioned } from "../rawVersion";
@@ -95,6 +95,7 @@ export function createLocalApi(vault: LocalVault): VaultApi {
           )
         ).deleted.map((d) => d.path),
       })),
+    nodeZip: (path) => wrap(async () => zipChunks(await vault.exportNode(path))),
     restoreFiles: (files) => wrap(() => vault.restoreFiles(files)),
     moveFiles: (pairs, message) => wrap(() => vault.moveFiles(pairs, message)),
     writeMany: (files, message) => wrap(() => vault.writeMany(files, message)),
@@ -117,6 +118,8 @@ export function createLocalApi(vault: LocalVault): VaultApi {
     uploadAttachment: async (path, file) => wrap(async () => vault.putFile(path, new Uint8Array(await file.arrayBuffer()))),
     replaceAttachment: async (path, file, baseHash) => wrap(async () => vault.replaceFile(path, new Uint8Array(await file.arrayBuffer()), baseHash)),
     lint: (folder) => wrap(() => vault.lint({ folder })),
+    unusedAttachments: (folder) => wrap(() => vault.unusedAttachments({ folder })),
+    deleteUnusedAttachments: (files) => wrap(() => vault.deleteUnusedAttachments(files)),
     sources: (path) => wrap(() => vault.sources(path)),
     properties: () => wrap(async () => vault.properties()),
     mentions: (path) => wrap(() => vault.mentions(path)),

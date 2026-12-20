@@ -13,9 +13,9 @@ const PAN = 60;
  * 같은 그림이 본문에도 있으므로 id 를 바꾼 사본을 쓴다. Mermaid 의 스타일과 화살촉은 svg 의 id 로 묶여 있어,
  * 그대로 두면 본문 쪽이 다시 그려지며 사라질 때 이 창의 화살촉도 사라진다
  */
-export function withOwnIds(html: string): string {
+export function withOwnIds(html: string, suffix = "zoom"): string {
   const id = /<svg\b[^>]*\sid="([^"]+)"/.exec(html)?.[1];
-  return id ? html.replaceAll(id, `${id}-zoom`) : html;
+  return id ? html.replaceAll(id, `${id}-${suffix}`) : html;
 }
 
 /** 그림의 원래 크기. Mermaid 는 폭을 100% 로 두고 크기를 viewBox 에만 적는다 */

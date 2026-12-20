@@ -42,6 +42,8 @@ export interface VaultText {
     move: (a: string, b: string) => string;
     attach: (p: string) => string;
     replaceAttachment: (p: string) => string;
+    /** 안 쓰는 첨부 정리 */
+    cleanAttachments: (n: number) => string;
     batch: (n: number) => string;
     linkUpdate: (p: string) => string;
     nodeMove: (a: string, b: string) => string;
@@ -103,6 +105,7 @@ const EN: VaultText = {
     move: (a, b) => `Move: ${a} → ${b}`,
     attach: (p) => `Attach: ${p}`,
     replaceAttachment: (p) => `Replace attachment: ${p}`,
+    cleanAttachments: (n) => `Delete unused attachments (${n})`,
     batch: (n) => `Batch change (${n})`,
     linkUpdate: (p) => `Links updated: ${p}`,
     nodeMove: (a, b) => `Move node: ${a} → ${b}`,
@@ -163,6 +166,7 @@ const KO: VaultText = {
     move: (a, b) => `이동: ${a} → ${b}`,
     attach: (p) => `첨부: ${p}`,
     replaceAttachment: (p) => `첨부 교체: ${p}`,
+    cleanAttachments: (n) => `안 쓰는 첨부 ${n}개 삭제`,
     batch: (n) => `일괄 변경 ${n}건`,
     linkUpdate: (p) => `링크 갱신: ${p}`,
     nodeMove: (a, b) => `노드 이동: ${a} → ${b}`,

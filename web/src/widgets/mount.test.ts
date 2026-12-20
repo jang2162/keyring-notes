@@ -39,6 +39,9 @@ class FakeEl {
   contains() {
     return false;
   }
+  closest() {
+    return null;
+  }
   querySelectorAll() {
     return [];
   }

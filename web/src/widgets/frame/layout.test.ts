@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  frameDrawnDelay,
   frameEventAction,
   frameFocusInside,
   frameGuard,
@@ -134,5 +135,14 @@ describe("routeFrameMessage — mountFrame 의 창 message 갈래", () => {
     const s = { ...live(), dead: true };
     expect(routeFrameMessage(ev(write), ID, s).kind).toBe("ignore");
     expect(routeFrameMessage(ev(msg({ type: "blur" })), ID, s).kind).toBe("ignore");
+  });
+});
+
+describe("frameDrawnDelay", () => {
+  it("높이가 생기면 짧게, 등록·파일 읽기 뒤에는 길게 기다리고, 나머지는 기다림을 바꾸지 않는다", () => {
+    const drawn = frameDrawnDelay({ type: "height", px: 480 })!;
+    expect(frameDrawnDelay({ type: "registered" })).toBeGreaterThan(drawn);
+    expect(frameDrawnDelay({ type: "fileRead", req: 0 })).toBeGreaterThan(drawn);
+    expect([frameDrawnDelay({ type: "height", px: 0 }), frameDrawnDelay({ type: "ready" }), frameDrawnDelay({ type: "blur" })]).toEqual([null, null, null]);
   });
 });

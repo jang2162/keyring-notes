@@ -1,4 +1,5 @@
-:root {
+/* 인쇄할 종이(.print-sheet)는 화면이 어두워도 밝은 값을 쓴다 — 밝은 값을 정하는 블록 셋에 함께 건다 */
+.print-sheet, :root {
   --bg: #ffffff;
   --bg-soft: #f6f7f9;
   --fg: #1f2328;
@@ -192,7 +193,7 @@ button.on:not(.switch):disabled { background: var(--bg-soft); color: var(--muted
 .markdown-body pre.frontmatter { font-size: var(--fs-sm); color: var(--muted); border-left: 3px solid var(--accent); }
 
 /* ── 코드 구문 색: 편집 화면(syntaxHighlighting(classHighlighter))과 미리보기(codeHighlight.ts)가 같은 tok-* 클래스를 쓴다 ── */
-:root {
+.print-sheet, :root {
   --tok-keyword: #8250df; --tok-string: #0a3069; --tok-string2: #116329; --tok-number: #0550ae;
   --tok-comment: #6e7781; --tok-def: #6639ba; --tok-type: #953800; --tok-prop: #0550ae;
   --tok-meta: #57606a; --tok-deleted: #82071e; --tok-invalid: #cf222e;
@@ -421,6 +422,23 @@ button.on:not(.switch):disabled { background: var(--bg-soft); color: var(--muted
 .lint-group .count { color: var(--muted); font-weight: 400; }
 .lint-group ul { margin: 6px 0; padding-left: 18px; font-size: var(--fs-md); }
 .lint-group a { color: var(--accent); }
+.unused-head, .unused-bar, .unused-row { display: flex; align-items: center; gap: 10px; }
+.admin-body .unused-head h4 { flex: 1; margin: 0; }
+.unused > .meta { margin: 4px 0; }
+.unused-bar { position: sticky; top: -16px; z-index: 1; flex-wrap: wrap; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--border); }
+.unused-bar .meta { flex: 1; }
+.unused-bar label, .unused-pick { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.lint-group .unused-list { list-style: none; margin: 0; padding: 0; }
+.unused-list li { padding: 4px 0; border-bottom: 1px solid var(--border); content-visibility: auto; contain-intrinsic-size: auto 65px; }
+.unused-list li:last-child { border-bottom: none; }
+.unused .unused-thumb { width: 52px; height: 52px; }
+.unused-bar .danger:not(:disabled) { color: var(--danger); }
+.unused-name { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; border: none; background: none; padding: 4px 6px; border-radius: var(--radius); }
+.unused-name:hover { background: var(--hover); border: none; }
+.unused-name > span { max-width: 100%; }
+@media (pointer: coarse) { .unused-head button, .unused-bar button, .unused-bar label { min-height: 44px; } }
+.unused-unread { overflow-wrap: anywhere; }
+.unused .form-error p { margin: 6px 0 0; }
 .backlinks .broken { color: var(--danger); text-decoration: line-through; }
 .agent-actions .spacer { flex: 1; }
 .hook-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 10px; font-size: var(--fs-md); }
@@ -465,7 +483,7 @@ button.on:not(.switch):disabled { background: var(--bg-soft); color: var(--muted
 .update-notes pre { white-space: pre-wrap; max-height: 40vh; overflow: auto; margin: 6px 0 0; font-size: var(--fs-md); }
 
 /* ── 여러 마크다운 형식: 콜아웃·하이라이트·각주·수식·Mermaid·문서 임베드·블록 위치 ── */
-:root {
+.print-sheet, :root {
   /* 콜아웃 색 묶음: 제목 글자색(밝은 면에서 4.5:1 이상)과 옅은 바탕 */
   --co-blue: #2f63c4; --co-blue-bg: #eef4ff;
   --co-teal: #0d7377; --co-teal-bg: #e7f5f5;
@@ -1650,4 +1668,41 @@ h1.inline-title.static .doc-icon { font-size: var(--fs-title); width: auto; }
 /* 동작 줄이기: 개별 규칙(위)에서 빠진 짧은 전이·애니메이션까지 한 번에 */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* ── 인쇄(Print.tsx, docs/guides/ui.md 「인쇄」) ──
+   종이는 창 뒤에 투명하게 그려 두고(.print-stage) 인쇄할 때만 나머지를 숨긴다. display: none 으로 두면 그림·글꼴·iframe 이 그려지지 않는다.
+   모양 규칙을 @media print 밖에 두는 것은 그리는 동안의 폭·줄바꿈이 종이와 같아야 하기 때문이다(수식 줄이기, 캔버스 위젯의 크기) */
+.print-stage { position: fixed; inset: 0; z-index: -1; overflow: hidden; opacity: 0; pointer-events: none; }
+.print-sheet { position: absolute; top: 0; left: 0; width: 180mm; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; orphans: 3; widows: 3; }
+.print-sheet .markdown-body { font-size: 11pt; line-height: 1.65; }
+.print-sheet.font-serif .markdown-body { font-family: var(--font-serif); }
+.print-sheet.font-mono .markdown-body { font-family: var(--font-mono); }
+.print-sheet :is(.mermaid-bar, .kw-frame-bar, .kw-file-status, .widget-footer, .widget-kanban select, .kw-error-action, .render-failed-head) { display: none; }
+.print-sheet .field-cell { padding: 0; border: none; background: none; }
+/* 터치에서 누르기 좋게 키운 것은 종이에서 되돌린다 */
+.print-sheet .markdown-body .toc-link { display: inline-block; padding: 1px 0; }
+.print-sheet .markdown-body input.task { width: auto; height: auto; }
+/* 종이에는 가로 스크롤이 없다: 긴 줄은 접고, 넓은 것은 줄인다 */
+.print-sheet pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.print-sheet .markdown-body { overflow-wrap: break-word; }
+.print-sheet :is(th, td) { word-break: keep-all; }
+.print-sheet .print-break { overflow-wrap: anywhere; }
+.print-sheet :is(.math-display, .mermaid-svg, .widget-table-wrap) { overflow: visible; }
+.print-sheet .widget-kanban { flex-wrap: wrap; overflow: visible; }
+.print-sheet .markdown-body :is(img, .mermaid-svg svg) { max-height: 230mm; object-fit: contain; }
+/* 쪽 나누기: 줄·그림·위젯은 쪼개지 않는다. 표와 코드는 여러 쪽에 걸칠 수 있다 */
+.print-sheet :is(tr, img, .mermaid-slot, .math-display, .kw-slot, .widget-card, .chart, .print-keep, .print-cell) { break-inside: avoid; }
+.print-sheet .print-cell { align-content: center; }
+.print-sheet thead { display: table-header-group; }
+.print-sheet :is(h1, h2, h3, h4, h5, h6, .callout-title, .widget-title) { break-after: avoid; break-inside: avoid; }
+/* break-after: avoid 를 모르는 WebKit 에서도: 제목 아래 몇 줄 자리까지를 제목의 크기로 쳐서, 그 자리가 없으면 제목째 다음 쪽으로 간다 */
+.print-sheet .markdown-body :is(h1, h2, h3, h4, h5, h6)::after { content: ""; display: block; height: 16mm; margin-bottom: -16mm; }
+@page { margin: 15mm; }
+@media print {
+  /* 바탕이 어두우면 쪽 여백까지 어둡게 찍힌다. 어두운 테마 규칙이 더 구체적이라 !important */
+  html.printing, html.printing body { height: auto; background: #fff !important; color-scheme: light !important; }
+  html.printing body > :not(.print-stage) { display: none !important; }
+  html.printing .print-stage { position: static; overflow: visible; opacity: 1; }
+  html.printing .print-sheet { position: static; width: auto; }
 }

@@ -195,6 +195,7 @@ The result has the new `hash` and `changed`, the line ranges that changed (`[{st
 | POST | `/api/move` | `{from, to, baseHash, updateLinks?}` | Move or rename a note or attachment. Links update by default → `linksUpdated` (updated notes), `linkCount` |
 | POST | `/api/move` | `{from, to, node: true, updateLinks?}` | Move or rename a node: `A.md` and everything in `A/` in one commit → `moved[[from, to]]`, `linksUpdated`, `linkCount` |
 | POST | `/api/node/delete` | `{path, files[{path, baseHash}]}` | Delete a node with its children in one commit. 409 if the files differ from the list and hashes the client saw |
+| GET | `/api/node/zip?path=` | | Download a node as a ZIP file: the note, everything under it, and the attachments its notes link to or embed elsewhere in the vault. Entry names are vault paths. Only what you can read is included. 404 for a node you can't see |
 | POST | `/api/batch` | `{message?, operations: [{op, ...}], updateLinks?}` | Batch write. `op` is `write`, `edit` (`edits` as in `/api/edit`), `append`, `delete`, `move` or `put` (`data` in base64; with `baseHash` it replaces an existing attachment). Chained moves (A→B→C) in one batch are combined for link updates. `files` lists only files that changed |
 | POST | `/api/attachment?path=` | file bytes, header `x-keyring-upload: 1` | Create a new attachment, up to 50 MB. 409 if it exists |
 | PUT | `/api/attachment?path=&baseHash=` | file bytes, header `x-keyring-upload: 1` | Replace an attachment's bytes at the same path, so links keep working. `baseHash` is the sha256 of the current bytes: 409 with `currentHash` if it changed, 404 if the file is missing. Needs `write`. The old bytes stay in history → `path`, `hash` |
@@ -207,6 +208,8 @@ The result has the new `hash` and `changed`, the line ranges that changed (`[{st
 | GET | `/api/trash/preview?id=&path=` | | A deleted note's content just before the delete. Owner only |
 | GET | `/api/trash/raw?id=&path=` | | A deleted attachment's bytes just before the delete, with the same headers as `/api/raw`. Owner only |
 | POST | `/api/trash/restore` | `{id, paths?}` | Restore one delete in one commit. A taken path gets ` 2` instead of being overwritten → `restored[[from, to]]`, `lost` (attachments that could not be restored). Owner only |
+| GET | `/api/unused-attachments` | `?folder=` | Attachments nothing uses, largest first, owner only → `checkedAt`, `folder`, `items[{path, size, mtime, restorable}]`, `unreadable[{path, reason, code?}]` (files that could not be read, `reason` is `permission`, `trash` or `failed`; if there are any, `items` is empty). `folder` limits what is listed, not where uses are looked for |
+| POST | `/api/unused-attachments/delete` | `{files: [{path, size, mtime, restorable}]}` | Check the listed items again and move the ones still unused to the trash, up to 500 per commit → `deleted`, `kept` (now in use, changed or could not be deleted). Owner only |
 | GET · POST | `/api/topics` | `{name}` | List topics / create a wiki topic (owner) |
 | POST | `/api/ingest` | `{kind: url\|html\|text, topic, ...}` | Collect a source |
 | POST | `/api/ingest/file?topic=&name=` | file bytes, header `x-keyring-upload: 1` | Collect an uploaded file |
