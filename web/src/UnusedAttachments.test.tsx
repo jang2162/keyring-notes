@@ -87,12 +87,23 @@ describe("정리 점검의 「안 쓰는 첨부」", () => {
     expect(api.deleteUnusedAttachments).not.toHaveBeenCalled();
   });
 
-  it("읽지 못한 파일이 있으면 그 이름을 보이고, 안 쓰는 첨부가 없다고 하지 않는다", async () => {
-    vi.mocked(api.unusedAttachments).mockResolvedValue({ checkedAt: "", folder: null, items: [], unreadable: ["W/bad.md"] });
+  it("읽지 못한 파일이 있으면 파일마다 까닭을 보이고 할 일을 말하며, 안 쓰는 첨부가 없다고 하지 않는다", async () => {
+    const failed = { path: "W/bad.md", reason: "failed", code: "EIO" } as const;
+    const unreadable = [failed, { path: "W/locked.csv", reason: "permission" } as const];
+    vi.mocked(api.unusedAttachments).mockResolvedValue({ checkedAt: "", folder: null, items: [], unreadable });
     await draw();
     await press("Find");
-    expect(host.textContent).toContain("W/bad.md");
+    const lines = () => [...host.querySelectorAll(".form-error li")].map((li) => li.textContent);
+    expect(lines()).toEqual(["W/bad.md · couldn't be read (EIO)", "W/locked.csv · no permission to read"]);
+    expect(host.textContent).toContain("move it out of the vault");
+    expect(host.textContent).not.toContain("S3");
     expect(host.textContent).not.toContain("No unused attachments");
+    // 휴지통의 파일은 옮길 수 없다
+    const trash = { path: "W/t.csv", reason: "trash" } as const;
+    vi.mocked(api.unusedAttachments).mockResolvedValue({ checkedAt: "", folder: null, items: [], unreadable: [trash] });
+    await press("Find");
+    expect(host.textContent).toContain("connection to S3");
+    expect(host.textContent).not.toContain("move it out of the vault");
   });
 
   it("범위를 바꾸면 앞 범위의 목록을 버린다", async () => {

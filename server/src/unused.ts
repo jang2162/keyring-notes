@@ -1,11 +1,14 @@
-import { readFile, stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { open, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import {
+  type AttachmentStat,
   AttachmentUse,
   isCleanupCandidate,
   isTextAttachment,
   sameAttachment,
   sortUnused,
+  type UnreadableFile,
   type UnusedAttachment,
   type UnusedDeleteResult,
   type UnusedReport,
@@ -13,12 +16,14 @@ import {
 import { BLOB_INDEX, type BlobEntry } from "./blobs.js";
 import type { Author } from "./git.js";
 import { isMarkdown } from "./paths.js";
-import { ConflictError, hashContent, NotFoundError, type Op, type TreeNode, type Vault } from "./vault.js";
+import { ConflictError, NotFoundError, type Op, type TreeNode, type Vault } from "./vault.js";
 import type { Wiki } from "./wiki.js";
 
 /** 한 커밋에 지우는 첨부 수(일괄 쓰기 한도)와 바이트(지울 때와 되살릴 때 모두 메모리에 올린다) */
 const CHUNK_FILES = 500;
 const CHUNK_BYTES = 200 * 1024 * 1024;
+/** 통째로 읽는 파일의 한도. 이만한 것은 READERS 개까지 함께 읽고, 큰 것은 하나씩 흘려 읽는다 */
+export const SMALL_FILE = 1024 * 1024;
 const READERS = 16;
 
 /** 판정한 뒤 볼트가 바뀌었다(쓰기 잠금 안에서 알아챈다) */
@@ -26,16 +31,22 @@ class VaultMoved extends Error {}
 
 interface Sources {
   wiki?: Wiki;
-  /** 검토를 기다리는 제안의 글 */
-  pending: () => Promise<(string | Uint8Array)[]>;
+  /** 검토를 기다리는 제안의 글과, 제안한 글 첨부가 든 파일(절대 경로) */
+  pending: () => Promise<{ texts: string[]; files: string[] }>;
   /** 휴지통에 있는 노트와 글 첨부 */
-  trashed: () => AsyncIterable<{ path: string; data: Uint8Array }>;
+  trashed: () => AsyncIterable<TrashedFile>;
+}
+
+export interface TrashedFile {
+  path: string;
+  /** 지우기 직전의 바이트를 처음부터 준다. 다음 것을 달라고 하기 전까지만 부를 수 있다. 저장소에서 받지 못했으면 null */
+  open: (() => Iterable<Uint8Array> | AsyncIterable<Uint8Array>) | null;
 }
 
 interface Judged {
   use: AttachmentUse;
   files: string[];
-  unreadable: string[];
+  unreadable: UnreadableFile[];
   /** 읽기 시작할 때의 Vault.changeSeq */
   seq: number;
 }
@@ -49,11 +60,14 @@ export class UnusedCleaner {
 
   async find(folder: string): Promise<UnusedReport> {
     const judged = await this.catchUp(await this.judge());
+    const { unreadable } = judged;
+    const found = unreadable.length ? [] : await this.candidates(judged, judged.files, folder);
+    const safe = await this.restorable(found.map((f) => f.path));
     return {
       checkedAt: new Date().toISOString(),
       folder: folder || null,
-      items: judged.unreadable.length ? [] : sortUnused(await this.unused(judged, judged.files, folder)),
-      unreadable: judged.unreadable,
+      items: sortUnused(found.map((f) => ({ ...f, restorable: safe.has(f.path) }))),
+      unreadable,
     };
   }
 
@@ -68,20 +82,30 @@ export class UnusedCleaner {
     let left = [...asked.keys()];
     while (left.length > 0) {
       judged = await this.catchUp(judged);
-      if (judged.unreadable.length) throw new ConflictError(null, "unused_unreadable", { path: judged.unreadable[0] });
-      const now = await this.unused(judged, left, "");
-      // 되살릴 수 있다고 보인 것이 이제 그렇지 않으면 남긴다
-      const ready = now.filter((f) => sameAttachment(f, asked.get(f.path)!) && (f.restorable || !asked.get(f.path)!.restorable));
-      const chunk: UnusedAttachment[] = [];
+      if (judged.unreadable.length) throw new ConflictError(null, "unused_unreadable", { path: judged.unreadable[0].path });
+      const now = await this.candidates(judged, left, "");
+      const ready = now.filter((f) => sameAttachment(f, asked.get(f.path)!));
+      const picked: AttachmentStat[] = [];
       let bytes = 0;
       for (const f of ready) {
-        if (chunk.length === CHUNK_FILES || (chunk.length > 0 && bytes + f.size > CHUNK_BYTES)) break;
-        chunk.push(f);
+        if (picked.length === CHUNK_FILES || (picked.length > 0 && bytes + f.size > CHUNK_BYTES)) break;
+        picked.push(f);
         bytes += f.size;
       }
-      if (chunk.length === 0) break;
+      if (picked.length === 0) break;
+      // 지울 내용의 해시: 되살릴 수 있는지를 이것으로 보고, 커밋도 이것과 같을 때만 지운다
+      const digests = new Map<string, Digest>();
+      for (const f of picked) {
+        const d = await digest(this.abs(f.path)).catch(() => null);
+        if (d) digests.set(f.path, d);
+      }
+      const safe = await this.restorable([...digests.keys()], digests);
+      // 그사이 사라진 것과, 되살릴 수 있다고 보였는데 이제 그렇지 않은 것은 남긴다
+      const chunk = [...digests.keys()].filter((p) => safe.has(p) || !asked.get(p)!.restorable);
+      left = left.filter((p) => chunk.includes(p) || !picked.some((f) => f.path === p));
+      if (chunk.length === 0) continue;
       // 이력에 없는 것은 먼저 담는다. 그래도 담지 못한 것(볼트의 .gitignore 등)은 커밋할 수 없어 남긴다
-      const lost = chunk.filter((f) => !f.restorable).map((f) => f.path);
+      const lost = chunk.filter((p) => !safe.has(p));
       if (lost.length > 0) {
         await this.vault.recordOutside(lost).catch(() => null);
         const { intact, blobs } = await this.history();
@@ -91,15 +115,7 @@ export class UnusedCleaner {
           continue;
         }
       }
-      const ops: Op[] = [];
-      for (const f of chunk) {
-        const data = await readFile(path.join(this.vault.root, f.path)).catch(() => null);
-        if (data) ops.push({ op: "delete", path: f.path, baseHash: hashContent(data) });
-      }
-      const gone = new Set(ops.map((op) => (op as { path: string }).path));
-      // 그사이 사라진 파일은 다시 보지 않는다
-      left = left.filter((p) => gone.has(p) || !chunk.some((f) => f.path === p));
-      if (ops.length === 0) continue;
+      const ops: Op[] = chunk.map((p) => ({ op: "delete", path: p, baseHash: digests.get(p)!.sha256 }));
       const { seq } = judged;
       const guard = () => {
         if (this.vault.changeSeq !== seq) throw new VaultMoved();
@@ -114,8 +130,8 @@ export class UnusedCleaner {
         left = left.filter((p) => p !== bad);
         continue;
       }
-      deleted.push(...gone);
-      left = left.filter((p) => !gone.has(p));
+      deleted.push(...chunk);
+      left = left.filter((p) => !chunk.includes(p));
       judged = { ...judged, seq: seq + 1 };
     }
     const done = new Set(deleted);
@@ -137,8 +153,12 @@ export class UnusedCleaner {
     const unreadable = await this.readInto(use, files);
     for await (const t of this.sources.trashed()) {
       if (isMarkdown(t.path)) use.addNotePath(t.path);
-      use.addBytes(t.data);
-      await breathe();
+      try {
+        if (!t.open) throw new Error("not fetched");
+        await use.addStream(t.open, t.path, breathe);
+      } catch {
+        unreadable.push({ path: t.path, reason: "trash" });
+      }
     }
     return { use, files, unreadable, seq };
   }
@@ -150,55 +170,98 @@ export class UnusedCleaner {
     if (changed === null) return this.catchUp(await this.judge());
     const unreadable = await this.readInto(judged.use, changed);
     for (const p of changed) if (isMarkdown(p)) judged.use.addNotePath(p);
-    for (const text of await this.sources.pending()) {
-      if (typeof text === "string") judged.use.add(text);
-      else judged.use.addBytes(text);
+    const pending = await this.sources.pending();
+    for (const text of pending.texts) {
+      judged.use.add(text);
+      await breathe();
     }
-    return { ...judged, unreadable: [...judged.unreadable, ...unreadable], seq };
+    for (const file of pending.files) {
+      await judged.use
+        .addStream(() => fileChunks(file), undefined, breathe)
+        .catch((e: NodeJS.ErrnoException) => {
+          // 그사이 승인·거절된 제안
+          if (e.code !== "ENOENT") throw e;
+        });
+    }
+    const again = new Set(changed);
+    return { ...judged, unreadable: [...judged.unreadable.filter((u) => !again.has(u.path)), ...unreadable], seq };
   }
 
-  private async readInto(use: AttachmentUse, paths: string[]): Promise<string[]> {
-    const unreadable: string[] = [];
+  private abs(rel: string): string {
+    return path.join(this.vault.root, rel);
+  }
+
+  /** 노트와 글 첨부를 읽어 use 에 넣고, 읽지 못한 것을 돌려준다 */
+  private async readInto(use: AttachmentUse, paths: string[]): Promise<UnreadableFile[]> {
+    const unreadable: UnreadableFile[] = [];
     const queue = paths.filter((p) => isMarkdown(p) || isTextAttachment(p));
+    const large: string[] = [];
+    const attempt = async (p: string, read: () => Promise<void>) => {
+      try {
+        await read();
+      } catch (e) {
+        const { code } = e as NodeJS.ErrnoException;
+        // 그사이 지운 파일은 휴지통에서 본다. 그 밖의 실패는 무엇을 쓰는지 모르는 것이다
+        if (code === "ENOENT") return;
+        unreadable.push({ path: p, reason: code === "EACCES" || code === "EPERM" ? "permission" : "failed", ...(code && { code }) });
+      }
+    };
     let at = 0;
     const reader = async () => {
       while (at < queue.length) {
         const p = queue[at++];
-        try {
-          use.addBytes(await readFile(path.join(this.vault.root, p)), p);
-        } catch (e) {
-          // 그사이 지운 파일은 휴지통에서 본다. 그 밖의 실패는 무엇을 쓰는지 모르는 것이다
-          if ((e as NodeJS.ErrnoException).code !== "ENOENT") unreadable.push(p);
-        }
-        await breathe();
+        await attempt(p, async () => {
+          if ((await stat(this.abs(p))).size > SMALL_FILE) return void large.push(p);
+          const data = await readFile(this.abs(p));
+          await use.addStream(() => [data], p, breathe);
+        });
       }
     };
     await Promise.all(Array.from({ length: READERS }, reader));
-    return unreadable.sort();
+    for (const p of large) await attempt(p, () => use.addStream(() => fileChunks(this.abs(p)), p, breathe));
+    return unreadable.sort((a, b) => (a.path < b.path ? -1 : 1));
   }
 
-  private async unused(judged: Judged, paths: string[], folder: string): Promise<UnusedAttachment[]> {
+  /** paths 가운데 안 쓰이고 정리 대상이 되는 것 */
+  private async candidates(judged: Judged, paths: string[], folder: string): Promise<AttachmentStat[]> {
     const now = Date.now();
-    const { intact, blobs } = await this.history();
-    const out: UnusedAttachment[] = [];
+    const out: AttachmentStat[] = [];
     for (const p of paths) {
       if (isMarkdown(p) || judged.use.has(p)) continue;
-      const st = await stat(path.join(this.vault.root, p)).catch(() => null);
+      const st = await stat(this.abs(p)).catch(() => null);
       if (!st?.isFile()) continue;
       // 밖에서 복사해 넣은 파일은 옛 mtime 을 갖고 오지만 ctime 은 들어온 때다
       const changed = Math.floor(Math.max(st.mtimeMs, st.ctimeMs));
       if (!isCleanupCandidate({ path: p, size: st.size, mtime: changed }, { folder, now, wiki: this.sources.wiki })) continue;
-      const blob = blobs[p];
-      const inS3 = blob !== undefined && !blob.pending && blob.size === st.size && this.vault.blobSource !== null;
-      const restorable = inS3 || intact.has(p.normalize("NFC"));
-      out.push({ path: p, size: st.size, mtime: Math.floor(st.mtimeMs), restorable });
+      out.push({ path: p, size: st.size, mtime: Math.floor(st.mtimeMs) });
     }
     return out;
   }
 
-  /** 내용이 어디에 남아 있는지. intact: Git 에 지금 내용 그대로 든 경로(NFC), blobs: S3 에 둔 첨부의 목록 */
-  private async history(): Promise<{ intact: Set<string>; blobs: Partial<Record<string, BlobEntry>> }> {
-    const intact = new Set([...(await this.vault.git.intactPaths())].map((p) => p.normalize("NFC")));
+  /**
+   * 지금 바이트 그대로 되살릴 수 있는 것. S3 목록과 git 의 변경 검사는 내용이 달라도 같다고 할 수 있어(크기만 같은 파일,
+   * .gitattributes 의 필터) 그런 것은 내용의 해시로 견준다. digests: 이미 잰 해시
+   */
+  private async restorable(paths: string[], digests = new Map<string, Digest>()): Promise<Set<string>> {
+    if (paths.length === 0) return new Set();
+    const { intact, blobs } = await this.history();
+    const filtered = await this.vault.git.filteredPaths(paths);
+    const hashed = async (p: string) => digests.get(p) ?? (await digest(this.abs(p)).catch(() => null));
+    const out = new Set<string>();
+    for (const p of paths) {
+      const blob = blobs[p];
+      const oid = intact.get(p.normalize("NFC"));
+      if (blob && !blob.pending && this.vault.blobSource !== null) {
+        const st = await stat(this.abs(p)).catch(() => null);
+        if (st?.size === blob.size && (await hashed(p))?.sha256 === blob.sha256) out.add(p);
+      } else if (oid && (!filtered.has(p) || (await hashed(p))?.[oid.length === 64 ? "gitSha256" : "gitSha1"] === oid)) out.add(p);
+    }
+    return out;
+  }
+
+  /** 내용이 어디에 남아 있는지. intact: Git 이 지금 내용 그대로라고 보는 경로(NFC)와 객체 해시, blobs: S3 에 둔 첨부의 목록 */
+  private async history(): Promise<{ intact: Map<string, string>; blobs: Partial<Record<string, BlobEntry>> }> {
+    const intact = new Map([...(await this.vault.git.intactPaths())].map(([p, oid]) => [p.normalize("NFC"), oid]));
     const index = await readFile(path.join(this.vault.root, BLOB_INDEX), "utf8").catch(() => "{}");
     try {
       return { intact, blobs: (JSON.parse(index) as { files?: Record<string, BlobEntry> }).files ?? {} };
@@ -206,6 +269,37 @@ export class UnusedCleaner {
       return { intact, blobs: {} };
     }
   }
+}
+
+/** 파일을 처음부터 흘려 읽는다. 준 조각은 다음 조각을 달라고 하면 덮어쓴다 */
+export async function* fileChunks(file: string): AsyncGenerator<Uint8Array> {
+  const handle = await open(file);
+  try {
+    const buf = Buffer.allocUnsafe(256 * 1024);
+    for (;;) {
+      const { bytesRead } = await handle.read(buf, 0, buf.length, null);
+      if (bytesRead === 0) return;
+      yield buf.subarray(0, bytesRead);
+    }
+  } finally {
+    await handle.close();
+  }
+}
+
+interface Digest {
+  sha256: string;
+  /** 필터를 거치지 않은 git 객체 해시(`git hash-object --no-filters` 와 같다) */
+  gitSha1: string;
+  gitSha256: string;
+}
+
+async function digest(file: string): Promise<Digest> {
+  const head = `blob ${(await stat(file)).size}\0`;
+  const plain = createHash("sha256");
+  const sha1 = createHash("sha1").update(head);
+  const sha256 = createHash("sha256").update(head);
+  for await (const chunk of fileChunks(file)) for (const h of [plain, sha1, sha256]) h.update(chunk);
+  return { sha256: plain.digest("hex"), gitSha1: sha1.digest("hex"), gitSha256: sha256.digest("hex") };
 }
 
 let rested = 0;

@@ -22,6 +22,7 @@ import {
   isTextAttachment,
   sameAttachment,
   sortUnused,
+  type UnreadableFile,
   type UnusedAttachment,
   type UnusedDeleteResult,
   type UnusedReport,
@@ -1251,10 +1252,10 @@ export class LocalVault {
   // ── 안 쓰는 첨부 정리 ──
 
   /** 볼트·휴지통의 글을 모두 훑는다. 잠금(exclusive) 안에서 부른다 */
-  private async attachmentUse(): Promise<{ use: AttachmentUse; unreadable: string[] }> {
+  private async attachmentUse(): Promise<{ use: AttachmentUse; unreadable: UnreadableFile[] }> {
     await this.scan();
     const use = new AttachmentUse(this.files.keys());
-    const unreadable: string[] = [];
+    const unreadable: UnreadableFile[] = [];
     let last = performance.now();
     // 화면이 멈추지 않게 가끔 쉰다
     const breathe = async () => {
@@ -1264,8 +1265,12 @@ export class LocalVault {
     };
     const bytes = async (p: string) => {
       const data = await this.store.read(p).catch(() => null);
-      if (data === null) unreadable.push(p);
-      else use.addBytes(data, p);
+      try {
+        if (data === null) throw new Error("not read");
+        await use.addStream(() => [data], p, breathe);
+      } catch {
+        unreadable.push({ path: p, reason: "failed" });
+      }
     };
     for (const e of this.files.values()) {
       // U+FFFD 는 UTF-8 로 풀지 못한 글자일 수 있다 — 원래 바이트로 다시 본다
@@ -1280,7 +1285,7 @@ export class LocalVault {
       for (const p of this.trashItem(d, "", taken)?.notes ?? []) {
         use.addNotePath(p);
         const content = await this.store.readMeta(objectName(d.deleted.get(p)!));
-        if (content !== null) use.add(content);
+        if (content !== null) use.add(content, p);
         await breathe();
       }
     }
@@ -1311,7 +1316,7 @@ export class LocalVault {
   deleteUnusedAttachments(files: UnusedAttachment[]): Promise<UnusedDeleteResult> {
     return this.exclusive(async () => {
       const { use, unreadable } = await this.attachmentUse();
-      if (unreadable.length) throw new ConflictError(null, "unused_unreadable", { path: unreadable[0] });
+      if (unreadable.length) throw new ConflictError(null, "unused_unreadable", { path: unreadable[0].path });
       const now = new Map(this.unusedIn(use, "").map((f) => [f.path, f]));
       const deleted: string[] = [];
       const kept: string[] = [];

@@ -190,9 +190,11 @@ A file counts as used when its name appears anywhere in a note, in a text file s
 
 - A file that only an older version of a note used is listed.
 - Files added or changed in the last 24 hours are left out, because unsaved text on another device may use them. So are wiki sources under `raw/`.
+- In the desktop and mobile app, a file copied into the vault folder while the app was closed is judged by its own modified time. An old file copied in that way can be listed right away. It is not selected at first.
+- Unsaved text in another window or on another device is not seen. Save it first.
 - **Can't be restored** marks a file whose content is not in history. These are not selected at first. In the desktop and mobile app this is every attachment, because the app does not keep attachment content in its history.
 - Files are checked again just before they are deleted. Any that are now in use or have changed are kept, and a notice says how many.
-- If a file can't be read, nothing is listed, because what it uses is unknown. The file's name is shown.
+- If a file can't be read, nothing is listed, because what it uses is unknown. The file's name and the reason are shown. Make the file readable or move it out of the vault, then select **Find** again.
 
 Agents can't clean up attachments.
 

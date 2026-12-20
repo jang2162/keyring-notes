@@ -22,6 +22,7 @@
   },
   "dependencies": {
     "diff": "^9.0.0",
+    "entities": "^8.1.0",
     "yaml": "^2.9.1"
   },
   "devDependencies": {

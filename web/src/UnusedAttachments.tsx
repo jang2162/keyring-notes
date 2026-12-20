@@ -146,10 +146,16 @@ export function UnusedAttachments({
         <div className="form-error">
           {t("unused.unreadable")}
           <ul>
-            {report.unreadable.map((p) => (
-              <li key={p}>{p}</li>
+            {report.unreadable.map((u) => (
+              <li key={`${u.reason}:${u.path}`}>
+                <span className="unused-unread">{u.path}</span>
+                {" · "}
+                {u.reason === "failed" && u.code ? t("unused.why.failedCode", { code: u.code }) : t(`unused.why.${u.reason}`)}
+              </li>
             ))}
           </ul>
+          {report.unreadable.some((u) => u.reason !== "trash") && <p>{t("unused.unreadableFix")}</p>}
+          {report.unreadable.some((u) => u.reason === "trash") && <p>{t("unused.unreadableTrash")}</p>}
         </div>
       )}
       {report && report.unreadable.length === 0 && items.length === 0 && <p className="note-ok">{t("unused.none")}</p>}

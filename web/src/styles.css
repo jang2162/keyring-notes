@@ -434,6 +434,8 @@ button.on:not(.switch):disabled { background: var(--bg-soft); color: var(--muted
 .unused-name:hover { background: var(--hover); border: none; }
 .unused-name > span { max-width: 100%; }
 @media (pointer: coarse) { .unused-head button, .unused-bar button, .unused-bar label { min-height: 44px; } }
+.unused-unread { overflow-wrap: anywhere; }
+.unused .form-error p { margin: 6px 0 0; }
 .backlinks .broken { color: var(--danger); text-decoration: line-through; }
 .agent-actions .spacer { flex: 1; }
 .hook-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 10px; font-size: var(--fs-md); }

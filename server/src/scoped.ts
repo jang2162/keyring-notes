@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { atLeast, foldPath, levelOf, type Level, type Policy, type Principal } from "./access.js";
 import { agentText, type AgentLang } from "./agentText.js";
 import type { ConfigStore } from "./config.js";
@@ -61,7 +64,7 @@ import type { DocMeta, NoteIndex } from "./noteindex.js";
 import type { ReviewQueue } from "./review.js";
 import type { SemanticIndex } from "./embeddings.js";
 import { isMarkdown, normalizeVaultPath, PathError } from "./paths.js";
-import { UnusedCleaner } from "./unused.js";
+import { fileChunks, SMALL_FILE, type TrashedFile, UnusedCleaner } from "./unused.js";
 import { isSchemaPath, schemaTemplate, type Wiki } from "./wiki.js";
 import {
   ConflictError,
@@ -1067,7 +1070,7 @@ export class ScopedVault {
     if (this.principal.kind !== "owner") throw new ForbiddenError("unused_owner_only");
     return new UnusedCleaner(this.vault, {
       wiki: this.wiki,
-      pending: () => this.review?.pendingContents() ?? Promise.resolve([]),
+      pending: async () => (await this.review?.pendingContents()) ?? { texts: [], files: [] },
       trashed: () => this.trashedContents(),
     });
   }
@@ -1080,27 +1083,56 @@ export class ScopedVault {
     return this.cleaner().delete(files, this.author);
   }
 
-  /** 휴지통에 있는(되살릴 수 있는) 노트와 글 첨부의 지우기 직전 바이트 */
-  private async *trashedContents(): AsyncGenerator<{ path: string; data: Uint8Array }> {
+  /** 휴지통에 있는(되살릴 수 있는) 노트와 글 첨부의 지우기 직전 내용. 큰 것은 흘려 읽고, 작은 것만 조금씩 모아 읽는다 */
+  private async *trashedContents(): AsyncGenerator<TrashedFile> {
     const ctx = await this.trashContext("");
+    const { git } = this.vault;
     let after: string | null = null;
     for (;;) {
-      const page: Awaited<ReturnType<Vault["git"]["deletions"]>> = await this.vault.git.deletions(after, 200);
+      const page: Awaited<ReturnType<Vault["git"]["deletions"]>> = await git.deletions(after, 200);
       const specs: { rev: string; path: string }[] = [];
       for (const c of page.commits) {
         const found = await this.trashItem(c, ctx);
         if (!found) continue;
         for (const p of [...found.item.notes, ...found.item.attachments.filter(isTextAttachment)]) {
           const sha = found.s3.get(p);
-          const data = sha ? await this.vault.blobSource?.(sha) : null;
-          if (data) yield { path: p, data };
-          else if (!sha) specs.push({ rev: `${c.rev}^`, path: p });
+          if (sha) yield* this.trashedBlob(p, sha);
+          else specs.push({ rev: `${c.rev}^`, path: p });
         }
       }
-      const blobs = await this.vault.git.readMany(specs);
-      for (const [i, data] of blobs.entries()) if (data) yield { path: specs[i].path, data };
+      const sizes = await git.sizes(specs);
+      for (let i = 0; i < specs.length;) {
+        const { rev, path: p } = specs[i];
+        if ((sizes[i] ?? 0) > SMALL_FILE) {
+          yield { path: p, open: () => git.stream(rev, p) };
+          i++;
+          continue;
+        }
+        const from = i;
+        for (let bytes = 0; i < specs.length && (sizes[i] ?? 0) <= SMALL_FILE && bytes < 8 * SMALL_FILE; i++) bytes += sizes[i] ?? 0;
+        const group = specs.slice(from, i);
+        for (const [k, data] of (await git.readMany(group)).entries()) if (data) yield { path: group[k].path, open: () => [data] };
+      }
       if (!page.more || !page.last) return;
       after = page.last;
+    }
+  }
+
+  /** S3 에 둔 휴지통의 글 첨부 하나를 임시 파일로 받아 준다. 저장소에 없는 것은 되살릴 수도 없으므로 건너뛴다 */
+  private async *trashedBlob(p: string, sha: string): AsyncGenerator<TrashedFile> {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "keyring-trash-"));
+    try {
+      const file = path.join(dir, "blob");
+      let got: boolean;
+      try {
+        got = (await this.vault.blobFile?.(sha, file)) ?? false;
+      } catch {
+        yield { path: p, open: null };
+        return;
+      }
+      if (got) yield { path: p, open: () => fileChunks(file) };
+    } finally {
+      await rm(dir, { recursive: true, force: true });
     }
   }
 

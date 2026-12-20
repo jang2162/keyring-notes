@@ -1,7 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AttachmentUse, isCleanupCandidate, linkingDocs, LocalVault, MemoryStore, UNUSED_MIN_AGE_MS } from "../src/index.js";
+import {
+  AttachmentUse,
+  isCleanupCandidate,
+  isTextAttachment,
+  linkingDocs,
+  LocalVault,
+  MemoryStore,
+  setFrontmatterField,
+  UNUSED_MIN_AGE_MS,
+} from "../src/index.js";
 
 const IMG = "W/_첨부/그림 1.png";
+const rest = async () => undefined;
+/** 바이트를 size 개씩 잘라 흘린다(받는 쪽이 조각을 붙들고 있지 않은지 보려고 같은 버퍼를 다시 쓴다) */
+function* pieces(data: Uint8Array, size: number) {
+  const buf = new Uint8Array(size);
+  for (let i = 0; i < data.length; i += size) {
+    const part = data.subarray(i, i + size);
+    buf.set(part);
+    yield buf.subarray(0, part.length);
+  }
+}
 const used = (text: string, files: string[] = [IMG], self?: string) => {
   const u = new AttachmentUse([...files, "W/n.md"]);
   u.add(text, self);
@@ -22,6 +41,7 @@ describe("쓰는 첨부의 판정", () => {
     ["대소문자", "![[그림 1.PNG]]"],
     ["HTML 속성", "<img width=3 src='_첨부/그림 1.png'>"],
     ["HTML 엔티티", "<img src='그림&#32;1.png'>"],
+    ["이름 있는 HTML 엔티티", "![](그림&ensp;1&period;png)"],
     ["프런트매터 값", "---\ncover: 그림 1.png\n---\n"],
     ["줄을 접은 프런트매터 값", "---\ncover: >-\n  _첨부/그림\n  1.png\n---\n"],
     ["위젯 데이터", '```keyring-widget\n{"widget":"a/b@1","state":{"file":"W/_첨부/그림 1.png"}}\n```'],
@@ -37,6 +57,11 @@ describe("쓰는 첨부의 판정", () => {
   it("이스케이프한 글자와 엔티티가 든 이름", () => {
     expect(used("![](my\\_file\\(1\\).png)", ["W/my_file(1).png"])).toHaveLength(1);
     expect(used('<img src="R&amp;D.png">', ["W/R&D.png"])).toHaveLength(1);
+    expect(used("![](_a/caf&eacute;.png) ![](a&mdash;b&lpar;1&rpar;.png)", ["W/_a/café.png", "W/a—b(1).png"])).toHaveLength(2);
+    // markdown-it 처럼 닫는 `;` 이 없으면 엔티티가 아니다
+    expect(used("![](old&times%20new.png)", ["W/old&times new.png"])).toHaveLength(1);
+    // 풀 수 없는 바이트가 옆에 붙어 있어도 나머지는 푼다
+    expect(used("![](%B0%20%EA%B7%B8%EB%A6%BC%201.png)", ["W/그림 1.png"])).toHaveLength(1);
     // 이름 자체에 %20 이 든 파일
     expect(used("![[a%20b.png]]", ["W/a%20b.png"])).toHaveLength(1);
   });
@@ -69,10 +94,10 @@ describe("쓰는 첨부의 판정", () => {
     expect(u.has("W/책.pdf")).toBe(true);
   });
 
-  it("UTF-8 이 아닌 파일도 흔한 인코딩으로 풀어 본다", () => {
+  it("UTF-8 이 아닌 파일도 흔한 인코딩으로 풀어 본다", async () => {
     const u = new AttachmentUse(["W/가.png", "W/x.png"]);
-    u.addBytes(new Uint8Array([0xb0, 0xa1, 0x2e, 0x70, 0x6e, 0x67])); // EUC-KR 「가.png」
-    u.addBytes(new Uint8Array([..."x.png"].flatMap((c) => [c.charCodeAt(0), 0]))); // BOM 없는 UTF-16LE
+    await u.addStream(() => [new Uint8Array([0xb0, 0xa1, 0x2e, 0x70, 0x6e, 0x67])], undefined, rest); // EUC-KR 「가.png」
+    await u.addStream(() => [new Uint8Array([..."x.png"].flatMap((c) => [c.charCodeAt(0), 0]))], undefined, rest); // BOM 없는 UTF-16LE
     expect([u.has("W/가.png"), u.has("W/x.png")]).toEqual([true, true]);
   });
 
@@ -111,7 +136,130 @@ describe("쓰는 첨부의 판정", () => {
   });
 });
 
+describe("YAML 을 풀어야 이름이 되는 꼴", () => {
+  it.each([
+    ["작은따옴표 두 개", "original: '[[Tom''s book.pdf]]'", "Tom's book.pdf"],
+    ["줄 잇기", 'a: "long\\\n   name.pdf"', "longname.pdf"],
+    ["공백 이스케이프", 'a: "a\\ b.pdf"', "a b.pdf"],
+    ["줄바꿈 없는 공백", 'a: "a\\_b.pdf"', "a\u00a0b.pdf"],
+    ["여덟 자리 유니코드", 'a: ["\\U0001F600.pdf"]', "😀.pdf"],
+    ["푼 뒤의 퍼센트 인코딩", "a: '[x](Tom''s%20book.pdf)'", "Tom's book.pdf"],
+    ["키", "'Tom''s book.pdf': 1", "Tom's book.pdf"],
+    ["확장자 없는 링크", "a: '[[Tom''s book]]'", "Tom's book.pdf"],
+  ])("%s", (_name, yaml, file) => {
+    expect(used(`---\n${yaml}\n---\n본문`, [`W/${file}`])).toHaveLength(1);
+    // YAML 첨부는 프런트매터가 없어도 푼다
+    expect(used(yaml, [`W/${file}`], "W/x.yaml")).toHaveLength(1);
+  });
+
+  it("앱의 속성 편집이 스스로 쓴 링크", () => {
+    const note = setFrontmatterField("---\noriginal: '[[old.pdf]]'\n---\n", "original", "[[Tom's book.pdf]]");
+    expect(note).toContain("Tom''s book.pdf");
+    expect(used(note, ["W/Tom's book.pdf"])).toHaveLength(1);
+  });
+
+  it("YAML 이 깨진 노트도 원문으로 본다", () => {
+    expect(used('---\na: ["b\\ c.pdf\n그림 1.png\n---\n', [IMG, "W/b c.pdf"])).toEqual([IMG, "W/b c.pdf"]);
+  });
+});
+
+describe("조각으로 읽기", () => {
+  /** 되풀이할 수 있는 난수 */
+  const random = (seed: number) => () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed / 0x7fffffff;
+  };
+  const names = ["그림 1.png", "1.png", "café.png", "한글 이름 아주 긴 것.pdf", "😀 a.png", "R&D (2).pdf", "Tom's_b.csv", "ΐ.svg", "x.png", "보고서 x.png"];
+  const files = names.flatMap((n) => [`W/a/${n}`, `W/나 폴더/${n}`]);
+  const hex = (c: string) => [...new TextEncoder().encode(c)].map((b) => `%${b.toString(16).padStart(2, "0")}`).join("");
+  const shapes: ((n: string) => string)[] = [
+    (n) => n,
+    (n) => n.normalize("NFD"),
+    (n) => encodeURIComponent(n),
+    (n) => [...n.normalize("NFD")].map(hex).join(""),
+    (n) => [...n.normalize("NFD")].map((c) => `&#x${c.codePointAt(0)!.toString(16).padStart(6, "0")};`).join(""),
+    (n) => [...n].map((c) => `\\U${c.codePointAt(0)!.toString(16).padStart(8, "0")}`).join(""),
+    (n) => JSON.stringify(n).replace(/[^ -~]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`),
+    (n) => n.replace(/ /g, `${" ".repeat(9000)}\n`),
+    (n) => `[[${n.replace(/\.\w+$/, "")}|별칭]]`,
+    (n) => `나 폴더/${n}`,
+    (n) => `é${n}`,
+    (n) => `&eacute;${n}`,
+  ];
+  const fillers = ["본문 ", "lorem ipsum ", "%", "\\", "&", "\n", "가나다", "&amp; ", "%EC%95", "'' ", "a1", ". "];
+  const text = (next: () => number) => {
+    const pick = <T>(a: T[]) => a[Math.floor(next() * a.length)];
+    let out = "";
+    for (let n = 0; n < 6; n++) {
+      const until = out.length + next() * 9000;
+      while (out.length < until) out += pick(fillers);
+      out += pick(["", " ", "(", "/"]) + pick(shapes)(pick(names));
+    }
+    return out + pick(fillers).repeat(Math.floor(next() * 3000));
+  };
+  const result = (u: AttachmentUse) => files.filter((f) => u.has(f));
+
+  it("어디서 잘라도 통째로 본 것과 같다", async () => {
+    let found = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const next = random(seed * 7919);
+      const s = text(next);
+      const whole = new AttachmentUse(files);
+      whole.add(s);
+      const data = new TextEncoder().encode(s);
+      const cut = new AttachmentUse(files);
+      await cut.addStream(() => pieces(data, 1 + Math.floor(next() * (seed % 3 ? 5000 : 7))), undefined, rest);
+      expect(result(cut), `seed ${seed}`).toEqual(result(whole));
+      found += result(whole).length;
+    }
+    expect(found).toBeGreaterThan(150);
+  }, 60_000);
+
+  it("여러 바이트 글자가 조각 사이에서 나뉘어도 다른 인코딩을 푼다", async () => {
+    // 풀기만 있는 표준 API 로 EUC-KR 표를 거꾸로 만든다
+    const eucKr = new Map<string, number[]>();
+    const decoder = new TextDecoder("euc-kr");
+    for (let a = 0xb0; a <= 0xc8; a++) for (let b = 0xa1; b <= 0xfe; b++) eucKr.set(decoder.decode(new Uint8Array([a, b])), [a, b]);
+    const encoders = [
+      (s: string) => new Uint8Array([...s].flatMap((c) => eucKr.get(c) ?? [c.charCodeAt(0)])),
+      (s: string) => new Uint8Array([...s].flatMap((c) => [c.charCodeAt(0) & 255, c.charCodeAt(0) >> 8])),
+    ];
+    for (let seed = 1; seed <= 24; seed++) {
+      const next = random(seed * 104729);
+      const fill = (n: number) => "한글 본문 abc, ".repeat(Math.floor(next() * n));
+      const s = `${fill(900)}"한글 이름 아주 긴 것.pdf"${fill(900)}"그림 1.png"${fill(900)}`;
+      const u = new AttachmentUse(files);
+      await u.addStream(() => pieces(encoders[seed % 2](s), 1 + Math.floor(next() * 3000)), "W/d.csv", rest);
+      expect(
+        result(u).map((f) => f.slice(f.lastIndexOf("/") + 1)),
+        `seed ${seed}`,
+      ).toEqual(expect.arrayContaining(["한글 이름 아주 긴 것.pdf", "그림 1.png"]));
+      expect(u.has("W/a/x.png")).toBe(false);
+    }
+  }, 60_000);
+
+  it("프런트매터가 여러 조각에 걸쳐도 푼다", async () => {
+    const u = new AttachmentUse(["W/Tom's book.pdf", "W/ab.pdf"]);
+    const s = `\ufeff---\r\ntags: [${"a, ".repeat(3000)}b]\r\noriginal: '[[Tom''s book.pdf]]'\r\nx: "a\\\r\n  b.pdf"\r\n---\r\n본문`;
+    await u.addStream(() => pieces(new TextEncoder().encode(s), 11), "W/n.md", rest);
+    expect([u.has("W/Tom's book.pdf"), u.has("W/ab.pdf")]).toEqual([true, true]);
+  });
+
+  it("읽다가 실패하면 던진다", async () => {
+    const broken = function* () {
+      yield new TextEncoder().encode("글");
+      throw new Error("EIO");
+    };
+    await expect(new AttachmentUse([IMG]).addStream(broken, "W/a.csv", rest)).rejects.toThrow("EIO");
+  });
+});
+
 describe("정리 대상", () => {
+  it("다른 파일을 가리키는 글 형식", () => {
+    for (const p of ["a.excalidraw", "a.DRAWIO", "a.gltf", "a.m3u8", "a.mtl", "a.scss", "a.csv"]) expect(isTextAttachment(`W/${p}`), p).toBe(true);
+    for (const p of ["a.png", "a.pdf", "csv", "a.zip"]) expect(isTextAttachment(`W/${p}`), p).toBe(false);
+  });
+
   const now = 10 * UNUSED_MIN_AGE_MS;
   const ok = (path: string, mtime = 0, folder = "") =>
     isCleanupCandidate({ path, size: 1, mtime }, { folder, now, wiki: { isGenerated: () => false, topicOf: (p) => (p.startsWith("W/T/") ? "W/T" : null) } });
@@ -176,7 +324,7 @@ describe("기기 볼트의 안 쓰는 첨부", () => {
     const read = store.read.bind(store);
     store.touch("W/bad.md", "![[a.png]]");
     store.read = async (p) => (p === "W/bad.md" ? null : read(p));
-    expect(await v.unusedAttachments()).toMatchObject({ items: [], unreadable: ["W/bad.md"] });
+    expect(await v.unusedAttachments()).toMatchObject({ items: [], unreadable: [{ path: "W/bad.md", reason: "failed" }] });
     await expect(v.deleteUnusedAttachments([item])).rejects.toMatchObject({ code: "unused_unreadable" });
     expect(store.files.has("W/a.png")).toBe(true);
   });

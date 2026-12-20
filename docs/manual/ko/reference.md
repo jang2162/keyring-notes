@@ -172,7 +172,7 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | GET | `/api/trash/preview?id=&path=` | | 지운 노트의 지우기 직전 내용(소유자만) |
 | GET | `/api/trash/raw?id=&path=` | | 지운 첨부의 지우기 직전 바이트. 머리는 `/api/raw` 와 같습니다(소유자만) |
 | POST | `/api/trash/restore` | `{id, paths?}` | 한 번의 삭제를 한 커밋으로 되살리기. 자리에 파일이 있으면 덮어쓰지 않고 ` 2` 를 붙임 → `restored[[from, to]]`, `lost`(되살리지 못한 첨부 수). 소유자만 |
-| GET | `/api/unused-attachments` | `?folder=` | 어디에서도 쓰지 않는 첨부를 큰 것부터(소유자만) → `checkedAt`, `folder`, `items[{path, size, mtime, restorable}]`, `unreadable`(읽지 못한 파일. 하나라도 있으면 `items` 는 비어 있음). `folder` 는 보일 범위만 줄이고, 쓰는지는 볼트 전체에서 봄 |
+| GET | `/api/unused-attachments` | `?folder=` | 어디에서도 쓰지 않는 첨부를 큰 것부터(소유자만) → `checkedAt`, `folder`, `items[{path, size, mtime, restorable}]`, `unreadable[{path, reason, code?}]`(읽지 못한 파일. `reason` 은 `permission`·`trash`·`failed`. 하나라도 있으면 `items` 는 비어 있음). `folder` 는 보일 범위만 줄이고, 쓰는지는 볼트 전체에서 봄 |
 | POST | `/api/unused-attachments/delete` | `{files: [{path, size, mtime, restorable}]}` | 받은 항목을 다시 판정해 여전히 안 쓰는 것만 휴지통으로. 한 커밋에 500개까지 → `deleted`, `kept`(그사이 쓰이게 됐거나 바뀌었거나 지우지 못한 것). 소유자만 |
 | GET · POST | `/api/topics` | `{name}` | 토픽 목록 / 위키 토픽 만들기(소유자) |
 | POST | `/api/ingest` | `{kind: url\|html\|text, topic, ...}` | 원본 수집 |

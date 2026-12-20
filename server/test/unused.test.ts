@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UNUSED_MIN_AGE_MS } from "@keyring-notes/core";
@@ -10,7 +10,8 @@ import { S3Client } from "../src/s3.js";
 import { ScopedVault } from "../src/scoped.js";
 import { startFakeS3 } from "./fakeS3.js";
 import { BackupService } from "../src/backup.js";
-import type { Op } from "../src/vault.js";
+import { hashContent, type Op } from "../src/vault.js";
+import { S3Crypto } from "../src/s3crypto.js";
 import { agentPrincipal, openVault, ownerPrincipal, tempDir } from "./helpers.js";
 
 let cleanup: () => Promise<void>;
@@ -135,10 +136,43 @@ describe("안 쓰는 첨부 찾기", { timeout: 60_000 }, () => {
       { name: "a.png", path: "W/a.png", type: "file" },
     ]);
     await mkdir(path.join(env.root, "W/d.md"));
-    expect(await env.owner.unusedAttachments()).toMatchObject({ items: [], unreadable: ["W/d.md"] });
+    expect(await env.owner.unusedAttachments()).toMatchObject({ items: [], unreadable: [{ path: "W/d.md", reason: "failed", code: "EISDIR" }] });
     await expect(env.owner.deleteUnusedAttachments(items)).rejects.toMatchObject({ code: "unused_unreadable" });
     cleaner.mockRestore();
     expect(await exists("W/a.png")).toBe(true);
+  });
+
+  it("읽을 권한이 없는 파일은 그 까닭을 준다", async () => {
+    await env.owner.batch([put("W/a.png"), put("W/locked.csv")]);
+    await chmod(path.join(env.root, "W/locked.csv"), 0);
+    later();
+    expect(await env.owner.unusedAttachments()).toMatchObject({ items: [], unreadable: [{ path: "W/locked.csv", reason: "permission" }] });
+    await chmod(path.join(env.root, "W/locked.csv"), 0o644);
+    expect(await found()).toEqual(["W/a.png", "W/locked.csv"]);
+  });
+
+  it("흘려 읽는 큰 글 첨부가 쓰는 것을 찾는다. 휴지통에 있는 것도", async () => {
+    const { owner } = env;
+    // 한 번에 읽는 256KB 의 경계에 이름이 걸리게 둔다
+    const big = (name: string) => "가,".repeat(65_534) + `x "${name}" ` + "1,2\n".repeat(400_000);
+    await owner.batch([put("W/경계에 걸린 그림.png"), put("W/휴지통 그림.png"), put("W/z.png")]);
+    await owner.batch([put("W/d.csv", big("경계에 걸린 그림.png")), put("W/t.csv", big("휴지통 그림.png"))]);
+    await owner.batch([{ op: "delete", path: "W/t.csv", baseHash: hashContent(await readFile(path.join(env.root, "W/t.csv"))) }]);
+    later();
+    expect(await found()).toEqual(["W/d.csv", "W/z.png"]);
+  });
+
+  it(".gitattributes 의 필터를 거쳐 이력에 다른 바이트로 든 것은 되살릴 수 없음이다", async () => {
+    await writeFile(path.join(env.root, ".gitattributes"), "*.csv text\n*.bin -text\n");
+    await env.owner.batch([put("W/crlf.csv", "a,b\r\n1,2\r\n"), put("W/lf.csv", "a,b\n1,2\n"), put("W/a.bin", "a\r\nb"), put("W/a.png", "a\r\nb")]);
+    later();
+    const items = (await env.owner.unusedAttachments()).items;
+    expect(Object.fromEntries(items.map((i) => [i.path, i.restorable]))).toEqual({
+      "W/crlf.csv": false,
+      "W/lf.csv": true,
+      "W/a.bin": true,
+      "W/a.png": true,
+    });
   });
 
   it("에이전트는 찾지도 지우지도 못한다. 소유자는 REST 로 한다", async () => {
@@ -180,6 +214,19 @@ describe("안 쓰는 첨부 지우기", { timeout: 120_000 }, () => {
     expect(item).toMatchObject({ attachments: ["W/c.png", "W/d.png"], lost: 0 });
     await owner.restoreTrash(item.id, []);
     expect(await readFile(path.join(env.root, "W/c.png"), "utf8")).toBe("c");
+  });
+
+  it("찾은 뒤 바뀌어 커밋까지 된 것은 다시 되살릴 수 있어도 남긴다", async () => {
+    const { owner, vault } = env;
+    await owner.batch([put("W/a.png", "1"), put("W/b.png", "1")]);
+    later();
+    const { items } = await owner.unusedAttachments();
+    await writeFile(path.join(env.root, "W/b.png"), "새 내용");
+    await vault.absorbOutsideChanges();
+    vi.setSystemTime(Date.now() + UNUSED_MIN_AGE_MS + 60_000);
+    expect((await owner.unusedAttachments()).items.map((i) => [i.path, i.restorable])).toContainEqual(["W/b.png", true]);
+    expect(await owner.deleteUnusedAttachments(items)).toEqual({ deleted: ["W/a.png"], kept: ["W/b.png"] });
+    expect(await readFile(path.join(env.root, "W/b.png"), "utf8")).toBe("새 내용");
   });
 
   it("판정한 뒤 커밋 직전에 끼어든 저장이 쓰게 된 것도 남긴다", async () => {
@@ -224,6 +271,56 @@ describe("안 쓰는 첨부 지우기", { timeout: 120_000 }, () => {
 });
 
 describe("S3 에 둔 첨부", { timeout: 60_000 }, () => {
+  async function s3Vault(crypto?: (s3: S3Client) => Promise<S3Crypto>) {
+    const fake = await startFakeS3();
+    const v = await openVault(path.join(env.dir, "s3v"), { init: false });
+    const client = new S3Client(fake.config);
+    const blobs = new BlobStore(v.vault, client, 10);
+    if (crypto) {
+      const sealed = await crypto(client);
+      blobs.crypto = async () => sealed;
+    }
+    await v.wiki.prepare();
+    await blobs.attach();
+    await v.vault.init();
+    const owner = new ScopedVault(v.vault, ownerPrincipal, v.index, v.wiki);
+    return { fake, owner, vault: v.vault, close: () => v.index.close() };
+  }
+
+  it("크기만 같고 내용이 바뀐 것은 되살릴 수 없음이고, 그래도 고르면 지금 내용을 올린 뒤 지운다", async () => {
+    const { fake, owner, vault, close } = await s3Vault();
+    await owner.batch([put("W/big.bin", "0123456789abcdef"), put("W/same.bin", "0123456789abcdef")]);
+    later();
+    const before = (await owner.unusedAttachments()).items;
+    expect(before.map((i) => i.restorable)).toEqual([true, true]);
+    const file = path.join(vault.root, "W/big.bin");
+    const { mtimeMs } = await stat(file);
+    await writeFile(file, "NEW-NEW-NEW-NEW-");
+    // 수정 시각까지 되돌려 놓은 파일도 내용으로 가린다
+    await utimes(file, mtimeMs / 1000, Math.floor(mtimeMs) / 1000);
+    later();
+    const { items } = await owner.unusedAttachments();
+    expect(Object.fromEntries(items.map((i) => [i.path, i.restorable]))).toEqual({ "W/big.bin": false, "W/same.bin": true });
+    expect(await owner.deleteUnusedAttachments(items.map((i) => ({ ...i, restorable: true })))).toEqual({ deleted: ["W/same.bin"], kept: ["W/big.bin"] });
+    expect(await owner.deleteUnusedAttachments(items.filter((i) => !i.restorable))).toEqual({ deleted: ["W/big.bin"], kept: [] });
+    const [item] = (await owner.trash()).items;
+    await owner.restoreTrash(item.id, []);
+    expect(await readFile(file, "utf8")).toBe("NEW-NEW-NEW-NEW-");
+    await fake.close();
+    close();
+  });
+
+  it.each([false, true])("휴지통의 글 첨부를 S3 에서 받아 보고(암호화 %s), 받지 못하면 알린다", async (encrypted) => {
+    const { fake, owner, close } = await s3Vault(encrypted ? (s3) => S3Crypto.connect(s3, "secret-secret-secret", { N: 1024 }) : undefined);
+    await owner.batch([put("W/a.png"), put("W/z.png"), put("W/d.csv", "1,2,a.png,3,4,5,6")]);
+    await owner.batch([{ op: "delete", path: "W/d.csv", baseHash: hashContent("1,2,a.png,3,4,5,6") }]);
+    later();
+    expect((await owner.unusedAttachments()).items.map((i) => i.path)).toEqual(["W/z.png"]);
+    await fake.close();
+    expect(await owner.unusedAttachments()).toMatchObject({ items: [], unreadable: [{ path: "W/d.csv", reason: "trash" }] });
+    close();
+  });
+
   it("올라간 것은 되살릴 수 있고, S3 를 끄거나 아직 못 올렸으면 되살릴 수 없음이다", async () => {
     const fake = await startFakeS3();
     const v = await openVault(path.join(env.dir, "s3"), { init: false });
