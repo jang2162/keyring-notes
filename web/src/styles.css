@@ -1661,6 +1661,9 @@ h1.inline-title.static .doc-icon { font-size: var(--fs-title); width: auto; }
 .print-sheet.font-mono .markdown-body { font-family: var(--font-mono); }
 .print-sheet :is(.mermaid-bar, .kw-frame-bar, .kw-file-status, .widget-footer, .widget-kanban select, .kw-error-action, .render-failed-head) { display: none; }
 .print-sheet .field-cell { padding: 0; border: none; background: none; }
+/* 터치에서 누르기 좋게 키운 것은 종이에서 되돌린다 */
+.print-sheet .markdown-body .toc-link { display: inline-block; padding: 1px 0; }
+.print-sheet .markdown-body input.task { width: auto; height: auto; }
 /* 종이에는 가로 스크롤이 없다: 긴 줄은 접고, 넓은 것은 줄인다 */
 .print-sheet pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .print-sheet .markdown-body { overflow-wrap: break-word; }

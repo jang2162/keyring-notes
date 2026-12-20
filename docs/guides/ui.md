@@ -172,7 +172,7 @@
 `web/src/Print.tsx` 가 화면과 따로 밝은 종이(`.print-sheet`)를 창 뒤에 그리고, 다 그려지면 `window.print()` 를 부른다. 화면의 미리보기를 그대로 인쇄하지 않는다 — 테마·접기·집중 모드가 종이에 묻는다.
 
 - **늦게 그려지는 것을 본문에 더하면** 종이가 기다리게 한다(`web/src/printReady.ts`). `enhance.ts` 의 일은 `track` 으로 건네고, 위젯은 그리는 동안 자리에 `aria-busy="true"` 를 둔다. 빠뜨리면 빈 채로 인쇄된다.
-- 본문에 조작 부품을 더하면 `styles.css` 의 인쇄 절에서 숨긴다. 밝은 색을 정하는 `:root` 블록을 새로 만들면 `.print-sheet` 에도 건다.
+- 본문에 조작 부품을 더하면 `styles.css` 의 인쇄 절에서 숨긴다. `(pointer: coarse)` 로 본문의 것을 키우면 같은 절에서 되돌린다 — 휴대폰에서 인쇄해도 그 규칙이 걸린다. 밝은 색을 정하는 `:root` 블록을 새로 만들면 `.print-sheet` 에도 건다.
 - 인쇄를 준비하는 종이를 `display: none` 으로 숨기지 않는다. 그림·글꼴·iframe 이 그려지지 않는다.
 - WebKit(macOS 앱, Safari)은 `break-after: avoid` 와 `tr` 의 `break-inside: avoid` 를 모른다. 제목은 뒤의 그림·위젯과 한 상자에 넣고, 표의 칸은 높이가 같은 상자로 감싼다. 쪽 나누기를 고치면 Chromium 과 WebKit 의 PDF 를 둘 다 본다.
 - 종이는 `print()` 가 끝난 때가 아니라 다음 입력 때 치운다. macOS 앱은 인쇄 창이 떠 있는데도 `print()` 가 먼저 끝난다.
