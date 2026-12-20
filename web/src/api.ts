@@ -32,8 +32,8 @@ export interface Doc {
   hash: string;
   /** 서버가 만드는 문서(위키 index·log). 고칠 수 없다. */
   generated?: boolean;
-  /** 오프라인에서 저장해 아직 서버로 보내지 못한 내용 */
-  pendingOffline?: boolean;
+  /** 오프라인에서 저장해 아직 서버로 보내지 못한 내용이다: 대기열에서의 이름과 hash 버전의 서버 글(openDocs.ts 의 unsent) */
+  pending?: { id: string; base: string | null };
   /** 연결이 없어 이 기기에 남은 사본을 보여 주는 중 */
   cachedOffline?: boolean;
 }
@@ -488,7 +488,7 @@ const remoteApi = {
   /** fresh: 오프라인 대기분을 건너뛰고 서버 것을 읽는다(병합할 때) */
   async read(path: string, opts: { fresh?: boolean } = {}): Promise<Doc> {
     const pending = opts.fresh ? undefined : await offline.pendingFor(path).catch(() => undefined);
-    if (pending) return { path, content: pending.content, hash: pending.baseHash ?? "", pendingOffline: true };
+    if (pending) return { path, content: pending.content, hash: pending.baseHash ?? "", pending: { id: pending.id, base: pending.baseContent ?? null } };
     try {
       const d = await request<Doc>("GET", `/api/file?path=${q(path)}`);
       void offline.saveDoc(d).catch(() => undefined);

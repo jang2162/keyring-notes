@@ -74,6 +74,18 @@ describe("변경 알림 듣기", () => {
     expect(got[1]).toEqual(ALL);
   });
 
+  it("듣지 못한 사이의 마지막 커밋이 이 창의 것이어도 목록을 새로 받는다 — 그 앞에 남의 커밋이 있었을 수 있다", () => {
+    feed.sync();
+    last().send("hello", { rev: "r1" });
+    visible = false;
+    feed.sync();
+    own.add("mine");
+    visible = true;
+    feed.sync();
+    last().send("hello", { rev: "mine" });
+    expect(got[1]).toEqual(ALL);
+  });
+
   it("처음부터 이어지지 않았으면 이어진 때 목록도 새로 받는다", async () => {
     feed.sync();
     last().send("error");

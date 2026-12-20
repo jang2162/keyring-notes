@@ -442,6 +442,7 @@
   "doc.generatedApp": "The app generates this note (wiki index, work log). It cannot be edited and is rebuilt when the wiki changes.",
   "doc.generatedServer": "The server generates this note (wiki index, work log). It cannot be edited and is rebuilt when the wiki changes.",
   "doc.menu": "Note menu",
+  "doc.movedUnsaved": "This note was moved to \"{path}\", but both notes have changes of yours that are not saved. Save or discard the changes there first, or save these as a copy.",
   "doc.newTitle": "New note title",
   "doc.openOther": "Open in the other pane",
   "doc.props": "Properties (right panel)",

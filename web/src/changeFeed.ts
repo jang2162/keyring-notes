@@ -87,7 +87,8 @@ export class ChangeFeed {
     on("hello", (d) => {
       this.fails = 0;
       const rev = typeof d.rev === "string" ? d.rev : null;
-      const same = this.rev === undefined ? !this.gap : this.rev === rev || (rev !== null && this.env.own(rev));
+      // 듣지 못한 때가 있었으면 마지막 커밋이 내 것이어도 그 앞에 남의 커밋이 있을 수 있다
+      const same = this.rev === undefined ? !this.gap : this.rev === rev || (!this.gap && rev !== null && this.env.own(rev));
       this.rev = rev;
       this.gap = false;
       // 서버 밖에서 고친 파일은 커밋이 그대로여도 다르다. 이을 때마다 열린 노트는 견준다

@@ -4,13 +4,16 @@ import {
   docKeyOf,
   dropUnused,
   isDirty,
+  isUnsaved,
   patchDoc,
   reloadDoc,
+  renameClash,
   renameDoc,
   serverWrote,
   setConflict,
   setDraft,
   setSave,
+  unqueued,
   upsertDoc,
   type DocStore,
   type OpenDoc,
@@ -99,6 +102,31 @@ describe("열린 문서 저장소", () => {
     expect(renameDoc(s, "z.md", "y.md")).toBe(s);
   });
 
+  describe("renameDoc: 옮겨 간 자리에 이미 열린 노트", () => {
+    const open = (p: string, q: string) => upsertDoc(upsertDoc({}, doc("p.md", "P", p)), doc("q.md", "Q", q));
+
+    it("지킬 글이 없으면 옮겨 온 글로 바꾸고, 그 자리의 에디터를 다시 만들게 판을 올린다", () => {
+      const r = renameDoc(open("P 쓰던 글", "Q"), "p.md", "q.md");
+      expect(Object.keys(r)).toEqual(["q.md"]);
+      expect(r["q.md"].doc).toMatchObject({ draft: "P 쓰던 글", seq: 2 });
+    });
+
+    it("그 자리에 저장 안 한 글·대기열의 글·충돌이 있으면 그 글을 남기고 저장된 쪽을 치운다", () => {
+      const queued = patchDoc(open("P", "Q"), "q.md", (d) => ({ ...d, unsent: { id: "1", base: "Q" } }));
+      const conflict = setConflict(open("P", "Q"), "q.md", { currentHash: "h" });
+      for (const s of [open("P", "Q 쓰던 글"), queued, conflict]) {
+        expect(renameClash(s, "p.md", "q.md")).toBe("keep");
+        expect(renameDoc(s, "p.md", "q.md")).toEqual({ "q.md": s["q.md"] });
+      }
+    });
+
+    it("양쪽에 다 있으면 아무것도 바꾸지 않는다", () => {
+      const s = open("P 쓰던 글", "Q 쓰던 글");
+      expect(renameClash(s, "p.md", "q.md")).toBe("blocked");
+      expect(renameDoc(s, "p.md", "q.md")).toBe(s);
+    });
+  });
+
   it("dirtyPaths: generated 는 초안이 달라도 빼고, 경로 순서로 준다", () => {
     let s = upsertDoc({}, doc("c.md", "x", "y"));
     s = upsertDoc(s, doc("a.md", "x", "y"));
@@ -138,9 +166,32 @@ describe("응답이 돌아왔을 때 그사이 친 글", () => {
     expect(reloadDoc(before, doc("a.md", "server"))).toBe(before);
   });
 
-  it("reloadDoc: force 면 저장 안 한 초안도 버리고 바꾼다(되돌리기·사본으로 저장한 뒤)", () => {
-    const s = reloadDoc(typedDuring("x", "x + typed"), doc("a.md", "server"), true);
-    expect(s["a.md"].doc).toEqual({ ...doc("a.md", "server"), seq: 2 });
+  it("reloadDoc: 이 기기에 남은 사본은 이미 열린 글을 바꾸지 않는다(처음 열 때만 보여 준다)", () => {
+    const s = upsertDoc({}, doc("a.md", "방금 저장한 글"));
+    expect(reloadDoc(s, doc("a.md", "옛 사본", "옛 사본", { cachedOffline: true }))).toBe(s);
+    expect(reloadDoc({}, doc("a.md", "옛 사본", "옛 사본", { cachedOffline: true }))["a.md"].doc.cachedOffline).toBe(true);
+  });
+
+  it("reloadDoc: 읽는 사이 대기열에 들어간 글은 서버의 글로 덮지 않는다", () => {
+    const s = upsertDoc({}, doc("a.md", "대기한 글", "대기한 글", { unsent: { id: "1", base: "x" } }));
+    expect(s["a.md"].save.kind).toBe("queued");
+    expect(reloadDoc(s, doc("a.md", "서버 글"))).toBe(s);
+    expect(reloadDoc(s, doc("a.md", "먼저 대기한 글", "먼저 대기한 글", { unsent: { id: "0", base: "x" } }))).toBe(s);
+    expect(isUnsaved(s["a.md"])).toBe(true);
+    expect(isDirty(s["a.md"])).toBe(false);
+  });
+
+  it("serverWrote: 대기열에 든 글은 서버가 쓴 내용으로 바꾸지 않는다", () => {
+    const d: OpenDoc = { ...doc("a.md", "대기한 글", "대기한 글", { unsent: { id: "1", base: "x" } }), seq: 1 };
+    expect(serverWrote(d, "x", "h2")).toEqual({ ...d, hash: "h2" });
+    expect(serverWrote(d, "x 링크 고침", "h2")).toBe(d);
+  });
+
+  it("unqueued: 저장 안 한 글로 돌리고 기준을 서버의 글로 한다. 기준을 모르면 null", () => {
+    const d = (base: string | null, hash = "h"): OpenDoc => ({ ...doc("a.md", "대기", "대기 더", { unsent: { id: "1", base }, hash }), seq: 1 });
+    expect(unqueued(d("x"))).toMatchObject({ saved: "x", draft: "대기 더", unsent: undefined });
+    expect(unqueued(d(null, ""))).toMatchObject({ saved: "", draft: "대기 더" });
+    expect(unqueued(d(null))).toBeNull();
   });
 
   it("reloadDoc: 서버가 만드는 문서는 늘 바꾼다", () => {

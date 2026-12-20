@@ -124,6 +124,8 @@ export interface PaneContext {
   linkCount: number;
   setRevision: (pane: string, r: RevisionView | null) => void;
   saveConflictCopy: (path: string) => Promise<void>;
+  /** 저장 안 한 글을 버리고 서버의 글로 바꾼다(확인받은 뒤에만) */
+  takeServer: (path: string) => Promise<void>;
   rollback: (pane: string) => Promise<void>;
   setMode: (pane: string, m: ViewMode) => void;
   setCursor: (pane: string, c: { line: number; col: number }) => void;
@@ -730,11 +732,19 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
       {doc.generated && <div className="banner generated">{local ? t("doc.generatedApp") : t("doc.generatedServer")}</div>}
       {conflict && (
         <div className="banner conflict" role="alert">
-          {conflict.currentHash === null ? t("doc.deletedElsewhere") : local ? t("doc.conflictLocal") : t("doc.conflictServer")}
+          {conflict.movedTo
+            ? t("doc.movedUnsaved", { path: stripMd(conflict.movedTo) })
+            : conflict.currentHash === null
+              ? t("doc.deletedElsewhere")
+              : local
+                ? t("doc.conflictLocal")
+                : t("doc.conflictServer")}
           <button onClick={() => void ctx.saveConflictCopy(doc.path)}>{t("doc.saveCopy")}</button>
           {conflict.currentHash !== null && (
             <button
-              onClick={async () => (await confirmDialog(local ? t("doc.reloadAskLocal") : t("doc.reloadAskServer"), t("doc.reload"))) && ctx.load(doc.path)}
+              onClick={async () =>
+                (await confirmDialog(local ? t("doc.reloadAskLocal") : t("doc.reloadAskServer"), t("doc.reload"))) && ctx.takeServer(doc.path)
+              }
             >
               {local ? t("doc.reloadLocal") : t("doc.reloadServer")}
             </button>

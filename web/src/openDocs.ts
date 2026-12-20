@@ -16,12 +16,20 @@ export interface OpenDoc {
   generated: boolean;
   /** 연결이 없어 이 기기의 사본을 보여 주는 중 */
   cachedOffline?: boolean;
+  /**
+   * saved 가 오프라인 대기열에 든 글이다: 서버는 아직 받지 않았다. id: 그 글의 이름(outbox.ts), base: hash 버전의 서버 글(모르면 null).
+   * 3방향 병합의 기준은 saved 가 아니라 base 다 — 받은 적 없는 글을 기준으로 쓰면 그 글을 남이 지운 것으로 읽는다
+   */
+  unsent?: { id: string; base: string | null };
   /** 노트 없는 노드(A/만 있음): 내용을 쓰면 그때 A.md를 만든다 */
   virtual?: boolean;
 }
 
 export interface Conflict {
+  /** null 이면 노트가 이 자리에 없다 */
   currentHash: string | null;
+  /** 옮겨 갔지만 그 자리의 노트와 이 노트에 모두 저장 안 한 글이 있어 따라가지 못했다 */
+  movedTo?: string;
 }
 
 export type SaveState =
@@ -40,22 +48,24 @@ export interface DocEntry {
 
 export type DocStore = Record<string, DocEntry>;
 
-/** 새로 읽은 문서: save idle, conflict null, seq 는 있던 것 + 1 */
+/** 새로 읽은 문서: conflict null, seq 는 있던 것 + 1 */
 export function upsertDoc(s: DocStore, doc: Omit<OpenDoc, "seq">): DocStore {
   const seq = (s[doc.path]?.doc.seq ?? 0) + 1;
-  return { ...s, [doc.path]: { doc: { ...doc, seq }, save: { kind: "idle" }, conflict: null } };
+  return { ...s, [doc.path]: { doc: { ...doc, seq }, save: { kind: doc.unsent ? "queued" : "idle" }, conflict: null } };
 }
 
 /**
  * 다시 읽은 문서를 넣는다. 부르는 쪽은 「저장 안 한 변경이 없다」를 읽기 전에만 볼 수 있다 — 읽는 사이 친 글이 있으면 초안을 남긴다.
  * 서버 본문이 저장본과 같으면 해시만 맞추고, 다르면 손대지 않는다: 저장본을 서버 본문으로 바꾸면 다음 저장이 서버의 변경을 말없이 덮는다.
  * 옛 해시를 두면 다음 저장이 충돌(409)로 가서 기존 3방향 병합이 맡는다.
- * force: 초안을 버리기로 한 뒤(과거 판으로 되돌리기, 내 변경을 사본으로 저장한 뒤)
+ * 이 기기에 남은 사본은 이미 열린 글보다 새것이 아니라 넣지 않는다. 읽는 사이 대기열에 들어간 글도 저장 안 한 글이다
  */
-export function reloadDoc(s: DocStore, doc: Omit<OpenDoc, "seq">, force = false): DocStore {
+export function reloadDoc(s: DocStore, doc: Omit<OpenDoc, "seq">): DocStore {
   const e = s[doc.path];
-  if (force || !e || !isDirty(e)) return upsertDoc(s, doc);
-  return doc.saved === e.doc.saved ? patchDoc(s, doc.path, (d) => (d.hash === doc.hash ? d : { ...d, hash: doc.hash })) : s;
+  if (!e) return upsertDoc(s, doc);
+  if (doc.cachedOffline || (e.doc.unsent && e.doc.unsent.id !== doc.unsent?.id)) return s;
+  if (!isDirty(e)) return upsertDoc(s, doc);
+  return !doc.unsent && doc.saved === e.doc.saved ? patchDoc(s, doc.path, (d) => (d.hash === doc.hash ? d : { ...d, hash: doc.hash })) : s;
 }
 
 /**
@@ -64,6 +74,7 @@ export function reloadDoc(s: DocStore, doc: Omit<OpenDoc, "seq">, force = false)
  * 쓴 내용이 저장본 그대로면 해시만 맞추고, 다르면 손대지 않아 다음 저장이 충돌(409) → 3방향 병합으로 간다(reloadDoc 과 같은 이유)
  */
 export function serverWrote(d: OpenDoc, content: string, hash: string): OpenDoc {
+  if (d.unsent) return d.unsent.base === content && d.hash !== hash ? { ...d, hash } : d;
   if (d.draft === content) return d.saved === content && d.hash === hash ? d : { ...d, saved: content, hash };
   if (d.draft === d.saved) return { ...d, saved: content, draft: content, hash, seq: d.seq + 1 };
   return content === d.saved ? (d.hash === hash ? d : { ...d, hash }) : d;
@@ -81,8 +92,16 @@ export function syncDoc(s: DocStore, path: string, doc: Pick<OpenDoc, "saved" | 
     hash: doc.hash,
     generated: doc.generated ?? d.generated,
     cachedOffline: false,
+    unsent: undefined,
     virtual: false,
   }));
+}
+
+/** 대기열에 들었던 글을 다시 저장 안 한 글로 돌린다. 기준 글을 모르면 null */
+export function unqueued(d: OpenDoc): OpenDoc | null {
+  if (!d.unsent) return d;
+  const base = d.unsent.base ?? (d.hash === "" ? "" : null);
+  return base === null ? null : { ...d, saved: base, unsent: undefined };
 }
 
 const patchEntry = (s: DocStore, path: string, patch: (e: DocEntry) => DocEntry): DocStore => {
@@ -113,16 +132,34 @@ export const setSave = (s: DocStore, path: string, save: SaveState): DocStore =>
 
 export const setConflict = (s: DocStore, path: string, conflict: Conflict | null): DocStore => patchEntry(s, path, (e) => ({ ...e, conflict }));
 
+/**
+ * from 을 to 로 옮길 때 to 에 이미 열린 글을 덮어도 되는가. none: 된다(열려 있지 않거나 지킬 글이 없다),
+ * keep: to 에 지킬 글이 있다 — from 은 저장된 그대로라 치우고 to 의 글을 남긴다, blocked: 양쪽에 다 있어 따라갈 수 없다
+ */
+export function renameClash(s: DocStore, from: string, to: string): "none" | "keep" | "blocked" {
+  const guarded = (e: DocEntry | undefined) => !!e && (isUnsaved(e) || (!!e.conflict && e.conflict.currentHash !== null));
+  if (from === to || !guarded(s[to])) return "none";
+  return guarded(s[from]) ? "blocked" : "keep";
+}
+
+/** 경로를 바꾼다. to 에 지킬 글이 있으면 덮지 않는다(renameClash) */
 export function renameDoc(s: DocStore, from: string, to: string, patch?: (d: OpenDoc) => OpenDoc): DocStore {
   const e = s[from];
-  if (!e) return s;
+  const clash = renameClash(s, from, to);
+  if (!e || clash === "blocked") return s;
   const rest = { ...s };
   delete rest[from];
-  const moved = { ...e.doc, path: to };
+  if (clash === "keep") return rest;
+  // 그 자리를 보던 에디터가 옮겨 온 글을 자기 것으로 알고 옛 글을 되돌려 보내지 않게 판을 올린다
+  const there = from === to ? undefined : s[to];
+  const moved = { ...e.doc, path: to, seq: there ? Math.max(there.doc.seq, e.doc.seq) + 1 : e.doc.seq };
   return { ...rest, [to]: { ...e, doc: patch ? patch(moved) : moved } };
 }
 
 export const isDirty = (e: DocEntry): boolean => e.doc.draft !== e.doc.saved && !e.doc.generated;
+
+/** 서버가 아직 받지 않은 글이 있다: 저장 안 했거나 오프라인 대기열에 들어 있다. 다른 곳의 내용으로 덮으면 안 된다 */
+export const isUnsaved = (e: DocEntry): boolean => isDirty(e) || !!e.doc.unsent;
 
 /** 어느 칸에도 없는 문서를 치운다. 단 초안이 다른(저장 안 한) 문서는 남긴다 */
 export function dropUnused(s: DocStore, inUse: (path: string) => boolean): DocStore {

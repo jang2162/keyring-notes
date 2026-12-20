@@ -3,7 +3,7 @@
  * 사람이 쓰던 글을 지키는 판단이 여기 모인다 — 열린 노트의 상태를 다시 읽는 일은 새로 만들지 말고 refresh 를 부른다.
  */
 import type { Doc, FileState } from "./api";
-import { isDirty, type DocStore } from "./openDocs";
+import { isUnsaved, renameClash, type DocStore } from "./openDocs";
 
 export interface RefreshDeps {
   docs(): DocStore;
@@ -13,8 +13,8 @@ export interface RefreshDeps {
   busy(path: string): boolean;
   /** 확정하지 않은 제목이 있다. 경로를 바꾸면 사라진다 */
   renaming(path: string): boolean;
-  /** 오프라인 대기열에 보내지 않은 쓰기가 있는 노트 */
-  queued(): Promise<string[]>;
+  /** 이 창이 오프라인 대기열에 넣은 글이 지금 어떻게 됐나(offline.ts) */
+  fate(path: string, id: string): Promise<"queued" | "sent" | "gone">;
   states(paths: string[]): Promise<FileState[]>;
   read(path: string): Promise<Doc>;
   /** 새 내용으로 바꾼다. 저장 안 한 글이 없을 때만 부른다 */
@@ -23,6 +23,12 @@ export interface RefreshDeps {
   alive(path: string): void;
   gone(path: string): void;
   moved(from: string, to: string): Promise<void>;
+  /** 옮겨 갔지만 양쪽에 저장 안 한 글이 있어 따라가지 못했다 */
+  blocked(from: string, to: string): void;
+  /** 대기열에 든 글을 서버가 받았다 */
+  sent(path: string): void;
+  /** 대기열에서 사라졌는데 서버에 없다. 저장 안 한 글로 되돌린다 */
+  unqueue(path: string): void;
 }
 
 /** 미뤄 둔 노트를 다시 볼 간격. 저장 안 한 글이나 조합이 끝났는지는 화면 안에서만 본다(서버에 묻지 않는다) */
@@ -33,8 +39,8 @@ const FAILED_RETRY_MAX_MS = 60_000;
 
 export class NoteRefresh {
   private wanted = new Set<string>();
-  /** 미뤄 둔 노트와 기다리는 것. clean: 저장 안 한 글이 없어질 때까지(내용을 바꾼다), free: 손을 뗄 때까지(옮김·지움은 글을 지킨 채 반영한다) */
-  private later = new Map<string, "clean" | "free">();
+  /** 미뤄 둔 노트와, 이제 다시 봐도 되는지 */
+  private later = new Map<string, () => boolean>();
   private fails = 0;
   private running: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -74,66 +80,108 @@ export class NoteRefresh {
       this.timer = null;
       const open = new Set(this.deps.open());
       for (const p of this.later.keys()) if (!open.has(p)) this.later.delete(p);
-      const ready = [...this.later].filter(([p, until]) => !(until === "clean" ? this.held(p) : this.deps.busy(p) || this.deps.renaming(p))).map(([p]) => p);
+      const ready = [...this.later].filter(([, ready]) => ready()).map(([p]) => p);
       if (ready.length) void this.refresh(ready);
       else this.schedule(RETRY_MS);
     }, ms);
   }
 
+  /** 지금 내용을 바꾸면 안 된다: 손대는 중이거나, 서버가 받지 않은 글이 있거나(대기열 포함), 충돌을 정리하지 않았다 */
   private held(path: string): boolean {
     const e = this.deps.docs()[path];
-    return this.deps.busy(path) || (!!e && (isDirty(e) || (!!e.conflict && e.conflict.currentHash !== null)));
+    return this.deps.busy(path) || (!!e && (isUnsaved(e) || (!!e.conflict && e.conflict.currentHash !== null)));
+  }
+
+  /** 손을 뗐다(옮김·지움은 저장 안 한 글을 지킨 채 반영한다) */
+  private free(path: string): boolean {
+    return !this.deps.busy(path) && !this.deps.renaming(path);
   }
 
   private async run(): Promise<void> {
     while (this.wanted.size && !this.stopped) {
       const paths = [...this.wanted];
       this.wanted.clear();
+      const failed: string[] = [];
       try {
-        // 보내지 않은 쓰기가 있으면 보낼 때 합치고 다시 읽는다(Workspace 의 flushOutbox)
-        const queued = new Set(await this.deps.queued());
-        const asked = paths.filter((p) => !queued.has(p));
-        if (!asked.length) continue;
-        for (const s of await this.deps.states(asked)) {
+        for (const s of await this.deps.states(paths)) {
           if (this.stopped) return;
           this.later.delete(s.path);
-          const until = await this.settle(s);
-          if (until) this.later.set(s.path, until);
+          try {
+            const ready = await this.settle(s);
+            if (ready) this.later.set(s.path, ready);
+          } catch {
+            // 하나를 읽지 못해도 나머지는 맞춘다
+            failed.push(s.path);
+          }
         }
-        this.fails = 0;
       } catch {
-        for (const p of [...paths, ...this.wanted]) this.later.set(p, "free");
-        this.wanted.clear();
-        this.schedule(Math.min(FAILED_RETRY_MS * 2 ** this.fails++, FAILED_RETRY_MAX_MS));
-        return;
+        failed.push(...paths);
       }
+      if (!failed.length) {
+        this.fails = 0;
+        continue;
+      }
+      for (const p of failed) this.later.set(p, () => this.free(p));
+      this.schedule(Math.min(FAILED_RETRY_MS * 2 ** this.fails++, FAILED_RETRY_MAX_MS));
+      return;
     }
   }
 
-  /** 미뤄야 하면 무엇을 기다리는지, 끝났으면 null */
-  private async settle({ path, hash, movedTo }: FileState): Promise<"clean" | "free" | null> {
+  /** 미뤄야 하면 언제 다시 볼지, 끝났으면 null */
+  private async settle({ path, hash, movedTo }: FileState): Promise<(() => boolean) | null> {
     const { deps } = this;
-    const e = deps.docs()[path];
+    let e = deps.docs()[path];
     if (movedTo) {
-      if (deps.busy(path) || deps.renaming(path)) return "free";
+      const free = () => this.free(path) && this.free(movedTo);
+      if (!free()) return free;
+      const blocked = () => renameClash(deps.docs(), path, movedTo) === "blocked";
+      if (blocked()) {
+        if (e.conflict?.movedTo !== movedTo) deps.blocked(path, movedTo);
+        return () => free() && !blocked();
+      }
       await deps.moved(path, movedTo);
       this.wanted.add(movedTo);
       return null;
     }
     if (!e) return null;
+    const missing = e.conflict?.currentHash === null;
     if (hash === null) {
-      if (e.doc.virtual || e.conflict?.currentHash === null) return null;
-      if (deps.busy(path)) return "free";
+      if (e.doc.virtual || (missing && !e.conflict?.movedTo)) return null;
+      if (deps.busy(path)) return () => this.free(path);
       deps.gone(path);
       return null;
     }
-    if (e.conflict?.currentHash === null || (hash === e.doc.hash && e.doc.cachedOffline)) deps.alive(path);
-    if (hash === e.doc.hash) return null;
-    if (this.held(path)) return "clean";
-    const doc = await deps.read(path);
-    // 읽는 사이 글을 치기 시작했거나 저장했으면 그대로 둔다. 다음 저장이 충돌로 가서 3방향 병합이 맡는다
-    if (this.stopped || deps.docs()[path]?.doc.hash !== e.doc.hash || this.held(path)) return "clean";
+    if (missing || (hash === e.doc.hash && e.doc.cachedOffline)) deps.alive(path);
+    const clean = () => !this.held(path);
+    const { unsent } = e.doc;
+    if (unsent) {
+      const fate = await deps.fate(path, unsent.id);
+      // 보낼 때 합치고 다시 읽는다
+      if (fate === "queued") return null;
+      const theirs = fate === "sent" ? null : await this.fetch(path);
+      const now = deps.docs()[path];
+      if (this.stopped || now?.doc.unsent?.id !== unsent.id) return clean;
+      if (deps.busy(path)) return () => this.free(path);
+      if (theirs && theirs.content !== now.doc.saved) {
+        deps.unqueue(path);
+        return clean;
+      }
+      deps.sent(path);
+      e = deps.docs()[path];
+    } else if (hash === e.doc.hash) return null;
+    if (this.held(path)) return clean;
+    const doc = await this.fetch(path);
+    // 읽는 사이 글을 치기 시작했거나 저장했거나 대기열에 넣었으면 그대로 둔다. 다음 저장이 충돌로 가서 3방향 병합이 맡는다
+    const now = deps.docs()[path]?.doc;
+    if (this.stopped || now?.hash !== e.doc.hash || now.saved !== e.doc.saved || this.held(path)) return clean;
     deps.apply(path, doc);
     return null;
+  }
+
+  /** 서버의 지금 글. 연결이 없으면 api.read 는 이 기기의 사본을 준다 — 새 내용이 아니므로 실패로 친다 */
+  private async fetch(path: string): Promise<Doc> {
+    const doc = await this.deps.read(path);
+    if (doc.cachedOffline) throw new TypeError("offline copy");
+    return doc;
   }
 }
