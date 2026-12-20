@@ -255,7 +255,7 @@ describe("자동 저장 끔", () => {
     const a = open("n1.md");
     open("n2.md");
     track(a.write(enc("a1"), (await a.read()).hash));
-    const owners = () => unsavedDataFileOwners().map((f) => [f.path, [...new Set(f.owners)].toSorted()]);
+    const owners = () => unsavedDataFileOwners().map((f) => [f.path, [...new Set(f.owners)].sort()]);
     expect(owners()).toEqual([[P, ["n1.md", "n2.md"]]]);
     a.release();
     expect(owners()).toEqual([[P, ["n1.md", "n2.md"]]]);
