@@ -22,7 +22,9 @@ A note you have open can change elsewhere: in another tab or window, through an 
 
 If you have unsaved text, Keyring Notes merges when you save. It merges your changes with theirs against the version you started from. Changes to different parts are combined and saved automatically.
 
-Only when the same line was changed differently are you asked to **Save my changes as a copy** or **Load server version**. Autosave pauses until you choose. **Save my changes as a copy** also keeps what you type while the copy is being saved. **Load server version** asks first, then discards your unsaved text in that note. The same applies when saves made offline are sent after reconnecting.
+If the note at that path was replaced by a different note while you were typing, your text is not merged into it. You choose what to do, as with a conflict.
+
+Otherwise, only when the same line was changed differently are you asked to **Save my changes as a copy** or **Load server version**. Autosave pauses until you choose. **Save my changes as a copy** also keeps what you type while the copy is being saved. **Load server version** asks first, then discards your unsaved text in that note. The same applies when saves made offline are sent after reconnecting.
 
 ## Live Preview
 
