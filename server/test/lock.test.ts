@@ -304,7 +304,7 @@ describe("잠긴 노트: 에이전트의 모든 길", () => {
       expect(await code(agent.batch([{ op: "append", path: A, content: "x" }])), to).toBe("locked");
       await device.batch([{ op: "move", from: to, to: free, baseHash: await hash(to) }]);
     }
-  });
+  }, 30_000); // 커밋을 수십 번 만들어 혼자서도 2초쯤 걸린다. 다른 시험과 같이 돌면 기본 5초로는 빠듯하다
 
   it("잠겼는지는 상위까지, 이 묶음이 끝난 뒤의 상태로 본다", async () => {
     const free = "업무/자유.md";
