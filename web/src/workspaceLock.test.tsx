@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./persist", () => ({ requestPersist: vi.fn(async () => null) }));
 
+import { DEFAULT_PREFS, setPrefs } from "./prefs";
 import { Workspace } from "./Workspace";
 
 /**
@@ -65,6 +66,7 @@ function fakeServer(notes: Map<string, string>) {
         if (s.heldTrees) await new Promise<void>((r) => s.heldTrees!.push(r));
         return json({ tree });
       }
+      if (pathname === "/api/properties") return json({ properties: [] });
       if (pathname === "/api/file" && (init?.method ?? "GET") === "GET") {
         const path = searchParams.get("path")!;
         const content = notes.get(path);
@@ -147,6 +149,7 @@ afterEach(async () => {
   proto.getClientRects = original;
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  setPrefs(DEFAULT_PREFS);
 });
 
 let revs = 0;
@@ -210,5 +213,38 @@ describe("잠금과 저장(Workspace.tsx)", () => {
       await pass(50);
       expect(banner()).toBe(false);
     }
+  });
+
+  it("오른쪽 패널의 속성 칸에 치던 값은 잠긴 뒤에도 초안에 들어가고, 풀리면 저장된다", async () => {
+    server.notes.set(NOTE, "---\nowner: old\n---\n본문\n");
+    setPrefs({ ...DEFAULT_PREFS, rightOpen: true, rightTab: "props" });
+    await start();
+    await openNote();
+    const field = () => box.querySelector<HTMLInputElement>('.properties input[aria-label="owner"]')!;
+    await act(async () => {
+      field().focus();
+      field().value = "new";
+    });
+    await lockElsewhere(true);
+    // 띠는 먼저 보이고, 칸은 값을 넘긴 뒤에 막힌다
+    expect([banner(), field().disabled]).toEqual([true, false]);
+    await act(async () => field().blur());
+    expect(field().disabled).toBe(true);
+    expect(view().state.doc.toString()).toContain("owner: new");
+    await pass(20_000);
+    expect(server.writes).toEqual([]);
+    await lockElsewhere(false);
+    await pass(3000);
+    expect(server.notes.get(NOTE)).toBe("---\nowner: new\n---\n본문\n");
+  });
+
+  it("개요의 링크는 글자를 더하지 않고 요소로 방향을 격리한다", async () => {
+    server.notes.set(NOTE, "# 앞 [[W/שלום]] 100 200\n");
+    setPrefs({ ...DEFAULT_PREFS, rightOpen: true, rightTab: "outline" });
+    await start();
+    await openNote();
+    const row = box.querySelector(".outline-list li")!;
+    expect(row.textContent).toContain("앞 [[W/שלום]] 100 200");
+    expect(row.querySelector('bdi[dir="ltr"]')?.textContent).toBe("[[W/שלום]]");
   });
 });
