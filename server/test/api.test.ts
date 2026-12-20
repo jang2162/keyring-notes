@@ -178,6 +178,7 @@ describe("MCP", () => {
         "append_document",
         "batch_write",
         "delete_document",
+        "edit_document",
         "list_documents",
         "list_frontmatter",
         "move_document",
