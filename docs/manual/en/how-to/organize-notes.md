@@ -182,8 +182,8 @@ Right-click an attachment in a node's "N files" row in the tree, or in the Files
 Choose **Export as ZIP** in the tree's right-click menu, in the **Note menu** (⋯) at the top of a note, or in the command palette. You get the note, its child notes and their attachments. To export a whole workspace, use the menu of the workspace in the tree.
 
 - Files keep their paths in the vault, so the ZIP file starts at the workspace folder.
-- Attachments elsewhere in the vault, such as the workspace's attachment folder, are included when one of these notes links to or embeds them. Linked notes outside the node are not included.
-- Notes are saved first. If a note can't be saved, nothing is exported and a notice names the note.
+- Attachments elsewhere in the vault, such as the workspace's attachment folder, are included when one of these notes links to or embeds them. This includes attachments named only in a code example. Linked notes outside the node are not included.
+- Notes are saved first, and changes you made offline are sent to the server. If a note can't be saved or sent, nothing is exported and a notice names the note.
 - On a server, exporting needs a connection. The desktop app asks where to save the file.
 
 ## Next steps

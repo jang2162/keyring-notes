@@ -687,6 +687,7 @@
   "error.wrong_setup_code": "설정 코드가 맞지 않습니다(서버 로그를 확인하세요)",
   "export.done": "\"{name}\" 을(를) ZIP 파일로 저장했습니다.",
   "export.making": "ZIP 파일을 만드는 중…",
+  "export.unsent": "\"{name}\"에 아직 서버로 보내지 못한 글이 있어 내보내지 않았습니다. 연결을 확인하고 다시 하세요.",
   "feature.semantic": "의미 검색",
   "feature.setup": "처음 설정",
   "feature.upload": "파일 업로드",

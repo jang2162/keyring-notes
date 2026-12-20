@@ -125,7 +125,7 @@ import { mentionTarget, References, UnlinkedMentions } from "./Links";
 import { LogoMark } from "./Logo";
 import { DEFAULT_PREFS, setPrefs, usePrefs, type Prefs } from "./prefs";
 import { dismissToast, errorText, toast, toastError, Toasts } from "./toast";
-import { flushDocs, logoutLoss, unsavedInNode } from "./saveFlow";
+import { flushDocs, logoutLoss, unsavedAfterSaving, unsavedInNode, unsentAfterSending } from "./saveFlow";
 import { commandKey, formatCombo, keyCapture, matchCommand, type Command } from "./shortcuts";
 import { IconButton, Menu, Resizer, Segmented, type MenuEntry } from "./ui";
 import { childSortItems, folderMenuItem, invalidNameReason, parentOf, stemOf, Tree, type TreeActions, type TreeDecor, type TreeHandle } from "./Tree";
@@ -1115,12 +1115,11 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   const flushRef = useRef(flush);
   flushRef.current = flush;
   /**
-   * 노드를 지우기 전: 저장해 보고, 그 안에 저장 안 한 초안이 남았으면(자동 저장 끔·충돌·저장 실패) 먼저 저장하라고 알리고 true.
+   * 노드를 지우거나 내보내기 전: 저장해 보고(진행 중인 저장은 끝나기를 기다린다), 그 안에 저장 안 한 초안이 남았으면(자동 저장 끔·충돌·저장 실패) 먼저 저장하라고 알리고 true.
    * 지우면 초안도 사라지고 「되돌리기」 는 저장된 내용만 되살린다. 삭제 확인을 묻기 전에 부른다 — 확인한 뒤에 거절하지 않게
    */
   const unsavedBlocksDelete = async (node: string): Promise<boolean> => {
-    await flush();
-    const left = unsavedInNode(dirtyPaths(docsRef.current), node);
+    const left = await unsavedAfterSaving(node, { dirty: () => dirtyPaths(docsRef.current), saving: () => [...savingRef.current], flush });
     if (left) toast(t("doc.saveFirst", { name: stemOf(left) }), { kind: "error" });
     return !!left;
   };
@@ -2482,9 +2481,20 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     }
   };
 
-  /** 저장하지 않은 노트가 있으면 내보내지 않는다 — 빠진 글이 있는 ZIP 을 모르고 쓰게 된다 */
+  /** 저장하지 않았거나 아직 서버로 보내지 못한 노트가 있으면 내보내지 않는다 — 빠진 글이 있는 ZIP 을 모르고 쓰게 된다 */
   const exportZip = async (node: string) => {
     if (await unsavedBlocksDelete(node)) return;
+    const unsent =
+      !appMode.local &&
+      (await unsentAfterSending(node, {
+        pending: async () => (await offline.pending().catch(() => [])).map((i) => i.path),
+        sending: () => flushing.current,
+        send: () => flushOutbox(),
+      }));
+    if (unsent) {
+      toast(t("export.unsent", { name: stemOf(unsent) }), { kind: "error" });
+      return;
+    }
     const making = appMode.local ? toast(t("export.making"), { duration: 0 }) : null;
     try {
       await flushDataFiles();

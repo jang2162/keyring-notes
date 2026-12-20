@@ -698,6 +698,7 @@
   "error.wrong_setup_code": "Wrong setup code (check the server log)",
   "export.done": "Saved \"{name}\" as a ZIP file.",
   "export.making": "Making the ZIP file…",
+  "export.unsent": "Not exported: changes to \"{name}\" haven't reached the server yet. Check your connection and try again.",
   "feature.semantic": "Semantic search",
   "feature.setup": "Initial setup",
   "feature.upload": "File upload",

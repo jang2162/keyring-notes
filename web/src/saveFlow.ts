@@ -27,6 +27,63 @@ export function unsavedInNode(dirty: string[], node: string): string | undefined
   return dirty.find((p) => p === `${node}.md` || p.startsWith(node + "/"));
 }
 
+/** 진행 중인 저장·전송을 기다리는 한도(ms). 저장 요청에는 시간 제한이 없어, 답이 오지 않으면 내보내기·삭제가 영영 묶인다 */
+const SETTLE_LIMIT = 10_000;
+
+/** work 를 limit 까지만 기다린다. work 에 건네는 until 은 조건이 참이 되면 true, 그 전에 한도가 지나면 false 다(그 뒤의 일은 시작하지 않는다) */
+async function settle(limit: number, work: (until: (done: () => boolean) => Promise<boolean>) => Promise<void>): Promise<void> {
+  let late = false;
+  const until = async (done: () => boolean) => {
+    while (!late && !done()) await new Promise((r) => setTimeout(r, 50));
+    return !late;
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const over = new Promise<void>((r) => {
+    timer = setTimeout(() => {
+      late = true;
+      r();
+    }, limit);
+  });
+  try {
+    await Promise.race([work(until), over]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * 노드를 지우거나 내보내기 전: 그 안의 문서를 저장해 보고, 그래도 저장 안 한 문서 하나(없으면 undefined).
+ * 메뉴를 열면 편집기가 포커스를 잃어 저장이 먼저 시작된다. 그동안 부른 저장은 바로 돌아오므로 끝나기를 기다려야 한다
+ */
+export async function unsavedAfterSaving(
+  node: string,
+  s: { dirty: () => string[]; saving: () => string[]; flush: (paths: string[]) => Promise<unknown> },
+  limit = SETTLE_LIMIT,
+): Promise<string | undefined> {
+  const idle = () => unsavedInNode(s.saving(), node) === undefined;
+  await settle(limit, async (until) => {
+    if (!(await until(idle))) return;
+    await s.flush(s.dirty().filter((p) => unsavedInNode([p], node) !== undefined));
+    // 저장하는 사이 자동 저장이 이어서 시작했을 수 있다
+    await until(idle);
+  });
+  return unsavedInNode(s.dirty(), node);
+}
+
+/** 그 노드의 글이 오프라인 대기열(pending)에 있으면 보내 보고, 그래도 남은 문서 하나(없으면 undefined) */
+export async function unsentAfterSending(
+  node: string,
+  s: { pending: () => Promise<string[]>; sending: () => boolean; send: () => Promise<unknown> },
+  limit = SETTLE_LIMIT,
+): Promise<string | undefined> {
+  const left = async () => unsavedInNode(await s.pending(), node);
+  if (!(await left())) return undefined;
+  await settle(limit, async (until) => {
+    if ((await until(() => !s.sending())) && (await left())) await s.send();
+  });
+  return left();
+}
+
 /**
  * 로그아웃하면 이 기기에서 사라질 것: 저장 안 한 노트(뒤 탭 포함)·그림과, 오프라인에서 저장해 아직 서버로 못 보낸 것(queued).
  * 없으면 null — 묻지 않고 로그아웃한다
