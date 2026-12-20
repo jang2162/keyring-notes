@@ -77,7 +77,7 @@ function fakeServer(notes: Map<string, string>) {
           });
           return { name: path.split("/").pop(), path, type: "dir", children };
         };
-        return json({ tree: [dir("W")] });
+        return json({ tree: [...new Set([...notes.keys()].map((p) => p.split("/")[0]))].map(dir) });
       }
       if (pathname === "/api/properties") return json({ properties: [] });
       if (pathname === "/api/file" && (init?.method ?? "GET") === "GET") {
@@ -292,9 +292,35 @@ describe("노드 삭제(Workspace.tsx)", () => {
     expect(told()).toContain(CHANGED);
   });
 
+  it("워크스페이스도 지우기를 누른 때의 것만 지운다", async () => {
+    server.notes.set("X/a.md", "첫 글\n");
+    await start();
+    server.before = async (_, path) => {
+      if (path === "/api/file/state") await new Promise((r) => setTimeout(r, 2000));
+    };
+    const remove = async () => {
+      await act(async () => {
+        location.hash = "#/:settings/workspaces";
+        window.dispatchEvent(new Event("hashchange"));
+      });
+      await pass(500);
+      await act(async () => document.querySelector<HTMLElement>('[aria-label="Delete workspace X"]')!.click());
+      await pass(2500);
+    };
+    await remove();
+    server.notes.set("X/a.md", "그 자리에 온 글\n");
+    await confirm();
+    expect(server.notes.get("X/a.md")).toBe("그 자리에 온 글\n");
+    expect(told()).toContain(CHANGED);
+    await remove();
+    await confirm();
+    expect(files()).toHaveLength(3);
+    expect(server.notes.has("X/a.md")).toBe(false);
+  });
+
   it("메뉴를 띄운 사이나 묻는 사이 옮겨졌으면 지우지 않고 알린다", async () => {
     const go = (from: string, to: string) => {
-      for (const [p, c] of [...server.notes])
+      for (const [p, c] of server.notes)
         if (p === `${from}.md` || p.startsWith(`${from}/`)) {
           server.notes.delete(p);
           server.notes.set(to + p.slice(from.length), c);
