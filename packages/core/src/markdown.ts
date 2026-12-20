@@ -374,23 +374,30 @@ export function commentSpans(line: string, state: CommentState): [number, number
   const spans: [number, number][] = [];
   let start = 0;
   let pos = 0;
+  // 앞서 찾은 자리가 아직 앞에 있으면 다시 찾지 않는다 — 주석마다 줄 끝까지 백틱을 찾으면 긴 한 줄에서 길이의 제곱이 된다
+  const from = (known: number, mark: string) => {
+    if (known >= pos) return known;
+    const at = line.indexOf(mark, pos);
+    return at < 0 ? Infinity : at;
+  };
+  let tick = -1;
+  let pct = -1;
   while (pos < line.length) {
+    pct = from(pct, "%%");
+    if (pct === Infinity) break;
     if (state.inComment) {
-      const end = line.indexOf("%%", pos);
-      if (end < 0) break;
       state.inComment = false;
-      pos = end + 2;
+      pos = pct + 2;
       spans.push([start, pos]);
       continue;
     }
-    const tick = line.indexOf("`", pos);
-    const pct = line.indexOf("%%", pos);
-    if (pct < 0) break;
-    if (tick >= 0 && tick < pct) {
+    tick = from(tick, "`");
+    if (tick < pct) {
       // 인라인 코드: 같은 길이의 백틱까지 그대로
-      const run = /^`+/.exec(line.slice(tick))![0];
-      const close = line.indexOf(run, tick + run.length);
-      pos = close < 0 ? tick + run.length : close + run.length;
+      let open = tick;
+      while (line[open] === "`") open++;
+      const close = line.indexOf(line.slice(tick, open), open);
+      pos = close < 0 ? open : close + open - tick;
       continue;
     }
     state.inComment = true;
