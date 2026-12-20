@@ -3,8 +3,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { FocusBar, focusStatus, useFocusMode, type FocusMode } from "./FocusMode";
+import { FocusBar, focusStatus, otherSaveIssue, useFocusMode, type FocusMode } from "./FocusMode";
 import { setLanguage } from "./i18n";
+import { setConflict, setDraft, setSave, upsertDoc, type DocStore } from "./openDocs";
+import { openIn, paneOf, splitPane, type Layout } from "./panes";
 import css from "./styles.css?raw";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -102,4 +104,67 @@ describe("집중 모드의 윗줄", () => {
   });
 
   it("신호등 자리만큼 비켜 앉는다", () => expect(css).toMatch(/\.focus-bar \{[^}]*max\(var\(--sp-2\), var\(--lights-w\)\)/));
+});
+
+describe("집중 모드에서 다른 노트의 저장 문제", () => {
+  const FAIL = { kind: "error", message: "500" } as const;
+  const opened = (...paths: string[]): DocStore =>
+    paths.reduce<DocStore>((s, path) => upsertDoc(s, { path, saved: "글", hash: "h", draft: "글", generated: false }), {});
+  const edited = (s: DocStore, path: string) => setDraft(s, path, "고친 글", `${path}#1`);
+  const failed = (s: DocStore, path: string) => setSave(edited(s, path), path, FAIL);
+  const conflicted = (s: DocStore, path: string) => setSave(setConflict(edited(s, path), path, { currentHash: "x" }), path, { kind: "conflict" });
+  /** 지금 배치에서 초점 있는 노트 */
+  const current = (l: Layout) => paneOf(l, l.focused)?.active ?? null;
+
+  it("칸 둘: 오른쪽 칸의 저장이 실패한 채 왼쪽 칸으로 가면 보이고, 돌아오면 그 노트의 상태가 맡는다", () => {
+    const one = openIn({ root: null, focused: "" } as Layout, "", "W/a.md");
+    const left = one.focused;
+    const two = splitPane(one, left, "right", "W/b.md");
+    const docs = failed(opened("W/a.md", "W/b.md"), "W/b.md");
+    expect(current(two)).toBe("W/b.md");
+    expect(otherSaveIssue(docs, current(two))).toBeNull();
+    expect(otherSaveIssue(docs, current({ ...two, focused: left }))).toEqual({ path: "W/b.md", state: "failed", more: 0 });
+  });
+
+  it("배경 탭: 같은 칸의 다른 탭으로 가도 충돌이 보인다", () => {
+    const one = openIn({ root: null, focused: "" } as Layout, "", "W/a.md");
+    const tabs = openIn(one, one.focused, "W/b.md", { newTab: true });
+    expect(otherSaveIssue(conflicted(opened("W/a.md", "W/b.md"), "W/a.md"), current(tabs))).toEqual({ path: "W/a.md", state: "conflict", more: 0 });
+  });
+
+  it("여럿이면 충돌을 먼저 하나 보이고 나머지는 개수로, 초점 있는 노트는 세지 않는다", () => {
+    const docs = failed(conflicted(failed(opened("W/a.md", "W/b.md", "W/c.md"), "W/a.md"), "W/b.md"), "W/c.md");
+    expect(otherSaveIssue(docs, "W/none.md")).toEqual({ path: "W/b.md", state: "conflict", more: 2 });
+    expect(otherSaveIssue(docs, "W/b.md")).toEqual({ path: "W/a.md", state: "failed", more: 1 });
+  });
+
+  it("편집 중·저장 중·저장됨·기기에 저장함은 문제가 아니다", () => {
+    let docs = edited(opened("W/a.md", "W/b.md", "W/c.md"), "W/a.md");
+    docs = setSave(edited(docs, "W/b.md"), "W/b.md", { kind: "saving" });
+    docs = setSave(docs, "W/c.md", { kind: "queued" });
+    expect(otherSaveIssue(docs, null)).toBeNull();
+    // 실패한 뒤 글을 저장본으로 되돌렸으면 잃을 것이 없다
+    expect(otherSaveIssue(setSave(opened("W/a.md"), "W/a.md", FAIL), null)).toBeNull();
+  });
+
+  const draw = (more: number, onOther = () => undefined as void) => {
+    const other = { path: "W/회의록.md", state: "failed" as const, more };
+    act(() => root.render(<FocusBar status={[]} other={other} otherName="회의록" onOther={onOther} onLeave={() => undefined} />));
+    return document.querySelector<HTMLButtonElement>("button.focus-other")!;
+  };
+  it("윗줄에 이름·상태·나머지 개수를 보이고 누르면 그 노트로 간다", () => {
+    let went = 0;
+    const b = draw(2, () => void went++);
+    expect([...b.children].map((c) => c.textContent)).toEqual(["회의록", "Not saved", "and 2 more"]);
+    expect(b.classList.contains("error")).toBe(true);
+    act(() => b.click());
+    expect(went).toBe(1);
+    expect(draw(0).children).toHaveLength(2);
+  });
+
+  it("긴 이름은 이름만 줄인다: 상태·개수·나가기 단추는 줄지 않는다", () => {
+    expect(css).toMatch(/\.focus-other-name \{[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;/);
+    expect(css).toMatch(/\.focus-other > :not\(\.focus-other-name\) \{[^}]*flex: none;/);
+    expect(css).toMatch(/\.focus-bar > \.icon-btn \{[^}]*flex: none;/);
+  });
 });

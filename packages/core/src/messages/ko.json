@@ -703,6 +703,7 @@
   "find.wholeWord": "단어 단위로",
   "focus.enter": "집중 모드",
   "focus.leave": "집중 모드 나가기",
+  "focus.moreNotes": "외 {count}개",
   "fold.fold": "접기",
   "fold.unfold": "펴기",
   "font.mono": "고정폭",

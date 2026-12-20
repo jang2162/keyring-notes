@@ -715,6 +715,7 @@
   "find.wholeWord": "Match whole word",
   "focus.enter": "Focus mode",
   "focus.leave": "Leave focus mode",
+  "focus.moreNotes": "and {count} more",
   "fold.fold": "Fold",
   "fold.unfold": "Unfold",
   "font.mono": "Monospace",

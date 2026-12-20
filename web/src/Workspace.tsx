@@ -260,7 +260,7 @@ import {
 import { onNewVersion } from "./pwaUpdate";
 import { tearOutAt } from "./tearOut";
 import { DockTitle } from "./DockTitle";
-import { FocusBar, focusStatus, useFocusMode } from "./FocusMode";
+import { FocusBar, focusStatus, otherSaveIssue, useFocusMode } from "./FocusMode";
 import { DRAG_REGION, DRAG_SELF } from "./windowChrome";
 import { switcherSpot } from "./topbar";
 import { isTouch } from "./touch";
@@ -4176,6 +4176,12 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     "review-waiting": () => setReviewOpen(true),
   };
   const moreStatus: MoreStatusLine[] = moreStatusLines(moreInput).map((l) => ({ ...l, run: statusRun[l.id] }));
+  /** newTab: 이미 열린 칸이나 탭으로 가고, 지금 탭의 노트를 갈아 끼우지 않는다. 누른 단추는 사라지므로 포커스를 그 노트로 옮긴다 */
+  const goToIssue = async (path: string) => {
+    await open(path, { newTab: true });
+    if (!isTouch()) focusPaneEl(curLayout().focused);
+  };
+  const otherIssue = focusMode.on ? otherSaveIssue(docs, doc?.path ?? null) : null;
   const entryRun: Record<MoreEntryId, () => void> = {
     daily: () => void openDaily(0),
     tags: () => showLeft("tags"),
@@ -4239,7 +4245,16 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
             onClose={() => setTabSheet(null)}
           />
         )}
-        {focusMode.on && <FocusBar status={focusStatus(moreStatus)} keys={keyOf("focus-mode")} onLeave={focusMode.leave} />}
+        {focusMode.on && (
+          <FocusBar
+            status={focusStatus(moreStatus)}
+            other={otherIssue}
+            otherName={otherIssue && docLabel(otherIssue.path)}
+            onOther={() => otherIssue && void goToIssue(otherIssue.path)}
+            keys={keyOf("focus-mode")}
+            onLeave={focusMode.leave}
+          />
+        )}
         <div className="left-dock">
           {!isNarrow && <DockTitle open={prefs.leftOpen} label={t("cmd.left")} keys={keyOf("left")} onToggle={toggleLeft} onOverhang={setTitleOver} />}
           {leftShown && dockHead}

@@ -74,6 +74,7 @@ Focus mode hides the panels, the tabs, the note's header, the status bar and the
 
 - Esc first closes what is open on top, such as a dialog, the find bar or a suggestion list. With text selected in the editor, the first Esc clears the selection.
 - Save problems, conflicts, offline state and sync failures still show at the top.
+- If another open note has a conflict or could not be saved, its name shows at the top too. Click it to go to that note.
 - Split panes stay split. Opening a side panel with a shortcut leaves focus mode and shows that panel.
 - Focus mode is not remembered. It is off when you open the app again.
 
