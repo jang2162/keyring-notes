@@ -71,6 +71,8 @@ function list(lines: string[], kind?: string): boolean {
   let open = false;
   for (const [i, line] of lines.entries()) {
     if (blank(line)) return false;
+    // 탭은 항목의 글 자리를 바꾸고, `$$` 는 다음 항목까지 가고, 구분 줄은 윗줄과 함께 표가 된다(칸이 하나면 `|` 없이 `---` 만으로도)
+    if (line.includes("\t") || line.includes("$$") || /^[-:|\s]+$/.test(line)) return false;
     const m = marker(line);
     if (m) {
       kind ??= m.kind;
@@ -142,7 +144,7 @@ function next(open: Open, line: string): Open[] {
   const isBlank = blank(line);
   if (open === null || open === "nested") {
     if (isBlank) return [open];
-    const text = line.trimStart();
+    const text = line.replace(/^[ \t]+/, "");
     // 들여 쓰지 않은 줄은 목록·각주 안의 코드와 HTML 을 끝낸다
     if (col === 0 && text[0] !== ">") open = null;
     // 인용 안에서 열린 것은 인용과 함께 끝난다
@@ -155,7 +157,8 @@ function next(open: Open, line: string): Open[] {
     return open === null && !(found.type === "html" && found.end === null) ? [found] : [open, found];
   }
   if (open.type === "math") return [line.includes("$$") ? null : open];
-  const closes = open.type === "code" ? new RegExp(`^\\s*${open.mark[0]}{${open.mark.length},}[ \\t]*$`).test(line) : open.end ? open.end.test(line) : isBlank;
+  const closes =
+    open.type === "code" ? new RegExp(`^[ \\t]*${open.mark[0]}{${open.mark.length},}[ \\t]*$`).test(line) : open.end ? open.end.test(line) : isBlank;
   // 들여 쓴 것은 목록 안일 수 있다. 그러면 덜 들여 쓴 줄에서 끝나고, 닫는 줄은 더 들여 쓸 수 있다
   if (open.indent > 0 && !isBlank && col < open.indent) return [closes ? null : open, ...next(null, line)];
   if (!closes) return [open];
