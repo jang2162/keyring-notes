@@ -694,7 +694,7 @@ export class ScopedVault {
 
   /**
    * 문서 하나를 바꾼다. 검토 대기열에 올라가면(pending) 볼트는 그대로이고,
-   * content·hash는 승인 뒤의 내용·해시를 돌려준다.
+   * content·hash는 제안한 내용의 것이다(승인할 때 수정 시각을 새로 적으므로 승인 뒤의 해시와 다르다).
    */
   private async single(
     op: Op,
