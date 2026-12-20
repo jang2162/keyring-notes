@@ -4,6 +4,7 @@ export * from "./color.js";
 export * from "./folderNote.js";
 export * from "./daily.js";
 export * from "./edited.js";
+export * from "./editDocument.js";
 export * from "./errors.js";
 export * from "./frontmatter.js";
 export * from "./hash.js";

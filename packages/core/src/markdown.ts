@@ -125,15 +125,25 @@ export interface Section {
   content: string;
 }
 
+/** 블록 ID 표시가 있는 줄인지 보는 정규식: own 은 `^id` 만 있는 줄, tail 은 줄 끝의 ` ^id` */
+function blockIdPatterns(id: string): { own: RegExp; tail: RegExp } {
+  const esc = id.replace(/^\^/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return { own: new RegExp(`^\\s*\\^${esc}\\s*$`), tail: new RegExp(`\\s\\^${esc}\\s*$`) };
+}
+
+/** 블록 ID 표시가 있는 줄 번호들(1부터). blockRange 는 이 중 첫 줄의 블록을 고른다 */
+export function blockIdLines(content: string, id: string): number[] {
+  const { own, tail } = blockIdPatterns(id);
+  return content.split("\n").flatMap((l, i) => (tail.test(l) || own.test(l) ? [i + 1] : []));
+}
+
 /**
  * 블록 ID(`^id`)가 붙은 블록의 줄 범위(1부터, 포함). 문단 끝에 ` ^id`면 그 문단, 목록 항목이면 그 줄,
  * `^id`만 있는 줄이면 바로 앞 블록(표·인용 등). 없으면 null.
  */
 export function blockRange(content: string, id: string): { start: number; end: number } | null {
   const lines = content.split("\n");
-  const esc = id.replace(/^\^/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const own = new RegExp(`^\\s*\\^${esc}\\s*$`);
-  const tail = new RegExp(`\\s\\^${esc}\\s*$`);
+  const { own, tail } = blockIdPatterns(id);
   let at = lines.findIndex((l) => tail.test(l) || own.test(l));
   if (at < 0) return null;
   if (own.test(lines[at])) {
@@ -173,6 +183,32 @@ export function anchorExists(content: string, anchor: string): boolean {
   }
 }
 
+/** 제목 이름(대소문자 무시)이나 `상위 > 하위` 경로에 맞는 제목인지 보는 함수(headings 결과의 번호를 받는다) */
+export function headingMatcher(hs: Heading[], heading: string): (idx: number) => boolean {
+  const want = heading
+    .split(">")
+    .map((s) =>
+      s
+        .trim()
+        .replace(/^#+\s*/, "")
+        .toLowerCase(),
+    )
+    .filter(Boolean);
+  return (idx) => {
+    if (hs[idx].text.toLowerCase() !== want[want.length - 1]) return false;
+    // 상위 제목 경로 확인
+    let level = hs[idx].level;
+    let wi = want.length - 2;
+    for (let j = idx - 1; j >= 0 && wi >= 0; j--) {
+      if (hs[j].level < level) {
+        if (hs[j].text.toLowerCase() === want[wi]) wi--;
+        level = hs[j].level;
+      }
+    }
+    return wi < 0;
+  };
+}
+
 /**
  * 제목 이름(대소문자 무시) 또는 줄 범위로 문서 일부를 자른다.
  * 제목은 "상위 > 하위"처럼 경로로 좁힐 수 있고, `^id`면 그 블록(블록 ID)이다.
@@ -190,29 +226,9 @@ export function section(content: string, opts: { heading?: string; startLine?: n
     return { heading: `^${id}`, startLine: r.start, endLine: r.end, totalLines: total, content: lines.slice(r.start - 1, r.end).join("\n") };
   }
   if (opts.heading) {
-    const want = opts.heading
-      .split(">")
-      .map((s) =>
-        s
-          .trim()
-          .replace(/^#+\s*/, "")
-          .toLowerCase(),
-      )
-      .filter(Boolean);
     const hs = headings(content);
-    const match = hs.find((h, idx) => {
-      if (h.text.toLowerCase() !== want[want.length - 1]) return false;
-      // 상위 제목 경로 확인
-      let level = h.level;
-      let wi = want.length - 2;
-      for (let j = idx - 1; j >= 0 && wi >= 0; j--) {
-        if (hs[j].level < level) {
-          if (hs[j].text.toLowerCase() === want[wi]) wi--;
-          level = hs[j].level;
-        }
-      }
-      return wi < 0;
-    });
+    const matches = headingMatcher(hs, opts.heading);
+    const match = hs.find((_, idx) => matches(idx));
     if (!match) throw new PathError("heading_missing", { heading: opts.heading });
     start = match.line;
     end = match.endLine;
