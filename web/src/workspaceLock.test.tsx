@@ -46,7 +46,7 @@ function fakeServer(notes: Map<string, string>) {
   const s = {
     notes,
     moves: new Map<string, string>(),
-    /** 볼트를 바꾸는 요청(거절한 것도) */
+    /** 볼트를 바꾸는 요청(거절한 것도). 앱이 저 혼자 적는 공통 설정은 뺀다 */
     changes: [] as string[],
     /** 노트(NOTE)에 온 쓰기(거절한 것도) */
     writes: [] as string[],
@@ -56,7 +56,8 @@ function fakeServer(notes: Map<string, string>) {
       const { pathname, searchParams } = new URL(url, "http://x");
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
-      if (init?.method && init.method !== "GET" && pathname !== "/api/file/state") s.changes.push(`${init.method} ${pathname} ${body?.path ?? body?.from}`);
+      if (init?.method && init.method !== "GET" && pathname !== "/api/file/state" && body?.path !== "keyring-settings.md")
+        s.changes.push(`${init.method} ${pathname} ${body?.path ?? body?.from}`);
       const locked = [...notes].filter(([p, c]) => setLocked(c, true) === c && p).map(([p]) => p);
       if (pathname === "/api/tree") {
         const dir = (path: string): object => {
@@ -67,7 +68,11 @@ function fakeServer(notes: Map<string, string>) {
           });
           return { name: path.split("/").pop(), path, type: "dir", children };
         };
-        const tree = [dir("W")];
+        // 워크스페이스의 노트는 그 폴더 옆에 있다
+        const tree = [
+          dir("W"),
+          ...(notes.has("W.md") ? [{ name: "W.md", path: "W.md", type: "file", ...(locked.includes("W.md") ? { locked: true } : {}) }] : []),
+        ];
         if (s.heldTrees) await new Promise<void>((r) => s.heldTrees!.push(r));
         return json({ tree });
       }
@@ -383,6 +388,24 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
     await pass(5000);
     expect(server.changes).toEqual([]);
     expect(view().state.doc.toString()).toContain("icon: 🌱");
+  });
+
+  it.each([NOTE, "W.md"])("옮길 곳을 고르는 창을 연 사이 %s 가 잠긴 것을 들었어도, 고르면 옮기지 않고 잠겼다고 알린다", async (path) => {
+    // jsdom 에 없다
+    Element.prototype.scrollIntoView ??= () => undefined;
+    await start();
+    await openNote();
+    await menu();
+    await click(item("Move to another note"));
+    unheard(lock(path));
+    await act(async () => announce("change", { revs: ["r"], paths: [path] }));
+    await pass(1000);
+    expect(box.querySelector(".banner.locked")).not.toBeNull();
+    const target = [...document.querySelectorAll<HTMLElement>(".palette li")].find((e) => e.textContent!.startsWith("W/b"))!;
+    await act(async () => void target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })));
+    await pass(500);
+    expect(server.changes).toEqual([]);
+    expect(told()).toEqual(["Locked, so it cannot be changed: W/a.md"]);
   });
 
   describe.each([

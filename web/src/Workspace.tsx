@@ -3442,9 +3442,11 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       await (kind === "node" ? moveNodeTo(from, to) : moveAttachment(from, to, { base: await fileBase.current }));
     };
     const here = parentOf(path);
+    // 옮기려는 것이 잠겼으면 잠긴 곳도 남긴다. 상위가 잠기면 모두 걸러져 까닭 없이 빈 목록이 된다. 고르면 잠겼다고 알린다
+    const stuck = locks.by(kind === "node" ? `${path}.md` : path) !== null;
     const targets = flattenNodes(allWs ? orderRootNodes(nodeTree, wsNames) : wsNode(ws) ? [wsNode(ws)!] : []).map((n) => n.path);
     return targets
-      .filter((f) => f !== here && !(kind === "node" && (f === path || f.startsWith(path + "/"))) && locks.by(`${f}.md`) === null)
+      .filter((f) => f !== here && !(kind === "node" && (f === path || f.startsWith(path + "/"))) && (stuck || locks.by(`${f}.md`) === null))
       .map((f) => ({
         id: f,
         label: f,
@@ -3967,7 +3969,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       <div className="panel-body">
         {rightTab === "props" && (
           <Properties
-            key={docKeyOf(doc)}
+            key={doc.id}
             content={revision ? (revision.content ?? "") : doc.draft}
             stats={propStats}
             readOnly={doc.generated || !!revision}
