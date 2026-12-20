@@ -1040,6 +1040,15 @@ describe("잠긴 노트", () => {
     s.check();
   });
 
+  it("저장 안 한 글이 없는 노트는 잠그고 풀어도 저장할 것이 생기지 않는다", async () => {
+    const w = world({ [A]: "글" });
+    const s = await screen(w, [A]);
+    for (const on of [true, false]) {
+      await s.sync.setLock(A, on);
+      expect(s.docs[A].doc).toMatchObject({ saved: w.notes.get(A), draft: w.notes.get(A) });
+    }
+  });
+
   it("없는 노트를 잠그면 만들고, 없는 노트를 풀 때는 만들지 않는다", async () => {
     const w = world({ [A]: "글" });
     const s = await screen(w, [A]);
@@ -1076,6 +1085,25 @@ describe("잠긴 노트", () => {
     }
   });
 
+  it("풀자마자 다른 곳에서 다시 잠그면 글을 남긴 채 다시 잠긴 것을 안다", async () => {
+    const { w, s } = await unlockWithQueue();
+    s.tree();
+    expect(readOnly(s, A)).toBe(false);
+    w.lock(A, true);
+    await expect(s.sync.send(w.items()[0])).rejects.toMatchObject({ key: "locked" });
+    await s.refresh.refresh([A]);
+    expect([s.lockOf(A), readOnly(s, A)]).toEqual([A, true]);
+    expect(w.notes.get(A)).not.toContain("하나");
+    s.check();
+    w.lock(A, false);
+    await s.refresh.refresh([A]);
+    await s.flush();
+    await s.sync.save(A);
+    expect(w.notes.get(A)).toBe("첫 줄\n하나 둘둘");
+    s.refresh.stop();
+    s.check();
+  });
+
   it("사본으로 저장하면 사본은 잠기지 않고, 잠긴 노트는 서버의 글로 돌아간다", async () => {
     const w = world({ [A]: "글" });
     const s = await screen(w, [A]);
@@ -1105,16 +1133,18 @@ describe("잠긴 노트", () => {
     s.check();
   });
 
-  it("잠기면 표의 손잡이가 사라지고 풀면 돌아온다", async () => {
-    const w = world({ [A]: "글\n\n| 가 | 나 |\n| --- | --- |\n| 1 | 2 |\n" });
-    const s = await screen(w, [A], { live: true });
-    const menus = () => s.view(A).dom.querySelectorAll(".cm-lp-table-menu").length;
+  it("잠기면 표의 손잡이가 사라지고 풀면 돌아온다. 상위가 잠가 글이 그대로여도 같다", async () => {
+    const w = world({ [P]: "", [C]: "글\n\n| 가 | 나 |\n| --- | --- |\n| 1 | 2 |\n" });
+    const s = await screen(w, [C], { live: true });
+    const menus = () => s.view(C).dom.querySelectorAll(".cm-lp-table-menu").length;
     expect(menus()).toBe(1);
-    w.lock(A, true);
-    await s.refresh.refresh([A]);
-    expect([menus(), s.view(A).dom.querySelectorAll(".cm-lp-table").length]).toEqual([0, 1]);
-    w.lock(A, false);
-    await s.refresh.refresh([A]);
-    expect(menus()).toBe(1);
+    for (const note of [C, P]) {
+      w.lock(note, true);
+      await s.refresh.refresh([note]);
+      expect([menus(), s.view(C).dom.querySelectorAll(".cm-lp-table").length]).toEqual([0, 1]);
+      w.lock(note, false);
+      await s.refresh.refresh([note]);
+      expect(menus()).toBe(1);
+    }
   });
 });
