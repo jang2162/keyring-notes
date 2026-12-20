@@ -29,6 +29,7 @@ export * from "./sync.js";
 export * from "./templates.js";
 export * from "./themeTokens.js";
 export * from "./trash.js";
+export * from "./unusedAttachments.js";
 export * from "./vaultText.js";
 export * from "./types.js";
 export * from "./widget.js";

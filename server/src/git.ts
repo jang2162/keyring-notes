@@ -444,6 +444,17 @@ export class GitHistory {
     return (await this.catBatch(specs.map((s) => `${s.rev}:${s.path}`))).map((o) => (o?.type === "blob" ? o.data : null));
   }
 
+  /** 지금 디스크의 내용이 HEAD 에 그대로 있는 경로 — 지워도 이력에서 되살릴 수 있다. 아직 커밋하지 않은 파일·변경은 빠진다 */
+  async intactPaths(): Promise<Set<string>> {
+    const listed = await this.run(["ls-tree", "-r", "-z", "--name-only", "HEAD"], { allowFail: true });
+    if (listed.code !== 0) return new Set();
+    // diff 가 인덱스를 새로 쓰면 동시에 도는 커밋과 잠금이 겹친다
+    const changed = await this.run(["diff", "--no-renames", "--no-ext-diff", "--name-only", "-z", "HEAD"], { env: { GIT_OPTIONAL_LOCKS: "0" } });
+    const out = new Set(listed.stdout.split("\0").filter(Boolean));
+    for (const p of changed.stdout.split("\0")) out.delete(p);
+    return out;
+  }
+
   /**
    * 특정 리비전의 파일 내용. 그 리비전에 파일이 없으면 null.
    * 리비전은 지금 이력(HEAD 와 그 조상)의 커밋만, 경로는 파일(blob)만 받는다. `git show <rev>:<폴더>` 는 폴더의 자식 이름을

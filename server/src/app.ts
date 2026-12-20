@@ -699,6 +699,18 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     return c.json(await c.var.scoped.restoreTrash(body.id, paths));
   });
 
+  // 안 쓰는 첨부(소유자만): 찾기와, 화면이 본 것(경로·크기·시각)을 다시 판정해 지우기
+  api.get("/unused-attachments", async (c) => c.json(await c.var.scoped.unusedAttachments({ folder: c.req.query("folder") })));
+  api.post("/unused-attachments/delete", async (c) => {
+    const body = await c.req.json();
+    if (!Array.isArray(body.files)) throw new PathError("array_required", { field: "files" });
+    const files = body.files.map((f: Record<string, unknown>) => {
+      if (typeof f?.size !== "number" || typeof f.mtime !== "number") throw new PathError("field_required", { field: "size, mtime" });
+      return { path: requirePath(f.path), size: f.size, mtime: f.mtime, restorable: f.restorable !== false };
+    });
+    return c.json(await c.var.scoped.deleteUnusedAttachments(files));
+  });
+
   api.get("/history", async (c) => c.json({ commits: await c.var.scoped.history(requirePath(c.req.query("path"))) }));
 
   api.get("/revision", async (c) => {

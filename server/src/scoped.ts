@@ -51,12 +51,17 @@ import {
   parseSearchQuery,
   searchHit,
   type SearchHit,
+  isTextAttachment,
+  type UnusedAttachment,
+  type UnusedDeleteResult,
+  type UnusedReport,
 } from "@keyring-notes/core";
 import { BLOB_INDEX } from "./blobs.js";
 import type { DocMeta, NoteIndex } from "./noteindex.js";
 import type { ReviewQueue } from "./review.js";
 import type { SemanticIndex } from "./embeddings.js";
 import { isMarkdown, normalizeVaultPath, PathError } from "./paths.js";
+import { UnusedCleaner } from "./unused.js";
 import { isSchemaPath, schemaTemplate, type Wiki } from "./wiki.js";
 import {
   ConflictError,
@@ -1054,6 +1059,49 @@ export class ScopedVault {
     }
     const res = await this.batch(ops, this.vault.text().commit.restoreDeleted(item.node ?? (item.notes[0] ?? item.attachments[0]).replace(/\.md$/i, "")));
     return { restored, lost, rev: res.rev };
+  }
+
+  // ── 안 쓰는 첨부 정리(소유자 화면만. 에이전트 도구는 없다) ──
+
+  private cleaner(): UnusedCleaner {
+    if (this.principal.kind !== "owner") throw new ForbiddenError("unused_owner_only");
+    return new UnusedCleaner(this.vault, {
+      wiki: this.wiki,
+      pending: () => this.review?.pendingContents() ?? Promise.resolve([]),
+      trashed: () => this.trashedContents(),
+    });
+  }
+
+  unusedAttachments(opts: { folder?: string } = {}): Promise<UnusedReport> {
+    return this.cleaner().find(normalizeFolder(opts.folder));
+  }
+
+  deleteUnusedAttachments(files: UnusedAttachment[]): Promise<UnusedDeleteResult> {
+    return this.cleaner().delete(files, this.author);
+  }
+
+  /** 휴지통에 있는(되살릴 수 있는) 노트와 글 첨부의 지우기 직전 바이트 */
+  private async *trashedContents(): AsyncGenerator<{ path: string; data: Uint8Array }> {
+    const ctx = await this.trashContext("");
+    let after: string | null = null;
+    for (;;) {
+      const page: Awaited<ReturnType<Vault["git"]["deletions"]>> = await this.vault.git.deletions(after, 200);
+      const specs: { rev: string; path: string }[] = [];
+      for (const c of page.commits) {
+        const found = await this.trashItem(c, ctx);
+        if (!found) continue;
+        for (const p of [...found.item.notes, ...found.item.attachments.filter(isTextAttachment)]) {
+          const sha = found.s3.get(p);
+          const data = sha ? await this.vault.blobSource?.(sha) : null;
+          if (data) yield { path: p, data };
+          else if (!sha) specs.push({ rev: `${c.rev}^`, path: p });
+        }
+      }
+      const blobs = await this.vault.git.readMany(specs);
+      for (const [i, data] of blobs.entries()) if (data) yield { path: specs[i].path, data };
+      if (!page.more || !page.last) return;
+      after = page.last;
+    }
   }
 
   /** 에이전트가 자기 권한 표를 확인할 때. 하위 토큰이면 발급자 이름을 함께 준다 */
