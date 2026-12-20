@@ -28,7 +28,7 @@ const isStored = (v: unknown): v is Stored => isObject(v) && isSpots(v.notes) &&
 const toSpot = (a: ScrollAnchor): Spot => [a.line, Math.round(a.ratio * 1e4) / 1e4];
 
 export class ReadPositions {
-  /** 아직 저장하지 않은 노트 자리(null 은 지움) */
+  /** 아직 저장하지 않은 노트 자리(null 은 지움). 저장할 수 없는 환경에서는 여기에 남아 이 창에서만 쓴다 */
   private changed = new Map<string, Spot | null>();
   private panes: Stored["panes"];
   private panesChanged = false;
@@ -116,7 +116,7 @@ export class ReadPositions {
   flush(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    if (!this.changed.size && !this.panesChanged) return;
+    if (!this.storage || (!this.changed.size && !this.panesChanged)) return;
     const { notes, panes } = this.load();
     for (const [path, spot] of this.changed) {
       delete notes[path];
@@ -124,7 +124,7 @@ export class ReadPositions {
     }
     for (const path of Object.keys(notes).slice(0, -MAX_NOTES)) delete notes[path];
     try {
-      this.storage?.setItem(this.key, JSON.stringify({ notes, panes: this.solo ? panes : this.panes } satisfies Stored));
+      this.storage.setItem(this.key, JSON.stringify({ notes, panes: this.solo ? panes : this.panes } satisfies Stored));
       this.changed.clear();
       this.panesChanged = false;
     } catch {

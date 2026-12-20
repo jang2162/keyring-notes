@@ -43,8 +43,6 @@ export function useReadPosition(o: Options): ReadPosition {
     input: "edit" as Side,
     holds: {} as Partial<Record<Side, AnchorHold>>,
     placingCursor: false,
-    /** 처음 자리를 잡은 문서 판. 커서는 노트를 열 때만 옮긴다 */
-    openedKey: "",
   }).current;
 
   const sideOf = (which: Side): AnchorSide | null => {
@@ -75,7 +73,43 @@ export function useReadPosition(o: Options): ReadPosition {
       },
     });
   };
-  const spot = () => readPositions().get(pane, path) ?? TOP;
+  const spot = () => readPositions().get(latest.current.pane, latest.current.path) ?? TOP;
+  /**
+   * 사람이 커서를 건드린 적 없으면 보이는 글 줄에 둔다. 문서 맨 앞에 남으면 열자마자 친 글이 안 보이는 곳에 들어가고, 방향키가
+   * 읽던 자리를 버린다. 자리를 맞추자마자 바로 두고, 자리가 잡히면 실제 높이로 다시 본다
+   */
+  const rest = () => {
+    const { editor, editScroller } = latest.current;
+    const top = spot().line < 1 ? null : sideOf("edit")?.offset(spot());
+    if (top == null || !editScroller.current) return;
+    st.placingCursor = true;
+    editor.current?.restCursor(editScroller.current, top);
+    st.placingCursor = false;
+  };
+
+  /**
+   * 칸의 폭이 바뀌면(집중 모드, 패널, 칸 나누기) 글이 다시 감겨 같은 scrollTop 이 다른 줄을 가리킨다. 마지막에 본 줄로 다시 맞춘다.
+   * 나란히 보기에서는 사람이 만지던 쪽만 — 기억한 자리가 그쪽 것이다. 높이만 바뀐 것(화면 키보드)은 맨 위 줄이 그대로라 손대지 않는다
+   */
+  const keepOnResize = () => {
+    if (typeof ResizeObserver === "undefined") return () => undefined;
+    const widths = new Map<Element, number>();
+    const seen = new ResizeObserver((entries) => {
+      for (const { target } of entries) {
+        const before = widths.get(target);
+        const now = target.clientWidth;
+        widths.set(target, now);
+        const which: Side = target === latest.current.editScroller.current ? "edit" : "preview";
+        if (!before || !now || before === now) continue;
+        const cur = latest.current;
+        if (!st.ready || cur.paused || st.holds[which]?.live || (cur.mode === "split" && st.input !== which)) continue;
+        const anchor = readPositions().get(cur.pane, cur.path);
+        if (anchor) hold(which, anchor, which === "edit" ? rest : undefined);
+      }
+    });
+    for (const el of [o.editScroller.current, o.previewScroller.current]) if (el) seen.observe(el);
+    return () => seen.disconnect();
+  };
 
   // 미리보기는 그린 직후(칠하기 전)에, 편집기는 Editor 의 effect 가 뷰를 만든 뒤에 맞춘다
   useLayoutEffect(() => {
@@ -87,15 +121,9 @@ export function useReadPosition(o: Options): ReadPosition {
   useEffect(() => {
     if (!paused && mode !== "preview") {
       const anchor = spot();
-      const opening = st.openedKey !== docKey;
-      st.openedKey = docKey;
-      hold("edit", anchor, () => {
-        // 커서를 문서 맨 앞에 두면 열자마자 누른 방향키가 읽던 자리를 버리고 맨 위로 간다
-        if (!opening || anchor.line < 1 || !latest.current.editScroller.current) return;
-        st.placingCursor = true;
-        latest.current.editor.current?.restCursor(latest.current.editScroller.current);
-        st.placingCursor = false;
-      });
+      if (anchor.line >= 1) latest.current.editor.current?.drawParsed();
+      hold("edit", anchor, rest);
+      rest();
     }
     st.input = mode === "preview" ? "preview" : "edit";
     st.ready = true;
@@ -117,6 +145,7 @@ export function useReadPosition(o: Options): ReadPosition {
         for (const type of ["wheel", "pointerdown", "focusin"]) el.removeEventListener(type, touched);
       });
     }
+    off.push(keepOnResize());
     return () => off.forEach((fn) => fn());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

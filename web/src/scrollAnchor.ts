@@ -23,6 +23,8 @@ export interface AnchorSide {
   measure(): ScrollAnchor | null;
   /** 그 자리의 세로 위치. 줄이 없으면 끝 */
   offset(anchor: ScrollAnchor): number | null;
+  /** 맞추기가 스크롤을 옮긴 뒤. 편집기는 보이는 범위를 다시 재야 한다 — 안 재면 그려 둔 줄 밖이라 칸이 빈 채로 남는다 */
+  moved?(): void;
   /** 요소의 크기는 그대로인데 줄의 위치를 새로 잰 것을 알린다(편집기). 돌려준 함수로 그만 듣는다 */
   onMeasured?(listener: () => void): () => void;
 }
@@ -78,6 +80,7 @@ export function editorSide(view: EditorView, scroller: HTMLElement, onMeasured?:
     scroller,
     content: scroller.firstElementChild ?? view.dom,
     onMeasured,
+    moved: () => view.requestMeasure(),
     measure() {
       if (!shown()) return null;
       const head = within(scroller, view.documentTop);
@@ -89,6 +92,8 @@ export function editorSide(view: EditorView, scroller: HTMLElement, onMeasured?:
     },
     offset({ line, ratio }) {
       if (!shown()) return null;
+      // 밀린 재기를 먼저 시킨다. lineBlockAt 은 재지 않고 답해, 막 만든 편집기에서는 모든 줄이 기본 높이(14px)인 자리가 나온다
+      view.lineBlockAtHeight(0);
       const head = within(scroller, view.documentTop);
       if (line < 1) return ratio * head;
       const { doc } = view.state;
@@ -98,18 +103,65 @@ export function editorSide(view: EditorView, scroller: HTMLElement, onMeasured?:
   };
 }
 
+/** 그려지면 글 줄이 아니게 되는 줄의 시작. 파싱이 아직 닿지 않아 그리지 않은 것도 거른다 */
+const DRAWN_LINE = /^\s*(?:\||```|~~~|>|\$\$|!\[|<|%%|\[toc\])/i;
+/** 화면에 글 줄이 없을 때 앞뒤로 찾아볼 블록 수 */
+const NEARBY_BLOCKS = 50;
+
 /**
- * 화면 맨 위 아래로 처음 보이는 보통 글 줄의 시작 위치. 그린 것(표·그림)·접은 구역·빈 줄은 건너뛴다 — 거기에 커서를 두면
- * 원문으로 펴지거나 접은 것이 풀린다
+ * 커서를 쉬게 할 자리: 화면에 온전히 보이는 글 줄 중 가운데에 가장 가까운 것의 시작. 가운데여야 타자기 모드에서 첫 글자를 쳐도
+ * 화면이 튀지 않는다. 그린 것(표·그림)과 접은 구역은 건너뛴다 — 거기에 두면 원문으로 펴지거나 접은 것이 풀린다.
+ * 온전히 보이는 글 줄이 없으면 화면을 채운 긴 문단의 가운데, 그것도 아니면(큰 그림) 가장 가까운 앞뒤 글 줄이다.
+ * scrollTop: 화면이 갈 자리. 막 만든 편집기는 내용의 높이가 덜 잡혀 지금 스크롤이 그보다 위에서 잘려 있을 수 있다
  */
-export function firstPlainLine(view: EditorView, scroller: HTMLElement): number | null {
-  const top = scroller.scrollTop - within(scroller, view.documentTop);
-  for (const block of view.viewportLineBlocks) {
-    if (block.top < top || block.top > top + scroller.clientHeight) continue;
-    const line = view.state.doc.lineAt(block.from);
-    if (block.type === BlockType.Text && block.to === line.to && line.text.trim() && !isFolded(view, block)) return line.from;
+export function restPosition(view: EditorView, scroller: HTMLElement, scrollTop: number): number | null {
+  const { doc } = view.state;
+  const top = scrollTop - within(scroller, view.documentTop);
+  const bottom = top + scroller.clientHeight;
+  const middle = (top + bottom) / 2;
+  const isText = (b: BlockInfo) => {
+    const line = doc.lineAt(b.from);
+    return b.type === BlockType.Text && b.to === line.to && !isFolded(view, b) && !DRAWN_LINE.test(line.text);
+  };
+  const isBlank = (b: BlockInfo) => b.to === b.from;
+  const step = (b: BlockInfo, dir: 1 | -1) => {
+    const at = dir > 0 ? b.to + 1 : b.from - 1;
+    return at < 0 || at > doc.length ? null : view.lineBlockAt(at);
+  };
+  const first = view.lineBlockAtHeight(Math.max(top, 0));
+  let last: BlockInfo = first;
+  let best: BlockInfo | null = null;
+  let filling: BlockInfo | null = null;
+  const off = (b: BlockInfo) => Math.abs((b.top + b.bottom) / 2 - middle);
+  for (let b: BlockInfo | null = first; b && b.top < bottom; b = step(b, 1)) {
+    last = b;
+    if (!isText(b)) continue;
+    if (b.top < top || b.bottom > bottom) {
+      if (b.top <= middle && b.bottom >= middle) filling = b;
+    } else if (!best || (isBlank(best) && !isBlank(b)) || (isBlank(best) === isBlank(b) && off(b) < off(best))) best = b;
+  }
+  if (best) return best.from;
+  if (filling) {
+    const box = view.contentDOM.getBoundingClientRect();
+    const at = view.posAtCoords({ x: box.left + 1, y: view.documentTop + middle }, false);
+    return clamp(at, filling.from, filling.to);
+  }
+  for (const [from, dir] of [
+    [last, 1],
+    [first, -1],
+  ] as const) {
+    let b = step(from, dir);
+    for (let n = 0; b && n < NEARBY_BLOCKS; n++, b = step(b, dir)) if (isText(b)) return b.from;
   }
   return null;
+}
+
+/** 커서가 화면 가운데 절반 안에 있는가. 거기 있으면 다시 옮기지 않는다 */
+export function restsInView(view: EditorView, scroller: HTMLElement): boolean {
+  const caret = view.coordsAtPos(view.state.selection.main.head);
+  if (!caret) return false;
+  const box = scroller.getBoundingClientRect();
+  return caret.top >= box.top + box.height / 4 && caret.bottom <= box.bottom - box.height / 4;
 }
 
 interface PreviewBlock {
@@ -203,8 +255,8 @@ export interface AnchorHold {
  * anchor 자리로 스크롤하고, 늦게 그려지는 것(그림·위젯·다이어그램) 때문에 밀리면 다시 맞춘다.
  * 사람이 스크롤·누르기·키 입력을 시작하면 그 자리에서 그만둔다. 부르는 쪽이 다른 곳으로 보낼 때는 release 를 부른다.
  *
- * onScrolled: 입력 이벤트 없이 스크롤된 것을 알아채 그만뒀다(Safari 의 스크롤바 끌기는 이벤트가 오지 않는다).
- * onSettled: 처음 자리를 잡았다(그 뒤에도 크기가 바뀌면 다시 맞춘다)
+ * scrolled: 입력 이벤트 없이 스크롤된 것을 알아채 그만뒀다(Safari 의 스크롤바 끌기는 이벤트가 오지 않는다).
+ * settled: 자리를 잡았다. 그 뒤 크기가 바뀌어 다시 맞추면 또 부른다
  */
 export function holdAnchor(side: AnchorSide, anchor: ScrollAnchor, on: { scrolled?: () => void; settled?: () => void } = {}): AnchorHold {
   const { scroller } = side;
@@ -212,7 +264,6 @@ export function holdAnchor(side: AnchorSide, anchor: ScrollAnchor, on: { scrolle
   let frame = 0;
   let frames = 0;
   let stable = 0;
-  let settled = false;
   let applied = { top: scroller.scrollTop, height: scroller.scrollHeight };
 
   /** 맞췄으면 true, 이미 그 자리면 false */
@@ -221,7 +272,10 @@ export function holdAnchor(side: AnchorSide, anchor: ScrollAnchor, on: { scrolle
     if (y === null) return false;
     const before = scroller.scrollTop;
     const to = clamp(y, 0, scroller.scrollHeight - scroller.clientHeight);
-    if (Math.abs(before - to) >= 1) scroller.scrollTop = to;
+    if (Math.abs(before - to) >= 1) {
+      scroller.scrollTop = to;
+      side.moved?.();
+    }
     const moved = Math.abs(scroller.scrollTop - before) >= 1 || applied.height !== scroller.scrollHeight;
     applied = { top: scroller.scrollTop, height: scroller.scrollHeight };
     return moved;
@@ -231,10 +285,7 @@ export function holdAnchor(side: AnchorSide, anchor: ScrollAnchor, on: { scrolle
     if (!live) return;
     stable = apply() ? 0 : stable + 1;
     if (stable < STABLE_FRAMES && ++frames < MAX_FRAMES) frame = requestAnimationFrame(step);
-    else if (!settled) {
-      settled = true;
-      on.settled?.();
-    }
+    else on.settled?.();
   };
   const start = () => {
     frames = 0;

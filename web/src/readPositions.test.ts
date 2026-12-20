@@ -98,6 +98,25 @@ describe("읽던 자리", () => {
     expect(stored()).toEqual({ notes: { "W/a.md": [70, 0] }, panes: { p1: { "W/a.md": [10, 0] } } });
   });
 
+  it("저장소가 막힌 환경에서도 이 창 안에서는 기억한다", () => {
+    const throwing = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+    };
+    for (const s of [null, throwing]) {
+      const a = new ReadPositions(s, KEY);
+      a.set("p1", "W/a.md", { line: 10, ratio: 0 });
+      vi.advanceTimersByTime(1000);
+      a.retainPanes(() => false);
+      expect(a.get("p1", "W/a.md")?.line).toBe(10);
+      a.move("W/a.md", "W/b.md");
+      a.flush();
+      expect([a.get("p1", "W/a.md"), a.get("p1", "W/b.md")?.line]).toEqual([null, 10]);
+    }
+  });
+
   it("모양이 다른 저장값은 버리고 시작한다", () => {
     storage.setItem(KEY, '{"notes":{"W/a.md":["x",0]},"panes":{}}');
     expect(reopen().get("p1", "W/a.md")).toBeNull();

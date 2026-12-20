@@ -1,7 +1,7 @@
 import { autocompletion, completionKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { codeFolding, foldCode, foldedRanges, foldGutter, foldNodeProp, syntaxHighlighting, syntaxTree, unfoldCode, unfoldEffect } from "@codemirror/language";
+import { codeFolding, foldCode, foldedRanges, foldGutter, foldNodeProp, syntaxHighlighting, unfoldCode, unfoldEffect } from "@codemirror/language";
 import { classHighlighter } from "@lezer/highlight";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorSelection, EditorState, type ChangeSet, type StateEffect } from "@codemirror/state";
@@ -17,7 +17,7 @@ import { paragraphFocus } from "./paragraphFocus";
 import { typewriter } from "./typewriter";
 import { inDrawnTable, type TableOptions } from "./tableWidget";
 import { headingGutterClass } from "./foldGutterClass";
-import { foldAllParsed, foldedLineNumbers, foldLevel, foldMemory } from "./editorFolds";
+import { foldAllParsed, foldedLineNumbers, foldLevel, foldMemory, parseView } from "./editorFolds";
 import { CODE_FOLD_MIN_LINES, onFoldsChange } from "./folds";
 import { t } from "./i18n";
 import { lineNumberGutter } from "./lineSelect";
@@ -33,7 +33,7 @@ import {
   widgetGoneNow,
   type WidgetDraftChange,
 } from "./widgets/blockEdit";
-import { editorSide, firstPlainLine, type AnchorSide } from "./scrollAnchor";
+import { editorSide, restPosition, restsInView, type AnchorSide } from "./scrollAnchor";
 import { previewTaskToggle, previewWidgetWrite } from "./previewSource";
 import { toast } from "./toast";
 
@@ -77,8 +77,10 @@ export interface EditorHandle {
   hasFocus(): boolean;
   /** 스크롤 자리 재기·되돌리기(scrollAnchor.ts). scroller: 이 에디터를 담은 스크롤 칸 */
   anchorSide(scroller: HTMLElement): AnchorSide;
-  /** 막 연 노트(커서를 옮기거나 고친 적 없음)면 커서를 화면에 보이는 첫 글 줄에 둔다 */
-  restCursor(scroller: HTMLElement): void;
+  /** 여는 동안 파싱해 둔 것을 화면에 싣는다. 늦게 실리면 표·그림이 그때 그려져 자리가 밀린다 */
+  drawParsed(): void;
+  /** 막 연 노트(사람이 커서를 옮기거나 고친 적 없음)면 커서를 화면에 보이는 글 줄에 둔다(scrollAnchor.ts restPosition). scrollTop: 화면이 갈 자리 */
+  restCursor(scroller: HTMLElement, scrollTop: number): void;
   /** 접기: 지금 위치 접기·펴기, 모두 접기·펴기, 이 수준 제목만 보기, 그 줄(1부터) 접기 바꾸기 */
   fold(what: "here" | "unfold-here" | "all" | "unfold-all" | "level"): void;
   toggleFoldLine(line: number): void;
@@ -262,7 +264,9 @@ export function Editor({
     /** 이 뷰를 만든 문서. 다시 그려 docKey 가 바뀌면 이 뷰는 곧 없어질 낡은 뷰다 */
     const createdKey = docKey;
     const folds = foldMemory(() => foldKeyRef.current);
-    let moved = false;
+    /** 커서를 옮겼거나 내용이 바뀌었다(restCursor 가 둔 것은 빼고) */
+    let touched = false;
+    let resting = false;
     const measured = new Set<() => void>();
     const view = new EditorView({
       parent: host.current!,
@@ -340,7 +344,7 @@ export function Editor({
             folds.update(u);
             if (u.geometryChanged) measured.forEach((fn) => fn());
             if (u.selectionSet || u.docChanged) {
-              moved = true;
+              if (!resting) touched = true;
               const head = u.state.selection.main.head;
               const line = u.state.doc.lineAt(head);
               callbacks.current.onCursor?.(line.number, head - line.from + 1);
@@ -467,11 +471,16 @@ export function Editor({
             return () => void measured.delete(fn);
           });
         },
-        restCursor(scroller) {
-          // 파싱이 끝까지 가지 않았으면 두지 않는다: 아직 그리지 않은 표·되살리지 못한 접기(editorFolds.ts)를 커서가 펴 버린다
-          if (moved || syntaxTree(view.state).length < view.state.doc.length) return;
-          const at = firstPlainLine(view, scroller);
-          if (at !== null) view.dispatch({ selection: { anchor: at } });
+        drawParsed() {
+          parseView(view, 100);
+        },
+        restCursor(scroller, scrollTop) {
+          if (touched || restsInView(view, scroller)) return;
+          const at = restPosition(view, scroller, scrollTop);
+          if (at === null || at === view.state.selection.main.head) return;
+          resting = true;
+          view.dispatch({ selection: { anchor: at } });
+          resting = false;
         },
         fold(what) {
           if (what === "here") foldCode(view);
