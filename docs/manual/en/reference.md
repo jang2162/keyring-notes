@@ -101,7 +101,7 @@ Tool descriptions and error text follow the server's **Agent language** setting 
 | `my_proposals` | Results of the change proposals you submitted |
 | `write_document` / `append_document` | Write / append to the end |
 | `edit_document` | Change parts of an existing note without sending the rest. Needs `write`. See [Edit part of a note](#edit-part-of-a-note) |
-| `move_document` / `delete_document` | Move / delete. Moving updates links to the note in the same commit (turn off with `update_links: false`). Results include `linksUpdated`, `linkCount` and `linksLeft` (notes that still have links to the old name) |
+| `move_document` / `delete_document` | Move / delete. Moving updates links to the note in the same commit (turn off with `update_links: false`). Results include `linksUpdated`, `linkCount` and `linksLeft` (see [Links left behind](#links-left-behind)) |
 | `batch_write` | Several write, edit, append, delete and move operations in one commit. If any fails, none is applied. Moves update links too (`update_links`) |
 | `issue_token` | Issue a token `<your name>-<name>` with `name` and `rules` (needs `issue`). Returns `{name, token, mcp}` once. See [Issued tokens](#issued-tokens) |
 | `list_issued_tokens` | Your issued tokens, as an array of `{name, rules, createdAt, lastUsed}`. No token values |
@@ -192,7 +192,7 @@ The result has the new `hash` and `changed`, the line ranges that changed (`[{st
 | POST | `/api/append` | `{path, content, baseHash?}` | Append to the end |
 | POST | `/api/edit` | `{path, baseHash, edits: [...]}` | Edit part of a note, as in [Edit part of a note](#edit-part-of-a-note). An edit is `{oldText, newText}` or `{heading, action, content?}`. Needs `write`. 404 if the note is missing → the note, `changed[{startLine, endLine}]` |
 | DELETE | `/api/file` | `{path, baseHash}` | Delete, attachments included. For attachments `baseHash` is the sha256 of the bytes |
-| POST | `/api/move` | `{from, to, baseHash, updateLinks?}` | Move or rename a note or attachment. Links update by default → `linksUpdated` (updated notes), `linkCount`, `linksLeft` (notes that still have links to the old name because the new one can't be written there safely) |
+| POST | `/api/move` | `{from, to, baseHash, updateLinks?}` | Move or rename a note or attachment. Links update by default → `linksUpdated` (updated notes), `linkCount`, `linksLeft` (see [Links left behind](#links-left-behind)) |
 | POST | `/api/move` | `{from, to, node: true, updateLinks?}` | Move or rename a node: `A.md` and everything in `A/` in one commit → `moved[[from, to]]`, `linksUpdated`, `linkCount`, `linksLeft` |
 | POST | `/api/node/delete` | `{path, files[{path, baseHash}]}` | Delete a node with its children in one commit. 409 if the files differ from the list and hashes the client saw |
 | GET | `/api/node/zip?path=` | | Download a node as a ZIP file: the note, everything under it, and the attachments its notes link to or embed elsewhere in the vault. Entry names are vault paths. Only what you can read is included. 404 for a node you can't see |
@@ -222,6 +222,15 @@ The result has the new `hash` and `changed`, the line ranges that changed (`[{st
 | POST | `/api/market/ensure` | `{id, entry: {version, repo, sha256}, sizes?}` | Make the server download one package version into its cache and check every file's sha256 → `{ok: true}`. It does not change the lock. Owner and devices |
 | GET | `/api/market/file?id=&version=&path=&sha256=` | | A cached package file, only when `sha256` matches. Sent as `application/octet-stream` with `content-disposition: attachment` and a sandbox CSP, so the browser never runs it. Owner and devices |
 | GET | `/api/market/status` | | Cache state per locked package → `{<id>: {state: ready\|fetching\|error, version, error?}}`. Entries the server cannot read show as `error` with `market_lock_invalid`. A cached file whose bytes no longer match turns its package to `error` until the server downloads it again. Owner and devices |
+
+### Links left behind
+
+`linksLeft` lists the notes you can read that still link to the old name after a move. A link is left when:
+
+- The new name can't be written there safely, for example a name with `|` or `%%`, or special characters in a locked note.
+- You can't write the note.
+
+Some links are not updated and not listed: `[[note\|alias]]` in a table, wikilinks to names with brackets such as `[[[Done] Plan]]`, reference definitions (`[ref]: note.md`), and Markdown links with a title in parentheses or with brackets in their text. The structure check (`/api/lint`) doesn't report these reliably either, so check them yourself after a move.
 
 ### Errors
 

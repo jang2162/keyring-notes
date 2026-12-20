@@ -88,6 +88,7 @@ import {
   flattenNodes,
   headings,
   inWorkspace,
+  isolateLinks,
   isVaultSettingsPath,
   merge3,
   moveNodePath,
@@ -127,6 +128,7 @@ import { chooseDialog, confirmDialog, promptDialog } from "./dialog";
 import { mentionTarget, References, UnlinkedMentions } from "./Links";
 import { LogoMark } from "./Logo";
 import { DEFAULT_PREFS, setPrefs, usePrefs, type Prefs } from "./prefs";
+import { toastMoved } from "./movedNotice";
 import { dismissToast, errorText, toast, toastError, Toasts } from "./toast";
 import { exportBlocker, flushDocs, logoutLoss, resumeAfterUnlock, settleGate, unsavedAfterSaving, unsavedInNode, unsentAfterSending } from "./saveFlow";
 import { commandKey, formatCombo, keyCapture, matchCommand, type Command } from "./shortcuts";
@@ -2049,9 +2051,6 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     if (!cfg) return toast(t("daily.off"), { kind: "info" });
     setMigration({ ...planDailyMigration(resolver.paths, cfg), cfg });
   };
-  /** 이동한 뒤 옛 이름의 링크가 남은 노트를 알리는 글(없으면 빈 글) */
-  const linksLeftText = (left: string[] = []) =>
-    left.length ? t(left.length > 3 ? "links.leftMore" : "links.left", { count: left.length, names: left.slice(0, 3).map(stemOf).join(", ") }) : "";
   const runMigration = async () => {
     if (!migration) return;
     const moves = migration.moves;
@@ -2071,14 +2070,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       await refreshTree();
       const cur = docRef.current;
       if (cur && moves.some((m) => m.to === cur.path)) await load(cur.path);
-      toast(
-        [t("daily.migrated", { count: moves.length }), r.linkCount ? t("links.fixed", { count: r.linkCount }) : "", linksLeftText(r.linksLeft)]
-          .filter(Boolean)
-          .join(" "),
-        {
-          kind: "success",
-        },
-      );
+      toastMoved([t("daily.migrated", { count: moves.length }), r.linkCount ? t("links.fixed", { count: r.linkCount }) : ""], r.linksLeft);
     } catch (e) {
       toastError(e);
     }
@@ -2161,23 +2153,20 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   /** 첨부 하나 옮기기·이름 바꾸기. 이 첨부를 가리키던 링크는 서버가 같이 고친다 */
   const moveAttachment = async (from: string, to: string, opts: { undo?: boolean } = {}): Promise<boolean> => {
     if (from === to) return true;
-    if (resolver.paths.some((p) => p.toLowerCase() === to.toLowerCase())) {
+    // 알림의 「되돌리기」 는 옮기던 때의 렌더에서 부른다 — 그때의 목록에는 옛 이름이 아직 있다
+    if (resolverRef.current.paths.some((p) => p.toLowerCase() === to.toLowerCase())) {
       toast(t("node.exists", { name: to }), { kind: "error" });
       return false;
     }
     try {
       const d = await api.move(from, to, await sha256Hex(await api.readBytes(from)));
-      if (fileView === from) setFileView(d.path);
+      setFileView((v) => (v === from ? d.path : v));
       vaultChanged();
       await refreshTree();
-      toast(
-        [t("file.moved", { name: d.path.split("/").pop()! }), d.linkCount ? t("links.fixed", { count: d.linkCount }) : "", linksLeftText(d.linksLeft)]
-          .filter(Boolean)
-          .join(" "),
-        {
-          kind: "success",
-          action: opts.undo === false ? undefined : { label: t("common.undo"), run: () => void moveAttachment(d.path, from, { undo: false }) },
-        },
+      toastMoved(
+        [t("file.moved", { name: d.path.split("/").pop()! }), d.linkCount ? t("links.fixed", { count: d.linkCount }) : ""],
+        d.linksLeft,
+        opts.undo === false ? undefined : { label: t("common.undo"), run: () => void moveAttachment(d.path, from, { undo: false }) },
       );
       return true;
     } catch (e) {
@@ -2201,7 +2190,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       toast(t("node.rootNotAllowed"), { kind: "error" });
       return false;
     }
-    if (nodeExists(to, resolver.paths) && to.toLowerCase() !== from.toLowerCase()) {
+    // resolver 가 아니라 resolverRef: 알림의 「되돌리기」 는 옮기던 때의 렌더에서 부른다(moveAttachment 와 같다)
+    if (nodeExists(to, resolverRef.current.paths) && to.toLowerCase() !== from.toLowerCase()) {
       toast(t("node.exists", { name: to }), { kind: "error" });
       return false;
     }
@@ -2212,7 +2202,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       toast(t("doc.saveFirst", { name: stemOf(unsaved) }), { kind: "error" });
       return false;
     }
-    const files = nodeFiles(from, resolver.paths);
+    const files = nodeFiles(from, resolverRef.current.paths);
     try {
       let linkCount = 0;
       let others = 0;
@@ -2236,20 +2226,18 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       }
       // 노트 없는 하위 노드의 고정도 따라가게 노드째로(노트의 고정은 afterMove 가 이미 옮겼다)
       updatePins((p) => movePins(p, from, to));
-      if (fileView && inside(fileView)) setFileView(moveNodePath(fileView, from, to));
+      setFileView((v) => (v && inside(v) ? moveNodePath(v, from, to) : v));
       vaultChanged();
       await refreshTree();
       if (!opts.quiet) {
         const renamed = parentOf(from) === parentOf(to);
-        toast(
+        toastMoved(
           [
             renamed ? t("node.renamed", { name: stemOf(to) }) : t("node.moved", { parent: parentOf(to) }),
             linkCount ? t("links.fixedIn", { count: linkCount, docs: others }) : "",
-            linksLeftText(left),
-          ]
-            .filter(Boolean)
-            .join(" "),
-          { kind: "success", action: opts.undo === false ? undefined : { label: t("common.undo"), run: () => void moveNodeTo(to, from, { undo: false }) } },
+          ],
+          left,
+          opts.undo === false ? undefined : { label: t("common.undo"), run: () => void moveNodeTo(to, from, { undo: false }) },
         );
       }
       return true;
@@ -2951,6 +2939,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       if (ws === from) setPrefs({ workspace: n });
       vaultChanged();
       await refreshTree();
+      if (r.linksLeft?.length) toastMoved([t("node.renamed", { name: n })], r.linksLeft);
     },
     async reorder(names) {
       await updateVaultSetting(["vault", "workspaceOrder"], names);
@@ -3830,7 +3819,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
                     paneRefs.current.get(layout.focused)?.api.current?.scrollToAnchor({ heading: h.text.toLowerCase() });
                   }}
                 >
-                  {h.text}
+                  {isolateLinks(h.text)}
                 </button>
               </li>
             ))}
