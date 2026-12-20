@@ -129,6 +129,8 @@ function DiagramViewer({ html, onClose }: { html: string; onClose: () => void })
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    // 이 창 위에도 명령 팔레트·빠른 열기가 뜬다. 그 입력칸에 치는 글자를 가로채지 않는다
+    if (!stage.current?.closest(".diagram-viewer")?.contains(e.target as Node)) return;
     const pan = (dx: number, dy: number) => move({ ...view.current, x: view.current.x + dx, y: view.current.y + dy });
     const keys: Record<string, () => void> = {
       "+": () => zoom(STEP),

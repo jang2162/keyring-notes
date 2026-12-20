@@ -4,10 +4,12 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { EditorView } from "@codemirror/view";
+import { createRoot } from "react-dom/client";
 import { withOwnIds } from "./DiagramViewer";
 import { enhance } from "./enhance";
 import { LinkResolver, renderMarkdown } from "./markdown";
 import { liveBlocks, paintBlock } from "./liveBlocks";
+import { Modal } from "./Modal";
 import { parsed } from "./parsedState.testkit";
 import { widgetEditField } from "./widgets/blockEdit";
 
@@ -91,6 +93,46 @@ describe("다이어그램 「크게 보기」", () => {
     press("0");
     expect(width()).toBeCloseTo(fit);
     await escape();
+  });
+
+  it("창 위에 뜬 명령 팔레트에 치는 글자는 가로채지 않는다", async () => {
+    open(await drawn("graph H"));
+    const svg = viewer()!.querySelector<SVGSVGElement>(".diagram-stage svg")!;
+    const before = svg.getAttribute("style");
+    const root = createRoot(document.createElement("div"));
+    act(() =>
+      root.render(
+        <Modal title="" label="팔레트" size="palette" hideHead escapeFromInputs onClose={() => undefined}>
+          <input data-autofocus />
+        </Modal>,
+      ),
+    );
+    expect(document.activeElement).toBeInstanceOf(HTMLInputElement);
+    for (const key of ["0", "-", "+", "=", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]) {
+      const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      document.activeElement!.dispatchEvent(e);
+      expect(e.defaultPrevented, key).toBe(false);
+    }
+    expect(svg.getAttribute("style")).toBe(before);
+    act(() => root.unmount());
+    await escape();
+    expect(viewer()).toBeNull();
+  });
+
+  it("닫으면 창에 단 키 리스너를 모두 뗀다", async () => {
+    const add = vi.spyOn(window, "addEventListener");
+    const remove = vi.spyOn(window, "removeEventListener");
+    const keydowns = (spy: { mock: { calls: unknown[][] } }) => new Set(spy.mock.calls.filter((c) => c[0] === "keydown").map((c) => c[1]));
+    try {
+      open(await drawn("graph I"));
+      expect(keydowns(add).size).toBeGreaterThan(0);
+      await escape();
+      expect(viewer()).toBeNull();
+      expect(keydowns(remove)).toEqual(keydowns(add));
+    } finally {
+      add.mockRestore();
+      remove.mockRestore();
+    }
   });
 
   it("본문의 그림과 id 가 겹치지 않고 안의 참조도 함께 바뀐다", () => {
