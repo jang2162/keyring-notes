@@ -65,6 +65,7 @@ import { IngestDialog } from "./Ingest";
 import { invalidateWidgets } from "./Widget";
 import { notePathOfHash, replaceSettingsSection, settingsBack, settingsCloseTarget, SETTINGS_HASH } from "./settingsNav";
 import { isNetworkError, offline, outboxFailure, rejectionsToClear, saveFailedOffline, searchFailedOffline, type OutboxItem } from "./offline";
+import { copyBeside, LOCK_BLOCKED_COMMANDS, locksOf, lockToggled } from "./lockUi";
 import { CreatedNotes, dropFromNav, hasNodeChildren, isBlankNote, openAnywhere } from "./emptyNote";
 import { LinkResolver } from "./markdown";
 import { anchorOf, type LinkAnchor } from "./anchorTarget";
@@ -89,6 +90,7 @@ import {
   merge3,
   moveNodePath,
   nodeFiles,
+  noteLocked,
   officialLangOf,
   orderRootNodes,
   orderWorkspaces,
@@ -96,6 +98,7 @@ import {
   planDailyMigration,
   PACKAGE_ID_RE,
   setFrontmatterField,
+  setLocked,
   sha256Hex,
   shiftDays,
   stripMd,
@@ -126,7 +129,18 @@ import { dismissToast, errorText, toast, toastError, Toasts } from "./toast";
 import { flushDocs, logoutLoss, unsavedInNode } from "./saveFlow";
 import { commandKey, formatCombo, keyCapture, matchCommand, type Command } from "./shortcuts";
 import { IconButton, Menu, Resizer, Segmented, type MenuEntry } from "./ui";
-import { childSortItems, folderMenuItem, invalidNameReason, parentOf, stemOf, Tree, type TreeActions, type TreeDecor, type TreeHandle } from "./Tree";
+import {
+  childSortItems,
+  folderMenuItem,
+  invalidNameReason,
+  lockMenuItem,
+  parentOf,
+  stemOf,
+  Tree,
+  type TreeActions,
+  type TreeDecor,
+  type TreeHandle,
+} from "./Tree";
 import { SettingsModal, KeySettings, type SettingsSection, type WorkspaceOps } from "./Settings";
 import { setMarketFocus } from "./MarketSettings";
 import { attemptCloseTopModal, Modal } from "./Modal";
@@ -736,6 +750,12 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     () => buildNodeTree(tree, { hidden: (p, type) => isVaultSettingsPath(p) || (type === "dir" && attachDirs.has(p)) }),
     [tree, attachDirs],
   );
+  // 잠긴 노트(noteLock.ts). 트리가 아직 모르는 잠금(방금 손으로 적어 저장한 locked)은 열린 문서의 저장본으로 안다
+  const locks = useMemo(() => locksOf(tree), [tree]);
+  const lockOf = (path: string) => locks.by(path) ?? (docs[path] && noteLocked(path, docs[path].doc.saved) ? path : null);
+  const docLock = doc ? lockOf(doc.path) : null;
+  /** rank 를 적을 수 없는 노트(자동 생성 노트, 잠긴 것) */
+  const treeReadOnly = useCallback((p: string) => isGeneratedNote(p) || locks.by(p) !== null, [locks]);
   // 모든 워크스페이스 보기의 루트는 전환 메뉴와 같은 순서(설정의 워크스페이스 순서, 나머지는 이름순)
   const viewNodes = useMemo(() => (allWs ? orderRootNodes(nodeTree, wsNames) : (findNode(nodeTree, ws)?.children ?? [])), [nodeTree, allWs, ws, wsNames]);
   const wsNode = (name: string) => findNode(nodeTree, name);
@@ -1002,7 +1022,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         ok = true;
         // 노트 없는 노드에 처음 쓰면 노트가 생겼다(트리 아이콘·노드 모양)
         // 아이콘이 바뀌었으면 트리를 다시 받는다. 탭·트리·위젯·검색 결과의 아이콘은 트리에서 오기 때문
-        if (d.virtual || docMeta(content).icon !== docMeta(d.saved).icon) void refreshTree();
+        if (d.virtual || docMeta(content).icon !== docMeta(d.saved).icon || noteLocked(p, content) !== noteLocked(p, d.saved)) void refreshTree();
         if (opts.auto) vaultChangedSoon();
         else vaultChanged();
       } catch (e) {
@@ -1049,6 +1069,12 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         } else {
           const message = errorText(e);
           setDocSave(d.path, { kind: "error", message });
+          if (e instanceof ApiError && e.key === "locked") {
+            // 고치는 사이 다른 창·기기에서 잠갔다: 초안은 그대로 두고 트리를 다시 받아 띠(풀기·사본으로 저장)를 보인다
+            if (!opts.auto || !wasError) toast(t("lock.saveRefused", { name: stemOf(d.path) }), { kind: "warn", duration: 8000 });
+            void refreshTree();
+            return false;
+          }
           // 자동 저장이 잇달아 실패하면 처음 한 번만 알린다(상태 표시줄에는 계속 보인다)
           if (!opts.auto || !wasError)
             toast(t("save.failed", { message }), { kind: "error", action: { label: t("common.retry"), run: () => void save(d.path) } });
@@ -1852,9 +1878,11 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   const saveConflictCopy = async (path: string) => {
     const d = docsRef.current[path]?.doc;
     if (!d) return;
-    const copy = conflictCopyPath(path, vaultText(vaultLang()).conflictCopy);
+    // 잠긴 노드 안에는 새 노트를 둘 수 없어 잠근 노드 옆에 둔다. 사본은 잠그지 않는다
+    const lock = lockOf(path);
+    const copy = conflictCopyPath((lock && copyBeside(path, lock)) || path, vaultText(vaultLang()).conflictCopy);
     try {
-      await api.write(copy, d.draft, null);
+      await api.write(copy, lock ? setLocked(d.draft, false) : d.draft, null);
       vaultChanged();
       await refreshTree();
       // 내 변경은 사본에 있다: 이 문서는 초안을 버리고 서버 것으로
@@ -1908,10 +1936,10 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     setFocusedMode((m) => (m === "preview" ? "edit" : m));
   };
 
-  /** 템플릿 문서 원문(없으면 null) */
+  /** 템플릿 문서 원문(없으면 null). 템플릿 자신의 잠금은 그 템플릿의 것이라 새 노트로 옮기지 않는다 */
   const readTemplate = async (path: string): Promise<string | null> => {
     try {
-      return (await api.read(path)).content;
+      return setLocked((await api.read(path)).content, false);
     } catch {
       return null;
     }
@@ -2468,7 +2496,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     try {
       const d = await api.read(node.note);
       const copy = uniquePath(parentOf(node.path), `${node.name} ${vaultText(vaultLang()).copySuffix}`, resolver.paths);
-      await api.write(copy, d.content, null);
+      await api.write(copy, setLocked(d.content, false), null);
       vaultChanged();
       await refreshTree();
       void open(copy, { newTab: true });
@@ -2552,7 +2580,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     const descending = !!treeDecor.descending?.(parent.path);
     const shown = shownChildren(parent.children, parent.sort ?? null, descending, viewedSnapshot());
     // 자동 생성 노트(위키 index·log)에는 rank 를 적지 않는다 — 쓰면 일괄 쓰기 전체가 거부된다
-    const seeds = sort === "custom" ? seedWritable(shown, isGeneratedNote) : [];
+    const seeds = sort === "custom" ? seedWritable(shown, treeReadOnly) : [];
     await writeNotes([parentNote, ...seeds.map((x) => x.note)], (read) => childSortWrites(parentNote, read(parentNote), sort, seeds, read, descending));
   };
 
@@ -2562,13 +2590,48 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     await writeNotes([note], (read) => folderWrites(note, read(note), on));
   };
 
+  /**
+   * 잠그기·풀기: 노드 노트의 locked 만 바꾼다(잠글 때 노트가 없으면 만든다). 잠그기 전에 그 노드 안의 저장 안 한 것과 보낼 것을 먼저
+   * 저장하고, 못 하면 잠그지 않는다 — 잠근 뒤에는 저장할 수 없다. 풀면 잠긴 동안 남은 초안과 대기분을 이어서 저장한다
+   */
+  const setNodeLock = async (node: string, on: boolean) => {
+    const note = `${node}.md`;
+    const inNode = (p: string) => unsavedInNode([p], node) !== undefined;
+    const queued = async () => (await offline.pending().catch(() => [])).map((i) => i.path).filter(inNode);
+    if (on) {
+      await flush(dirtyPaths(docsRef.current).filter(inNode));
+      await flushDataFiles();
+      if ((await queued()).length) await flushOutbox();
+      const left = unsavedInNode([...dirtyPaths(docsRef.current), ...unsavedDataFiles(), ...(await queued())], node);
+      if (left) return void toast(t("doc.saveFirst", { name: stemOf(left) }), { kind: "error" });
+    }
+    try {
+      const cur = await api.read(note, { fresh: true }).catch((e) => {
+        if (e instanceof ApiError && e.status === 404) return null;
+        throw e;
+      });
+      const next = setLocked(cur?.content ?? "", on);
+      const hash = cur && next === cur.content ? cur.hash : cur || on ? (await api.write(note, next, cur?.hash ?? null)).hash : null;
+      // 대기분이 있는 노트는 화면이 대기분을 보이는 중이다 — 아래 flushOutbox 가 합치고 다시 읽는다
+      if (hash !== null && !(await queued()).includes(note))
+        patchDoc(note, (d) => ({ ...lockToggled(d, on, cur?.content ?? null, next, hash), virtual: false }));
+      vaultChanged();
+      await refreshTree();
+    } catch (e) {
+      return toastError(e);
+    }
+    if (on) return;
+    if (prefsRef.current.autosave) for (const p of dirtyPaths(docsRef.current).filter(inNode)) void saveRef.current(p, { auto: true });
+    if (!local) void flushOutbox();
+  };
+
   /** 커스텀 순서 바꾸기: 같은 부모 안에서 path 를 beforePath 앞으로(null 이면 맨 뒤). 보통은 옮긴 노트 하나의 rank 만 바뀐다 */
   const reorderNode = async (path: string, beforePath: string | null) => {
     const parent = findNode(nodeTree, parentOf(path));
     if (!parent || parent.sort !== "custom") return;
     let plan: ReturnType<typeof planWritable>;
     try {
-      plan = planWritable(shownChildren(parent.children, "custom", false, viewedSnapshot()), isGeneratedNote, path, beforePath);
+      plan = planWritable(shownChildren(parent.children, "custom", false, viewedSnapshot()), treeReadOnly, path, beforePath);
     } catch (e) {
       return toastError(e);
     }
@@ -2585,10 +2648,10 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
    */
   const moveSibling = (dir: -1 | 1, node?: string) => {
     const path = node ?? treeRef.current?.focusedNode() ?? (docRef.current ? stripMd(docRef.current.path) : null);
-    if (!path || !path.includes("/") || isGeneratedNote(`${path}.md`)) return;
+    if (!path || !path.includes("/") || treeReadOnly(`${path}.md`)) return;
     const parent = findNode(nodeTree, parentOf(path));
     if (parent?.sort !== "custom") return void toast(t(reorderHintKey(parentOf(path))), { kind: "info" });
-    const before = siblingTarget(writableSiblings(shownChildren(parent.children, "custom", false, viewedSnapshot()), isGeneratedNote), path, dir);
+    const before = siblingTarget(writableSiblings(shownChildren(parent.children, "custom", false, viewedSnapshot()), treeReadOnly), path, dir);
     if (before !== undefined) void reorderNode(path, before);
   };
 
@@ -2822,7 +2885,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     tool: t("cmd.group.tool"),
     ws: t("cmd.group.ws"),
   };
-  const commands: Command[] = [
+  const allCommands: Command[] = [
     { id: "quick-open", group: g.nav, label: t("cmd.quickOpen"), keys: "Mod+O", run: () => setPalette("files") },
     { id: "palette", group: g.nav, label: t("cmd.palette"), keys: "Mod+P", run: () => setPalette("commands") },
     { id: "palette-2", group: g.nav, label: t("cmd.palette2"), keys: "Mod+Shift+P", run: () => setPalette("commands"), hidden: true },
@@ -3051,6 +3114,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     { id: "marketplace", group: g.tool, label: t("cmd.marketplace"), run: () => openMarket() },
     { id: "keys", group: g.tool, label: t("cmd.keys"), keys: "Mod+/", run: () => setKeysOpen(true) },
   ];
+  const commands = docLock ? allCommands.filter((c) => !LOCK_BLOCKED_COMMANDS.has(c.id)) : allCommands;
   const commandsRef = useRef(commands);
   commandsRef.current = commands;
   const keyOf = (id: string) => {
@@ -3128,14 +3192,14 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     const here = parentOf(path);
     const targets = flattenNodes(allWs ? orderRootNodes(nodeTree, wsNames) : wsNode(ws) ? [wsNode(ws)!] : []).map((n) => n.path);
     return targets
-      .filter((f) => f !== here && !(kind === "node" && (f === path || f.startsWith(path + "/"))))
+      .filter((f) => f !== here && !(kind === "node" && (f === path || f.startsWith(path + "/"))) && locks.by(`${f}.md`) === null)
       .map((f) => ({
         id: f,
         label: f,
         run: () => void (kind === "node" ? moveNodeTo(path, join(f, path.split("/").pop()!)) : moveAttachment(path, join(f, path.split("/").pop()!))),
       }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [moveTarget, nodeTree, allWs, ws, wsNames]);
+  }, [moveTarget, nodeTree, allWs, ws, wsNames, locks]);
 
   /** 검색 폴더 필터로 고를 노드(지금 범위의 트리 안, 하위가 있는 것). 고르면 검색 칸으로 돌아간다 */
   const searchFolderItems: PaletteItem[] = useMemo(
@@ -3186,6 +3250,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     togglePin,
     setChildSort: (n, sort) => void setChildSort(n, sort),
     setFolder: (n, on) => void setFolder(n, on),
+    setLock: (n, on) => void setNodeLock(n, on),
     reorder: (p, before) => void reorderNode(p, before),
     moveSibling: (p, dir) => moveSibling(dir, p),
   };
@@ -3421,7 +3486,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   const leftLabel = { files: t("rail.files"), search: t("rail.search"), tags: t("rail.tags"), attachments: t("rail.attachments") }[prefs.leftView];
   // 첨부 보기: 지금 워크스페이스(모든 워크스페이스면 전체)의 마크다운이 아닌 파일
   const attachmentPaths = resolver.paths.filter((p) => !/\.md$/i.test(p) && !isVaultSettingsPath(p) && (allWs || p.startsWith(`${ws}/`)));
-  const canInsert = !!doc && !doc.generated && !revision && !doc.virtual;
+  const canInsert = !!doc && !doc.generated && !docLock && !revision && !doc.virtual;
   // 고정: 지금 있는 노드 중 지금 워크스페이스의 것(지운 것·다른 기기에서 옮겨 간 것은 숨는다)
   const pinnedShown = shownPins(pins, (n) => pinExists(n, resolver.paths), inScope);
   /**
@@ -3506,6 +3571,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
             moveKeys={{ up: keyOf("note-up"), down: keyOf("note-down") }}
             storageKey={`keyring:tree-open:${scopeKey}`}
             readOnly={isGeneratedNote}
+            locks={locks}
           />
         </>
       )}
@@ -3648,7 +3714,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           <Properties
             content={revision ? (revision.content ?? "") : doc.draft}
             stats={propStats}
-            readOnly={doc.generated || !!revision}
+            readOnly={doc.generated || !!docLock || !!revision}
             onChange={(next) => editorHandle.current?.setContent(next)}
             onPickIcon={(at) => setIconPick({ ...at, node: docNode })}
           />
@@ -3731,22 +3797,26 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   const isWsDoc = !!doc && !doc.path.includes("/");
   // 노트 메뉴의 「폴더로 쓰기」 는 트리 메뉴와 같은 노드 값(트리 응답의 folder)을 보고 같은 setFolder 로 쓴다
   const docTreeNode = doc && !isWsDoc ? findNode(nodeTree, docNode) : null;
+  const fixedDoc = !!doc && (doc.generated || !!docLock);
+  const stuckDoc = fixedDoc || isWsDoc || locks.fixed(docNode);
   const docMenuItems: MenuEntry[] = doc
     ? [
-        { label: t("cmd.save"), icon: Pencil, keys: keyOf("save"), disabled: !dirty || doc.generated, run: () => void saveWithDrawings() },
-        { label: t("common.rename"), keys: keyOf("rename"), disabled: doc.generated || isWsDoc, run: () => focusTitle(doc.path) },
+        { label: t("cmd.save"), icon: Pencil, keys: keyOf("save"), disabled: !dirty || fixedDoc, run: () => void saveWithDrawings() },
+        { label: t("common.rename"), keys: keyOf("rename"), disabled: stuckDoc, run: () => focusTitle(doc.path) },
         {
           label: docIcon ? t("title.changeIcon") : t("title.addIcon"),
           icon: SmilePlus,
-          disabled: doc.generated || !!revision,
+          disabled: fixedDoc || !!revision,
           run: () => openIconPicker(docNode),
         },
-        ...(docIcon && !doc.generated && !revision ? [{ label: t("title.removeIcon"), run: () => void setIcon(docNode, null) }] : []),
-        { label: t("tree.newChild"), icon: FilePlus, disabled: doc.generated, run: () => void createDoc(docNode) },
-        { label: t("tree.moveTo"), icon: FolderInput, disabled: doc.generated || isWsDoc, run: () => startMove(docNode, "node") },
+        ...(docIcon && !fixedDoc && !revision ? [{ label: t("title.removeIcon"), run: () => void setIcon(docNode, null) }] : []),
+        { label: t("tree.newChild"), icon: FilePlus, disabled: fixedDoc, run: () => void createDoc(docNode) },
+        { label: t("tree.moveTo"), icon: FolderInput, disabled: stuckDoc, run: () => startMove(docNode, "node") },
         ...(isWsDoc
           ? []
-          : [folderMenuItem(!!docTreeNode?.folder, doc.generated || !!revision || !docTreeNode, (on) => docTreeNode && void setFolder(docTreeNode, on))]),
+          : [folderMenuItem(!!docTreeNode?.folder, fixedDoc || !!revision || !docTreeNode, (on) => docTreeNode && void setFolder(docTreeNode, on))]),
+        // 상위가 잠갔으면 띠의 「풀기」 로 상위부터 푼다
+        lockMenuItem(docLock === doc.path, doc.generated || (docLock !== null && docLock !== doc.path), (on) => void setNodeLock(docNode, on)),
         {
           label: t("tree.duplicate"),
           icon: Copy,
@@ -3777,7 +3847,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         { label: t("tree.copyLink"), icon: Link, run: () => void copyText(`[[${linkTo(doc.path)}]]`, "link") },
         { label: t("panel.history"), icon: History, run: () => toggleRight("history") },
         "-",
-        { label: t("tree.deleteNode"), icon: Trash2, danger: true, disabled: doc.generated || isWsDoc, run: () => void deleteNode(docNode) },
+        { label: t("tree.deleteNode"), icon: Trash2, danger: true, disabled: stuckDoc, run: () => void deleteNode(docNode) },
       ]
     : [];
 
@@ -3997,6 +4067,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     linkCount,
     setRevision: setPaneRevision,
     saveConflictCopy,
+    lockOf,
+    lockFixed: locks.fixed,
+    setNodeLock,
     rollback,
     setMode: (pane, m) => setLayout((l) => setPaneMode(l, pane, m)),
     setCursor: (pane, c) => setCursors((cs) => (cs[pane]?.line === c.line && cs[pane]?.col === c.col ? cs : { ...cs, [pane]: c })),
@@ -4438,7 +4511,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
             key={pdfView.path}
             path={pdfView.path}
             page={pdfView.page}
-            from={doc && !doc.generated && !revision && !doc.virtual ? { path: doc.path, draft: doc.draft } : null}
+            from={doc && !doc.generated && !docLock && !revision && !doc.virtual ? { path: doc.path, draft: doc.draft } : null}
             resolver={resolver}
             onClose={() => setPdfView(null)}
             onEditOpenDoc={(next) => editorHandle.current?.setContent(next)}

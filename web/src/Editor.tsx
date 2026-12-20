@@ -345,6 +345,7 @@ export function Editor({
       handle.current = {
         docKey: createdKey,
         insertWidget(text) {
+          if (readOnly) return;
           const r = view.state.selection.main;
           // 커서가 맨 앞(막 연 문서)이면 프런트매터 뒤에 넣는다 — insertText 와 같다
           const body = r.empty && r.head === 0 ? bodyStart(view.state) : null;
@@ -390,12 +391,13 @@ export function Editor({
             : null;
         },
         toggleTask(lineNo, done, drawn) {
-          const spec = previewTaskToggle(view.state, lineNo, done, drawn);
+          const spec = readOnly ? null : previewTaskToggle(view.state, lineNo, done, drawn);
           if (!spec) return false;
           view.dispatch(spec);
           return true;
         },
         insertText(text, opts) {
+          if (readOnly) return;
           // 표 칸을 고치는 중이면: 한 줄 글은 그 칸의 커서 자리에(ownLine 없이 — 표 칸 안 ![[이미지]] 도 GFM 에서 성립한다),
           // 여러 줄 글은 칸 편집기를 닫고 표 뒤에 빈 줄을 두고 넣는다(빈 줄 없이 붙이면 GFM 이 그 줄을 표의 행으로 읽는다)
           const cell = activeCell(view);
@@ -428,6 +430,7 @@ export function Editor({
           view.focus();
         },
         setContent(next) {
+          if (readOnly) return;
           const changes = diffChange(view.state.doc.toString(), next);
           if (changes) view.dispatch({ changes });
         },

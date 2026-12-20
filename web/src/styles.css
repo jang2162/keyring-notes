@@ -845,6 +845,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .tree-row.current .tree-icon { color: var(--accent); }
 .tree-row.dir .tree-icon { color: color-mix(in srgb, var(--accent) 55%, var(--muted)); }
 .tree-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tree-lock { flex-shrink: 0; display: inline-flex; color: var(--muted); }
 .tree-add { margin-left: auto; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--muted); opacity: 0; }
 .tree-row:hover .tree-add, .tree-row.focused .tree-add { opacity: 1; }
 .tree-add:hover { background: var(--hover); color: var(--fg); border: none; }
@@ -972,7 +973,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 
 /* 배너: 문서 자체 상태만 */
 .banner { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px var(--sp-4); font-size: var(--fs-md); border-bottom: 1px solid var(--border); }
-.banner.info, .banner.generated { background: var(--info-bg); }
+.banner.info, .banner.generated, .banner.locked { background: var(--info-bg); }
 .banner.conflict, .banner.revision { background: var(--warn-bg); color: var(--warn-fg); }
 
 /* 노트를 그리지 못했을 때(RenderBoundary.tsx): 안내·다시 시도 단추, 그 아래 원문 */

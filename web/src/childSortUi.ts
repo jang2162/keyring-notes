@@ -3,6 +3,7 @@ import {
   defaultDescending,
   EDITED_FIELD,
   FOLDER_FIELD,
+  LOCKED_FIELD,
   parseFrontmatter,
   planReorder,
   RANK_FIELD,
@@ -17,8 +18,8 @@ import {
   type VaultNode,
 } from "@keyring-notes/core";
 
-/** 앱이 적는 속성(정렬·순서·폴더로 쓰기·수정 시각). 속성 패널과 속성 개수에서 빼 사람이 고치는 속성만 보인다 */
-const APP_FIELDS = new Set([SORT_FIELD, RANK_FIELD, FOLDER_FIELD, EDITED_FIELD]);
+/** 앱이 적는 속성(정렬·순서·폴더로 쓰기·잠금·수정 시각). 속성 패널과 속성 개수에서 빼 사람이 고치는 속성만 보인다 */
+const APP_FIELDS = new Set([SORT_FIELD, RANK_FIELD, FOLDER_FIELD, LOCKED_FIELD, EDITED_FIELD]);
 export const isAppField = (key: string) => APP_FIELDS.has(key);
 
 /**
@@ -179,7 +180,7 @@ export const isGeneratedNote = (notePath: string) => /\/wiki\/(index|log)\.md$/.
  * 넣으면 처음 커스텀·순서 바꾸기의 일괄 쓰기가 통째로 거부된다(generated_readonly)
  */
 export function writableSiblings(siblings: VaultNode[], readOnly: (notePath: string) => boolean): VaultNode[] {
-  return siblings.filter((n) => n.note === null || !readOnly(n.note));
+  return siblings.filter((n) => !readOnly(n.note ?? `${n.path}.md`));
 }
 
 /** 처음 커스텀으로 바꿀 때 적을 rank(보이는 순서, 읽기 전용 노트 빼고) */

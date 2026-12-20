@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowRight, Check, ChevronRight, File, FileImage, FileText, FileType, Folder, FolderOpen, Paperclip, Plus } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, File, FileImage, FileText, FileType, Folder, FolderOpen, Lock, LockOpen, Paperclip, Plus } from "lucide-react";
 import { tipProps } from "./Tooltip";
 import { stripMd, type ChildSort, type VaultNode } from "@keyring-notes/core";
 import type { Prefs } from "./prefs";
@@ -10,6 +10,9 @@ import { useViewedVersion, viewedSnapshot } from "./viewed";
 import { isTouch } from "./touch";
 import { nodeTap, showOpenButton } from "./treeTap";
 import { isMac } from "./shortcuts";
+import { locksOf, type Locks } from "./lockUi";
+
+const NO_LOCKS = locksOf([]);
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
 
@@ -56,6 +59,8 @@ export interface TreeActions {
   togglePin: (node: string) => void;
   /** 「폴더로 쓰기」 켜고 끄기(노드 노트의 folder 속성. 켤 때 노트가 없으면 그때 만든다) */
   setFolder: (node: VaultNode, on: boolean) => void;
+  /** 잠그기·풀기(노드 노트의 locked 속성. 잠글 때 노트가 없으면 그때 만든다) */
+  setLock: (node: string, on: boolean) => void;
   /** 하위 노트 정렬 고르기(node null 이면 지금 워크스페이스의 맨 위). 부모 노트의 sort 를 적고, 노트가 없으면 만든다 */
   setChildSort: (node: VaultNode | null, sort: ChildSort) => void;
   /** 커스텀 순서 바꾸기: 같은 부모 안에서 path 를 beforePath 앞으로(null 이면 맨 뒤) */
@@ -84,6 +89,11 @@ export function folderMenuItem(on: boolean, disabled: boolean, set: (on: boolean
     disabled: disabled || undefined,
     run: () => set(!on),
   };
+}
+
+/** 「잠그기」·「풀기」 메뉴 항목 — 트리 노드 메뉴와 노트 메뉴가 같이 쓴다. on: 그 노드가 스스로 잠겼다 */
+export function lockMenuItem(on: boolean, disabled: boolean, set: (on: boolean) => void): MenuItem {
+  return { label: on ? t("lock.off") : t("lock.on"), icon: on ? LockOpen : Lock, disabled: disabled || undefined, run: () => set(!on) };
 }
 
 /** 트리 표시를 바꾸는 것들(모두 선택) */
@@ -146,6 +156,8 @@ export const Tree = forwardRef<
     prefs: Prefs;
     actions: TreeActions;
     readOnly?: (path: string) => boolean;
+    /** 잠긴 노트(lockUi.ts) */
+    locks?: Locks;
     decor?: TreeDecor;
     /** 펼친 노드를 기억할 localStorage 키(워크스페이스마다) */
     storageKey: string;
@@ -154,7 +166,10 @@ export const Tree = forwardRef<
     /** 메뉴에 보일 「위로」·「아래로」 단축키(키 설정에서 바꾼 것) */
     moveKeys?: { up?: string; down?: string };
   }
->(function Tree({ nodes, root, current, prefs, actions, readOnly = () => false, decor = {}, storageKey, rootSort = null, moveKeys = {} }, ref) {
+>(function Tree(
+  { nodes, root, current, prefs, actions, readOnly = () => false, locks = NO_LOCKS, decor = {}, storageKey, rootSort = null, moveKeys = {} },
+  ref,
+) {
   const currentNode = current ? stripMd(current) : null;
   const [open, setOpen] = useState(() => loadOpen(storageKey));
   const [focused, setFocused] = useState<string | null>(currentNode);
@@ -188,6 +203,13 @@ export const Tree = forwardRef<
     }
   }, [open, storageKey]);
 
+  const nodeLocked = (n: VaultNode) => locks.by(n.note ?? `${n.path}.md`) !== null;
+  /** 노드 노트를 고칠 수 없다(자동 생성 노트, 잠긴 것) */
+  const noteRo = (n: VaultNode) => (n.note !== null && readOnly(n.note)) || nodeLocked(n);
+  /** 이름을 바꾸거나 옮기거나 지울 수 없는 행 */
+  const rowFixed = (r: Row) =>
+    r.kind === "node" ? noteRo(r.node) || locks.fixed(r.node.path) || !r.node.path.includes("/") : r.kind === "file" && locks.by(r.path) !== null;
+
   const ancestors = (p: string) => {
     const parts = p.split("/");
     const out: string[] = [];
@@ -211,7 +233,7 @@ export const Tree = forwardRef<
     const viewedAt = viewedSnapshot();
     const walk = (ns: VaultNode[], depth: number, parent: string, sort: ChildSort | null) => {
       const list = shownChildren(ns, sort, !!decor.descending?.(parent), viewedAt);
-      const movable = list.filter((n) => n.note === null || !readOnly(n.note));
+      const movable = list.filter((n) => !noteRo(n));
       list.forEach((n, i) => {
         const at = movable.indexOf(n);
         out.push({
@@ -235,7 +257,7 @@ export const Tree = forwardRef<
     walk(nodes, 0, root, root ? rootSort : null);
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nodes, open, prefs.treeAttachments, decor, root, rootSort, viewedVersion]);
+  }, [nodes, open, prefs.treeAttachments, decor, root, rootSort, viewedVersion, locks]);
 
   const scrollTo = (key: string) => {
     requestAnimationFrame(() => box.current?.querySelector(`[data-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest" }));
@@ -298,17 +320,19 @@ export const Tree = forwardRef<
       return [
         { label: t("common.open"), run: () => actions.openAttachment(r.path) },
         "-",
-        { label: t("file.replace"), run: () => actions.replace(r.path) },
-        { label: t("common.rename"), keys: "F2", run: () => setRenaming(r.path) },
-        { label: t("tree.moveTo"), run: () => actions.moveTo(r.path, "file") },
+        { label: t("file.replace"), disabled: rowFixed(r), run: () => actions.replace(r.path) },
+        { label: t("common.rename"), keys: "F2", disabled: rowFixed(r), run: () => setRenaming(r.path) },
+        { label: t("tree.moveTo"), disabled: rowFixed(r), run: () => actions.moveTo(r.path, "file") },
         "-",
         { label: t("tree.copyPath"), run: () => actions.copyPath(r.path) },
         { label: t("tree.copyLink"), run: () => actions.copyLink(r.path) },
         "-",
-        { label: t("common.delete"), danger: true, run: () => actions.remove(r.path, "file") },
+        { label: t("common.delete"), danger: true, disabled: rowFixed(r), run: () => actions.remove(r.path, "file") },
       ];
     const n = r.node;
-    const ro = n.note !== null && readOnly(n.note);
+    const ro = noteRo(n);
+    const stuck = rowFixed(r);
+    const parent = parentOf(n.path);
     const isWs = !n.path.includes("/");
     return [
       ...(isWs
@@ -319,14 +343,18 @@ export const Tree = forwardRef<
             ...(n.note ? [{ label: t("doc.openOther"), run: () => actions.openOther(n.note!) }] : []),
             "-",
           ] satisfies MenuEntry[])),
-      { label: t("tree.newChild"), run: () => actions.newChild(n.path) },
+      { label: t("tree.newChild"), disabled: nodeLocked(n), run: () => actions.newChild(n.path) },
       "-",
-      { label: t("common.rename"), keys: "F2", disabled: ro || isWs, run: () => setRenaming(n.path) },
-      { label: t("tree.moveTo"), disabled: ro || isWs, run: () => actions.moveTo(n.path, "node") },
+      { label: t("common.rename"), keys: "F2", disabled: stuck, run: () => setRenaming(n.path) },
+      { label: t("tree.moveTo"), disabled: stuck, run: () => actions.moveTo(n.path, "node") },
       ...(n.note && !isWs ? [{ label: t("tree.duplicate"), run: () => actions.duplicate(n) }] : []),
       { label: t("tree.changeIcon"), disabled: ro, run: () => actions.pickIcon(n, menuAt()) },
       { label: t("tree.childSort"), disabled: ro, run: () => setSortMenu({ ...menuAt(), node: n }) },
       ...(isWs ? [] : [folderMenuItem(!!n.folder, ro, (on) => actions.setFolder(n, on))]),
+      // 상위가 잠근 동안에는 바꿀 수 없다(노트 띠에서 상위부터 푼다)
+      lockMenuItem(!!n.locked, (parent !== "" && locks.by(`${parent}.md`) !== null) || (n.note !== null && readOnly(n.note)), (on) =>
+        actions.setLock(n.path, on),
+      ),
       // 부모가 커스텀일 때만 순서를 바꾼다. 워크스페이스 행의 순서는 workspaceOrder 가 맡는다
       ...(isWs
         ? []
@@ -339,7 +367,7 @@ export const Tree = forwardRef<
       { label: t("tree.copyPath"), run: () => actions.copyPath(n.note ?? n.path) },
       ...(n.note ? [{ label: t("tree.copyLink"), run: () => actions.copyLink(n.note!) }] : []),
       "-",
-      { label: t("tree.deleteNode"), keys: "Delete", danger: true, disabled: ro || isWs, run: () => actions.remove(n.path, "node") },
+      { label: t("tree.deleteNode"), keys: "Delete", danger: true, disabled: stuck, run: () => actions.remove(n.path, "node") },
     ];
   };
 
@@ -410,13 +438,13 @@ export const Tree = forwardRef<
         break;
       case "F2":
         if (!row || row.kind === "attachments") return;
-        if (row.kind === "node" && ((row.node.note && readOnly(row.node.note)) || !row.node.path.includes("/"))) return;
+        if (rowFixed(row)) return;
         e.preventDefault();
         setRenaming(row.kind === "node" ? row.node.path : row.path);
         break;
       case "Delete":
         if (!row || row.kind === "attachments") return;
-        if (row.kind === "node" && ((row.node.note && readOnly(row.node.note)) || !row.node.path.includes("/"))) return;
+        if (rowFixed(row)) return;
         e.preventDefault();
         actions.remove(row.kind === "node" ? row.node.path : row.path, row.kind === "node" ? "node" : "file");
         break;
@@ -437,6 +465,7 @@ export const Tree = forwardRef<
     if (!d) return false;
     if (parentOfKey(d.path, d.kind) === target) return false;
     if (d.kind === "node" && (target === d.path || target.startsWith(d.path + "/"))) return false;
+    if (target && locks.by(`${target}.md`) !== null) return false;
     // 맨 위(모든 워크스페이스 보기)에는 놓을 수 없다: 루트에 일반 노트를 두지 않는다
     if (target === "") return false;
     return true;
@@ -580,7 +609,8 @@ export const Tree = forwardRef<
               style={{ paddingLeft: 6 + r.depth * 14 }}
               draggable={renaming !== key}
               onDragStart={(e) => {
-                dragging.current = { path: r.path, kind: "file" };
+                // 잠긴 첨부는 옮기지 않지만 문서에 링크로 놓을 수는 있다
+                dragging.current = rowFixed(r) ? null : { path: r.path, kind: "file" };
                 // 트리 안에서는 옮기기, 문서(에디터)에 놓으면 embed 링크가 들어간다
                 e.dataTransfer.effectAllowed = "copyMove";
                 e.dataTransfer.setData("text/plain", actions.embedText?.(r.path) ?? r.path);
@@ -630,7 +660,7 @@ export const Tree = forwardRef<
         ]
           .filter(Boolean)
           .join(" ");
-        const ro = n.note !== null && readOnly(n.note);
+        const stuck = rowFixed(r);
         return (
           <div
             key={key}
@@ -642,9 +672,10 @@ export const Tree = forwardRef<
             aria-selected={n.path === currentNode}
             className={cls}
             style={{ paddingLeft: 6 + r.depth * 14, ["--drop-indent" as string]: `${20 + r.depth * 14}px` }}
-            draggable={renaming !== n.path && !ro && n.path.includes("/")}
+            draggable={renaming !== n.path && !(n.note !== null && readOnly(n.note)) && n.path.includes("/")}
             onDragStart={(e) => {
-              dragging.current = { path: n.path, kind: "node" };
+              // 잠긴 노드는 옮기지 않지만 에디터에 링크로 놓을 수는 있다
+              dragging.current = stuck ? null : { path: n.path, kind: "node" };
               e.dataTransfer.effectAllowed = "move";
               // 에디터에 놓으면 링크가 들어가게
               e.dataTransfer.setData("text/plain", `[[${n.name}]]`);
@@ -710,7 +741,12 @@ export const Tree = forwardRef<
             ) : (
               <span className="tree-name">{decor.label?.(n) ?? n.name}</span>
             )}
-            {renaming !== n.path && (
+            {n.locked && renaming !== n.path && (
+              <span className="tree-lock" role="img" aria-label={t("lock.mark")}>
+                <Lock size={12} strokeWidth={2} aria-hidden />
+              </span>
+            )}
+            {renaming !== n.path && !nodeLocked(n) && (
               // 마우스를 올리면 보이는 "하위 노트 추가"(메뉴의 같은 항목). 행 클릭·끌기와 따로 논다
               <button
                 type="button"

@@ -11,6 +11,8 @@ export interface TreeNode {
   rank?: string;
   /** 수정 시각(ms): 프런트매터 edited, 없으면 파일 시각 */
   edited?: number;
+  /** 스스로 잠긴 노트(프런트매터 locked) */
+  locked?: true;
 }
 
 import { sha256Hex, type ChildSort, type Mention, type PropertyStat, type TrashPage } from "@keyring-notes/core";
