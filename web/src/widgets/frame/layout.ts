@@ -24,6 +24,15 @@ export function frameHeight(px: number, viewport: number, fullscreen: boolean): 
 }
 
 /**
+ * iframe 위젯이 다 그려졌다고 볼 때까지 더 기다릴 시간(ms). 위젯은 다 그렸다고 알리지 않으므로 마지막 메시지 뒤의 조용함으로 본다:
+ * 높이를 알렸으면 곧 화면에도 그려진 것이고, 등록했거나 파일을 읽는 중이면 그 뒤에 그릴 것이 남았다. null 이면 기다림을 바꾸지 않는다
+ */
+export function frameDrawnDelay(msg: FrameMsg): number | null {
+  if (msg.type === "height") return msg.px > 0 ? 500 : null;
+  return msg.type === "registered" || msg.type === "fileRead" ? 5000 : null;
+}
+
+/**
  * 포커스 아웃 판정의 「안」: 앱 activeElement 가 뿌리 안(그 iframe 포함)이거나 relatedTarget 이 뿌리 안.
  * iframe 으로 포커스가 들어가면 부모 window 에 blur 가 나지만 activeElement 는 그 iframe 이라 안이다.
  * 창 전체가 포커스를 잃을 때(다른 앱으로)도 activeElement 는 그대로라 안으로 본다.

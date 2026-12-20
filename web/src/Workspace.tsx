@@ -21,6 +21,7 @@ import {
   ExternalLink,
   Copy,
   Ellipsis,
+  FileArchive,
   FilePlus,
   Files,
   FileText,
@@ -40,6 +41,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  Printer,
   RefreshCw,
   Rows2,
   Search,
@@ -160,6 +162,8 @@ import type { WidgetDefinition } from "./widgets/types";
 import { tipProps } from "./Tooltip";
 import { AttachmentList } from "./Attachments";
 import { mirrorTargets } from "./mirror";
+import { canPrint, PrintStage, type PrintJob } from "./Print";
+import { exportNodeZip } from "./exportZip";
 import { DocPane, docMeta, type PaneContext, type PaneHandle, type PendingAnchor, type RevisionView } from "./DocPane";
 import { settleTitles, titlePendingIn } from "./titleEdit";
 import { isRecordOf, isStringArray, readStored } from "./stored";
@@ -521,6 +525,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   const newVersion = useAvailableUpdate();
   const [keysOpen, setKeysOpen] = useState(false);
   const [fileView, setFileView] = useState<string | null>(null);
+  const [printJob, setPrintJob] = useState<PrintJob | null>(null);
   const [docMenu, setDocMenu] = useState<{ x: number; y: number } | null>(null);
   /** 탭 오른쪽 클릭 메뉴 */
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; pane: string; path: string } | null>(null);
@@ -2477,6 +2482,29 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     }
   };
 
+  /** 저장하지 않은 노트가 있으면 내보내지 않는다 — 빠진 글이 있는 ZIP 을 모르고 쓰게 된다 */
+  const exportZip = async (node: string) => {
+    if (await unsavedBlocksDelete(node)) return;
+    const making = appMode.local ? toast(t("export.making"), { duration: 0 }) : null;
+    try {
+      await flushDataFiles();
+      const r = await exportNodeZip(node);
+      if (r === "saved") toast(t("export.done", { name: stemOf(node) }), { kind: "success" });
+    } catch (e) {
+      toastError(e);
+    } finally {
+      if (making !== null) dismissToast(making);
+    }
+  };
+
+  /** 지금 칸의 노트(과거 판을 보는 중이면 그 판)를 인쇄한다. 편집 모드여도 미리보기를 인쇄한다 */
+  const printNote = () => {
+    if (!doc || doc.virtual) return;
+    const source = revision ? (revision.content ?? "") : doc.draft;
+    setPrintJob((j) => ({ id: (j?.id ?? 0) + 1, doc, revision, source, icon: docIcon, name: stemOf(doc.path) }));
+  };
+  const printed = useCallback((id: number) => setPrintJob((j) => (j?.id === id ? null : j)), []);
+
   /** 노드 아이콘: 노드 노트의 icon 속성. 노트가 없으면 그때 만든다 */
   const openIconPicker = (node: string) => {
     const r = document.querySelector(".title-icon")?.getBoundingClientRect();
@@ -2913,6 +2941,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       ? [
           { id: "copy-path", group: g.doc, label: t("tree.copyPath"), run: () => void copyText(doc.path, "path") },
           { id: "copy-link", group: g.doc, label: t("tree.copyLink"), run: () => void copyText(`[[${linkTo(doc.path)}]]`, "link") },
+          ...(canPrint() && !doc.virtual ? [{ id: "print", group: g.doc, label: t("cmd.print"), run: printNote }] : []),
+          { id: "export-zip", group: g.doc, label: t("tree.exportZip"), run: () => void exportZip(stripMd(doc.path)) },
           {
             id: "reveal",
             group: g.nav,
@@ -3180,6 +3210,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     replace: (p) => void replaceAttachment(p),
     copyPath: (p) => void copyText(p, "path"),
     copyLink: (p) => void copyText(`[[${linkTo(p)}]]`, "link"),
+    exportZip: (n) => void exportZip(n),
     openOther: (p) => void openOther(p),
     pickIcon: (n, at) => setIconPick({ ...at, node: n.path }),
     pinned: (n) => pins.includes(n),
@@ -3777,6 +3808,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         { label: t("tree.copyLink"), icon: Link, run: () => void copyText(`[[${linkTo(doc.path)}]]`, "link") },
         { label: t("panel.history"), icon: History, run: () => toggleRight("history") },
         "-",
+        ...(canPrint() ? [{ label: t("cmd.print"), icon: Printer, disabled: doc.virtual, run: printNote }] : []),
+        { label: t("tree.exportZip"), icon: FileArchive, run: () => void exportZip(docNode) },
+        "-",
         { label: t("tree.deleteNode"), icon: Trash2, danger: true, disabled: doc.generated || isWsDoc, run: () => void deleteNode(docNode) },
       ]
     : [];
@@ -4299,6 +4333,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         {isNarrow && bottomBar}
         {isNarrow && moreOpen && <MoreSheet status={moreStatus} entries={moreEntries} onClose={() => setMoreOpen(false)} />}
 
+        {printJob && <PrintStage key={printJob.id} job={printJob} ctx={paneCtx} onDone={printed} />}
         {docMenu && <Menu at={docMenu} items={docMenuItems} onClose={() => setDocMenu(null)} />}
         {tabMenu && (
           <Menu

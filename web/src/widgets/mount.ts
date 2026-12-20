@@ -63,8 +63,9 @@ export interface MountedWidget {
 
 export const THEME_TOKENS = THEME_TOKEN_NAMES;
 
-function readTheme(): Record<string, string> {
-  const cs = getComputedStyle(document.documentElement);
+/** 인쇄할 종이(Print.tsx) 안이면 종이의 밝은 색, 아니면 화면의 색 */
+function readTheme(el: HTMLElement): Record<string, string> {
+  const cs = getComputedStyle(el.closest(".print-sheet") ?? document.documentElement);
   const out: Record<string, string> = {};
   for (const k of THEME_TOKENS) out[k] = widgetThemeValue(cs.getPropertyValue(k));
   return out;
@@ -144,8 +145,12 @@ export function mountKeyringWidget(el: HTMLElement, opts: MountOptions): Mounted
   /** 수정 중이라 미룬 다시 그리기가 있다 — 수정이 끝나면 다시 판정한다 */
   let deferred = false;
 
+  /** 그리는 중인 자리는 aria-busy="true" 다. 인쇄가 이것을 보고 기다린다(Print.tsx) */
+  const busy = (on: boolean) => el.setAttribute("aria-busy", String(on));
+
   const start = (resumeIn: Resume | null) => {
     deferred = false;
+    busy(false);
     const plan = resumePlan(resumeIn, view.kind === "widget" ? { kind: "widget", version: view.entry.def.version } : { kind: "error" });
     if (view.kind === "error") {
       // 이어받지 못하는 수정("hold")은 필드에 그대로 둔다 — 쓰지도 끝내지도 않는다.
@@ -190,9 +195,10 @@ export function mountKeyringWidget(el: HTMLElement, opts: MountOptions): Mounted
     content.className = "kw-content";
     root.append(content);
     el.replaceChildren(root);
+    busy(true);
     let stale = false;
 
-    let theme = readTheme();
+    let theme = readTheme(el);
     const listeners: ((ctx: WidgetContext) => void)[] = [];
     const ctx = (): WidgetContext => ({
       state: session.state,
@@ -329,7 +335,7 @@ export function mountKeyringWidget(el: HTMLElement, opts: MountOptions): Mounted
     root.addEventListener("keydown", onKey);
 
     const onTheme = () => {
-      theme = readTheme();
+      theme = readTheme(el);
       fire();
     };
     const offLang = onLanguageChange(() => fire());
@@ -368,6 +374,7 @@ export function mountKeyringWidget(el: HTMLElement, opts: MountOptions): Mounted
       if (dead || live !== mine) return;
       mine.stop();
       live = null;
+      busy(false);
       errorBlock(el, body, t(key, vars), opts.onRaw);
     };
     /** 같은 블록으로 다시 그린다(데이터 파일 다시 읽기) */
@@ -389,6 +396,7 @@ export function mountKeyringWidget(el: HTMLElement, opts: MountOptions): Mounted
         failed: (key) => fail(key),
         focusOut: fileFocusOut,
         migrated: (s) => session.adoptMigrated(s),
+        drawn: () => !dead && live === mine && busy(false),
       });
       frameOwnsFile = true;
       cleanup = () => frame.destroy();
@@ -398,6 +406,7 @@ export function mountKeyringWidget(el: HTMLElement, opts: MountOptions): Mounted
       ({ render }) => {
         if (dead || live !== mine) return;
         cleanup = render(content, ctx(), api);
+        busy(false);
         if (resume?.focus != null) [...root.querySelectorAll<HTMLElement>(FOCUSABLE)][resume.focus]?.focus();
       },
       () => fail(),

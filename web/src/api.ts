@@ -585,6 +585,16 @@ const remoteApi = {
       "GET",
       `/api/semantic?q=${encodeURIComponent(query)}&limit=20${folder ? `&folder=${q(folder)}` : ""}`,
     ).then((r) => r.hits),
+  /** 노드를 ZIP 으로(하위·첨부 포함). 서버는 내려받을 주소, 기기 볼트는 ZIP 조각. 없는 노드 등은 여기서 던진다 */
+  nodeZip: async (path: string): Promise<string | AsyncIterable<Uint8Array>> => {
+    const url = `/api/node/zip?path=${q(path)}`;
+    // 내려받기 링크는 오류를 알려 주지 않으므로 먼저 묻는다
+    const res = await fetch(url, { method: "HEAD" });
+    if (res.status === 401) window.dispatchEvent(new Event("keyring:unauthorized"));
+    if (!res.ok)
+      throw new ApiError(res.status, "error", res.statusText || String(res.status), undefined, res.status === 404 ? "node_missing" : undefined, { path });
+    return url;
+  },
   rawUrl: (path: string) => versioned(`/api/raw?path=${q(path)}`, path),
   /** 휴지통의 지운 첨부 바이트(그림 미리보기). 기기 볼트는 첨부를 휴지통에 남기지 않아 null */
   trashRawUrl: (id: string, path: string): string | null => `/api/trash/raw?id=${enc(id)}&path=${q(path)}`,

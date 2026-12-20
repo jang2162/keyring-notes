@@ -4,7 +4,16 @@ import mermaid from "mermaid";
 let theme: string | null = null;
 let seq = 0;
 
-export async function renderMermaid(src: string, dark: boolean): Promise<string> {
+let last: Promise<unknown> = Promise.resolve();
+
+/** 하나씩 그린다 — 테마는 mermaid 전역 설정이라, 화면(어두움)과 인쇄(밝음)를 함께 그리면 서로의 색을 바꾼다 */
+export function renderMermaid(src: string, dark: boolean): Promise<string> {
+  const run = last.then(() => draw(src, dark));
+  last = run.catch(() => {});
+  return run;
+}
+
+async function draw(src: string, dark: boolean): Promise<string> {
   const want = dark ? "dark" : "default";
   if (theme !== want) {
     mermaid.initialize({
