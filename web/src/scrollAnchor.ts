@@ -1,5 +1,6 @@
-import { foldedRanges } from "@codemirror/language";
+import { foldedRanges, syntaxTree } from "@codemirror/language";
 import { BlockType, type BlockInfo, type EditorView } from "@codemirror/view";
+import { drawnRanges, overlaps } from "./drawnBlocks";
 
 /**
  * 스크롤 자리를 원본 줄로 재고 되돌린다. 픽셀은 폭·글꼴·보기 모드·늦게 그려지는 그림에 따라 달라지지만 줄은 그대로다.
@@ -62,19 +63,20 @@ const isFolded = (view: EditorView, block: BlockInfo): boolean => {
   return folded;
 };
 
+/** 블록의 첫 줄부터 다음 줄까지. 접은 구역은 첫 줄만 보이므로 첫 줄로 친다 */
+const lineKnots = (view: EditorView, block: BlockInfo, head: number): Knot[] => {
+  const first = view.state.doc.lineAt(block.from).number;
+  const last = isFolded(view, block) ? first : view.state.doc.lineAt(block.to).number;
+  return [
+    { at: first, y: head + block.top },
+    { at: last + 1, y: head + block.bottom },
+  ];
+};
+
 /**
- * 편집기(Live Preview 포함). 여러 줄을 한 덩어리로 그린 것(표·콜아웃 위젯)은 그 높이를 줄 수로 나눠 잰다.
- * 접은 구역은 첫 줄만 보이므로 첫 줄로 친다
+ * 편집기(Live Preview 포함). 여러 줄을 한 덩어리로 그린 것(표·콜아웃 위젯)은 그 높이를 줄 수로 나눠 잰다
  */
 export function editorSide(view: EditorView, scroller: HTMLElement, onMeasured?: AnchorSide["onMeasured"]): AnchorSide {
-  const blockKnots = (block: BlockInfo, head: number): Knot[] => {
-    const first = view.state.doc.lineAt(block.from).number;
-    const last = isFolded(view, block) ? first : view.state.doc.lineAt(block.to).number;
-    return [
-      { at: first, y: head + block.top },
-      { at: last + 1, y: head + block.bottom },
-    ];
-  };
   const shown = () => scroller.clientHeight > 0;
   return {
     scroller,
@@ -86,7 +88,7 @@ export function editorSide(view: EditorView, scroller: HTMLElement, onMeasured?:
       const head = within(scroller, view.documentTop);
       const y = scroller.scrollTop;
       if (y < head) return { line: 0, ratio: y / head };
-      const at = between(blockKnots(view.lineBlockAtHeight(y - head), head), "y", y);
+      const at = between(lineKnots(view, view.lineBlockAtHeight(y - head), head), "y", y);
       const { lines } = view.state.doc;
       return at > lines ? { line: lines, ratio: Math.min(at - lines, 1) } : toAnchor(at);
     },
@@ -98,20 +100,23 @@ export function editorSide(view: EditorView, scroller: HTMLElement, onMeasured?:
       if (line < 1) return ratio * head;
       const { doc } = view.state;
       if (line > doc.lines) return head + view.lineBlockAt(doc.length).bottom;
-      return between(blockKnots(view.lineBlockAt(doc.line(line).from), head), "at", line + ratio);
+      return between(lineKnots(view, view.lineBlockAt(doc.line(line).from), head), "at", line + ratio);
     },
   };
 }
 
-/** 그려지면 글 줄이 아니게 되는 줄의 시작. 파싱이 아직 닿지 않아 그리지 않은 것도 거른다 */
+/** 그려질 수 있는 줄의 시작. 파싱이 닿기 전에는 이것으로만 짐작한다 */
 const DRAWN_LINE = /^\s*(?:\||```|~~~|>|\$\$|!\[|<|%%|\[toc\])/i;
-/** 화면에 글 줄이 없을 때 앞뒤로 찾아볼 블록 수 */
-const NEARBY_BLOCKS = 50;
 
 /**
- * 커서를 쉬게 할 자리: 화면에 온전히 보이는 글 줄 중 가운데에 가장 가까운 것의 시작. 가운데여야 타자기 모드에서 첫 글자를 쳐도
- * 화면이 튀지 않는다. 그린 것(표·그림)과 접은 구역은 건너뛴다 — 거기에 두면 원문으로 펴지거나 접은 것이 풀린다.
- * 온전히 보이는 글 줄이 없으면 화면을 채운 긴 문단의 가운데, 그것도 아니면(큰 그림) 가장 가까운 앞뒤 글 줄이다.
+ * 커서를 쉬게 할 자리. 다시 연 노트에서 누르지 않고 친 글이 화면에 보이는 곳에 들어가게 늘 답을 낸다:
+ *
+ * 1. 화면에 보이는 줄. 온전히 보이는 것을 먼저, 그 안에서 글 줄 → 빈 줄 → 인용이나 원문으로 보이는 표·콜아웃 → 파싱이 아직 닿지
+ *    않아 그려질지 모르는 줄 순서로, 같으면 화면 가운데에 가까운 것. 가운데여야 타자기 모드에서 첫 글자를 쳐도 화면이 튀지 않는다
+ * 2. 그린 것(표·그림)이 화면을 채웠으면 위아래로 가장 가까운 줄. 그린 것과 접은 구역에 두면 원문으로 펴지거나 접은 것이 풀린다
+ * 3. 문서에 그런 줄이 하나도 없으면 화면 가운데 줄
+ *
+ * 파싱이 닿지 않은 줄을 골랐으면 부르는 쪽이 닿은 뒤 다시 정한다(Editor.tsx 의 restCursor).
  * scrollTop: 화면이 갈 자리. 막 만든 편집기는 내용의 높이가 덜 잡혀 지금 스크롤이 그보다 위에서 잘려 있을 수 있다
  */
 export function restPosition(view: EditorView, scroller: HTMLElement, scrollTop: number): number | null {
@@ -119,41 +124,50 @@ export function restPosition(view: EditorView, scroller: HTMLElement, scrollTop:
   const top = scrollTop - within(scroller, view.documentTop);
   const bottom = top + scroller.clientHeight;
   const middle = (top + bottom) / 2;
-  const isText = (b: BlockInfo) => {
+  const drawn = drawnRanges(view.state);
+  const parsed = drawn ? syntaxTree(view.state).length : doc.length;
+  /** 작을수록 좋다. 커서를 둘 수 없으면 null */
+  const rank = (b: BlockInfo): number | null => {
     const line = doc.lineAt(b.from);
-    return b.type === BlockType.Text && b.to === line.to && !isFolded(view, b) && !DRAWN_LINE.test(line.text);
+    if (b.type !== BlockType.Text || b.to !== line.to || isFolded(view, b) || (drawn && overlaps(drawn, b.from, b.to))) return null;
+    if (DRAWN_LINE.test(line.text)) return b.to <= parsed ? 2 : 3;
+    return b.to === b.from ? 1 : 0;
   };
-  const isBlank = (b: BlockInfo) => b.to === b.from;
   const step = (b: BlockInfo, dir: 1 | -1) => {
     const at = dir > 0 ? b.to + 1 : b.from - 1;
     return at < 0 || at > doc.length ? null : view.lineBlockAt(at);
   };
+
   const first = view.lineBlockAtHeight(Math.max(top, 0));
   let last: BlockInfo = first;
-  let best: BlockInfo | null = null;
-  let filling: BlockInfo | null = null;
-  const off = (b: BlockInfo) => Math.abs((b.top + b.bottom) / 2 - middle);
+  let best: { block: BlockInfo; score: number; off: number; y: number | null } | null = null;
   for (let b: BlockInfo | null = first; b && b.top < bottom; b = step(b, 1)) {
     last = b;
-    if (!isText(b)) continue;
-    if (b.top < top || b.bottom > bottom) {
-      if (b.top <= middle && b.bottom >= middle) filling = b;
-    } else if (!best || (isBlank(best) && !isBlank(b)) || (isBlank(best) === isBlank(b) && off(b) < off(best))) best = b;
+    const r = rank(b);
+    if (r === null) continue;
+    const whole = b.top >= top && b.bottom <= bottom;
+    const y = (Math.max(b.top, top) + Math.min(b.bottom, bottom)) / 2;
+    const score = whole ? r : r + 4;
+    const off = Math.abs(y - middle);
+    if (!best || score < best.score || (score === best.score && off < best.off)) best = { block: b, score, off, y: whole ? null : y };
   }
-  if (best) return best.from;
-  if (filling) {
-    const box = view.contentDOM.getBoundingClientRect();
-    const at = view.posAtCoords({ x: box.left + 1, y: view.documentTop + middle }, false);
-    return clamp(at, filling.from, filling.to);
+  if (best && best.y === null) return best.block.from;
+  if (best) {
+    // 화면보다 긴 문단은 보이는 부분의 안
+    const x = view.contentDOM.getBoundingClientRect().left + 1;
+    return clamp(view.posAtCoords({ x, y: view.documentTop + best.y! }, false), best.block.from, best.block.to);
   }
-  for (const [from, dir] of [
-    [last, 1],
-    [first, -1],
-  ] as const) {
-    let b = step(from, dir);
-    for (let n = 0; b && n < NEARBY_BLOCKS; n++, b = step(b, dir)) if (isText(b)) return b.from;
+  let down = step(last, 1);
+  let up = step(first, -1);
+  while (down || up) {
+    const below = !!down && (!up || down.top - bottom <= top - up.bottom);
+    const b = (below ? down : up)!;
+    if (rank(b) !== null) return b.from;
+    if (below) down = step(b, 1);
+    else up = step(b, -1);
   }
-  return null;
+  const at = between(lineKnots(view, view.lineBlockAtHeight(clamp(middle, 0, view.contentHeight)), 0), "y", middle);
+  return doc.line(clamp(Math.floor(at), 1, doc.lines)).from;
 }
 
 /** 커서가 화면 가운데 절반 안에 있는가. 거기 있으면 다시 옮기지 않는다 */

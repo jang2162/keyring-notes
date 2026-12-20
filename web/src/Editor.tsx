@@ -1,7 +1,7 @@
 import { autocompletion, completionKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { codeFolding, foldCode, foldedRanges, foldGutter, foldNodeProp, syntaxHighlighting, unfoldCode, unfoldEffect } from "@codemirror/language";
+import { codeFolding, foldCode, foldedRanges, foldGutter, foldNodeProp, syntaxHighlighting, syntaxTree, unfoldCode, unfoldEffect } from "@codemirror/language";
 import { classHighlighter } from "@lezer/highlight";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorSelection, EditorState, type ChangeSet, type StateEffect } from "@codemirror/state";
@@ -13,6 +13,7 @@ import { activeCell } from "./cellEditor";
 import { findBar, findKeymap } from "./findBar";
 import { bodyStart, codeFont, frontmatterFold, livePreview } from "./livePreview";
 import type { LiveRenderContext } from "./liveBlocks";
+import { drawnRanges, overlaps } from "./drawnBlocks";
 import { paragraphFocus } from "./paragraphFocus";
 import { typewriter } from "./typewriter";
 import { inDrawnTable, type TableOptions } from "./tableWidget";
@@ -146,8 +147,8 @@ interface Props {
   typewriter?: boolean;
   /** 문단 집중(paragraphFocus.ts) */
   paragraphFocus?: boolean;
-  /** 커서 위치(줄·열, 1부터)가 바뀔 때 */
-  onCursor?: (line: number, col: number) => void;
+  /** 커서 위치(줄·열, 1부터)가 바뀔 때. rested: 사람이 옮긴 것이 아니라 restCursor 가 둔 것 */
+  onCursor?: (line: number, col: number, rested: boolean) => void;
   /** 에디터에서 포커스가 빠질 때(자동 저장) */
   onBlur?: () => void;
   /** 프런트매터를 한 줄로 접는다("속성 N개 — 오른쪽 패널에서 보기") */
@@ -267,6 +268,25 @@ export function Editor({
     /** 커서를 옮겼거나 내용이 바뀌었다(restCursor 가 둔 것은 빼고) */
     let touched = false;
     let resting = false;
+    /** 파싱이 닿지 않은 줄에 임시로 둔 커서. 닿으면 그려질 블록 안인지 보고 다시 정한다 */
+    let unsettled: HTMLElement | null = null;
+    const rest = (scroller: HTMLElement, scrollTop: number) => {
+      const at = restPosition(view, scroller, scrollTop);
+      if (at === null) return;
+      unsettled = drawnRanges(view.state) && syntaxTree(view.state).length < view.state.doc.lineAt(at).to ? scroller : null;
+      if (at === view.state.selection.main.head) return;
+      resting = true;
+      view.dispatch({ selection: { anchor: at } });
+      resting = false;
+    };
+    /** 임시로 둔 자리가 그려질 블록 안이면 그 자리에서 가까운 줄로 옮긴다. 안 옮기면 블록이 원문으로 펴진 채 남는다 */
+    const settle = (scroller: HTMLElement) => {
+      const { head } = view.state.selection.main;
+      if (viewRef.current !== view || touched || !overlaps(drawnRanges(view.state) ?? [], head, head)) return;
+      const block = view.lineBlockAt(head);
+      const top = view.documentTop - scroller.getBoundingClientRect().top + scroller.scrollTop;
+      rest(scroller, top + (block.top + block.bottom - scroller.clientHeight) / 2);
+    };
     const measured = new Set<() => void>();
     const view = new EditorView({
       parent: host.current!,
@@ -347,7 +367,13 @@ export function Editor({
               if (!resting) touched = true;
               const head = u.state.selection.main.head;
               const line = u.state.doc.lineAt(head);
-              callbacks.current.onCursor?.(line.number, head - line.from + 1);
+              callbacks.current.onCursor?.(line.number, head - line.from + 1, resting);
+            }
+            if (unsettled && !touched && syntaxTree(u.state).length >= u.state.doc.lineAt(u.state.selection.main.head).to) {
+              const scroller = unsettled;
+              unsettled = null;
+              // 업데이트 안에서는 dispatch 하지 않는다. 마이크로태스크는 그리기 전에 돈다
+              queueMicrotask(() => settle(scroller));
             }
             if (u.focusChanged && !u.view.hasFocus) callbacks.current.onBlur?.();
           }),
@@ -475,12 +501,8 @@ export function Editor({
           parseView(view, 100);
         },
         restCursor(scroller, scrollTop) {
-          if (touched || restsInView(view, scroller)) return;
-          const at = restPosition(view, scroller, scrollTop);
-          if (at === null || at === view.state.selection.main.head) return;
-          resting = true;
-          view.dispatch({ selection: { anchor: at } });
-          resting = false;
+          if (touched || (!unsettled && restsInView(view, scroller))) return;
+          rest(scroller, scrollTop);
         },
         fold(what) {
           if (what === "here") foldCode(view);

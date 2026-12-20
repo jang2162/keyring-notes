@@ -3,6 +3,7 @@ import { codeFolding, foldEffect } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { BlockType, type EditorView } from "@codemirror/view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { drawnBlocks } from "./drawnBlocks";
 import { between, editorSide, holdAnchor, lastWhere, restPosition, type AnchorHold, type AnchorSide } from "./scrollAnchor";
 
 describe("줄 ↔ 세로 위치", () => {
@@ -174,19 +175,50 @@ describe("편집기의 줄 자리", () => {
     } as unknown as EditorView;
     expect(editorSide(view, scroller).offset({ line: 51, ratio: 0 })).toBe(50 * 28);
   });
+
+  it("맞추기가 스크롤을 옮기면 보이는 범위를 다시 재게 한다(안 재면 그려 둔 줄 밖이라 칸이 빈다)", () => {
+    const requestMeasure = vi.fn();
+    const scroller = document.createElement("div");
+    Object.defineProperties(scroller, { clientHeight: { value: 200 }, scrollHeight: { value: 2000 } });
+    const { doc } = EditorState.create({ doc: "글\n".repeat(99) });
+    const block = { from: 0, to: doc.length, top: 0, bottom: 2000, type: BlockType.Text };
+    const view = {
+      state: EditorState.create({ doc }),
+      dom: scroller,
+      documentTop: 0,
+      requestMeasure,
+      lineBlockAt: () => block,
+      lineBlockAtHeight: () => block,
+    };
+    holdAnchor(editorSide(view as unknown as EditorView, scroller), { line: 51, ratio: 0 }).release();
+    expect(scroller.scrollTop).toBe(1000);
+    expect(requestMeasure).toHaveBeenCalledOnce();
+  });
 });
 
 describe("커서를 쉬게 할 자리", () => {
-  /** 한 줄 20px 로 그린 편집기 흉내. heights: 다르게 그린 줄의 높이 */
-  const place = (lines: string[], scrollTop: number, opts: { heights?: Record<number, number>; fold?: [number, number] } = {}) => {
-    let state = EditorState.create({ doc: lines.join("\n"), extensions: codeFolding() });
+  /**
+   * 한 줄 20px 로 그린 편집기 흉내. heights: 다르게 그린 줄의 높이. drawn: Live Preview 가 그릴 줄 범위(한 덩어리로 놓는다.
+   * 빈 배열이면 켜져 있지만 그릴 것이 없다). 언어를 붙이지 않아 Live Preview 에서는 파싱이 닿지 않은 것으로 친다
+   */
+  const place = (lines: string[], scrollTop: number, opts: { heights?: Record<number, number>; fold?: [number, number]; drawn?: [number, number][] } = {}) => {
+    let state = EditorState.create({
+      doc: lines.join("\n"),
+      extensions: [codeFolding(), opts.drawn ? drawnBlocks.of((s) => opts.drawn!.map(([a, b]) => ({ from: s.doc.line(a).from, to: s.doc.line(b).to }))) : []],
+    });
     const { doc } = state;
     if (opts.fold) state = state.update({ effects: foldEffect.of({ from: doc.line(opts.fold[0]).to, to: doc.line(opts.fold[1]).to }) }).state;
     const blocks: { from: number; to: number; top: number; bottom: number; type: BlockType }[] = [];
     for (let n = 1, top = 0; n <= doc.lines; n++) {
-      const end = opts.fold?.[0] === n ? opts.fold[1] : n;
+      const end = [opts.fold, ...(opts.drawn ?? [])].find((r) => r?.[0] === n)?.[1] ?? n;
       const bottom = top + (opts.heights?.[n] ?? 20);
-      blocks.push({ from: doc.line(n).from, to: doc.line(end).to, top, bottom, type: BlockType.Text });
+      blocks.push({
+        from: doc.line(n).from,
+        to: doc.line(end).to,
+        top,
+        bottom,
+        type: opts.drawn?.some((r) => r[0] === n) ? BlockType.WidgetRange : BlockType.Text,
+      });
       top = bottom;
       n = end;
     }
@@ -197,6 +229,7 @@ describe("커서를 쉬게 할 자리", () => {
       state,
       documentTop: -scrollTop,
       contentDOM: scroller,
+      contentHeight: blocks.at(-1)!.bottom,
       lineBlockAt: (pos: number) => blocks.find((b) => b.from <= pos && b.to >= pos),
       lineBlockAtHeight: (y: number) => blocks.find((b) => b.bottom > y) ?? blocks.at(-1),
       posAtCoords: ({ y }: { y: number }) => (blocks.find((b) => b.bottom > y + scrollTop)?.from ?? 0) + 2,
@@ -219,8 +252,44 @@ describe("커서를 쉬게 할 자리", () => {
   it("화면에 글이 없으면 빈 줄, 긴 문단이 채웠으면 그 안, 큰 그림이면 가장 가까운 글 줄이다", () => {
     expect(place(set(text(100), 45, 70, ""), 1000)).toBe(55);
     expect(place(text(100), 1000, { heights: { 40: 2000 } })).toBe(40);
-    expect(place(set(text(100), 40, 40, "![[a.png]]"), 1000, { heights: { 40: 2000 } })).toBe(41);
-    expect(place(["글", "![[a.png]]"], 1000, { heights: { 2: 2000 } })).toBe(1);
-    expect(place(["![[a.png]]"], 0)).toBeNull();
+    // 화면은 40행(780~2780)의 안이고 아래 끝이 더 멀다
+    expect(place(set(text(100), 40, 40, "![[a.png]]"), 1000, { heights: { 40: 2000 }, drawn: [[40, 40]] })).toBe(39);
+    expect(place(set(text(100), 40, 40, "![[a.png]]"), 2400, { heights: { 40: 2000 }, drawn: [[40, 40]] })).toBe(41);
+    expect(place(["글", "![[a.png]]"], 1000, { heights: { 2: 2000 }, drawn: [[2, 2]] })).toBe(1);
+  });
+
+  it("인용이나 원문으로 보이는 표·콜아웃이 화면을 채웠으면 그 안이다(화면 밖의 글 줄로 가지 않는다)", () => {
+    for (const line of ["> 인용", "| a | b |", "> [!note]"]) {
+      expect(place(set(text(400), 41, 360, line), 2000)).toBe(105);
+      // 글 줄이 화면 끝에라도 있으면 그쪽이다
+      expect(place(set(text(400), 41, 109, line), 2000)).toBe(110);
+    }
+    expect(
+      place(
+        Array.from({ length: 300 }, () => "> 인용"),
+        2000,
+        { drawn: [] },
+      ),
+    ).toBe(105);
+  });
+
+  it("그린 것이 아무리 많이 이어져도 찾기를 그만두지 않는다", () => {
+    const drawn = Array.from({ length: 300 }, (_, i): [number, number] => [i + 2, i + 2]);
+    expect(place(["글", ...Array.from({ length: 300 }, () => "![[a.png]]")], 4000, { drawn })).toBe(1);
+  });
+
+  it("글 줄이 하나도 없는 문서는 화면 가운데 줄이다(문서 맨 앞에 남지 않는다)", () => {
+    expect(
+      place(
+        Array.from({ length: 200 }, () => "| a |"),
+        1000,
+        { drawn: [[1, 200]], heights: { 1: 4000 } },
+      ),
+    ).toBe(56);
+    expect(place(["![[a.png]]"], 0, { drawn: [[1, 1]] })).toBe(1);
+  });
+
+  it("일부만 보이는 긴 문단과 그린 것뿐이면 문단의 보이는 곳이다", () => {
+    expect(place(set(text(60), 41, 41, "![[a.png]]"), 2700, { heights: { 40: 2000, 41: 2000 }, drawn: [[41, 41]] })).toBe(40);
   });
 });

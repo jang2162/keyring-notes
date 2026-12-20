@@ -11,6 +11,7 @@ import { MAX_TOCS, tocName, TOC_TEXT } from "./toc";
 import { readMarks, scanMarks, shownHeadings, updateMarks, type TocMark, type TreeHeading } from "./tocMarks";
 import { tocTarget } from "./anchorTarget";
 import { matchChunks, topChunks, type TopChunk } from "./treeChunks";
+import { drawnBlocks } from "./drawnBlocks";
 import { inlineImageUrl, isCommentBlock } from "./liveImage";
 import { widgetBlockAt, widgetBlockOfNode, widgetEditField } from "./widgets/blockEdit";
 import { KeyringBlockWidget } from "./widgets/liveWidget";
@@ -637,7 +638,7 @@ function blockField(getCtx: GetCtx) {
       const scan = !v.scan ? liveBlockScan(tr.state) : moved ? updateLiveBlockScan(v.scan, tr.state, tr.changes) : v.scan;
       return draw(tr.state, scan);
     },
-    provide: (f) => EditorView.decorations.from(f, (v) => v.deco),
+    provide: (f) => [EditorView.decorations.from(f, (v) => v.deco), drawnBlocks.of((state) => state.field(f).scan?.blocks ?? [])],
   });
   return field;
 }
