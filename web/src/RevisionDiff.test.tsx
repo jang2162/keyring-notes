@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
+import { NotFoundError } from "@keyring-notes/core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "./api";
 import { setLanguage, t } from "./i18n";
 import { RevisionDiff, type RevisionCompare } from "./RevisionDiff";
 
@@ -60,6 +62,14 @@ describe("이력의 변경점", () => {
     ask.mockReturnValueOnce(new Promise(() => undefined));
     await show({ rev: "r2", content: "아주 다른 글" });
     expect([texts("add"), notes()]).toEqual([[], [t("common.loading")]]);
+  });
+
+  it("자동 저장에 합쳐져 사라진 버전은 첫 버전이 아니라 사라졌다고 한다(서버와 기기 볼트)", async () => {
+    for (const e of [new ApiError(404, "not_found", "x", undefined, "rev_missing", { rev: "r1" }), new NotFoundError("rev_missing", { rev: "r1" })]) {
+      ask.mockRejectedValueOnce(e);
+      await show({ rev: e.name + String(e instanceof ApiError), content: "하나" });
+      expect([texts("add"), host.querySelector(".form-error")?.textContent]).toEqual([[], t("history.versionGone")]);
+    }
   });
 
   it("앞 버전을 받지 못하면 이유를 보인다(전부 새로 쓴 것으로 보이지 않게)", async () => {

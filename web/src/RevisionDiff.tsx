@@ -1,6 +1,6 @@
-import { withoutEdited } from "@keyring-notes/core";
+import { KeyedError, withoutEdited } from "@keyring-notes/core";
 import { useEffect, useMemo, useState } from "react";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import { DiffView } from "./DiffView";
 import { t } from "./i18n";
 import { errorText } from "./toast";
@@ -9,6 +9,9 @@ import { errorText } from "./toast";
 export type RevisionCompare = "own" | "now";
 
 type Previous = { path: string; content: string | null };
+
+/** 자동 저장은 잇단 저장을 한 버전으로 합친다. 이력을 열어 둔 사이 합쳐지면 고른 버전이 사라진다 */
+const isGone = (e: unknown) => (e instanceof ApiError ? e.key : e instanceof KeyedError ? e.code : null) === "rev_missing";
 
 /** 이력에서 보는 버전의 변경점. current: 지금 내용(저장 안 한 초안 포함) */
 export function RevisionDiff({
@@ -31,7 +34,7 @@ export function RevisionDiff({
     let alive = true;
     api.previousRevision(path, rev).then(
       (previous) => alive && setLoaded({ key, previous }),
-      (e) => alive && setLoaded({ key, error: errorText(e) }),
+      (e) => alive && setLoaded({ key, error: isGone(e) ? t("history.versionGone") : errorText(e) }),
     );
     return () => {
       alive = false;

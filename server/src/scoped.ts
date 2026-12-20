@@ -853,10 +853,11 @@ export class ScopedVault {
 
   /**
    * rev 가 바꾸기 바로 앞의 내용(이름이 바뀐 커밋이면 옛 경로의 것). 옛 경로를 볼 수 없는 에이전트에게는 첫 버전으로 보인다 —
-   * 숨긴 경로의 이름도 내용도 알리지 않는다
+   * 숨긴 경로의 이름도 내용도 알리지 않는다. 숨긴 노트와 없는 노트의 답(rev_missing)도 같아야 한다
    */
   async previousRevision(input: string, rev: string): Promise<{ path: string; content: string | null }> {
-    const rel = this.requireRead(input);
+    const rel = normalizeVaultPath(input);
+    if (!this.canRead(rel)) throw new NotFoundError("rev_missing", { rev });
     const r = await this.vault.previousRevision(rel, rev);
     return r.path === rel || this.safeCanRead(r.path) ? r : { path: rel, content: null };
   }

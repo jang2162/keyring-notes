@@ -1,6 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { mkdir, writeFile, access } from "node:fs/promises";
 import path from "node:path";
+import { NotFoundError } from "@keyring-notes/core";
 import { PathError } from "./paths.js";
 
 export interface Author {
@@ -460,18 +461,21 @@ export class GitHistory {
 
   /**
    * rev 가 바꾸기 바로 앞의 내용과 그때의 경로. 이름이 바뀐 커밋이면 옛 경로의 것이고, 앞 버전이 없으면(첫 버전) content 가 null.
+   * rev 가 이력에 없으면(자동 저장이 amend 로 합쳐진 커밋) rev_missing — 첫 버전이라고 하면 전부 새로 쓴 것으로 보인다.
+   * 이 노트를 바꾸지 않은 커밋도 같은 답이다. 다르면 볼 수 없는 노트의 커밋이 있는지를 이것으로 알 수 있다
    * 이동은 트레일러로 가르고, 트레일러가 없는 커밋만 git 의 이름 바꾸기 짝짓기(-M)로 찾는다(describeDeletions 와 같은 순서)
    */
   async previous(rev: string, relPath: string): Promise<{ path: string; content: string | null }> {
     const none = { path: relPath, content: null };
-    if (!/^[0-9a-f]{7,64}$/i.test(rev)) throw new PathError("rev_invalid");
-    if (!(await this.isAncestor(rev))) return none;
+    const missing = () => new NotFoundError("rev_missing", { rev });
+    if (!/^[0-9a-f]{7,64}$/i.test(rev) || !(await this.isAncestor(rev))) throw missing();
     const commit = (await this.readCommits([rev])).get(rev);
-    if (!commit) return none;
+    if (!commit) throw missing();
     let from = relPath;
     // 한 커밋 안에서 이어 옮긴 것(A→B→C)도 처음 경로까지 거슬러 간다
     for (const [f, t] of [...(commit.moves ?? [])].reverse()) if (t === from) from = f;
     const content = await this.show(`${rev}^`, from);
+    if (from === relPath && content === (await this.show(rev, relPath))) throw missing();
     if (content !== null || commit.moves !== null) return content === null ? none : { path: from, content };
     const [changes = []] = (await this.changedPaths([rev], true)).values();
     const renamed = changes.find(([status, , to]) => status === "R" && to === relPath)?.[1];

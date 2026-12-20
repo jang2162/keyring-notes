@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { KeyedError } from "@keyring-notes/core";
 import { AccessPolicy, type Level } from "../src/access.js";
 import { createApp } from "../src/app.js";
 import { BackupService } from "../src/backup.js";
@@ -356,6 +357,33 @@ describe("과거 리비전은 지금 이력에 있는 커밋의 파일만 내준
     expect(await agent.previousRevision("Work/공개.md", rev)).toEqual({ path: "Work/공개.md", content: null });
     expect((await owner.previousRevision("Work/공개.md", rev)).content).toContain("숨김 본문");
     await expect(agent.previousRevision("Work/Private/alpha.md", rev)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("바로 앞 버전: 이력에 없는 리비전은 첫 버전이 아니라 없다고 답한다(자동 저장이 합친 커밋)", async () => {
+    await owner.write("Work/Auto.md", "하나", null);
+    const a = await owner.read("Work/Auto.md");
+    const b = await owner.write("Work/Auto.md", "하나 둘", a.hash, { coalesce: true });
+    const gone = git("rev-parse", "HEAD");
+    await owner.write("Work/Auto.md", "하나 둘 셋", b.hash, { coalesce: true });
+    expect(git("rev-parse", "HEAD")).not.toBe(gone);
+    for (const rev of [gone, "deadbeefdeadbeef", "zzz"])
+      await expect(owner.previousRevision("Work/Auto.md", rev)).rejects.toMatchObject({ code: "rev_missing", params: { rev } });
+  });
+
+  it("바로 앞 버전: 에이전트에게 숨긴 노트와 없는 노트, 숨긴 노트의 커밋과 없는 커밋의 답이 같다", async () => {
+    const agent = agentOf({ Work: "read", "Work/Private": "hidden", "Work/Solo.md": "hidden" });
+    await owner.write("Work/Solo.md", "숨김", null);
+    const hiddenRev = git("rev-parse", "HEAD");
+    const answer = (path: string, rev: string) =>
+      agent.previousRevision(path, rev).then(
+        (r) => r as unknown,
+        (e: KeyedError) => ({ name: e.constructor.name, code: e.code, params: e.params }),
+      );
+    for (const rev of [hiddenRev, "deadbeefdeadbeef", "zzz"]) {
+      const none = { name: "NotFoundError", code: "rev_missing", params: { rev } };
+      for (const path of ["Work/Solo.md", "Work/Private/alpha.md", "Work/Private/없음.md", "Work/없음.md", "work/open.md", "Work/Open.md"])
+        expect([path, await answer(path, rev)]).toEqual([path, none]);
+    }
   });
 
   it("커밋이 아니거나 지금 이력에 없는 리비전은 받지 않는다", async () => {

@@ -144,6 +144,8 @@ Open the **History** tab in the right panel and pick a version to read it. Then 
 
 - **Changed in this version** compares it with the version right before it. If the note was renamed in that version, the earlier path is shown. The first version is shown as all added.
 - **Compare with now** compares it with the note as it is now, including text you have not saved yet.
+- If the two versions differ too much to compare in time, the whole old text is shown as removed and the whole new text as added. A message says so.
+- Autosave can merge the version you picked into a newer one. When that happens, pick a version from **History** again.
 - The `edited` time that the app writes on each save is left out of the comparison.
 - **Roll back to this version** brings the old content back as a new version.
 
