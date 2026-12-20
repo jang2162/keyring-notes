@@ -276,6 +276,7 @@ Keyring Notes reads the same syntax as Obsidian.
 | Footnote | `text[^1]` … `[^1]: content` |
 | Math | `$E=mc^2$`, `$$ … $$` (KaTeX). A `$` followed by a space, as in `$5 and $6`, is not math |
 | Diagram | A fenced code block with the language `mermaid` |
+| Table of contents | `[TOC]` alone in its paragraph, in upper or lower case. Not inside quotes, lists or code. Only the first 10 in a note are drawn |
 | Comment | `%%…%%`, across lines too. Links, tags and tasks inside are not indexed |
 | Task | `- [ ] task`, `- [x] done` |
 | Relative link | `[x](Folder/Note.md#Heading)` opens the note |

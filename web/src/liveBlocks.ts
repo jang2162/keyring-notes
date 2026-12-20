@@ -2,10 +2,14 @@ import { syntaxTree } from "@codemirror/language";
 import { StateField, type ChangeDesc, type EditorState, type Extension, type Range, type Text, type Transaction } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { enhance } from "./enhance";
-import { encodeSource, renderMarkdown, vaultRelative, type LinkResolver } from "./markdown";
+import { encodeSource, referenceKey, renderMarkdown, vaultRelative, type LinkResolver } from "./markdown";
 import { api } from "./api";
 import { t } from "./i18n";
 import { CALLOUT_LINE, frontmatterEnd } from "./liveSyntax";
+import { TocWidget, type LiveHeading } from "./liveToc";
+import { MAX_TOCS, tocName, TOC_TEXT } from "./toc";
+import { readMarks, scanMarks, shownHeadings, updateMarks, type TocMark, type TreeHeading } from "./tocMarks";
+import { tocTarget } from "./anchorTarget";
 import { matchChunks, topChunks, type TopChunk } from "./treeChunks";
 import { inlineImageUrl, isCommentBlock } from "./liveImage";
 import { widgetBlockAt, widgetBlockOfNode, widgetEditField } from "./widgets/blockEdit";
@@ -16,7 +20,7 @@ import { KeyringBlockWidget } from "./widgets/liveWidget";
  * 렌더러는 미리보기와 같은 것(markdown.ts의 renderMarkdown, enhance.ts의 KaTeX·Mermaid·문서 임베드)을 쓴다.
  *
  *   블록(줄 전체를 바꾼다): 이미지·문서 임베드만 있는 줄, 콜아웃(> [!note]), 수식 블록($$…$$), Mermaid,
- *                          여러 줄 주석(%%…%%만 있는 줄들), HTML 블록(<!-- … --> 주석 하나뿐인 것은 빼고)
+ *                          여러 줄 주석(%%…%%만 있는 줄들), HTML 블록(<!-- … --> 주석 하나뿐인 것은 빼고), [TOC] 목차(liveToc.ts)
  *   줄 안: 이미지 임베드·![글](주소), 인라인 수식 $…$, 주석 %%…%% 숨기기, 블록 ID ^id 숨기기, 각주 [^1] → 위첨자, 각주 정의 줄
  */
 export interface LiveRenderContext {
@@ -82,7 +86,16 @@ class BlockWidget extends WidgetType {
     }
     paintBlock(el, this.src, ctx, () => el.isConnected || !view.dom.isConnected);
     el.addEventListener("mousedown", (e) => {
+      // 그림 위의 「크게 보기」(enhance.ts)는 단추가 처리한다. 포커스를 옮기지 않아 닫으면 편집기로 돌아온다
+      if ((e.target as HTMLElement).closest(".mermaid-open")) return e.preventDefault();
       const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[data-wikilink], a[href]");
+      // 임베드한 노트의 목차는 그 임베드 안에서 움직인다. 임베드에 없는 제목이면 아래에서 그 노트를 연다
+      const heading = a?.matches(".toc-link") && !e.ctrlKey && !e.metaKey ? tocTarget(a) : null;
+      if (heading) {
+        e.preventDefault();
+        heading.scrollIntoView({ block: "start" });
+        return;
+      }
       if (a && ctx.onLink && a.dataset.wikilink) {
         e.preventDefault();
         ctx.onLink(a, e.ctrlKey || e.metaKey);
@@ -133,7 +146,7 @@ interface Block extends Span {
   kind: string;
 }
 
-/** 트리에서 찾는 것. 문서 순서이고 겹치지 않는다(아래 블록을 찾으면 그 안을 보지 않는다) */
+/** 트리에서 찾는 것. 각 목록은 문서 순서이고 겹치지 않는다(아래 블록을 찾으면 그 안을 보지 않는다) */
 interface TreeScan {
   /** 줄 루프가 보지 않을 범위(코드·HTML 블록) */
   code: Span[];
@@ -141,17 +154,33 @@ interface TreeScan {
   blocks: Block[];
   /** blocks 마다 그 노드의 시작 — 블록 from 은 줄 처음이라 노드보다 앞일 수 있다. 덩어리별로 옛 결과를 옮길 때 쓴다 */
   blockAt: number[];
+  /** 최상위 제목. 목차([TOC])가 쓴다 */
+  headings: TreeHeading[];
+  /** [TOC] 하나뿐인 최상위 문단. 그릴지는 withToc 이 정한다 — 줄 루프의 판정에는 끼지 않는다 */
+  tocs: Span[];
+  /** 참조 링크 정의(`[r]: 주소`). 목차의 제목이 쓴다 */
+  refs: LinkDef[];
 }
+
+interface LinkDef extends Span {
+  /** referenceKey 를 지난 이름 */
+  label: string;
+}
+
+const emptyTreeScan = (): TreeScan => ({ code: [], blocks: [], blockAt: [], headings: [], tocs: [], refs: [] });
 
 /**
  * 블록 찾기 결과와, 다음 트랜잭션에서 바뀐 범위만 다시 보는 데 쓰는 중간 결과.
- * lines 는 줄 루프가 찾은 블록(수식·주석·임베드), blocks 는 트리 블록과 합쳐 from 순으로 늘어놓은 것.
+ * lines 는 줄 루프가 찾은 블록(수식·주석·임베드), blocks 는 트리 블록·목차와 합쳐 from 순으로 늘어놓은 것.
+ * toc 는 목차에 보일 제목(그릴 목차가 없으면 빈 목록), marks 는 그 제목에서 주석을 빼고 각주를 가리는 데 쓰는 줄([TOC] 가 없으면 null).
  * doc·chunks·frontmatter 는 그때의 문서·최상위 덩어리·프런트매터 닫는 줄 — 다음 갱신이 옛 트리와 맞대 본다
  */
 export interface BlockScan {
   tree: TreeScan;
   lines: Block[];
   blocks: Block[];
+  toc: LiveHeading[];
+  marks: TocMark[] | null;
   doc: Text;
   chunks: TopChunk[];
   frontmatter: number | null;
@@ -179,7 +208,7 @@ function sweep(ranges: readonly Span[], start: number): (pos: number) => boolean
 }
 
 /**
- * visitNode 가 찾는 넷(펜스·HTML·들여쓴 코드·인용)이 올 수 있는 노드만 들어간다. 마크다운에서 블록을 품는 것은 문서·목록 항목·인용뿐이고
+ * visitNode 가 찾는 넷(펜스·HTML·들여쓴 코드·인용)과 최상위의 제목·[TOC] 문단이 올 수 있는 노드만 들어간다. 마크다운에서 블록을 품는 것은 문서·목록 항목·인용뿐이고
  * 인용은 들어가지 않는다 — 문단·제목·표 안은 줄 안 노드뿐이라 들어가도 찾을 것이 없는데, 큰 문서에서 그 노드를 다 훑는 값이 든다.
  * 모든 노드에 들어가는 기준 구현과 결과가 같은지는 liveBlocks.test.ts 의 퍼즈가 맞대 본다
  */
@@ -187,10 +216,38 @@ const BLOCK_CONTAINERS = new Set(["Document", "BulletList", "OrderedList", "List
 
 type Cursor = ReturnType<ReturnType<typeof syntaxTree>["cursor"]>;
 
-/** 커서 자리 노드에서(블록을 품는 노드면 그 안까지) 찾아 out 에 더한다. 커서는 그 노드로 돌아온다 */
-function visitNode(state: EditorState, c: Cursor, out: TreeScan) {
+/** 제목. 글은 `#` 제목이면 앞뒤의 기호를, 밑줄 제목이면 밑줄을 뺀 것 */
+function headingOf(doc: Text, c: Cursor, level: number): TreeHeading {
+  const marks = c.node.getChildren("HeaderMark");
+  const setext = !c.name.startsWith("ATX");
+  const first = marks[0];
+  const start = setext ? c.from : (first?.to ?? c.to);
+  const end = Math.max(start, (setext ? first : marks[1])?.from ?? c.to);
+  return { from: c.from, to: c.to, level, name: tocName(doc.sliceString(start, end)), at: start - c.from, len: end - start, setext };
+}
+
+/** 커서 자리 노드에서(블록을 품는 노드면 그 안까지) 찾아 out 에 더한다. 커서는 그 노드로 돌아온다. top: 문서 바로 아래의 노드인가 */
+function visitNode(state: EditorState, c: Cursor, out: TreeScan, top: boolean) {
   const doc = state.doc;
   const name = c.name;
+  if (top) {
+    const level = /^(?:ATX|Setext)Heading(\d)$/.exec(name)?.[1];
+    if (level) {
+      out.headings.push(headingOf(doc, c, Number(level)));
+      return;
+    }
+    if (name === "Paragraph") {
+      // 문단마다 글을 다 꺼내지 않게 앞 다섯 글자로 먼저 거른다
+      if (TOC_TEXT.test(doc.sliceString(c.from, c.from + 5)) && TOC_TEXT.test(doc.sliceString(c.from, c.to).trim())) out.tocs.push({ from: c.from, to: c.to });
+      return;
+    }
+  }
+  if (name === "LinkReference") {
+    // 각주 정의([^1]: 글)도 편집기의 트리에는 참조 링크 정의로 나온다
+    const label = /^\[((?!\^)[^\]]+)\]/.exec(doc.sliceString(c.from, c.to))?.[1];
+    if (label) out.refs.push({ from: c.from, to: c.to, label: referenceKey(label) });
+    return;
+  }
   let kind: string | null = null;
   if (name === "FencedCode") {
     out.code.push({ from: c.from, to: c.to });
@@ -214,7 +271,7 @@ function visitNode(state: EditorState, c: Cursor, out: TreeScan) {
     return;
   }
   if (!BLOCK_CONTAINERS.has(name) || !c.firstChild()) return;
-  do visitNode(state, c, out);
+  do visitNode(state, c, out, name === "Document");
   while (c.nextSibling());
   c.parent();
 }
@@ -225,8 +282,18 @@ function scanTopRange(state: EditorState, from: number, to: number, out: TreeSca
   if (!c.childAfter(from)) return;
   do {
     if (c.from >= to) break;
-    visitNode(state, c, out);
+    visitNode(state, c, out, true);
   } while (c.nextSibling());
+}
+
+/** 옛 덩어리 o 안에서 시작한 것을 shift 만큼 옮겨 out 에 더한다. i 는 다음 덩어리로 이어지는 자리(돌려준 값을 다시 준다) */
+function carry<T extends Span>(old: readonly T[], i: number, o: Span, shift: number, out: T[]): number {
+  while (i < old.length && old[i]!.from < o.from) i++;
+  for (; i < old.length && old[i]!.from < o.to; i++) {
+    const x = old[i]!;
+    out.push(shift ? { ...x, from: x.from + shift, to: x.to + shift } : x);
+  }
+  return i;
 }
 
 /**
@@ -235,17 +302,20 @@ function scanTopRange(state: EditorState, from: number, to: number, out: TreeSca
  * 덩어리 밖에서 오는 것은 위젯 블록 판정의 프런트매터뿐이라(widgetBlockOfNode) 그것이 달라질 수 있으면 다 다시 본다
  */
 function updateTreeScan(prev: BlockScan, state: EditorState, changes: ChangeDesc, chunks: TopChunk[], frontmatter: number | null): TreeScan {
-  const out: TreeScan = { code: [], blocks: [], blockAt: [] };
+  const out = emptyTreeScan();
   let firstChange = Infinity;
   changes.iterChangedRanges((fromA) => (firstChange = Math.min(firstChange, fromA)));
   if (frontmatter !== prev.frontmatter || (frontmatter !== null && firstChange <= prev.doc.line(frontmatter).to)) {
-    visitNode(state, syntaxTree(state).cursor(), out);
+    visitNode(state, syntaxTree(state).cursor(), out, false);
     return out;
   }
   const match = matchChunks(prev.chunks, chunks, changes, prev.doc);
   const old = prev.tree;
   let ci = 0;
   let bi = 0;
+  let hi = 0;
+  let ti = 0;
+  let ri = 0;
   for (let j = 0; j < chunks.length;) {
     const m = match[j]!;
     if (m < 0) {
@@ -268,6 +338,9 @@ function updateTreeScan(prev: BlockScan, state: EditorState, changes: ChangeDesc
       out.blocks.push(shift ? { from: b.from + shift, to: b.to + shift, kind: b.kind } : b);
       out.blockAt.push(old.blockAt[bi]! + shift);
     }
+    hi = carry(old.headings, hi, o, shift, out.headings);
+    ti = carry(old.tocs, ti, o, shift, out.tocs);
+    ri = carry(old.refs, ri, o, shift, out.refs);
     j++;
   }
   return out;
@@ -343,13 +416,57 @@ function mergeBlocks(tree: readonly Block[], lines: readonly Block[]): Block[] {
   return out;
 }
 
+/**
+ * 트리 블록·줄 블록에 목차를 더한다. 프런트매터·수식·주석 안의 것은 뺀다 — lezer 는 그 안도 제목·문단으로 읽는데
+ * 미리보기에는 없는 글이다. 제목이 하나도 없으면 [TOC] 는 글 그대로다
+ */
+function withToc(
+  tree: TreeScan,
+  lines: readonly Block[],
+  marks: readonly TocMark[] | null,
+  doc: Text,
+  frontmatter: number | null,
+): { blocks: Block[]; toc: LiveHeading[] } {
+  const blocks = mergeBlocks(tree.blocks, lines);
+  if (!marks) return { blocks, toc: [] };
+  const start = frontmatter === null ? 0 : doc.line(frontmatter).to + 1;
+  const { comments, notes } = readMarks(marks, start, doc.length);
+  const outside = <T extends { from: number }>(xs: readonly T[], hidden: readonly Span[]) => {
+    const inside = sweep(hidden, 0);
+    return xs.filter((x) => x.from >= start && !inside(x.from));
+  };
+  // 줄 루프의 주석 블록은 미리보기의 주석과 범위가 다를 수 있다(닫는 %% 뒤에 글이 있을 때 등). 제목은 미리보기 쪽을 따른다
+  const math = lines.filter((b) => b.kind === "math");
+  const toc = shownHeadings(outside(tree.headings, math), comments, doc);
+  if (toc.length === 0) return { blocks, toc };
+  const tocs = outside(outside(tree.tocs, lines), comments)
+    .slice(0, MAX_TOCS)
+    .map((r): Block => ({ from: doc.lineAt(r.from).from, to: doc.lineAt(r.to).to, kind: "toc" }));
+  if (tocs.length === 0) return { blocks, toc: [] };
+  const defined = new Set([
+    ...outside(outside(notes, tree.code), math).map((n) => n.label),
+    ...outside(outside(tree.refs, comments), math).map((r) => r.label),
+  ]);
+  return { blocks: mergeBlocks(blocks, tocs), toc: defined.size ? toc.map((h) => withDefs(h, defined)) : toc };
+}
+
+/** 제목이 부르는 각주([^1])·참조 링크([글][r], [r]) 중 정의가 있는 것을 단다 */
+function withDefs(h: LiveHeading, defined: ReadonlySet<string>): LiveHeading {
+  if (!h.name.includes("[")) return h;
+  const called = [...h.name.matchAll(/\[([^[\]]+)\]/g)].map((m) => (m[1]!.startsWith("^") ? m[1]! : referenceKey(m[1]!)));
+  const defs = called.filter((label) => defined.has(label));
+  return defs.length ? { ...h, defs } : h;
+}
+
 /** 블록으로 그릴 범위를 문서 전체에서 찾는다(코드 블록 안은 보지 않는다) */
 export function liveBlockScan(state: EditorState): BlockScan {
-  const tree: TreeScan = { code: [], blocks: [], blockAt: [] };
-  visitNode(state, syntaxTree(state).cursor(), tree);
+  const tree = emptyTreeScan();
+  visitNode(state, syntaxTree(state).cursor(), tree, false);
   const lines: Block[] = [];
   scanLines(state.doc, tree, 1, lines);
-  return { tree, lines, blocks: mergeBlocks(tree.blocks, lines), doc: state.doc, chunks: topChunks(syntaxTree(state)), frontmatter: frontmatterEnd(state) };
+  const frontmatter = frontmatterEnd(state);
+  const marks = tree.tocs.length ? scanMarks(state.doc) : null;
+  return { tree, lines, marks, ...withToc(tree, lines, marks, state.doc, frontmatter), doc: state.doc, chunks: topChunks(syntaxTree(state)), frontmatter };
 }
 
 /**
@@ -397,7 +514,9 @@ export function updateLiveBlockScan(prev: BlockScan, state: EditorState, changes
   const chunks = topChunks(syntaxTree(state));
   const frontmatter = frontmatterEnd(state);
   const tree = updateTreeScan(prev, state, changes, chunks, frontmatter);
-  const done = (lines: Block[]): BlockScan => ({ tree, lines, blocks: mergeBlocks(tree.blocks, lines), doc, chunks, frontmatter });
+  // [TOC] 가 처음 생긴 때에만 문서를 다 읽는다
+  const marks = tree.tocs.length === 0 ? null : prev.marks ? updateMarks(prev.marks, prev.doc, doc, changes) : scanMarks(doc);
+  const done = (lines: Block[]): BlockScan => ({ tree, lines, marks, ...withToc(tree, lines, marks, doc, frontmatter), doc, chunks, frontmatter });
   let dFrom = Infinity;
   let dTo = -Infinity;
   changes.iterChangedRanges((_fA, _tA, fromB, toB) => {
@@ -462,7 +581,7 @@ export function shouldDrawBlock(lines: [number, number], active: Set<number>, ed
   return true;
 }
 
-function buildBlocks(state: EditorState, blocks: readonly Block[], getCtx: GetCtx): DecorationSet {
+function buildBlocks(state: EditorState, { blocks, toc }: BlockScan, getCtx: GetCtx, tocNow: (view: EditorView) => readonly LiveHeading[]): DecorationSet {
   const active = activeLines(state);
   const edit = state.field(widgetEditField, false);
   const ranges: Range<Decoration>[] = [];
@@ -476,7 +595,9 @@ function buildBlocks(state: EditorState, blocks: readonly Block[], getCtx: GetCt
         ? new HiddenBlock(z - a + 1)
         : b.kind === "keyring-widget"
           ? new KeyringBlockWidget(widgetBlockAt(state, b.from)?.body ?? "", b.from, () => getCtx()?.docPath ?? "")
-          : new BlockWidget(state.sliceDoc(b.from, b.to), b.kind, b.from, getCtx);
+          : b.kind === "toc"
+            ? new TocWidget(state.sliceDoc(b.from, b.to), toc, getCtx, tocNow)
+            : new BlockWidget(state.sliceDoc(b.from, b.to), b.kind, b.from, getCtx);
     ranges.push(Decoration.replace({ widget, block: true }).range(b.from, b.to));
   }
   return Decoration.set(ranges, true);
@@ -504,8 +625,9 @@ interface BlockField {
 const NO_BLOCKS: BlockField = { scan: null, deco: Decoration.none };
 
 function blockField(getCtx: GetCtx) {
-  const draw = (state: EditorState, scan: BlockScan): BlockField => ({ scan, deco: buildBlocks(state, scan.blocks, getCtx) });
-  return StateField.define<BlockField>({
+  const draw = (state: EditorState, scan: BlockScan): BlockField => ({ scan, deco: buildBlocks(state, scan, getCtx, tocNow) });
+  const tocNow = (view: EditorView) => view.state.field(field, false)?.scan?.toc ?? [];
+  const field: StateField<BlockField> = StateField.define<BlockField>({
     create: (state) => (getCtx() ? draw(state, liveBlockScan(state)) : NO_BLOCKS),
     update: (v, tr) => {
       if (!blockFieldNeedsUpdate(tr)) return v;
@@ -517,6 +639,7 @@ function blockField(getCtx: GetCtx) {
     },
     provide: (f) => EditorView.decorations.from(f, (v) => v.deco),
   });
+  return field;
 }
 
 // ── 줄 안 ──
