@@ -27,7 +27,7 @@ Live Preview is on by default. Turn it off from the status bar or in Settings �
 - Click a checkbox to check or uncheck the to-do. The cursor stays where it was. In a read-only note the checkbox can't be clicked.
 - Code blocks hide their fence lines and show the language and a **Copy** button. **Copy** copies only the code inside. The code stays as text, so you edit it in place. Move the cursor into the block to see the fences.
 - Code is colored by language, with the same colors in the editor and the preview. Short names such as ` ```py `, ` ```sh `, and ` ```yml ` work too.
-- Embeds, callouts, math, Mermaid diagrams, footnotes, images between words (`![text](url)`) and HTML blocks are drawn as in the preview. Comments `%%…%%` and block IDs `^id` are hidden.
+- Embeds, callouts, math, Mermaid diagrams, tables of contents, footnotes, images between words (`![text](url)`) and HTML blocks are drawn as in the preview. Comments `%%…%%` and block IDs `^id` are hidden.
 - Move the cursor to a line, or click a drawn block, to see its source. Tables stay drawn and are edited in place. See [Edit tables](#edit-tables).
 - Leading frontmatter folds into one line, "N properties — see the right panel · Show source". It opens only when you click **Show source**, and folds again when the cursor moves back into the body. While it is folded, selecting upward, jumping to the top of the note and going to a line stop at the start of the body. Text you select this way doesn't include it. Find skips matches inside it, and **Replace** and **Replace all** leave it unchanged, including its `---` lines. Undo can still change it, but it stays folded. `Ctrl/Cmd+A` selects the body only, without the frontmatter. It works the same with Live Preview off. In the preview, including the preview side of **Side by side**, it selects the note body without the title or the side panels. This also works right after you open a note from the tree or a tab. To select the frontmatter too, click **Show source** first and press `Ctrl/Cmd+A` there.
 
@@ -81,6 +81,24 @@ When the find bar or a search result goes to text in a table, that cell opens wi
 Type `[[` to autocomplete note and attachment names. When names repeat, paths tell them apart. Write `[[Note#Heading|alias]]` to link to a heading with your own text, and `![[image.png|300]]` to embed an image 300 pixels wide.
 
 A note embed such as `![[Note]]` shows the note's content only when it is alone in its paragraph. An embed of the note itself, or one nested more than 3 levels deep, is shown as a link. A missing or inaccessible note is shown as a broken link.
+
+## Add a table of contents
+
+Write `[TOC]` alone in its own paragraph. The preview and Live Preview show the note's headings there as a list. Click a heading to go to it.
+
+- The list follows the headings as you edit. The file keeps only `[TOC]`.
+- Headings inside quotes, lists and callouts are not listed. In a note with no headings, `[TOC]` stays as text.
+- In an embedded note, `[TOC]` lists the headings of that note. When only part of a note is embedded, a heading outside that part opens the note.
+- To show the text `[TOC]` itself, write `\[TOC]`.
+
+## Enlarge a diagram
+
+Click **Enlarge** above a Mermaid diagram to open it in a window.
+
+- Zoom with the mouse wheel, a two-finger pinch, the toolbar buttons or the `+` and `-` keys.
+- Drag or use the arrow keys to move the diagram.
+- Click **Fit to window** or press `0` to see all of it again.
+- Press Esc to close the window. On a touch screen, you can also go back.
 
 ## Find and replace in a note
 

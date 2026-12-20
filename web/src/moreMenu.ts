@@ -42,7 +42,7 @@ export interface MoreStatusSpec {
   kind: "" | "warn" | "error";
 }
 
-const SAVE_LINE = {
+export const SAVE_LINE = {
   conflict: { key: "status.conflict", kind: "warn" },
   failed: { key: "status.failed", kind: "error" },
   unsaved: { key: "status.unsaved", kind: "" },

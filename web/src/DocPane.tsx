@@ -7,7 +7,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent,
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Columns2, Ellipsis, Eye, ListTree, Pencil, SlidersHorizontal, SmilePlus } from "lucide-react";
 import type { ChangeSet } from "@codemirror/state";
-import { blockRange, dailyOfPath, friendlyDate, headings, parseFrontmatter, stripMd, workspaceOf, type DailyLookup, type DailyNote } from "@keyring-notes/core";
+import { dailyOfPath, friendlyDate, parseFrontmatter, stripMd, workspaceOf, type DailyLookup, type DailyNote } from "@keyring-notes/core";
+import { anchorElement, anchorLine, tocTarget, type LinkAnchor } from "./anchorTarget";
 import { api, type CommitInfo, type SourcesInfo } from "./api";
 import { confirmDialog } from "./dialog";
 import { Editor, type EditorHandle, type LinkCandidate } from "./Editor";
@@ -50,10 +51,8 @@ export interface RevisionView {
 }
 
 /** 열면서 갈 자리(제목·블록 링크, 검색 결과의 줄) */
-export interface PendingAnchor {
+export interface PendingAnchor extends LinkAnchor {
   path: string;
-  heading?: string;
-  block?: string;
   line?: number;
   text?: string;
 }
@@ -63,7 +62,7 @@ const NO_PREVIEW: Rendered = { html: "", widgets: [], keyringWidgets: [] };
 
 /** 칸이 밖(링크 따라가기·개요, 탭 닫기 전 제목 확정)에 내주는 동작 */
 export interface PaneHandle extends TitleHandle {
-  scrollToAnchor(anchor: { heading?: string; block?: string }): void;
+  scrollToAnchor(anchor: LinkAnchor): void;
   /** 원본 줄로 간다(검색 결과). text 가 있으면 편집기에서 그 글을 고른다 */
   goToLine(line: number, text?: string): void;
 }
@@ -511,21 +510,18 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
    * [[문서#제목]]·[[문서#^블록]]: 그 위치로 가서 잠깐 표시한다. 접혀 있으면 편다.
    * 편집 화면이면 에디터의 그 줄로, 미리보기면 미리보기의 그 블록으로.
    */
-  const scrollToAnchor = (anchor: { heading?: string; block?: string }) => {
-    const cur = docRef.current;
+  const scrollToAnchor = (anchor: LinkAnchor) => {
     const { mode: m, revision: rev } = stateRef.current;
     if (m !== "preview" && !rev) {
-      let line = 0;
-      if (anchor.block) line = blockRange(cur.draft, anchor.block)?.start ?? 0;
-      else line = headings(cur.draft).find((h) => h.text.toLowerCase() === (anchor.heading ?? "").toLowerCase())?.line ?? 0;
+      const line = anchorLine(docRef.current.draft, anchor);
       if (line) return handle.current?.gotoLine(line);
     }
     const root = previewRef.current;
-    if (!root) return;
-    const find = () =>
-      anchor.block
-        ? root.querySelector<HTMLElement>(`[data-block="${CSS.escape(anchor.block)}"]`)
-        : root.querySelector<HTMLElement>(`[data-heading="${CSS.escape(anchor.heading ?? "")}"]`);
+    if (root) showInPreview(root, () => anchorElement(root, anchor));
+  };
+  /** 미리보기의 그 요소로. find 는 접기를 다시 맞춘 뒤 요소를 다시 찾는 데 쓴다 */
+  const showInPreview = (root: HTMLElement, find: () => HTMLElement | null) => {
+    const cur = docRef.current;
     let el = find();
     if (!el) return;
     reading.release();
@@ -579,6 +575,9 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[data-wikilink]");
     if (!a) return;
     e.preventDefault();
+    // 목차는 누른 미리보기 안에서 움직인다(나란히 보기에서도). 임베드에 없는 제목이면 아래에서 그 노트를 연다
+    const root = previewRef.current;
+    if (root && a.matches(".toc-link") && !e.ctrlKey && !e.metaKey && tocTarget(a)) return showInPreview(root, () => tocTarget(a));
     ctx.followLinkEl(a, e.ctrlKey || e.metaKey);
   };
 
@@ -801,6 +800,8 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
                 onFiles={(files) => ctx.uploadFiles(files, doc.path)}
                 live={live}
                 lineNumbers={prefs.lineNumbers}
+                typewriter={prefs.typewriter}
+                paragraphFocus={prefs.paragraphFocus}
                 foldFrontmatter
                 onShowProps={() => ctx.showRight("props")}
                 foldKey={revision ? undefined : doc.path}

@@ -225,6 +225,56 @@ export function section(content: string, opts: { heading?: string; startLine?: n
   return { heading: headingText, startLine: start, endLine: end, totalLines: total, content: lines.slice(start - 1, end).join("\n") };
 }
 
+/** 주석을 줄 단위로 읽는 동안의 상태. 처음은 `{ fence: null, inComment: false }` */
+export interface CommentState {
+  fence: string | null;
+  inComment: boolean;
+}
+
+/**
+ * 한 줄에서 주석인 구간들 `[시작, 끝)`(%% 포함). state 를 다음 줄 것으로 바꾼다.
+ * 펜스도 `%%` 도 없는 줄은 상태를 바꾸지 않는다 — Live Preview 의 목차가 이것에 기대 그런 줄을 건너뛴다(web 의 tocMarks.ts)
+ */
+export function commentSpans(line: string, state: CommentState): [number, number][] {
+  if (!state.inComment) {
+    const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (f) {
+      if (state.fence === null) state.fence = f[1][0].repeat(f[1].length);
+      else if (f[1].startsWith(state.fence)) state.fence = null;
+      return [];
+    }
+    if (state.fence !== null) return [];
+  }
+  const spans: [number, number][] = [];
+  let start = 0;
+  let pos = 0;
+  while (pos < line.length) {
+    if (state.inComment) {
+      const end = line.indexOf("%%", pos);
+      if (end < 0) break;
+      state.inComment = false;
+      pos = end + 2;
+      spans.push([start, pos]);
+      continue;
+    }
+    const tick = line.indexOf("`", pos);
+    const pct = line.indexOf("%%", pos);
+    if (pct < 0) break;
+    if (tick >= 0 && tick < pct) {
+      // 인라인 코드: 같은 길이의 백틱까지 그대로
+      const run = /^`+/.exec(line.slice(tick))![0];
+      const close = line.indexOf(run, tick + run.length);
+      pos = close < 0 ? tick + run.length : close + run.length;
+      continue;
+    }
+    state.inComment = true;
+    start = pct;
+    pos = pct + 2;
+  }
+  if (state.inComment) spans.push([start, line.length]);
+  return spans;
+}
+
 /**
  * Obsidian 주석 `%%…%%`(여러 줄 가능)을 지운다. 줄바꿈은 남겨 줄 번호(할 일 체크 등)가 그대로다.
  * 펜스 코드 블록과 인라인 코드 안의 %%는 주석이 아니다.
@@ -232,55 +282,19 @@ export function section(content: string, opts: { heading?: string; startLine?: n
  */
 export function stripComments(content: string): string {
   if (!content.includes("%%")) return content;
-  const lines = content.split("\n");
-  let fence: string | null = null;
-  let inComment = false;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (!inComment) {
-      const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
-      if (f) {
-        if (fence === null) fence = f[1][0].repeat(f[1].length);
-        else if (f[1].startsWith(fence)) fence = null;
-        continue;
+  const state: CommentState = { fence: null, inComment: false };
+  return content
+    .split("\n")
+    .map((line) => {
+      let out = "";
+      let pos = 0;
+      for (const [from, to] of commentSpans(line, state)) {
+        out += line.slice(pos, from);
+        pos = to;
       }
-      if (fence !== null) continue;
-    }
-    let out = "";
-    let pos = 0;
-    while (pos < line.length) {
-      if (inComment) {
-        const end = line.indexOf("%%", pos);
-        if (end < 0) {
-          pos = line.length;
-          break;
-        }
-        inComment = false;
-        pos = end + 2;
-        continue;
-      }
-      const tick = line.indexOf("`", pos);
-      const pct = line.indexOf("%%", pos);
-      if (pct < 0 && tick < 0) {
-        out += line.slice(pos);
-        break;
-      }
-      if (tick >= 0 && (pct < 0 || tick < pct)) {
-        // 인라인 코드: 같은 길이의 백틱까지 그대로
-        const run = /^`+/.exec(line.slice(tick))![0];
-        const close = line.indexOf(run, tick + run.length);
-        const stop = close < 0 ? tick + run.length : close + run.length;
-        out += line.slice(pos, stop);
-        pos = stop;
-        continue;
-      }
-      out += line.slice(pos, pct);
-      inComment = true;
-      pos = pct + 2;
-    }
-    lines[i] = out;
-  }
-  return lines.join("\n");
+      return out + line.slice(pos);
+    })
+    .join("\n");
 }
 
 /** `[[대상#제목|별칭]]` 위키링크 대상 이름들(코드 블록·주석 밖, 중복 제거). */

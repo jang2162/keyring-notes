@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { validPref } from "./prefs";
+import { DEFAULT_PREFS, isSynced, validPref } from "./prefs";
 
 const { updateVaultSetting } = vi.hoisted(() => ({ updateVaultSetting: vi.fn(async () => undefined) }));
 vi.mock("./vaultSettings", () => ({ updateVaultSetting, onVaultSettings: () => () => undefined }));
@@ -16,6 +16,17 @@ describe("validPref", () => {
   it("다른 열거 값은 그대로 검사", () => {
     expect(validPref("editorFont", "mono")).toBe("mono");
     expect(validPref("editorFont", "@me/sea")).toBeUndefined();
+  });
+});
+
+describe("타자기·문단 집중", () => {
+  it("기본은 꺼짐이고 공통 설정이다. 참·거짓만 받는다", () => {
+    for (const k of ["typewriter", "paragraphFocus"] as const) {
+      expect(DEFAULT_PREFS[k]).toBe(false);
+      expect(isSynced(k)).toBe(true);
+      expect(validPref(k, true)).toBe(true);
+      expect(validPref(k, "on")).toBeUndefined();
+    }
   });
 });
 

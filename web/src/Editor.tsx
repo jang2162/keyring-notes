@@ -13,6 +13,8 @@ import { activeCell } from "./cellEditor";
 import { findBar, findKeymap } from "./findBar";
 import { bodyStart, codeFont, frontmatterFold, livePreview } from "./livePreview";
 import type { LiveRenderContext } from "./liveBlocks";
+import { paragraphFocus } from "./paragraphFocus";
+import { typewriter } from "./typewriter";
 import { inDrawnTable, type TableOptions } from "./tableWidget";
 import { headingGutterClass } from "./foldGutterClass";
 import { foldAllParsed, foldedLineNumbers, foldLevel, foldMemory } from "./editorFolds";
@@ -138,6 +140,10 @@ interface Props {
   /** 편집 중 렌더링: 커서 없는 줄의 마크업 기호를 숨긴다 */
   live?: boolean;
   lineNumbers?: boolean;
+  /** 타자기 모드(typewriter.ts) */
+  typewriter?: boolean;
+  /** 문단 집중(paragraphFocus.ts) */
+  paragraphFocus?: boolean;
   /** 커서 위치(줄·열, 1부터)가 바뀔 때 */
   onCursor?: (line: number, col: number) => void;
   /** 에디터에서 포커스가 빠질 때(자동 저장) */
@@ -195,6 +201,8 @@ export function Editor({
   onFiles,
   live = false,
   lineNumbers: showLines = false,
+  typewriter: centerCaret = false,
+  paragraphFocus: dimOthers = false,
   onCursor,
   onBlur,
   foldFrontmatter = false,
@@ -212,6 +220,10 @@ export function Editor({
   foldRef.current = foldFrontmatter;
   const linesRef = useRef(showLines);
   linesRef.current = showLines;
+  const writingSlot = useRef(new Compartment());
+  const writing = () => [centerCaret ? typewriter() : [], dimOthers ? paragraphFocus() : []];
+  const writingRef = useRef(writing);
+  writingRef.current = writing;
   const liveRef = useRef(live);
   liveRef.current = live;
   const ctxRef = useRef(renderContext);
@@ -279,6 +291,7 @@ export function Editor({
           EditorView.lineWrapping,
           codeFont(),
           liveSlot.current.of(liveRef.current ? livePreview(getCtx, tableOpts) : syntaxHighlighting(headingSizes)),
+          writingSlot.current.of(writingRef.current()),
           // liveSlot 밖: Live Preview 를 끈 칸·미리보기만 보는 칸에서도 미리보기 위젯이 이 필드로 수정 중 초안을 둔다
           widgetEditField,
           widgetGoneNotice,
@@ -518,6 +531,10 @@ export function Editor({
   useEffect(() => {
     viewRef.current?.dispatch({ effects: linesSlot.current.reconfigure(showLines ? lineNumberGutter() : []) });
   }, [showLines]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: writingSlot.current.reconfigure(writingRef.current()) });
+  }, [centerCaret, dimOthers]);
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: foldSlot.current.reconfigure(foldFrontmatter ? frontmatterFold(showProps) : []) });
