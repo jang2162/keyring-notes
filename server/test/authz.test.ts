@@ -1,7 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -368,6 +368,37 @@ describe("과거 리비전은 지금 이력에 있는 커밋의 파일만 내준
     expect(git("rev-parse", "HEAD")).not.toBe(gone);
     for (const rev of [gone, "deadbeefdeadbeef", "zzz"])
       await expect(owner.previousRevision("Work/Auto.md", rev)).rejects.toMatchObject({ code: "rev_missing", params: { rev } });
+  });
+
+  it("바로 앞 버전: 푼 글이 같아도 이 노트를 바꾼 커밋이면 답한다(권한만, 글자가 깨지는 바이트만, 병합, 지우기)", async () => {
+    const commit = (message: string) => {
+      git("add", "--all");
+      git("-c", "user.name=x", "-c", "user.email=x@test", "commit", "-m", message);
+      return git("rev-parse", "HEAD");
+    };
+    const file = path.join(vault.root, "Work", "Open.md");
+    await chmod(file, 0o755);
+    expect((await owner.previousRevision("Work/Open.md", commit("권한만"))).content).toContain("둘째 내용");
+    // cp949 의 「가」와 「나」는 UTF-8 로 풀면 같은 글이다
+    await writeFile(file, Buffer.from([0xb0, 0xa1]));
+    commit("cp949 가");
+    await writeFile(file, Buffer.from([0xb3, 0xaa]));
+    const cp949 = commit("cp949 나");
+    expect((await owner.previousRevision("Work/Open.md", cp949)).content).toBe("\ufffd\ufffd");
+    const parents = ["-p", cp949, "-p", first];
+    await writeFile(file, "병합한 내용\n");
+    git("add", "--all");
+    const merge = git("-c", "user.name=x", "-c", "user.email=x@test", "commit-tree", git("write-tree"), ...parents, "-m", "병합");
+    git("update-ref", "HEAD", merge);
+    expect((await owner.previousRevision("Work/Open.md", merge)).content).toBe("\ufffd\ufffd");
+    await rm(file);
+    const gone = commit("지우기");
+    await writeFile(file, "되살림\n");
+    const back = commit("되살리기");
+    expect((await owner.previousRevision("Work/Open.md", gone)).content).toContain("병합한 내용");
+    expect((await owner.previousRevision("Work/Open.md", back)).content).toBeNull();
+    // 이 노트를 바꾸지 않은 커밋은 여전히 없는 것과 같다
+    for (const rev of [merge, back]) await expect(owner.previousRevision("Work/Wiki/page.md", rev)).rejects.toMatchObject({ code: "rev_missing" });
   });
 
   it("바로 앞 버전: 에이전트에게 숨긴 노트와 없는 노트, 숨긴 노트의 커밋과 없는 커밋의 답이 같다", async () => {
