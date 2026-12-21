@@ -1,4 +1,4 @@
-<!-- source: docs/manual/en/how-to/edit-notes.md @ v0.14.1 -->
+<!-- source: docs/manual/en/how-to/edit-notes.md @ v0.15.0 -->
 # 노트 편집하기
 
 에디터에서 쓰는 일을 다룹니다: 저장, 링크, 서식, 속성, 템플릿, 지난 버전, 오프라인 편집.

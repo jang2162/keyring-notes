@@ -4,6 +4,8 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-21
+
 ### Added
 
 - Focus mode (`Ctrl/Cmd+.`) hides the panels, tabs, status bar and bottom bar and leaves only the note. Save problems and conflicts in any open note, and the offline state, still show.
@@ -369,7 +371,9 @@ First tagged release.
 - Notes and folders form one tree of nodes, grouped into workspaces.
 - English and Korean interface.
 
-[Unreleased]: https://github.com/jang2162/keyring-notes/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/jang2162/keyring-notes/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/jang2162/keyring-notes/compare/v0.14.1...v0.15.0
+[0.14.1]: https://github.com/jang2162/keyring-notes/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/jang2162/keyring-notes/compare/v0.13.2...v0.14.0
 [0.13.2]: https://github.com/jang2162/keyring-notes/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/jang2162/keyring-notes/compare/v0.13.0...v0.13.1
