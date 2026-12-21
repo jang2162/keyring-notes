@@ -82,6 +82,8 @@ cp .env.example .env
   sudo install -d -o 1000 -g 1000 /srv/keyring-notes/data
   ```
 
+  macOS(Docker Desktop 이나 Colima)에서는 호스트 폴더를 VirtioFS 로 공유합니다. 거기서는 저장하는 순간 노트가 잠깐 없는 것으로 읽힐 수 있으니 기본 named volume 을 쓰세요.
+
 - `TZ`: 정기 작업과 자동 백업 시각의 시간대.
 
 모든 페이지는 Content Security Policy, `X-Frame-Options: DENY` 같은 보안 헤더와 함께 나갑니다.

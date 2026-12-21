@@ -81,6 +81,8 @@ Edit `.env`. Do not commit it. Every key is listed in [Configuration](../configu
   sudo install -d -o 1000 -g 1000 /srv/keyring-notes/data
   ```
 
+  On macOS (Docker Desktop or Colima), a host folder is shared through VirtioFS. There a note can briefly read as missing while it is being saved, so use the default named volume.
+
 - `TZ`: the time zone for scheduled jobs and automatic backups.
 
 Every page is served with security headers such as a Content Security Policy and `X-Frame-Options: DENY`.
