@@ -71,7 +71,7 @@ describe("노드 ZIP: 권한", { timeout: 20_000 }, () => {
   });
 
   it("숨긴 첨부는 이름의 정규화만 다르게 적어도, 코드 안에 적어도 없는 파일과 같다", async () => {
-    const hidden = "업무/비밀/설계도.png".normalize("NFD");
+    const hidden = `업무/비밀/${"설계도".normalize("NFD")}.png`;
     const link = (name: string) => `![](비밀/${name}.png) \`![[비밀/${name}.png]]\` ![](비밀/${name.normalize("NFD")}.png) <img src="/업무/비밀/${name}.png">`;
     await env.owner.batch([write("업무/가.md", link("설계도")), write("업무/나.md", link("없는것"))]);
     await writeFile(path.join(env.vault.root, hidden), "비밀");

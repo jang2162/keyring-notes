@@ -224,8 +224,7 @@ describe("잠긴 노트: 에이전트의 모든 길", () => {
     expect(await code(agent.write("업무/Lock/새.md".normalize("NFD"), "x", null))).toBe("locked");
     expect(await snapshot()).toEqual(before);
     // 노드 노트는 NFD, 폴더는 NFC 로 있는 볼트(macOS 에서 만든 것)
-    const nfd = "업무/회의.md".normalize("NFD");
-    await writeFile(path.join(vault.root, nfd), LOCKED);
+    await writeFile(path.join(vault.root, "업무", "회의.md".normalize("NFD")), LOCKED);
     expect(await code(agent.write("업무/회의/12월.md".normalize("NFC"), "x", null))).toBe("locked");
   });
 
