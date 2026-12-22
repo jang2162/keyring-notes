@@ -112,7 +112,16 @@ git push
 gh run watch --exit-status "$(gh run list --workflow ci.yml --commit "$(git rev-parse HEAD)" --json databaseId --jq '.[0].databaseId')"
 ```
 
-통과를 본 뒤에 태그를 단다.
+**태그를 만들기 전에 릴리스 워크플로를 같은 커밋에서 한 번 시험 실행한다.** 손으로 띄운 실행은 서명·공증·공개 없이 universal DMG 만 만든다. 릴리스는 PR 을 거치지 않으므로, 워크플로나 앱 빌드가 깨진 것을 태그 전에 볼 자리가 여기뿐이다.
+
+```bash
+gh workflow run release-macos.yml --ref main
+gh run watch --exit-status "$(gh run list --workflow release-macos.yml --event workflow_dispatch --commit "$(git rev-parse HEAD)" --json databaseId --jq '.[0].databaseId')"
+```
+
+둘째 명령은 몇 초 뒤에 돌린다. 실행이 아직 없으면 위와 같이 다시 돌린다. 실패하면 태그를 만들지 않고, 고친 커밋을 push 해 `ci` 부터 다시 본다. 서명과 공증은 이 실행이 보지 않는다.
+
+둘 다 통과를 본 뒤에 태그를 단다.
 
 ```bash
 git tag v<버전>               # 태그는 v + 버전과 정확히 같아야 한다
