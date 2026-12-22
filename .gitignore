@@ -55,6 +55,7 @@ dist/
 /.ruler/github-release/99-reference.md
 /.ruler/github-release/macos/99-reference.md
 /.ruler/github-release/macos/tauri/99-reference.md
+/.ruler/github-release/override.md
 /.ruler/guideline.md
 /.ruler/lefthook/99-reference.md
 /.ruler/mise/99-reference.md
