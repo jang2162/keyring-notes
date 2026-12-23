@@ -11,7 +11,7 @@ function open(
   okLabel: string,
   cancelable = true,
   extra: Choice<string>[] = [],
-  ready?: Promise<unknown>,
+  { ready, danger }: ConfirmOptions = {},
 ): Promise<string | null> {
   return new Promise((resolve) => {
     const backdrop = document.createElement("div");
@@ -38,7 +38,7 @@ function open(
     cancel.textContent = t("common.cancel");
     const ok = document.createElement("button");
     ok.type = "submit";
-    ok.className = "on";
+    ok.className = danger ? "on danger" : "on";
     ok.textContent = okLabel;
     // 덧붙인 단추는 취소 앞(왼쪽)에 둔다. 기본(Enter)은 늘 맨 오른쪽 확인 단추다
     for (const x of extra) {
@@ -103,9 +103,16 @@ export async function chooseDialog<T extends string>(message: string, ok: Choice
   return v === null ? null : v === "" ? ok.value : (v as T);
 }
 
-/** 확인(true) / 취소(false). ready: 이것이 끝날 때까지 확인을 누를 수 없다. 실패해도 풀리므로 부르는 쪽이 결과를 본다 */
-export async function confirmDialog(message: string, okLabel = t("common.ok"), ready?: Promise<unknown>): Promise<boolean> {
-  return (await open(message, null, okLabel, true, [], ready)) !== null;
+export interface ConfirmOptions {
+  /** 되돌릴 수 없는 일. 마지막 단추를 빨강으로 채운다 */
+  danger?: boolean;
+  /** 이것이 끝날 때까지 확인을 누를 수 없다. 실패해도 풀리므로 부르는 쪽이 결과를 본다 */
+  ready?: Promise<unknown>;
+}
+
+/** 확인(true) / 취소(false) */
+export async function confirmDialog(message: string, okLabel = t("common.ok"), options: ConfirmOptions = {}): Promise<boolean> {
+  return (await open(message, null, okLabel, true, [], options)) !== null;
 }
 
 /** 글자 입력. 취소하면 null */

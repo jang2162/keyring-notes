@@ -101,7 +101,7 @@ export function UnusedAttachments({
     if (lost === 0) ask.push(t("unused.askTrashAll"));
     else if (lost === chosen.length) ask.push(t("unused.askLostAll"));
     else ask.push(t("unused.askLost", { count: lost }), t("unused.askTrash"));
-    if (!(await confirmDialog(ask.join("\n"), t("common.delete")))) return;
+    if (!(await confirmDialog(ask.join("\n"), t("common.delete"), { danger: true }))) return;
     setBusy("delete");
     try {
       const still = await withoutLocalUse(chosen, unsaved);

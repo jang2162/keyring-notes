@@ -1,3 +1,30 @@
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  CardFooter,
+  Checkbox,
+  Code,
+  Field,
+  Heading,
+  IconButton,
+  Kbd,
+  NativeSelect,
+  SearchInput,
+  SettingsGroup,
+  SettingsRow,
+  Sidebar,
+  SidebarItem,
+  SidebarNav,
+  SidebarSection,
+  Slider,
+  Switch,
+  Text,
+  TextInput,
+  ToggleButton,
+} from "@develma/ui";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDown,
@@ -8,14 +35,13 @@ import {
   Keyboard,
   Languages,
   LayoutGrid,
+  Plus,
   PenLine,
   RefreshCw,
-  Search,
   Store,
   SlidersHorizontal,
   Trash2,
   Upload,
-  X,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -50,6 +76,7 @@ import {
 import { DEFAULT_PREFS, isLocalOverride, resetSharedPrefs, setLocalOverride, setPrefs, sharedPref, usePrefs, type Prefs, type SyncedKey } from "./prefs";
 import { commandKey, eventCombo, formatCombo, inApp, keyCapture, normalizeCombo, type Command } from "./shortcuts";
 import { Modal, useModalControl } from "./Modal";
+import { ErrorAlert } from "./forms";
 import { resetDevice } from "./askFirst";
 import { SERVER_SECTIONS, ServerSettings, type ServerSection } from "./Admin";
 import { SyncSettings } from "./Sync";
@@ -135,49 +162,56 @@ function Row({
   if (q && !`${both(label)} ${hint ? both(hint) : ""}`.includes(q)) return null;
   const local = synced ? isLocalOverride(synced) : false;
   return (
-    <div className="setting-row">
-      <div className="setting-text">
-        <div className="setting-label">
+    <SettingsRow
+      className="setting-row"
+      label={
+        <span className="setting-label">
           {t(label)}
           {synced ? (
-            <span
-              className={local ? "badge-device" : "badge-shared"}
-              {...tipProps({ label: local ? t("settings.scope.deviceOnlyTip") : t("settings.scope.allTip") })}
-            >
-              {local ? t("settings.scope.device") : t("settings.scope.all")}
-            </span>
-          ) : scope === "vault" ? (
-            <span className="badge-shared" {...tipProps({ label: t("settings.scope.vaultTip", { file: VAULT_SETTINGS_PATH }) })}>
-              {t("settings.scope.all")}
-            </span>
-          ) : scope === "device" ? (
-            <span className="badge-device" {...tipProps({ label: t("settings.scope.deviceTip") })}>
-              {t("settings.scope.device")}
-            </span>
+            <ScopeBadge device={local} tip={local ? t("settings.scope.deviceOnlyTip") : t("settings.scope.allTip")} />
+          ) : scope ? (
+            <ScopeBadge
+              device={scope === "device"}
+              tip={scope === "device" ? t("settings.scope.deviceTip") : t("settings.scope.vaultTip", { file: VAULT_SETTINGS_PATH })}
+            />
           ) : null}
-        </div>
-        {(hint || hintNode) && <div className="setting-hint">{hintNode ?? t(hint!)}</div>}
-        {synced && local && sharedText !== undefined && <div className="setting-shared-value">{t("settings.scope.sharedValue", { value: sharedText })}</div>}
-      </div>
+        </span>
+      }
+      description={
+        <>
+          {(hint || hintNode) && <div>{hintNode ?? t(hint!)}</div>}
+          {synced && local && sharedText !== undefined && <div>{t("settings.scope.sharedValue", { value: sharedText })}</div>}
+        </>
+      }
+    >
       <div className="setting-control">
         {children}
         {synced && (
-          <label className="device-only" {...tipProps({ label: t("settings.scope.overrideTip") })}>
-            <input type="checkbox" checked={local} onChange={(e) => setLocalOverride(synced, e.target.checked)} />
-            {t("settings.scope.override")}
-          </label>
+          // 줄의 라벨은 값의 것이다. Field 로 감싸 확인란이 같은 id 를 받지 않게 한다
+          <Field className="device-only">
+            <span {...tipProps({ label: t("settings.scope.overrideTip") })}>
+              <Checkbox isSelected={local} onChange={(v) => setLocalOverride(synced, v)}>
+                {t("settings.scope.override")}
+              </Checkbox>
+            </span>
+          </Field>
         )}
       </div>
-    </div>
+    </SettingsRow>
   );
 }
 
-function Toggle({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
+/** 이 값이 모든 기기에 걸리는지 이 기기에만 걸리는지 */
+function ScopeBadge({ device, tip }: { device: boolean; tip?: string }) {
   return (
-    <button type="button" role="switch" aria-checked={value} aria-label={label} className={`switch${value ? " on" : ""}`} onClick={() => onChange(!value)}>
-      <span className="switch-knob" />
-    </button>
+    <Badge color={device ? "primary" : "default"} {...(tip ? tipProps({ label: tip }) : {})}>
+      {device ? t("settings.scope.device") : t("settings.scope.all")}
+    </Badge>
   );
+}
+
+function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  return <Switch isSelected={value} onChange={onChange} />;
 }
 
 function Choice<T extends string>({
@@ -192,13 +226,13 @@ function Choice<T extends string>({
   label: string;
 }) {
   return (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)}>
+    <NativeSelect aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)}>
       {options.map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}
         </option>
       ))}
-    </select>
+    </NativeSelect>
   );
 }
 
@@ -285,9 +319,9 @@ function ThemeRows({ query }: { query: string }) {
         <Choice label={t("settings.theme")} value={prefs.theme} onChange={(v) => setPrefs({ theme: v })} options={options} />
       </Row>
       <Row label="theme.reset" hint="theme.resetHint" query={query}>
-        <button type="button" disabled={!isPackage} onClick={() => setPrefs({ theme: "system" })}>
+        <Button color="neutral" disabled={!isPackage} onClick={() => setPrefs({ theme: "system" })}>
           {t("theme.reset")}
-        </button>
+        </Button>
       </Row>
     </>
   );
@@ -319,12 +353,11 @@ function SharedText({
     });
   };
   return (
-    <span className="shared-text">
-      <input
+    <Field className="shared-text" isInvalid={!!err} errorMessage={err}>
+      <TextInput
         value={v}
         placeholder={placeholder}
         aria-label={label}
-        aria-invalid={!!err}
         onChange={(e) => setV(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
@@ -334,12 +367,7 @@ function SharedText({
           }
         }}
       />
-      {err && (
-        <span className="setting-error" role="alert">
-          {err}
-        </span>
-      )}
-    </span>
+    </Field>
   );
 }
 
@@ -394,7 +422,6 @@ export function SettingsModal({
   const q = query.trim().toLowerCase();
   // 검색 중에는 맞는 묶음을 한 화면에: 줄(Row)로 된 묶음은 맞는 줄만, 낱말이 있는 묶음은 이름·낱말이 맞을 때
   const shown = q ? sections.filter((s) => !s.keywords || `${both(s.label)} ${both(s.keywords)}`.includes(q)).map((s) => s.id) : [current];
-  let lastGroup: string | undefined;
 
   return (
     <Modal
@@ -412,17 +439,12 @@ export function SettingsModal({
             setQuery("");
             onSection(s);
           }}
-          renderGroup={(gr) => {
-            if (!gr || gr === lastGroup) return null;
-            lastGroup = gr;
-            return <div className="nav-group">{t(gr)}</div>;
-          }}
         />
       }
     >
       {shown.map((id) => (
         <section key={id} className={`settings-section${sections.find((s) => s.id === id)?.keywords ? " keep" : ""}`}>
-          <h2>{sectionLabel(id)}</h2>
+          <Heading level={2}>{sectionLabel(id)}</Heading>
           <SectionBody
             id={id}
             query={query}
@@ -436,7 +458,11 @@ export function SettingsModal({
           />
         </section>
       ))}
-      {q && <p className="meta settings-noresult">{t("settings.noResult")}</p>}
+      {q && (
+        <Text as="p" color="muted" className="settings-noresult">
+          {t("settings.noResult")}
+        </Text>
+      )}
     </Modal>
   );
 }
@@ -447,54 +473,53 @@ function SettingsNav({
   query,
   onQuery,
   onSection,
-  renderGroup,
 }: {
   sections: typeof SECTIONS;
   current: SettingsSection | null;
   query: string;
   onQuery: (q: string) => void;
   onSection: (s: SettingsSection) => void;
-  renderGroup: (g: string | undefined) => ReactNode;
 }) {
   const ctl = useModalControl();
   const update = useAvailableUpdate();
+  const groups = [...new Set(sections.flatMap((s) => s.group ?? []))];
+  const item = (s: (typeof SECTIONS)[number]) => (
+    <SidebarItem
+      key={s.id}
+      icon={<s.icon size={16} strokeWidth={1.75} aria-hidden />}
+      isActive={current === s.id}
+      onPress={async () => {
+        if (s.id === current) return;
+        // 토큰을 보여 주는 중이거나 저장 안 한 입력이 있으면 묻는다
+        if (ctl && !(await ctl.confirmLeave())) return;
+        onSection(s.id);
+      }}
+    >
+      {t(s.label)}
+      {s.id === "about" && update && <span className="update-dot" role="img" aria-label={t("update.availableShort", { version: update.version })} />}
+    </SidebarItem>
+  );
   return (
     <>
-      <label className="settings-search">
-        <Search size={14} aria-hidden />
-        <input type="search" placeholder={t("settings.search")} value={query} onChange={(e) => onQuery(e.target.value)} aria-label={t("settings.search")} />
-        {query && (
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={t("settings.searchClear")}
-            {...tipProps({ label: t("settings.searchClear") })}
-            onClick={() => onQuery("")}
-          >
-            <X size={14} aria-hidden />
-          </button>
-        )}
-      </label>
-      {sections.map((s) => (
-        <span key={s.id} className="settings-nav-item">
-          {renderGroup(s.group)}
-          <button
-            type="button"
-            className={`settings-tab${current === s.id ? " on" : ""}`}
-            aria-current={current === s.id ? "page" : undefined}
-            onClick={async () => {
-              if (s.id === current) return;
-              // 토큰을 보여 주는 중이거나 저장 안 한 입력이 있으면 묻는다
-              if (ctl && !(await ctl.confirmLeave())) return;
-              onSection(s.id);
-            }}
-          >
-            <s.icon size={15} strokeWidth={1.75} aria-hidden />
-            <span className="settings-tab-label">{t(s.label)}</span>
-            {s.id === "about" && update && <span className="update-dot" role="img" aria-label={t("update.availableShort", { version: update.version })} />}
-          </button>
-        </span>
-      ))}
+      <SearchInput
+        className="settings-search"
+        placeholder={t("settings.search")}
+        aria-label={t("settings.search")}
+        clearLabel={t("settings.searchClear")}
+        value={query}
+        onChange={(e) => onQuery(e.target.value)}
+        onClear={() => onQuery("")}
+      />
+      <Sidebar className="settings-nav">
+        <SidebarNav aria-label={t("settings.title")}>
+          {sections.filter((s) => !s.group).map(item)}
+          {groups.map((g) => (
+            <SidebarSection key={g} title={t(g)}>
+              {sections.filter((s) => s.group === g).map(item)}
+            </SidebarSection>
+          ))}
+        </SidebarNav>
+      </Sidebar>
     </>
   );
 }
@@ -530,13 +555,13 @@ function SectionBody({
   switch (id) {
     case "general":
       return (
-        <>
+        <SettingsGroup>
           <ThemeRows query={query} />
           <Row label="settings.showIcons" hint="settings.showIconsHint" query={query} synced="showIcons" sharedText={onOff(sharedPref("showIcons"))}>
-            <Toggle label={t("settings.showIcons")} value={prefs.showIcons} onChange={set("showIcons")} />
+            <Toggle value={prefs.showIcons} onChange={set("showIcons")} />
           </Row>
           <Row label="settings.railLabels" hint="settings.railLabelsHint" query={query} synced="railLabels" sharedText={onOff(sharedPref("railLabels"))}>
-            <Toggle label={t("settings.railLabels")} value={prefs.railLabels} onChange={set("railLabels")} />
+            <Toggle value={prefs.railLabels} onChange={set("railLabels")} />
           </Row>
           <Row
             label="settings.sharedFile"
@@ -545,21 +570,24 @@ function SectionBody({
             query={query}
             scope="vault"
           >
-            <button type="button" onClick={() => onOpen(VAULT_SETTINGS_PATH)}>
+            <Button color="neutral" onClick={() => onOpen(VAULT_SETTINGS_PATH)}>
               {t("settings.openRaw")}
-            </button>
+            </Button>
           </Row>
           <Row label="settings.resetDevice" hint="settings.resetDeviceHint" query={query} scope="device">
-            <button type="button" onClick={() => void resetDevice()}>
+            <Button color="neutral" onClick={() => void resetDevice()}>
               {t("common.reset")}
-            </button>
+            </Button>
           </Row>
           <Row label="settings.resetShared" hint="settings.resetSharedHint" query={query} scope="vault">
-            <button type="button" onClick={() => void confirmDialog(t("settings.resetSharedAsk"), t("common.reset")).then((ok) => ok && resetSharedPrefs())}>
+            <Button
+              color="neutral"
+              onClick={() => void confirmDialog(t("settings.resetSharedAsk"), t("common.reset"), { danger: true }).then((ok) => ok && resetSharedPrefs())}
+            >
               {t("common.reset")}
-            </button>
+            </Button>
           </Row>
-        </>
+        </SettingsGroup>
       );
     case "language":
       return <LanguageSettings query={query} shared={shared} local={local} />;
@@ -567,9 +595,9 @@ function SectionBody({
       return <MarketSettings />;
     case "editor":
       return (
-        <>
+        <SettingsGroup>
           <Row label="settings.autosave" hint="settings.autosaveHint" query={query} synced="autosave" sharedText={onOff(sharedPref("autosave"))}>
-            <Toggle label={t("settings.autosave")} value={prefs.autosave} onChange={set("autosave")} />
+            <Toggle value={prefs.autosave} onChange={set("autosave")} />
           </Row>
           <Row
             label="settings.autosaveDelay"
@@ -586,7 +614,7 @@ function SectionBody({
             />
           </Row>
           <Row label="settings.live" hint="settings.liveHint" query={query} synced="live" sharedText={onOff(sharedPref("live"))}>
-            <Toggle label="Live Preview" value={prefs.live} onChange={set("live")} />
+            <Toggle value={prefs.live} onChange={set("live")} />
           </Row>
           <Row label="settings.font" query={query} synced="editorFont" sharedText={t(`font.${sharedPref("editorFont")}`)}>
             <Choice
@@ -600,13 +628,13 @@ function SectionBody({
             <FontSize value={prefs.editorSize} onChange={(v) => setPrefs({ editorSize: v })} />
           </Row>
           <Row label="settings.readable" hint="settings.readableHint" query={query} synced="readableWidth" sharedText={onOff(sharedPref("readableWidth"))}>
-            <Toggle label={t("settings.readable")} value={prefs.readableWidth} onChange={set("readableWidth")} />
+            <Toggle value={prefs.readableWidth} onChange={set("readableWidth")} />
           </Row>
           <Row label="settings.lineNumbers" query={query} synced="lineNumbers" sharedText={onOff(sharedPref("lineNumbers"))}>
-            <Toggle label={t("settings.lineNumbers")} value={prefs.lineNumbers} onChange={set("lineNumbers")} />
+            <Toggle value={prefs.lineNumbers} onChange={set("lineNumbers")} />
           </Row>
           <Row label="settings.typewriter" hint="settings.typewriterHint" query={query} synced="typewriter" sharedText={onOff(sharedPref("typewriter"))}>
-            <Toggle label={t("settings.typewriter")} value={prefs.typewriter} onChange={set("typewriter")} />
+            <Toggle value={prefs.typewriter} onChange={set("typewriter")} />
           </Row>
           <Row
             label="settings.paragraphFocus"
@@ -615,16 +643,16 @@ function SectionBody({
             synced="paragraphFocus"
             sharedText={onOff(sharedPref("paragraphFocus"))}
           >
-            <Toggle label={t("settings.paragraphFocus")} value={prefs.paragraphFocus} onChange={set("paragraphFocus")} />
+            <Toggle value={prefs.paragraphFocus} onChange={set("paragraphFocus")} />
           </Row>
           <Row label="settings.propsInDoc" hint="settings.propsInDocHint" query={query} synced="propsInDoc" sharedText={onOff(sharedPref("propsInDoc"))}>
-            <Toggle label={t("settings.propsInDoc")} value={prefs.propsInDoc} onChange={set("propsInDoc")} />
+            <Toggle value={prefs.propsInDoc} onChange={set("propsInDoc")} />
           </Row>
-        </>
+        </SettingsGroup>
       );
     case "files":
       return (
-        <>
+        <SettingsGroup>
           <Row label="settings.linkFormat" hint="settings.linkFormatHint" query={query} scope="vault">
             <Choice
               label={t("settings.linkFormat")}
@@ -657,7 +685,7 @@ function SectionBody({
             synced="backlinksInDoc"
             sharedText={onOff(sharedPref("backlinksInDoc"))}
           >
-            <Toggle label={t("settings.backlinksInDoc")} value={prefs.backlinksInDoc} onChange={set("backlinksInDoc")} />
+            <Toggle value={prefs.backlinksInDoc} onChange={set("backlinksInDoc")} />
           </Row>
           <Row
             label="settings.dailyFriendly"
@@ -666,7 +694,7 @@ function SectionBody({
             synced="dailyFriendly"
             sharedText={onOff(sharedPref("dailyFriendly"))}
           >
-            <Toggle label={t("settings.dailyFriendly")} value={prefs.dailyFriendly} onChange={set("dailyFriendly")} />
+            <Toggle value={prefs.dailyFriendly} onChange={set("dailyFriendly")} />
           </Row>
           <Row
             label="settings.dailySortDesc"
@@ -675,9 +703,9 @@ function SectionBody({
             synced="dailySortDesc"
             sharedText={onOff(sharedPref("dailySortDesc"))}
           >
-            <Toggle label={t("settings.dailySortDesc")} value={prefs.dailySortDesc} onChange={set("dailySortDesc")} />
+            <Toggle value={prefs.dailySortDesc} onChange={set("dailySortDesc")} />
           </Row>
-        </>
+        </SettingsGroup>
       );
     case "workspaces":
       return <WorkspaceSettings query={query} shared={shared} ops={workspaces} initial={dailyWorkspace} onMigrate={onMigrateDaily} />;
@@ -697,9 +725,9 @@ function LicensesRow({ query }: { query: string }) {
   const [open, setOpen] = useState(false);
   return (
     <Row label="settings.licenses" hint="settings.licensesHint" query={query}>
-      <button type="button" onClick={() => setOpen(true)}>
+      <Button color="neutral" onClick={() => setOpen(true)}>
         {t("common.open")}
-      </button>
+      </Button>
       {open && <LicensesDialog onClose={() => setOpen(false)} />}
     </Row>
   );
@@ -725,9 +753,9 @@ function AboutSettings({ query }: { query: string }) {
     }
   };
   return (
-    <>
+    <SettingsGroup>
       <Row label="settings.version" query={query}>
-        <span className="meta">{APP_VERSION}</span>
+        <Text color="muted">{APP_VERSION}</Text>
       </Row>
       {updatesSupported() && (
         <>
@@ -739,24 +767,22 @@ function AboutSettings({ query }: { query: string }) {
                 hintNode={t("settings.updateAvailableHint", { version: update.version, current: update.currentVersion })}
                 query={query}
               >
-                <button type="button" className="on" onClick={() => showUpdate(update)}>
-                  {t("settings.updateOpen")}
-                </button>
+                <Button onClick={() => showUpdate(update)}>{t("settings.updateOpen")}</Button>
               </Row>
             </div>
           )}
           <Row label="settings.updateNow" hint="settings.updateNowHint" query={query}>
-            <button type="button" onClick={() => void checkNow()} disabled={busy}>
+            <Button color="neutral" onClick={() => void checkNow()} disabled={busy}>
               {busy ? t("update.checking") : t("settings.updateNow")}
-            </button>
+            </Button>
           </Row>
           <Row label="settings.updateCheck" hint="settings.updateCheckHint" query={query} scope="device">
-            <Toggle label={t("settings.updateCheck")} value={prefs.updateCheck} onChange={(v) => setPrefs({ updateCheck: v })} />
+            <Toggle value={prefs.updateCheck} onChange={(v) => setPrefs({ updateCheck: v })} />
           </Row>
         </>
       )}
       <LicensesRow query={query} />
-    </>
+    </SettingsGroup>
   );
 }
 
@@ -764,8 +790,8 @@ function AboutSettings({ query }: { query: string }) {
 function FontSize({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   return (
     <span className="font-size">
-      <input type="range" min={12} max={24} step={1} value={value} aria-label={t("settings.fontSize")} onChange={(e) => onChange(Number(e.target.value))} />
-      <span className="meta">{value}px</span>
+      <Slider minValue={12} maxValue={24} step={1} value={value} onChange={onChange} className="font-size-slider" />
+      <Text color="muted">{value}px</Text>
     </span>
   );
 }
@@ -822,48 +848,43 @@ function WorkspaceSettings({
   return (
     <>
       {(!q || both("settings.workspaces").includes(q) || both("settings.workspacesKeywords").includes(q)) && (
-        <div className="ws-list">
+        <SettingsGroup description={t("ws.hint")}>
           {ops.names.map((name, i) => (
-            <div key={name} className={`ws-item${name === sel ? " on" : ""}`}>
-              <button
-                type="button"
-                className="ws-icon-btn"
-                aria-label={t("icon.of", { name })}
-                {...tipProps({ label: t("icon.of", { name }) })}
+            <div key={name} className="ws-item">
+              <IconButton
+                label={t("icon.of", { name })}
+                icon={<span className="ws-emoji">{ops.iconOf(name) ?? [...name][0]}</span>}
                 onClick={(e) => {
                   const r = e.currentTarget.getBoundingClientRect();
                   ops.pickIcon(name, { x: r.left, y: r.bottom + 4 });
                 }}
-              >
-                {ops.iconOf(name) ?? <span className="ws-letter">{[...name][0]}</span>}
-              </button>
-              <button type="button" className="ws-name" aria-pressed={name === sel} onClick={() => setSel(name)}>
+              />
+              <ToggleButton className="ws-name" isSelected={name === sel} onChange={() => setSel(name)}>
                 {name}
-                {name === ops.current && <span className="meta"> · {t("ws.currentShort")}</span>}
-              </button>
+                {name === ops.current && ` · ${t("ws.currentShort")}`}
+              </ToggleButton>
               <span className="ws-tools">
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label={t("ws.up", { name })}
-                  {...tipProps({ label: t("ws.upShort") })}
-                  aria-disabled={i === 0 || undefined}
-                  onClick={() => i > 0 && move(i, -1)}
-                >
-                  <ArrowUp size={14} aria-hidden />
-                </button>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label={t("ws.down", { name })}
-                  {...tipProps({ label: t("ws.downShort") })}
-                  aria-disabled={i === ops.names.length - 1 || undefined}
-                  onClick={() => i < ops.names.length - 1 && move(i, 1)}
-                >
-                  <ArrowDown size={14} aria-hidden />
-                </button>
-                <button
-                  type="button"
+                <IconButton
+                  size="sm"
+                  label={t("ws.up", { name })}
+                  tooltip={t("ws.upShort")}
+                  icon={<ArrowUp size={14} aria-hidden />}
+                  disabled={i === 0}
+                  disabledMode="aria"
+                  onClick={() => move(i, -1)}
+                />
+                <IconButton
+                  size="sm"
+                  label={t("ws.down", { name })}
+                  tooltip={t("ws.downShort")}
+                  icon={<ArrowDown size={14} aria-hidden />}
+                  disabled={i === ops.names.length - 1}
+                  disabledMode="aria"
+                  onClick={() => move(i, 1)}
+                />
+                <Button
+                  size="sm"
+                  color="neutral"
                   onClick={() =>
                     void promptDialog(t("ws.renamePrompt", { name }), name, t("common.rename")).then((to) => {
                       if (to && to.trim() !== name) run(() => ops.rename(name, to.trim()));
@@ -871,32 +892,32 @@ function WorkspaceSettings({
                   }
                 >
                   {t("common.rename")}
-                </button>
-                <button type="button" className="danger" aria-label={t("ws.delete", { name })} onClick={() => run(() => ops.remove(name))}>
+                </Button>
+                <Button size="sm" color="danger" aria-label={t("ws.delete", { name })} onClick={() => run(() => ops.remove(name))}>
                   {t("common.delete")}
-                </button>
+                </Button>
               </span>
             </div>
           ))}
-          <button
-            type="button"
-            className="ws-create"
-            onClick={() =>
-              void promptDialog(t("ws.createPrompt"), "", t("common.create")).then((name) => {
-                if (name?.trim()) run(() => ops.create(name.trim()));
-              })
-            }
-          >
-            + {t("ws.create")}
-          </button>
-          <p className="meta">{t("ws.hint")}</p>
-        </div>
+          <div className="ws-item">
+            <Button
+              color="neutral"
+              startIcon={<Plus size={14} aria-hidden />}
+              onClick={() =>
+                void promptDialog(t("ws.createPrompt"), "", t("common.create")).then((name) => {
+                  if (name?.trim()) run(() => ops.create(name.trim()));
+                })
+              }
+            >
+              {t("ws.create")}
+            </Button>
+          </div>
+        </SettingsGroup>
       )}
       {ws && w && (
-        <>
-          <h3 className="ws-settings-head">{t("ws.settingsOf", { name: ws })}</h3>
+        <SettingsGroup title={<Heading level={3}>{t("ws.settingsOf", { name: ws })}</Heading>}>
           <Row label="settings.dailyEnabled" hint="settings.dailyEnabledHint" query={query} scope="vault">
-            <Toggle label={t("settings.dailyEnabled")} value={w.daily.enabled} onChange={(v) => void saveShared(path("daily", "enabled"))(v)} />
+            <Toggle value={w.daily.enabled} onChange={(v) => void saveShared(path("daily", "enabled"))(v)} />
           </Row>
           {w.daily.enabled && (
             <>
@@ -918,7 +939,7 @@ function WorkspaceSettings({
                 query={query}
                 scope="vault"
               >
-                <select
+                <NativeSelect
                   aria-label={t("settings.dailyGrouping")}
                   value={isCustom ? "custom" : preset}
                   onChange={(e) => {
@@ -933,7 +954,7 @@ function WorkspaceSettings({
                     </option>
                   ))}
                   <option value="custom">{t("daily.preset.custom")}</option>
-                </select>
+                </NativeSelect>
                 {isCustom && (
                   <SharedText
                     label={t("settings.dailyFormat")}
@@ -966,9 +987,8 @@ function WorkspaceSettings({
                 />
               </Row>
               <Row label="settings.dailyIcon" hint="settings.dailyIconHint" query={query} scope="vault">
-                <button
-                  type="button"
-                  className="icon-choice"
+                <Button
+                  color="neutral"
                   aria-label={t("settings.dailyIconPick")}
                   onClick={(e) => {
                     const r = e.currentTarget.getBoundingClientRect();
@@ -976,12 +996,12 @@ function WorkspaceSettings({
                   }}
                 >
                   {w.daily.icon || t("common.none")}
-                </button>
+                </Button>
               </Row>
               <Row label="settings.dailyMigrate" hint="settings.dailyMigrateHint" query={query}>
-                <button type="button" onClick={() => onMigrate(ws)}>
+                <Button color="neutral" onClick={() => onMigrate(ws)}>
                   {t("settings.dailyMigrateRun")}
-                </button>
+                </Button>
               </Row>
             </>
           )}
@@ -1001,9 +1021,9 @@ function WorkspaceSettings({
             />
           </Row>
           <Row label="settings.wsDefaults" hint="settings.wsDefaultsHint" query={query} scope="vault">
-            <button type="button" onClick={() => void saveShared(["workspaces", ws])(null)}>
+            <Button color="neutral" onClick={() => void saveShared(["workspaces", ws])(null)}>
               {t("settings.wsDefaultsRun")}
-            </button>
+            </Button>
           </Row>
           {picker && (
             <IconPicker
@@ -1014,7 +1034,7 @@ function WorkspaceSettings({
               onPick={(icon) => void saveShared(path("daily", "icon"))(icon ?? "")}
             />
           )}
-        </>
+        </SettingsGroup>
       )}
     </>
   );
@@ -1044,7 +1064,7 @@ function DailyPreview({ folder, format, weekStart }: { folder: string; format: s
           {rows.map((r) => (
             <tr key={r.label}>
               <th>{t(r.label)}</th>
-              <td className="meta">{r.day}</td>
+              <td className="muted">{r.day}</td>
               <td>
                 <code>{r.path}</code>
               </td>
@@ -1081,6 +1101,7 @@ function LanguageSettings({ query, shared, local }: { query: string; shared: Vau
   const fileInput = useRef<HTMLInputElement>(null);
   const [mergeInto, setMergeInto] = useState<string | null>(null);
   const list = languages();
+  const devicePacks = list.filter((l) => l.source === "device");
   const nameOf = (id: string) =>
     id === ""
       ? t("lang.system", { name: list.find((l) => l.id === systemLanguage())?.name ?? systemLanguage() })
@@ -1100,122 +1121,126 @@ function LanguageSettings({ query, shared, local }: { query: string; shared: Vau
 
   return (
     <>
-      <Row label="settings.uiLanguage" hint="settings.uiLanguageHint" query={query} synced="language" sharedText={nameOf(sharedLang)}>
-        <select aria-label={t("settings.uiLanguage")} value={prefs.language} onChange={(e) => setPrefs({ language: e.target.value })}>
-          <option value="">{nameOf("")}</option>
-          {list.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-              {l.source === "official" ? "" : l.source === "market" ? ` (${t("lang.market")})` : ` (${t("lang.unofficial")})`}
-            </option>
-          ))}
-          <option value={PSEUDO}>{nameOf(PSEUDO)}</option>
-        </select>
-      </Row>
-      <Row label="settings.vaultLanguage" hint="settings.vaultLanguageHint" query={query} scope="vault">
-        <Choice
-          label={t("settings.vaultLanguage")}
-          value={shared.language ?? vaultLang()}
-          onChange={(v) => void saveShared(["vault", "language"])(v)}
-          options={OFFICIAL_LANGS.map((l) => ({ value: l, label: OFFICIAL_NAMES[l] }))}
-        />
-      </Row>
-      {!local && <ServerLanguages query={query} />}
-      <Row label="lang.pack.download" hint="lang.pack.downloadHint" query={query} scope="device">
-        <span className="row-inline">
-          <Choice label={t("lang.pack.base")} value={base} onChange={setBase} options={OFFICIAL_LANGS.map((l) => ({ value: l, label: OFFICIAL_NAMES[l] }))} />
-          <button
-            type="button"
-            onClick={() => download(`keyring-${base}.json`, JSON.stringify(packTemplate(base, { id: "xx", name: "New language" }), null, 1))}
+      <SettingsGroup>
+        <Row label="settings.uiLanguage" hint="settings.uiLanguageHint" query={query} synced="language" sharedText={nameOf(sharedLang)}>
+          <NativeSelect aria-label={t("settings.uiLanguage")} value={prefs.language} onChange={(e) => setPrefs({ language: e.target.value })}>
+            <option value="">{nameOf("")}</option>
+            {list.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+                {l.source === "official" ? "" : l.source === "market" ? ` (${t("lang.market")})` : ` (${t("lang.unofficial")})`}
+              </option>
+            ))}
+            <option value={PSEUDO}>{nameOf(PSEUDO)}</option>
+          </NativeSelect>
+        </Row>
+        <Row label="settings.vaultLanguage" hint="settings.vaultLanguageHint" query={query} scope="vault">
+          <Choice
+            label={t("settings.vaultLanguage")}
+            value={shared.language ?? vaultLang()}
+            onChange={(v) => void saveShared(["vault", "language"])(v)}
+            options={OFFICIAL_LANGS.map((l) => ({ value: l, label: OFFICIAL_NAMES[l] }))}
+          />
+        </Row>
+        {!local && <ServerLanguages query={query} />}
+        <Row label="lang.pack.download" hint="lang.pack.downloadHint" query={query} scope="device">
+          <span className="row-inline">
+            <Choice label={t("lang.pack.base")} value={base} onChange={setBase} options={OFFICIAL_LANGS.map((l) => ({ value: l, label: OFFICIAL_NAMES[l] }))} />
+            <Button
+              color="neutral"
+              startIcon={<Download size={14} aria-hidden />}
+              onClick={() => download(`keyring-${base}.json`, JSON.stringify(packTemplate(base, { id: "xx", name: "New language" }), null, 1))}
+            >
+              {t("lang.pack.downloadRun")}
+            </Button>
+          </span>
+        </Row>
+        <Row label="lang.pack.import" hint="lang.pack.importHint" query={query} scope="device">
+          <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
+          <Button
+            color="neutral"
+            startIcon={<Upload size={14} aria-hidden />}
+            onClick={() => {
+              setMergeInto(null);
+              fileInput.current?.click();
+            }}
           >
-            <Download size={14} aria-hidden /> {t("lang.pack.downloadRun")}
-          </button>
-        </span>
-      </Row>
-      <Row label="lang.pack.import" hint="lang.pack.importHint" query={query} scope="device">
-        <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
-        <button
-          type="button"
-          onClick={() => {
-            setMergeInto(null);
-            fileInput.current?.click();
-          }}
-        >
-          <Upload size={14} aria-hidden /> {t("lang.pack.importRun")}
-        </button>
-      </Row>
+            {t("lang.pack.importRun")}
+          </Button>
+        </Row>
+      </SettingsGroup>
       {report && <PackReportView state={report} onClose={() => setReport(null)} />}
-      {list
-        .filter((l) => l.source === "device")
-        .map((l) => {
-          const pack = getPack(l.id)!;
-          const missing = missingKeys(pack);
-          return (
-            <div key={l.id} className="setting-row pack-row">
-              <div className="setting-text">
-                <div className="setting-label">
-                  {pack.meta.name} <code>{pack.meta.id}</code>
-                  <span className="badge-device">{t("settings.scope.device")}</span>
-                </div>
-                <div className="setting-hint">
-                  {t("lang.pack.info", { base: OFFICIAL_NAMES[pack.meta.base], version: pack.meta.appVersion || "?", author: pack.meta.author || "-" })}
-                  {missing.length > 0 && <> · {t("lang.pack.missing", { count: missing.length })}</>}
-                  {l.shadows && <> · {t("lang.shadowed", { id: l.shadows })}</>}
-                </div>
-              </div>
-              <div className="setting-control">
-                {missing.length > 0 && (
-                  <button
-                    type="button"
+      {devicePacks.length > 0 && (
+        <SettingsGroup>
+          {devicePacks.map((l) => {
+            const pack = getPack(l.id)!;
+            const missing = missingKeys(pack);
+            return (
+              <SettingsRow
+                key={l.id}
+                className="setting-row"
+                label={
+                  <span className="setting-label">
+                    {pack.meta.name} <Code size="sm">{pack.meta.id}</Code>
+                    <ScopeBadge device />
+                  </span>
+                }
+                description={
+                  <>
+                    {t("lang.pack.info", { base: OFFICIAL_NAMES[pack.meta.base], version: pack.meta.appVersion || "?", author: pack.meta.author || "-" })}
+                    {missing.length > 0 && <> · {t("lang.pack.missing", { count: missing.length })}</>}
+                    {l.shadows && <> · {t("lang.shadowed", { id: l.shadows })}</>}
+                  </>
+                }
+              >
+                <div className="setting-control">
+                  {missing.length > 0 && (
+                    <Button
+                      color="neutral"
+                      onClick={() =>
+                        download(`keyring-${pack.meta.id}-missing.json`, JSON.stringify(packTemplate(pack.meta.base, { ...pack.meta }, missing), null, 1))
+                      }
+                    >
+                      {t("lang.pack.downloadMissing")}
+                    </Button>
+                  )}
+                  <Button
+                    color="neutral"
+                    onClick={() => {
+                      setMergeInto(pack.meta.id);
+                      fileInput.current?.click();
+                    }}
+                  >
+                    {t("lang.pack.update")}
+                  </Button>
+                  <Button color="neutral" onClick={() => download(`keyring-${pack.meta.id}.json`, JSON.stringify(pack, null, 1))}>
+                    {t("lang.pack.export")}
+                  </Button>
+                  <Button
+                    color="danger"
+                    aria-label={t("lang.pack.remove", { name: pack.meta.name })}
+                    {...tipProps({ label: t("lang.pack.remove", { name: pack.meta.name }) })}
                     onClick={() =>
-                      download(`keyring-${pack.meta.id}-missing.json`, JSON.stringify(packTemplate(pack.meta.base, { ...pack.meta }, missing), null, 1))
+                      void confirmDialog(t("lang.pack.removeAsk", { name: pack.meta.name }), t("common.delete"), { danger: true }).then(
+                        (ok) => ok && removePack(pack.meta.id),
+                      )
                     }
                   >
-                    {t("lang.pack.downloadMissing")}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMergeInto(pack.meta.id);
-                    fileInput.current?.click();
-                  }}
-                >
-                  {t("lang.pack.update")}
-                </button>
-                <button type="button" onClick={() => download(`keyring-${pack.meta.id}.json`, JSON.stringify(pack, null, 1))}>
-                  {t("lang.pack.export")}
-                </button>
-                <button
-                  type="button"
-                  className="danger"
-                  aria-label={t("lang.pack.remove", { name: pack.meta.name })}
-                  {...tipProps({ label: t("lang.pack.remove", { name: pack.meta.name }) })}
-                  onClick={() =>
-                    void confirmDialog(t("lang.pack.removeAsk", { name: pack.meta.name }), t("common.delete")).then((ok) => ok && removePack(pack.meta.id))
-                  }
-                >
-                  <Trash2 size={14} aria-hidden />
-                </button>
-              </div>
-            </div>
-          );
-        })}
+                    <Trash2 size={14} aria-hidden />
+                  </Button>
+                </div>
+              </SettingsRow>
+            );
+          })}
+        </SettingsGroup>
+      )}
     </>
   );
 }
 
 /** 불러온 언어팩 검사 결과. 확인하면 이 기기에 더한다(같은 id면 합치거나 바꾼다) */
 function PackReportView({ state, onClose }: { state: { pack: LanguagePack; report: PackReport; merge: boolean } | { error: string }; onClose: () => void }) {
-  if ("error" in state)
-    return (
-      <div className="pack-report error" role="alert">
-        <p>{state.error}</p>
-        <button type="button" onClick={onClose}>
-          {t("common.close")}
-        </button>
-      </div>
-    );
+  if ("error" in state) return <ErrorAlert onClose={onClose}>{state.error}</ErrorAlert>;
   const { pack, report, merge } = state;
   const existing = getPack(pack.meta.id);
   const add = () => {
@@ -1229,32 +1254,32 @@ function PackReportView({ state, onClose }: { state: { pack: LanguagePack; repor
   };
   const sample = (list: string[]) => (list.length ? `${list.slice(0, 5).join(", ")}${list.length > 5 ? " …" : ""}` : "");
   return (
-    <div className="pack-report" role="status">
-      <p>
-        <strong>{pack.meta.name}</strong> <code>{pack.meta.id}</code> · {t("lang.pack.baseIs", { base: OFFICIAL_NAMES[pack.meta.base] })}
-      </p>
-      <ul>
-        <li>{t("lang.pack.r.translated", { count: Object.keys(pack.messages).length })}</li>
-        {report.missing.length > 0 && <li>{t("lang.pack.r.missing", { count: report.missing.length })}</li>}
-        {report.unknown.length > 0 && <li>{t("lang.pack.r.unknown", { count: report.unknown.length, keys: sample(report.unknown) })}</li>}
-        {report.placeholderMismatch.length > 0 && (
-          <li className="warn">{t("lang.pack.r.placeholders", { count: report.placeholderMismatch.length, keys: sample(report.placeholderMismatch) })}</li>
-        )}
-        {report.notString.length > 0 && (
-          <li className="warn">{t("lang.pack.r.notString", { count: report.notString.length, keys: sample(report.notString) })}</li>
-        )}
-        {report.htmlLike.length > 0 && <li className="warn">{t("lang.pack.r.html", { count: report.htmlLike.length, keys: sample(report.htmlLike) })}</li>}
-      </ul>
-      {existing && <p className="meta">{merge ? t("lang.pack.willMerge") : t("lang.pack.willReplace")}</p>}
-      <div className="ask-actions">
-        <button type="button" onClick={onClose}>
+    <Card className="pack-report" role="status">
+      <CardBody>
+        <p>
+          <strong>{pack.meta.name}</strong> <Code>{pack.meta.id}</Code> · {t("lang.pack.baseIs", { base: OFFICIAL_NAMES[pack.meta.base] })}
+        </p>
+        <ul>
+          <li>{t("lang.pack.r.translated", { count: Object.keys(pack.messages).length })}</li>
+          {report.missing.length > 0 && <li>{t("lang.pack.r.missing", { count: report.missing.length })}</li>}
+          {report.unknown.length > 0 && <li>{t("lang.pack.r.unknown", { count: report.unknown.length, keys: sample(report.unknown) })}</li>}
+          {report.placeholderMismatch.length > 0 && (
+            <li className="warn">{t("lang.pack.r.placeholders", { count: report.placeholderMismatch.length, keys: sample(report.placeholderMismatch) })}</li>
+          )}
+          {report.notString.length > 0 && (
+            <li className="warn">{t("lang.pack.r.notString", { count: report.notString.length, keys: sample(report.notString) })}</li>
+          )}
+          {report.htmlLike.length > 0 && <li className="warn">{t("lang.pack.r.html", { count: report.htmlLike.length, keys: sample(report.htmlLike) })}</li>}
+        </ul>
+        {existing && <p className="muted">{merge ? t("lang.pack.willMerge") : t("lang.pack.willReplace")}</p>}
+      </CardBody>
+      <CardFooter className="form-actions">
+        <Button color="neutral" onClick={onClose}>
           {t("common.cancel")}
-        </button>
-        <button type="button" className="on" onClick={add}>
-          {existing ? (merge ? t("lang.pack.merge") : t("lang.pack.replace")) : t("lang.pack.add")}
-        </button>
-      </div>
-    </div>
+        </Button>
+        <Button onClick={add}>{existing ? (merge ? t("lang.pack.merge") : t("lang.pack.replace")) : t("lang.pack.add")}</Button>
+      </CardFooter>
+    </Card>
   );
 }
 
@@ -1344,11 +1369,21 @@ export function KeySettings({ commands, query, readOnly = false }: { commands: C
           <span />
         </Row>
       )}
-      {!inApp && !readOnly && <p className="meta">{t("keys.webNote")}</p>}
-      {warn && <p className="note-ok">{warn}</p>}
+      {!inApp && !readOnly && (
+        <Text as="p" color="muted">
+          {t("keys.webNote")}
+        </Text>
+      )}
+      {warn && (
+        <Alert color="info" live="polite">
+          {warn}
+        </Alert>
+      )}
       {groups.map((gr) => (
         <div key={gr} className="key-group">
-          <h3>{gr}</h3>
+          <Heading level={3} color="muted">
+            {gr}
+          </Heading>
           <table className="key-table">
             <tbody>
               {list
@@ -1363,19 +1398,20 @@ export function KeySettings({ commands, query, readOnly = false }: { commands: C
                         {capturing === c.id ? (
                           <span className="meta">{t("keys.pressNew")}</span>
                         ) : k ? (
-                          <kbd>{formatCombo(k)}</kbd>
+                          <Kbd>{formatCombo(k)}</Kbd>
                         ) : (
                           <span className="meta">{t("common.none")}</span>
                         )}
                       </td>
                       {!readOnly && (
                         <td className="key-actions">
-                          <button type="button" onClick={() => setCapturing(c.id)}>
+                          <Button size="sm" color="neutral" onClick={() => setCapturing(c.id)}>
                             {t("common.change")}
-                          </button>
+                          </Button>
                           {changed && (
-                            <button
-                              type="button"
+                            <Button
+                              size="sm"
+                              color="neutral"
                               onClick={() =>
                                 setPrefs((p) => {
                                   const keys = { ...p.keys };
@@ -1385,7 +1421,7 @@ export function KeySettings({ commands, query, readOnly = false }: { commands: C
                               }
                             >
                               {t("common.default")}
-                            </button>
+                            </Button>
                           )}
                         </td>
                       )}
@@ -1397,9 +1433,9 @@ export function KeySettings({ commands, query, readOnly = false }: { commands: C
         </div>
       ))}
       {!readOnly && Object.keys(prefs.keys).length > 0 && (
-        <button type="button" onClick={() => setPrefs({ keys: DEFAULT_PREFS.keys })}>
+        <Button color="neutral" onClick={() => setPrefs({ keys: DEFAULT_PREFS.keys })}>
           {t("keys.resetAll")}
-        </button>
+        </Button>
       )}
     </div>
   );

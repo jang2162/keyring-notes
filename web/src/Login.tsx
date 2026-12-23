@@ -1,5 +1,7 @@
+import { Button, Code, Field, Text, TextInput } from "@develma/ui";
 import { useState, type FormEvent } from "react";
 import { api, passkeyLogin, passkeySupported } from "./api";
+import { ErrorAlert, Password } from "./forms";
 import { t } from "./i18n";
 import { LogoMark } from "./Logo";
 import { errorText } from "./toast";
@@ -9,11 +11,12 @@ export function Login({ passwordSet, passkey, onDone }: { passwordSet: boolean; 
   const [again, setAgain] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [mismatch, setMismatch] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!passwordSet && password !== again) return setError(t("login.mismatch"));
+    if (!passwordSet && password !== again) return setMismatch(true);
     setBusy(true);
     setError(null);
     try {
@@ -48,54 +51,36 @@ export function Login({ passwordSet, passkey, onDone }: { passwordSet: boolean; 
           <LogoMark size={28} /> Keyring Notes
         </h1>
         {passwordSet ? (
-          <div className="login-field">
-            <label htmlFor="login-password">{t("login.password")}</label>
-            <input
-              id="login-password"
-              type="password"
-              autoFocus
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </div>
+          <Field label={t("login.password")}>
+            <Password autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Field>
         ) : (
           <>
-            <p className="meta">
+            <Text as="p" color="muted">
               {t("login.firstRun")}
               <br />
-              (Docker: <code>docker compose logs keyring</code>)
-            </p>
-            <div className="login-field">
-              <label htmlFor="setup-code">{t("login.code")}</label>
-              <input id="setup-code" autoFocus value={code} onChange={(e) => setCode(e.target.value)} />
-            </div>
-            <div className="login-field">
-              <label htmlFor="setup-password">{t("login.newPassword")}</label>
-              <input
-                id="setup-password"
-                type="password"
-                autoComplete="new-password"
-                minLength={8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-            <div className="login-field">
-              <label htmlFor="setup-again">{t("login.again")}</label>
-              <input id="setup-again" type="password" autoComplete="new-password" minLength={8} value={again} onChange={(e) => setAgain(e.target.value)} />
-            </div>
+              (Docker: <Code>docker compose logs keyring</Code>)
+            </Text>
+            <Field label={t("login.code")}>
+              <TextInput autoFocus value={code} onChange={(e) => setCode(e.target.value)} />
+            </Field>
+            <Field label={t("login.newPassword")}>
+              <Password autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+            </Field>
+            <Field label={t("login.again")} isInvalid={mismatch} errorMessage={t("login.mismatch")}>
+              <Password autoComplete="new-password" minLength={8} value={again} onChange={(e) => (setAgain(e.target.value), setMismatch(false))} />
+            </Field>
           </>
         )}
-        <button type="submit" disabled={busy || !password || (!passwordSet && !code)}>
+        <Button type="submit" loading={busy} disabled={!password || (!passwordSet && !code)}>
           {busy ? t("login.checking") : passwordSet ? t("login.login") : t("login.setAndStart")}
-        </button>
+        </Button>
         {passwordSet && passkey && passkeySupported() && (
-          <button type="button" className="passkey-login" disabled={busy} onClick={() => void withPasskey()}>
+          <Button color="neutral" disabled={busy} onClick={() => void withPasskey()}>
             {t("login.passkey")}
-          </button>
+          </Button>
         )}
-        {error && <p className="login-error">{error}</p>}
+        {error && <ErrorAlert>{error}</ErrorAlert>}
       </form>
     </div>
   );

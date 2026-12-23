@@ -1,5 +1,38 @@
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  Cell,
+  Checkbox,
+  Code,
+  CodeBlock,
+  Column,
+  CopyField,
+  DescriptionItem,
+  DescriptionList,
+  Field,
+  Grid,
+  Heading,
+  IconButton,
+  Link,
+  List,
+  ListItem,
+  NativeSelect,
+  Row,
+  SettingsGroup,
+  SettingsRow,
+  Stat,
+  Switch,
+  Table,
+  TableBody,
+  TableHeader,
+  Text,
+  TextInput,
+} from "@develma/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Activity, Archive, Bot, Download, MonitorSmartphone, Shield, Workflow } from "lucide-react";
+import { Activity, Archive, Bot, Download, MonitorSmartphone, Shield, Workflow, X } from "lucide-react";
 import {
   admin,
   automation,
@@ -19,9 +52,10 @@ import {
 } from "./api";
 import { agentGroups, issuedNames, unconfirmedRemoved } from "./agentGroups";
 import { fmtBytes, fmtDate, fmtDateTime, fmtNumber, t } from "./i18n";
+import { chooseDialog, confirmDialog } from "./dialog";
+import { ErrorAlert, NoteAlert, Password } from "./forms";
 import { useCloseGuard } from "./Modal";
 import { errorText } from "./toast";
-import { tipProps } from "./Tooltip";
 
 const LEVELS: Level[] = ["hidden", "read", "append", "write", "delete", "issue"];
 
@@ -67,7 +101,7 @@ function duration(sec: number): string {
 
 /** 메시지의 {이름} 자리에 코드 조각(<code>)을 끼운다. 메시지에는 HTML을 넣지 않는다 */
 function withCode(text: string, codes: Record<string, string>): ReactNode {
-  return text.split(/\{(\w+)\}/).map((part, i) => (i % 2 ? <code key={i}>{codes[part] ?? part}</code> : part));
+  return text.split(/\{(\w+)\}/).map((part, i) => (i % 2 ? <Code key={i}>{codes[part] ?? part}</Code> : part));
 }
 
 /** 설정 모달의 "서버" 묶음(소유자만, 로컬 모드에서는 숨김). keywords: 설정 검색이 이 묶음을 찾는 말 */
@@ -116,8 +150,17 @@ function StatusView() {
   useEffect(() => {
     void load();
   }, [load]);
-  if (error) return <p className="form-error">{error}</p>;
-  if (!s) return <p className="meta">{t("common.loading")}</p>;
+  const again = () => {
+    setError(null);
+    void load();
+  };
+  if (error) return <ErrorAlert action={<Button size="sm" color="neutral" label={t("common.retry")} onClick={again} />}>{error}</ErrorAlert>;
+  if (!s)
+    return (
+      <Text as="p" color="muted">
+        {t("common.loading")}
+      </Text>
+    );
   const diskUsed = s.disk ? 1 - s.disk.freeBytes / s.disk.totalBytes : null;
   const warnings: string[] = [];
   if (!s.security.https && !["localhost", "127.0.0.1"].includes(location.hostname)) warnings.push(t("admin.status.warnHttp"));
@@ -131,19 +174,19 @@ function StatusView() {
   return (
     <div>
       {warnings.length > 0 && (
-        <ul className="admin-warnings">
+        <Alert color="warn">
           {warnings.map((w) => (
-            <li key={w}>⚠ {w}</li>
+            <div key={w}>{w}</div>
           ))}
-        </ul>
+        </Alert>
       )}
-      <div className="stat-grid">
-        <Stat
+      <Grid minColWidth="md" gap="sm">
+        <StatCard
           label={t("admin.status.version")}
           value={s.app.version}
           sub={t("admin.status.versionSub", { node: s.app.node, uptime: duration(s.app.uptimeSec), memory: s.app.memoryMb })}
         />
-        <Stat
+        <StatCard
           label={t("admin.status.notes")}
           value={fmtNumber(s.vault.documents)}
           sub={[
@@ -152,12 +195,12 @@ function StatusView() {
             t("admin.status.topics", { count: s.vault.topics, wiki: s.vault.wikiTopics.length }),
           ].join(" · ")}
         />
-        <Stat
+        <StatCard
           label={t("admin.status.history")}
           value={t("admin.status.commits", { count: s.history.commits })}
           sub={s.history.last ? t("admin.status.lastCommit", { author: s.history.last.author, date: when(s.history.last.date) }) : "—"}
         />
-        <Stat
+        <StatCard
           label={t("admin.status.disk")}
           value={s.disk ? t("admin.status.free", { size: fmtBytes(s.disk.freeBytes) }) : "—"}
           sub={
@@ -166,7 +209,7 @@ function StatusView() {
               : undefined
           }
         />
-        <Stat
+        <StatCard
           label={t("admin.status.backups")}
           value={s.backups.last ? when(s.backups.last.createdAt) : t("common.none")}
           sub={[
@@ -177,7 +220,7 @@ function StatusView() {
           ].join(" · ")}
         />
         {s.storage?.s3 && (
-          <Stat
+          <StatCard
             label="S3"
             value={s.storage.blobs ? t("admin.status.attachments", { count: s.storage.blobs.count }) : t("admin.status.remoteBackup")}
             sub={[
@@ -198,59 +241,60 @@ function StatusView() {
               .join(" · ")}
           />
         )}
-        <Stat
+        <StatCard
           label={t("admin.status.agents")}
           value={t("admin.status.agentCount", { count: s.agents.length })}
           sub={s.agents.map((a) => `${a.name}${a.lastUsed ? ` (${when(a.lastUsed)})` : ""}`).join(", ") || "—"}
         />
-      </div>
-      <dl className="admin-dl">
-        <dt>{t("admin.status.vault")}</dt>
-        <dd>
-          <code>{s.vault.path}</code>
-        </dd>
-        <dt>{t("admin.status.backupFolder")}</dt>
-        <dd>
-          <code>{s.backups.dir}</code>
-        </dd>
-        <dt>{t("admin.status.publicUrl")}</dt>
-        <dd>{s.security.publicUrl ?? "—"}</dd>
-        <dt>{t("admin.status.connection")}</dt>
-        <dd>{s.security.https ? "HTTPS" : "HTTP"}</dd>
-      </dl>
-      <button onClick={() => void load()}>{t("admin.status.refresh")}</button>
+      </Grid>
+      <DescriptionList size="sm">
+        <DescriptionItem term={t("admin.status.vault")}>
+          <Code>{s.vault.path}</Code>
+        </DescriptionItem>
+        <DescriptionItem term={t("admin.status.backupFolder")}>
+          <Code>{s.backups.dir}</Code>
+        </DescriptionItem>
+        <DescriptionItem term={t("admin.status.publicUrl")}>{s.security.publicUrl ?? "—"}</DescriptionItem>
+        <DescriptionItem term={t("admin.status.connection")}>{s.security.https ? "HTTPS" : "HTTP"}</DescriptionItem>
+      </DescriptionList>
+      <Button color="neutral" onClick={() => void load()}>
+        {t("admin.status.refresh")}
+      </Button>
     </div>
   );
 }
 
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="stat">
-      <div className="stat-label">{label}</div>
-      <div className="stat-value">{value}</div>
-      {sub && <div className="stat-sub">{sub}</div>}
-    </div>
+    <Card>
+      <CardBody>
+        <Stat label={label} value={value} size="sm">
+          {sub}
+        </Stat>
+      </CardBody>
+    </Card>
   );
 }
 
 function TokenNotice({ name, token, onClose }: { name: string; token: string; onClose: () => void }) {
   const url = `${location.origin}/mcp`;
   const snippet = JSON.stringify({ mcpServers: { keyring: { type: "http", url, headers: { Authorization: `Bearer ${token}` } } } }, null, 2);
-  const copy = (text: string) => void navigator.clipboard?.writeText(text);
   return (
-    <div className="token-notice">
-      <p>
-        {t("admin.token.intro", { name })} <strong>{t("admin.token.onlyNow")}</strong> {t("admin.token.pasteNow")}
-      </p>
-      <div className="token-row">
-        <code>{token}</code>
-        <button onClick={() => copy(token)}>{t("admin.token.copy")}</button>
+    <Alert color="warn" onClose={onClose} closeLabel={t("common.close")}>
+      <div className="admin-stack">
+        <div>
+          {t("admin.token.intro", { name })} <strong>{t("admin.token.onlyNow")}</strong> {t("admin.token.pasteNow")}
+        </div>
+        <Copyable value={token} label={t("admin.token.copy")} />
+        <div>{t("admin.token.example")}</div>
+        <Copyable value={snippet} rows={snippet.split("\n").length} label={t("admin.token.copyConfig")} />
       </div>
-      <p className="meta">{t("admin.token.example")}</p>
-      <pre>{snippet}</pre>
-      <button onClick={() => copy(snippet)}>{t("admin.token.copyConfig")}</button> <button onClick={onClose}>{t("common.close")}</button>
-    </div>
+    </Alert>
   );
+}
+
+function Copyable({ value, label, rows }: { value: string; label: string; rows?: number }) {
+  return <CopyField value={value} rows={rows} aria-label={label} copyLabel={label} copiedLabel={t("common.copied")} failedLabel={t("common.copyFailed")} />;
 }
 
 /** 데스크톱·모바일 앱 기기. 앱에서 서버 주소와 비밀번호로 연결하면 여기에 생긴다. */
@@ -269,7 +313,7 @@ function DevicesView() {
     void load();
   }, [load]);
   const remove = async (d: DeviceInfo) => {
-    if (!confirm(t("admin.devices.confirmRemove", { name: d.name }))) return;
+    if (!(await confirmDialog(t("admin.devices.confirmRemove", { name: d.name }), t("admin.devices.disconnect"), { danger: true }))) return;
     try {
       await admin.removeDevice(d.id);
       await load();
@@ -279,36 +323,38 @@ function DevicesView() {
   };
   return (
     <div>
-      <p className="meta">{t("admin.devices.intro")}</p>
-      {error && (
-        <p className="form-error" onClick={() => setError(null)}>
-          {error}
-        </p>
+      <Text as="p" color="muted">
+        {t("admin.devices.intro")}
+      </Text>
+      {error && <ErrorAlert onClose={() => setError(null)}>{error}</ErrorAlert>}
+      {devices.length === 0 && (
+        <Text as="p" color="muted">
+          {t("admin.devices.empty")}
+        </Text>
       )}
-      {devices.length === 0 && <p className="meta">{t("admin.devices.empty")}</p>}
       {devices.length > 0 && (
-        <table className="widget-table">
-          <thead>
-            <tr>
-              <th>{t("admin.devices.device")}</th>
-              <th>{t("admin.devices.registered")}</th>
-              <th>{t("admin.devices.lastAccess")}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
+        <Table aria-label={t("server.section.devices")}>
+          <TableHeader>
+            <Column isRowHeader>{t("admin.devices.device")}</Column>
+            <Column>{t("admin.devices.registered")}</Column>
+            <Column>{t("admin.devices.lastAccess")}</Column>
+            <Column align="end">{t("admin.actions")}</Column>
+          </TableHeader>
+          <TableBody>
             {devices.map((d) => (
-              <tr key={d.id}>
-                <td>{d.name}</td>
-                <td>{d.createdAt ? fmtDateTime(d.createdAt) : "-"}</td>
-                <td>{d.lastUsed ? fmtDateTime(d.lastUsed) : "-"}</td>
-                <td>
-                  <button onClick={() => remove(d)}>{t("admin.devices.disconnect")}</button>
-                </td>
-              </tr>
+              <Row key={d.id} id={d.id}>
+                <Cell>{d.name}</Cell>
+                <Cell nowrap>{d.createdAt ? fmtDateTime(d.createdAt) : "-"}</Cell>
+                <Cell nowrap>{d.lastUsed ? fmtDateTime(d.lastUsed) : "-"}</Cell>
+                <Cell align="end">
+                  <Button size="sm" color="danger" onClick={() => void remove(d)}>
+                    {t("admin.devices.disconnect")}
+                  </Button>
+                </Cell>
+              </Row>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       )}
     </div>
   );
@@ -348,16 +394,22 @@ function AgentsView({ folders }: { folders: string[] }) {
 
   return (
     <div>
-      <p className="meta">{t("admin.agents.intro")}</p>
-      {error && (
-        <p className="form-error" onClick={() => setError(null)}>
-          {error}
-        </p>
-      )}
+      <Text as="p" color="muted">
+        {t("admin.agents.intro")}
+      </Text>
+      {error && <ErrorAlert onClose={() => setError(null)}>{error}</ErrorAlert>}
       {token && <TokenNotice {...token} onClose={() => setToken(null)} />}
       <form className="inline-form" onSubmit={create}>
-        <input name="name" placeholder={t("admin.agents.namePlaceholder")} pattern="[a-z0-9][a-z0-9_\-]{0,63}" required />
-        <button type="submit">{t("common.create")}</button>
+        <TextInput
+          name="name"
+          aria-label={t("admin.agents.namePlaceholder")}
+          placeholder={t("admin.agents.namePlaceholder")}
+          pattern="[a-z0-9][a-z0-9_\-]{0,63}"
+          required
+        />
+        <Button color="neutral" type="submit">
+          {t("common.create")}
+        </Button>
       </form>
       <datalist id="folder-list">
         <option value="/" />
@@ -365,7 +417,11 @@ function AgentsView({ folders }: { folders: string[] }) {
           <option key={f} value={f} />
         ))}
       </datalist>
-      {agents.length === 0 && <p className="meta">{t("admin.agents.empty")}</p>}
+      {agents.length === 0 && (
+        <Text as="p" color="muted">
+          {t("admin.agents.empty")}
+        </Text>
+      )}
       {groups.map(({ agent, children }) => (
         <div key={agent.name}>
           <AgentCard agent={agent} childNames={children.map((c) => c.name)} onToken={setToken} onChanged={load} onError={setError} />
@@ -424,126 +480,120 @@ function AgentCard({
   };
 
   return (
-    <section className="agent-card">
-      <div className="agent-head">
-        <strong>{agent.name}</strong>
-        {agent.issuedBy && <span className="meta">{t("admin.agents.issuedBy", { name: agent.issuedBy })}</span>}
-        <span className="meta">
-          {t("admin.agents.meta", {
-            created: agent.createdAt ? fmtDate(agent.createdAt) : "—",
-            last: agent.lastUsed ? when(agent.lastUsed) : t("admin.agents.noAccess"),
-          })}
-        </span>
-        <span className="spacer" />
-        <button
-          onClick={async () => {
-            const ask =
-              childNames.length > 0 ? t("admin.agents.confirmRotateIssuer", { name: agent.name }) : t("admin.agents.confirmRotate", { name: agent.name });
-            if (!confirm(ask)) return;
-            try {
-              onToken(await admin.rotate(agent.name));
-            } catch (e) {
-              onError(errorText(e));
-            }
-          }}
-        >
-          {t("admin.agents.rotate")}
-        </button>
-        <button
-          onClick={async () => {
-            // 화면을 연 뒤 발급자가 하위 토큰을 더 만들었을 수 있으니 확인 직전에 새로 불러온다. 못 불러오면 지우지 않는다
-            let children: string[];
-            try {
-              children = issuedNames(await admin.agents(), agent.name);
-            } catch (e) {
-              onError(errorText(e));
-              return;
-            }
-            const ask =
-              children.length > 0
-                ? t("admin.agents.confirmRemoveWithChildren", { name: agent.name, children: children.join(", ") })
-                : t("admin.agents.confirmDelete", { name: agent.name });
-            if (!confirm(ask)) return;
-            try {
-              const { removed } = await admin.removeAgent(agent.name);
-              onChanged();
-              // 확인과 삭제 사이에 발급된 것까지 서버가 함께 지웠으면 알린다
-              const extra = unconfirmedRemoved(removed, children);
-              if (extra.length > 0) onError(t("admin.agents.removedUnconfirmed", { children: extra.join(", ") }));
-            } catch (e) {
-              onError(errorText(e));
-            }
-          }}
-        >
-          {t("common.delete")}
-        </button>
-      </div>
-      <table className="rules">
-        <thead>
-          <tr>
-            <th>{t("admin.agents.path")}</th>
-            <th>{t("admin.agents.permission")}</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i}>
-              <td>
-                <input
+    <Card className="agent-card">
+      <CardBody>
+        <div className="agent-head">
+          <strong>{agent.name}</strong>
+          {agent.issuedBy && <Text color="muted">{t("admin.agents.issuedBy", { name: agent.issuedBy })}</Text>}
+          <Text color="muted">
+            {t("admin.agents.meta", {
+              created: agent.createdAt ? fmtDate(agent.createdAt) : "—",
+              last: agent.lastUsed ? when(agent.lastUsed) : t("admin.agents.noAccess"),
+            })}
+          </Text>
+          <span className="spacer" />
+          <Button
+            color="neutral"
+            onClick={async () => {
+              const ask =
+                childNames.length > 0 ? t("admin.agents.confirmRotateIssuer", { name: agent.name }) : t("admin.agents.confirmRotate", { name: agent.name });
+              if (!(await confirmDialog(ask, t("admin.agents.rotate"), { danger: true }))) return;
+              try {
+                onToken(await admin.rotate(agent.name));
+              } catch (e) {
+                onError(errorText(e));
+              }
+            }}
+          >
+            {t("admin.agents.rotate")}
+          </Button>
+          <Button
+            color="danger"
+            onClick={async () => {
+              // 화면을 연 뒤 발급자가 하위 토큰을 더 만들었을 수 있으니 확인 직전에 새로 불러온다. 못 불러오면 지우지 않는다
+              let children: string[];
+              try {
+                children = issuedNames(await admin.agents(), agent.name);
+              } catch (e) {
+                onError(errorText(e));
+                return;
+              }
+              const ask =
+                children.length > 0
+                  ? t("admin.agents.confirmRemoveWithChildren", { name: agent.name, children: children.join(", ") })
+                  : t("admin.agents.confirmDelete", { name: agent.name });
+              if (!(await confirmDialog(ask, t("common.delete"), { danger: true }))) return;
+              try {
+                const { removed } = await admin.removeAgent(agent.name);
+                onChanged();
+                // 확인과 삭제 사이에 발급된 것까지 서버가 함께 지웠으면 알린다
+                const extra = unconfirmedRemoved(removed, children);
+                if (extra.length > 0) onError(t("admin.agents.removedUnconfirmed", { children: extra.join(", ") }));
+              } catch (e) {
+                onError(errorText(e));
+              }
+            }}
+          >
+            {t("common.delete")}
+          </Button>
+        </div>
+        {rows.length === 0 ? (
+          <Text as="p" color="muted">
+            {t("admin.agents.noRules")}
+          </Text>
+        ) : (
+          <div className="rules" role="group" aria-label={t("admin.agents.permission")}>
+            {rows.map((r, i) => (
+              <div key={i} className="rule">
+                <TextInput
+                  className="rule-path"
                   list="folder-list"
+                  aria-label={t("admin.agents.path")}
                   value={r.path}
                   placeholder={t("admin.agents.pathPlaceholder")}
                   onChange={(e) => update(i, { path: e.target.value })}
                 />
-              </td>
-              <td>
-                <select value={r.level} onChange={(e) => update(i, { level: e.target.value as Level })}>
+                <NativeSelect
+                  className="rule-level"
+                  aria-label={t("admin.agents.permission")}
+                  value={r.level}
+                  onChange={(e) => update(i, { level: e.target.value as Level })}
+                >
                   {LEVELS.map((l) => (
                     // 하위 토큰은 issue 를 가질 수 없다(서버도 child_cannot_issue 로 막는다)
                     <option key={l} value={l} disabled={isChild && l === "issue"}>
                       {levelLabel(l)}
                     </option>
                   ))}
-                </select>
-              </td>
-              <td>
-                <button
-                  aria-label={t("admin.agents.removeRule")}
-                  {...tipProps({ label: t("admin.agents.removeRule") })}
+                </NativeSelect>
+                <IconButton
+                  label={t("admin.agents.removeRule")}
+                  icon={<X size={16} aria-hidden />}
                   onClick={() => {
                     setRows((rs) => rs.filter((_, j) => j !== i));
                     setSaved(false);
                   }}
-                >
-                  ✕
-                </button>
-              </td>
-            </tr>
-          ))}
-          {rows.length === 0 && (
-            <tr>
-              <td colSpan={3} className="meta">
-                {t("admin.agents.noRules")}
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-      <div className="agent-actions">
-        <button
-          onClick={() => {
-            setRows((r) => [...r, { path: "", level: "read" }]);
-            setSaved(false);
-          }}
-        >
-          {t("admin.agents.addRule")}
-        </button>
-        <button className={saved ? "" : "on"} disabled={saved} onClick={save}>
-          {saved ? t("admin.agents.saved") : t("common.save")}
-        </button>
-      </div>
-    </section>
+                />
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="agent-actions">
+          <Button
+            color="neutral"
+            onClick={() => {
+              setRows((r) => [...r, { path: "", level: "read" }]);
+              setSaved(false);
+            }}
+          >
+            {t("admin.agents.addRule")}
+          </Button>
+          <Button disabled={saved} onClick={save}>
+            {saved ? t("admin.agents.saved") : t("common.save")}
+          </Button>
+        </div>
+      </CardBody>
+    </Card>
   );
 }
 
@@ -597,9 +647,20 @@ function BackupsView() {
       return t("admin.backup.settingsSaved");
     });
 
-  const restore = (b: BackupInfo) => {
-    const withConfig = b.includesConfig && confirm(t("admin.backup.confirmConfig"));
-    if (!confirm(t("admin.backup.confirmRestore", { date: when(b.createdAt) }))) return;
+  const remove = async (b: BackupInfo) => {
+    if (!(await confirmDialog(t("admin.backup.confirmDelete", { name: b.name }), t("common.delete"), { danger: true }))) return;
+    await run("remove", async () => (await admin.removeBackup(b.name), t("admin.backup.deleted")));
+  };
+
+  const restore = async (b: BackupInfo) => {
+    const scope = b.includesConfig
+      ? await chooseDialog(t("admin.backup.confirmConfig"), { value: "config", label: t("admin.backup.withConfig") }, [
+          { value: "notes", label: t("admin.backup.notesOnly") },
+        ])
+      : "notes";
+    if (scope === null) return;
+    const withConfig = scope === "config";
+    if (!(await confirmDialog(t("admin.backup.confirmRestore", { date: when(b.createdAt) }), t("admin.backup.restore"), { danger: true }))) return;
     void run("restore", async () => {
       const r = await admin.restore(b.name, withConfig);
       const a = r.attachments;
@@ -624,68 +685,42 @@ function BackupsView() {
 
   return (
     <div>
-      <p className="meta">{t("admin.backup.intro")}</p>
+      <Text as="p" color="muted">
+        {t("admin.backup.intro")}
+      </Text>
       {settings && (
-        <fieldset className="backup-settings" disabled={busy !== null}>
-          <legend>{t("admin.backup.auto")}</legend>
-          <label>
-            <input type="checkbox" checked={settings.enabled} onChange={(e) => saveSettings({ enabled: e.target.checked })} /> {t("admin.enable")}
-          </label>
-          <label>
-            {t("admin.backup.interval")}{" "}
-            <input
-              type="number"
-              min={1}
-              max={720}
-              defaultValue={settings.intervalHours}
-              onBlur={(e) => Number(e.target.value) !== settings.intervalHours && saveSettings({ intervalHours: Number(e.target.value) })}
-            />
-          </label>
-          <label>
-            {t("admin.backup.keep")}{" "}
-            <input
-              type="number"
-              min={1}
-              max={365}
-              defaultValue={settings.keep}
-              onBlur={(e) => Number(e.target.value) !== settings.keep && saveSettings({ keep: Number(e.target.value) })}
-            />
-          </label>
-          <label>
-            <input type="checkbox" checked={settings.includeConfig} onChange={(e) => saveSettings({ includeConfig: e.target.checked })} />{" "}
-            {t("admin.backup.includeConfig")}
-          </label>
-          <p className="meta">{t("admin.backup.autoHint")}</p>
+        <SettingsGroup title={<Heading level={3}>{t("admin.backup.auto")}</Heading>} description={t("admin.backup.autoHint")}>
+          <SettingsRow label={t("admin.enable")} isDisabled={busy !== null}>
+            <Switch isSelected={settings.enabled} onChange={(v) => void saveSettings({ enabled: v })} />
+          </SettingsRow>
+          <SettingsRow label={t("admin.backup.interval")} isDisabled={busy !== null}>
+            <CountInput value={settings.intervalHours} max={720} onCommit={(v) => void saveSettings({ intervalHours: v })} />
+          </SettingsRow>
+          <SettingsRow label={t("admin.backup.keep")} isDisabled={busy !== null}>
+            <CountInput value={settings.keep} max={365} onCommit={(v) => void saveSettings({ keep: v })} />
+          </SettingsRow>
+          <SettingsRow label={t("admin.backup.includeConfig")} isDisabled={busy !== null}>
+            <Switch isSelected={settings.includeConfig} onChange={(v) => void saveSettings({ includeConfig: v })} />
+          </SettingsRow>
           {remote?.configured && (
-            <>
-              <label>
-                <input type="checkbox" checked={settings.remote} onChange={(e) => saveSettings({ remote: e.target.checked })} /> {t("admin.backup.remote")}
-              </label>
-              <label>
-                {t("admin.backup.remoteKeep")}{" "}
-                <input
-                  type="number"
-                  min={1}
-                  max={3650}
-                  defaultValue={settings.remoteKeep}
-                  onBlur={(e) => Number(e.target.value) !== settings.remoteKeep && saveSettings({ remoteKeep: Number(e.target.value) })}
-                />
-              </label>
-            </>
+            <SettingsRow label={t("admin.backup.remote")} isDisabled={busy !== null}>
+              <Switch isSelected={settings.remote} onChange={(v) => void saveSettings({ remote: v })} />
+            </SettingsRow>
           )}
-        </fieldset>
+          {remote?.configured && (
+            <SettingsRow label={t("admin.backup.remoteKeep")} isDisabled={busy !== null}>
+              <CountInput value={settings.remoteKeep} max={3650} onCommit={(v) => void saveSettings({ remoteKeep: v })} />
+            </SettingsRow>
+          )}
+        </SettingsGroup>
       )}
       <div className="agent-actions">
-        <button
-          className="on"
-          disabled={busy !== null}
-          onClick={() => run("create", async () => t("admin.backup.created", { name: (await admin.createBackup()).name }))}
-        >
+        <Button disabled={busy !== null} onClick={() => run("create", async () => t("admin.backup.created", { name: (await admin.createBackup()).name }))}>
           {busy === "create" ? t("admin.backup.running") : t("admin.backup.now")}
-        </button>
-        <button disabled={busy !== null} onClick={() => fileInput.current?.click()}>
+        </Button>
+        <Button color="neutral" disabled={busy !== null} onClick={() => fileInput.current?.click()}>
           {t("admin.backup.upload")}
-        </button>
+        </Button>
         <input
           ref={fileInput}
           type="file"
@@ -698,124 +733,134 @@ function BackupsView() {
           }}
         />
       </div>
-      {busy === "restore" && <p className="meta">{t("admin.backup.restoring")}</p>}
-      {note && <p className={note.ok ? "note-ok" : "form-error"}>{note.text}</p>}
-      <table className="widget-table backups">
-        <thead>
-          <tr>
-            <th>{t("admin.backup.createdAt")}</th>
-            <th>{t("admin.backup.type")}</th>
-            <th>{t("admin.backup.size")}</th>
-            <th>{t("admin.backup.commits")}</th>
-            <th>{t("admin.backup.config")}</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
+      {busy === "restore" && (
+        <Text as="p" color="muted">
+          {t("admin.backup.restoring")}
+        </Text>
+      )}
+      {note && <NoteAlert note={note} />}
+      <Table aria-label={t("server.section.backups")}>
+        <TableHeader>
+          <Column isRowHeader>{t("admin.backup.createdAt")}</Column>
+          <Column>{t("admin.backup.type")}</Column>
+          <Column align="end">{t("admin.backup.size")}</Column>
+          <Column align="end">{t("admin.backup.commits")}</Column>
+          <Column>{t("admin.backup.config")}</Column>
+          <Column align="end">{t("admin.actions")}</Column>
+        </TableHeader>
+        <TableBody dependencies={[busy]} renderEmptyState={() => t("admin.backup.empty")}>
           {list.map((b) => (
-            <tr key={b.name}>
-              <td title={b.name}>{when(b.createdAt)}</td>
-              <td>{kindLabel(b.kind)}</td>
-              <td className="num">{fmtBytes(b.size)}</td>
-              <td className="num">
-                {fmtNumber(b.commits)} <span className="meta">{b.head?.slice(0, 7)}</span>
-              </td>
-              <td>{b.includesConfig ? t("admin.backup.included") : "—"}</td>
-              <td className="row-actions">
-                <a href={admin.downloadUrl(b.name)} download={b.name}>
-                  {t("admin.backup.download")}
-                </a>
-                <button disabled={busy !== null} onClick={() => restore(b)}>
-                  {t("admin.backup.restore")}
-                </button>
-                <button
-                  disabled={busy !== null}
-                  onClick={() =>
-                    confirm(t("admin.backup.confirmDelete", { name: b.name })) &&
-                    void run("remove", async () => (await admin.removeBackup(b.name), t("admin.backup.deleted")))
-                  }
-                >
-                  {t("common.delete")}
-                </button>
-              </td>
-            </tr>
+            <Row key={b.name} id={b.name}>
+              <Cell nowrap>
+                <span title={b.name}>{when(b.createdAt)}</span>
+              </Cell>
+              <Cell nowrap>{kindLabel(b.kind)}</Cell>
+              <Cell align="end" nowrap>
+                {fmtBytes(b.size)}
+              </Cell>
+              <Cell align="end" nowrap>
+                {fmtNumber(b.commits)} <Text color="muted">{b.head?.slice(0, 7)}</Text>
+              </Cell>
+              <Cell nowrap>{b.includesConfig ? t("admin.backup.included") : "—"}</Cell>
+              <Cell align="end">
+                <span className="row-actions">
+                  <Button size="sm" color="neutral" href={admin.downloadUrl(b.name)} download={b.name}>
+                    {t("admin.backup.download")}
+                  </Button>
+                  <Button size="sm" color="neutral" disabled={busy !== null} onClick={() => void restore(b)}>
+                    {t("admin.backup.restore")}
+                  </Button>
+                  <Button size="sm" color="danger" disabled={busy !== null} onClick={() => void remove(b)}>
+                    {t("common.delete")}
+                  </Button>
+                </span>
+              </Cell>
+            </Row>
           ))}
-          {list.length === 0 && (
-            <tr>
-              <td colSpan={6} className="widget-empty">
-                {t("admin.backup.empty")}
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
 
-      <h4>{t("admin.backup.s3Title")}</h4>
+      <Heading level={3}>{t("admin.backup.s3Title")}</Heading>
       {!remote?.configured ? (
-        <p className="meta">{t("admin.backup.s3Setup")}</p>
+        <Text as="p" color="muted">
+          {t("admin.backup.s3Setup")}
+        </Text>
       ) : (
         <>
-          <p className="meta">{t("admin.backup.s3Hint", { location: remote.location ?? "" })}</p>
-          {remote.lastError && <p className="form-error">{remote.lastError}</p>}
-          <table className="widget-table backups">
-            <thead>
-              <tr>
-                <th>{t("admin.backup.backup")}</th>
-                <th>{t("admin.backup.type")}</th>
-                <th>{t("admin.backup.size")}</th>
-                <th>{t("admin.backup.uploadedAt")}</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
+          <Text as="p" color="muted">
+            {t("admin.backup.s3Hint", { location: remote.location ?? "" })}
+          </Text>
+          {remote.lastError && <ErrorAlert>{remote.lastError}</ErrorAlert>}
+          <Table aria-label={t("admin.backup.s3Title")}>
+            <TableHeader>
+              <Column isRowHeader>{t("admin.backup.backup")}</Column>
+              <Column>{t("admin.backup.type")}</Column>
+              <Column align="end">{t("admin.backup.size")}</Column>
+              <Column>{t("admin.backup.uploadedAt")}</Column>
+              <Column align="end">{t("admin.actions")}</Column>
+            </TableHeader>
+            <TableBody dependencies={[busy]} renderEmptyState={() => t("admin.backup.s3Empty")}>
               {remote.backups.map((b) => (
-                <tr key={b.name}>
-                  <td>{b.name}</td>
-                  <td>{kindLabel(b.kind)}</td>
-                  <td className="num">{fmtBytes(b.size)}</td>
-                  <td>{b.uploadedAt ? when(b.uploadedAt) : "—"}</td>
-                  <td className="row-actions">
+                <Row key={b.name} id={b.name}>
+                  <Cell>{b.name}</Cell>
+                  <Cell nowrap>{kindLabel(b.kind)}</Cell>
+                  <Cell align="end" nowrap>
+                    {fmtBytes(b.size)}
+                  </Cell>
+                  <Cell nowrap>{b.uploadedAt ? when(b.uploadedAt) : "—"}</Cell>
+                  <Cell align="end">
                     {b.local ? (
-                      <span className="meta">{t("admin.backup.alsoLocal")}</span>
+                      <Text color="muted">{t("admin.backup.alsoLocal")}</Text>
                     ) : (
-                      <button
+                      <Button
+                        size="sm"
+                        color="neutral"
                         disabled={busy !== null}
                         onClick={() => void run("fetch", async () => t("admin.backup.fetched", { name: (await admin.fetchRemote(b.name)).name }))}
                       >
                         {t("admin.backup.fetch")}
-                      </button>
+                      </Button>
                     )}
-                  </td>
-                </tr>
+                  </Cell>
+                </Row>
               ))}
-              {remote.backups.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="widget-empty">
-                    {t("admin.backup.s3Empty")}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
           {list.some((b) => !remote.backups.some((r) => r.name === b.name)) && (
-            <p className="meta">
+            <Text as="p" color="muted">
               {t("admin.backup.notOnS3")}{" "}
               {list
                 .filter((b) => !remote.backups.some((r) => r.name === b.name))
                 .map((b) => (
-                  <button
+                  <Button
+                    color="neutral"
                     key={b.name}
                     disabled={busy !== null}
                     onClick={() => void run("push", async () => (await admin.pushRemote(b.name), t("admin.backup.pushed", { name: b.name })))}
                   >
                     {t("admin.backup.pushOne", { date: when(b.createdAt) })}
-                  </button>
+                  </Button>
                 ))}
-            </p>
+            </Text>
           )}
         </>
       )}
     </div>
+  );
+}
+
+/** 칸을 떠날 때 저장하는 수. 저장한 값이 바뀌면 그 값으로 다시 그린다 */
+function CountInput({ value, max, onCommit }: { value: number; max: number; onCommit: (v: number) => void }) {
+  return (
+    <TextInput
+      key={value}
+      type="number"
+      className="count-input"
+      min={1}
+      max={max}
+      defaultValue={value}
+      onBlur={(e) => Number(e.target.value) !== value && onCommit(Number(e.target.value))}
+    />
   );
 }
 
@@ -833,37 +878,45 @@ function UpdateView() {
   useEffect(() => {
     void check(false);
   }, [check]);
-  if (!info) return <p className="meta">{t("admin.update.checking")}</p>;
+  if (!info)
+    return (
+      <Text as="p" color="muted">
+        {t("admin.update.checking")}
+      </Text>
+    );
   return (
     <div>
-      <dl className="admin-dl">
-        <dt>{t("admin.update.current")}</dt>
-        <dd>{info.current}</dd>
-        <dt>{t("admin.update.latest")}</dt>
-        <dd>
-          {info.latest ?? "—"}
-          {info.updateAvailable && <strong className="badge">{t("admin.update.available")}</strong>}
-          {info.checked && !info.updateAvailable && <span className="meta"> ({t("admin.update.upToDate")})</span>}
+      <DescriptionList size="sm">
+        <DescriptionItem term={t("admin.update.current")}>{info.current}</DescriptionItem>
+        <DescriptionItem term={t("admin.update.latest")}>
+          {info.latest ?? "—"} {info.updateAvailable && <Badge color="primary">{t("admin.update.available")}</Badge>}
+          {info.checked && !info.updateAvailable && <Text color="muted">({t("admin.update.upToDate")})</Text>}
           {info.url && (
             <>
               {" "}
-              <a href={info.url} target="_blank" rel="noreferrer">
+              <Link href={info.url} target="_blank" rel="noreferrer">
                 {t("admin.update.changes")}
-              </a>
+              </Link>
             </>
           )}
-        </dd>
-      </dl>
-      {info.error && <p className="meta">{info.error}</p>}
-      <button disabled={busy} onClick={() => check(true)}>
+        </DescriptionItem>
+      </DescriptionList>
+      {info.error && (
+        <Text as="p" color="muted">
+          {info.error}
+        </Text>
+      )}
+      <Button color="neutral" disabled={busy} onClick={() => check(true)}>
         {busy ? t("admin.update.checkingShort") : t("admin.update.recheck")}
-      </button>
-      <h4>{t("admin.update.howTo")}</h4>
-      <p className="meta">{t("admin.update.howToHint")}</p>
-      <p>Docker Compose</p>
-      <pre>{info.instructions.docker}</pre>
-      <p>{t("admin.update.fromSource")}</p>
-      <pre>{info.instructions.source}</pre>
+      </Button>
+      <Heading level={3}>{t("admin.update.howTo")}</Heading>
+      <Text as="p" color="muted">
+        {t("admin.update.howToHint")}
+      </Text>
+      <Text as="p">Docker Compose</Text>
+      <CodeBlock>{info.instructions.docker}</CodeBlock>
+      <Text as="p">{t("admin.update.fromSource")}</Text>
+      <CodeBlock>{info.instructions.source}</CodeBlock>
     </div>
   );
 }
@@ -899,7 +952,7 @@ function PasskeysView() {
     }
   };
   const remove = async (k: PasskeyInfo) => {
-    if (!confirm(t("admin.passkeys.confirmRemove", { name: k.name }))) return;
+    if (!(await confirmDialog(t("admin.passkeys.confirmRemove", { name: k.name }), t("admin.passkeys.remove"), { danger: true }))) return;
     try {
       await admin.removePasskey(k.id);
       await load();
@@ -910,53 +963,64 @@ function PasskeysView() {
 
   return (
     <div className="passkeys">
-      <h4>{t("admin.passkeys.title")}</h4>
-      <p className="meta">{list?.here ? t("admin.passkeys.introHere", { here: list.here }) : t("admin.passkeys.intro")}</p>
+      <Heading level={3}>{t("admin.passkeys.title")}</Heading>
+      <Text as="p" color="muted">
+        {list?.here ? t("admin.passkeys.introHere", { here: list.here }) : t("admin.passkeys.intro")}
+      </Text>
       {list && list.passkeys.length > 0 && (
-        <table className="passkey-table">
-          <tbody>
-            {list.passkeys.map((k) => (
-              <tr key={k.id}>
-                <td>{k.name}</td>
-                <td className="meta">{k.rpID}</td>
-                <td className="meta">{t("admin.passkeys.registeredAt", { date: when(k.createdAt) })}</td>
-                <td className="meta">{k.lastUsedAt ? t("admin.passkeys.lastUsed", { date: when(k.lastUsedAt) }) : t("admin.passkeys.neverUsed")}</td>
-                <td>
-                  <button onClick={() => void remove(k)}>{t("admin.passkeys.remove")}</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <List as="ul" wrap divider aria-label={t("admin.passkeys.title")}>
+          {list.passkeys.map((k) => (
+            <ListItem
+              key={k.id}
+              title={k.name}
+              action={
+                <Button size="sm" color="danger" onClick={() => void remove(k)}>
+                  {t("admin.passkeys.remove")}
+                </Button>
+              }
+            >
+              {[
+                k.rpID,
+                t("admin.passkeys.registeredAt", { date: when(k.createdAt) }),
+                k.lastUsedAt ? t("admin.passkeys.lastUsed", { date: when(k.lastUsedAt) }) : t("admin.passkeys.neverUsed"),
+              ].join(" · ")}
+            </ListItem>
+          ))}
+        </List>
       )}
       {passkeySupported() ? (
         <div className="passkey-add">
-          <input
+          <TextInput
             placeholder={t("admin.passkeys.namePlaceholder")}
             value={name}
             maxLength={40}
             onChange={(e) => setName(e.target.value)}
             aria-label={t("admin.passkeys.nameLabel")}
           />
-          <button disabled={busy} onClick={() => void register()}>
+          <Button color="neutral" disabled={busy} onClick={() => void register()}>
             {busy ? t("admin.passkeys.waiting") : t("admin.passkeys.register")}
-          </button>
+          </Button>
         </div>
       ) : (
-        <p className="meta">{t("admin.passkeys.unsupported")}</p>
+        <Text as="p" color="muted">
+          {t("admin.passkeys.unsupported")}
+        </Text>
       )}
-      {note && <p className={note.ok ? "note-ok" : "form-error"}>{note.text}</p>}
+      {note && <NoteAlert note={note} />}
     </div>
   );
 }
 
 function SecurityView() {
+  const [mismatch, setMismatch] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = e.currentTarget;
     const get = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value;
-    if (get("next") !== get("again")) return setNote({ ok: false, text: t("admin.security.mismatch") });
+    const differs = get("next") !== get("again");
+    setMismatch(differs);
+    if (differs) return setNote(null);
     try {
       await admin.password(get("current"), get("next"));
       f.reset();
@@ -968,15 +1032,23 @@ function SecurityView() {
   return (
     <div>
       <form className="password-form" onSubmit={submit}>
-        <h4>{t("admin.security.changePassword")}</h4>
-        <input name="current" type="password" autoComplete="current-password" placeholder={t("admin.security.currentPassword")} required />
-        <input name="next" type="password" autoComplete="new-password" placeholder={t("admin.security.newPassword")} minLength={8} required />
-        <input name="again" type="password" autoComplete="new-password" placeholder={t("admin.security.confirmPassword")} minLength={8} required />
-        <button type="submit">{t("common.change")}</button>
-        {note && <p className={note.ok ? "note-ok" : "form-error"}>{note.text}</p>}
+        <Heading level={3}>{t("admin.security.changePassword")}</Heading>
+        <Field label={t("admin.security.currentPassword")}>
+          <Password name="current" autoComplete="current-password" required />
+        </Field>
+        <Field label={t("admin.security.newPassword")}>
+          <Password name="next" autoComplete="new-password" minLength={8} required />
+        </Field>
+        <Field label={t("admin.security.confirmPassword")} isInvalid={mismatch} errorMessage={t("admin.security.mismatch")}>
+          <Password name="again" autoComplete="new-password" minLength={8} required />
+        </Field>
+        <Button color="neutral" type="submit">
+          {t("common.change")}
+        </Button>
+        {note && <NoteAlert note={note} />}
       </form>
       <PasskeysView />
-      <h4>{t("admin.security.remote")}</h4>
+      <Heading level={3}>{t("admin.security.remote")}</Heading>
       <ul className="meta">
         <li>{t("admin.security.tipProxy")}</li>
         <li>{withCode(t("admin.security.tipPublicUrl"), { code: "KEYRING_PUBLIC_URL" })}</li>
@@ -1056,64 +1128,59 @@ function AutomationView() {
 
   return (
     <div>
-      <p className="meta">{withCode(t("admin.auto.intro"), { header: "X-Keyring-Signature: sha256=…" })}</p>
-      {note && (
-        <p className={note.ok ? "note-ok" : "form-error"} onClick={() => setNote(null)}>
-          {note.text}
-        </p>
-      )}
-      <h4>{t("admin.auto.webhooks")}</h4>
+      <Text as="p" color="muted">
+        {withCode(t("admin.auto.intro"), { header: "X-Keyring-Signature: sha256=…" })}
+      </Text>
+      {note && <NoteAlert note={note} onClose={() => setNote(null)} />}
+      <Heading level={3}>{t("admin.auto.webhooks")}</Heading>
       {hooks.map((h, i) => (
-        <section key={i} className="agent-card">
-          <div className="hook-grid">
-            <label>
-              id <input value={h.id} disabled={!!h.secret} onChange={(e) => patchHook(i, { id: e.target.value })} placeholder="wiki-agent" />
-            </label>
-            <label>
-              {t("admin.auto.name")} <input value={h.name} onChange={(e) => patchHook(i, { name: e.target.value })} />
-            </label>
-            <label className="wide">
-              {t("admin.auto.url")}{" "}
-              <input value={h.url} onChange={(e) => patchHook(i, { url: e.target.value })} placeholder="https://agent.example.com/hooks/keyring" />
-            </label>
-            <label className="wide">
-              {t("admin.auto.topics")}{" "}
-              <input
-                value={h.topics.join(", ")}
-                onChange={(e) =>
-                  patchHook(i, {
-                    topics: e.target.value
-                      .split(",")
-                      .map((x) => x.trim())
-                      .filter(Boolean),
-                  })
-                }
-              />
-            </label>
-          </div>
-          <div className="event-checks">
-            {events
-              .filter((ev) => ev !== "ping")
-              .map((ev) => (
-                <label key={ev}>
-                  <input
-                    type="checkbox"
-                    checked={h.events.includes(ev)}
-                    onChange={(e) => patchHook(i, { events: e.target.checked ? [...h.events, ev] : h.events.filter((x) => x !== ev) })}
-                  />{" "}
-                  {eventLabel(ev)}
-                </label>
-              ))}
-            <label>
-              <input type="checkbox" checked={h.enabled} onChange={(e) => patchHook(i, { enabled: e.target.checked })} /> {t("admin.enable")}
-            </label>
-          </div>
-          {secrets[h.id] && (
-            <div className="token-row">
-              <span className="meta">{t("admin.auto.secretOnce")}</span>
-              <code>{secrets[h.id]}</code>
-              <button
-                onClick={() =>
+        <Card key={i} className="agent-card">
+          <CardBody>
+            <div className="hook-grid">
+              <Field label="id">
+                <TextInput value={h.id} disabled={!!h.secret} onChange={(e) => patchHook(i, { id: e.target.value })} placeholder="wiki-agent" />
+              </Field>
+              <Field label={t("admin.auto.name")}>
+                <TextInput value={h.name} onChange={(e) => patchHook(i, { name: e.target.value })} />
+              </Field>
+              <Field className="wide" label={t("admin.auto.url")}>
+                <TextInput value={h.url} onChange={(e) => patchHook(i, { url: e.target.value })} placeholder="https://agent.example.com/hooks/keyring" />
+              </Field>
+              <Field className="wide" label={t("admin.auto.topics")}>
+                <TextInput
+                  value={h.topics.join(", ")}
+                  onChange={(e) =>
+                    patchHook(i, {
+                      topics: e.target.value
+                        .split(",")
+                        .map((x) => x.trim())
+                        .filter(Boolean),
+                    })
+                  }
+                />
+              </Field>
+            </div>
+            <div className="event-checks">
+              {events
+                .filter((ev) => ev !== "ping")
+                .map((ev) => (
+                  <Checkbox
+                    key={ev}
+                    isSelected={h.events.includes(ev)}
+                    onChange={(on) => patchHook(i, { events: on ? [...h.events, ev] : h.events.filter((x) => x !== ev) })}
+                  >
+                    {eventLabel(ev)}
+                  </Checkbox>
+                ))}
+              <Checkbox isSelected={h.enabled} onChange={(enabled) => patchHook(i, { enabled })}>
+                {t("admin.enable")}
+              </Checkbox>
+            </div>
+            {secrets[h.id] && (
+              <Alert
+                color="warn"
+                closeLabel={t("admin.auto.hideSecret")}
+                onClose={() =>
                   setSecrets((x) => {
                     const next = { ...x };
                     delete next[h.id];
@@ -1121,37 +1188,45 @@ function AutomationView() {
                   })
                 }
               >
-                {t("admin.auto.hideSecret")}
-              </button>
-            </div>
-          )}
-          <div className="agent-actions">
-            <span className="meta">{h.secret ? `secret ${h.secret}` : t("admin.auto.noSecret")}</span>
-            <span className="spacer" />
-            {h.secret && (
-              <button
-                onClick={() =>
-                  act(async () => {
-                    const d = await automation.test(h.id);
-                    return d.status === "ok"
-                      ? t("admin.auto.testOk", { status: String(d.httpStatus) })
-                      : t("admin.auto.testFailed", { error: String(d.error) });
-                  })
-                }
-              >
-                {t("admin.auto.test")}
-              </button>
+                <div className="admin-stack">
+                  <div>{t("admin.auto.secretOnce")}</div>
+                  <Copyable value={secrets[h.id]!} label={t("common.copy")} />
+                </div>
+              </Alert>
             )}
-            <button onClick={() => setHooks((hs) => hs.filter((_, j) => j !== i))}>{t("common.delete")}</button>
-          </div>
-        </section>
+            <div className="agent-actions">
+              <Text color="muted">{h.secret ? `secret ${h.secret}` : t("admin.auto.noSecret")}</Text>
+              <span className="spacer" />
+              {h.secret && (
+                <Button
+                  color="neutral"
+                  onClick={() =>
+                    act(async () => {
+                      const d = await automation.test(h.id);
+                      return d.status === "ok"
+                        ? t("admin.auto.testOk", { status: String(d.httpStatus) })
+                        : t("admin.auto.testFailed", { error: String(d.error) });
+                    })
+                  }
+                >
+                  {t("admin.auto.test")}
+                </Button>
+              )}
+              <Button color="danger" onClick={() => setHooks((hs) => hs.filter((_, j) => j !== i))}>
+                {t("common.delete")}
+              </Button>
+            </div>
+          </CardBody>
+        </Card>
       ))}
       <div className="agent-actions">
-        <button onClick={() => setHooks((hs) => [...hs, { id: "", name: "", url: "", secret: "", events: ["raw.added"], topics: [], enabled: true }])}>
+        <Button
+          color="neutral"
+          onClick={() => setHooks((hs) => [...hs, { id: "", name: "", url: "", secret: "", events: ["raw.added"], topics: [], enabled: true }])}
+        >
           {t("admin.auto.addWebhook")}
-        </button>
-        <button
-          className="on"
+        </Button>
+        <Button
           onClick={() =>
             act(async () => {
               const r = await automation.saveWebhooks(hooks);
@@ -1162,82 +1237,87 @@ function AutomationView() {
           }
         >
           {t("admin.auto.saveWebhooks")}
-        </button>
+        </Button>
       </div>
 
-      <h4>{t("admin.auto.jobs")}</h4>
-      <p className="meta">{withCode(t("admin.auto.jobsIntro"), { weekly: "0 9 * * 1", every30: "*/30 * * * *", event: "schedule" })}</p>
+      <Heading level={3}>{t("admin.auto.jobs")}</Heading>
+      <Text as="p" color="muted">
+        {withCode(t("admin.auto.jobsIntro"), { weekly: "0 9 * * 1", every30: "*/30 * * * *", event: "schedule" })}
+      </Text>
       {jobs.map((j, i) => (
-        <section key={i} className="agent-card">
-          <div className="hook-grid">
-            <label>
-              id <input value={j.id} onChange={(e) => patchJob(i, { id: e.target.value })} placeholder="weekly-lint" />
-            </label>
-            <label>
-              {t("admin.auto.name")} <input value={j.name} onChange={(e) => patchJob(i, { name: e.target.value })} />
-            </label>
-            <label>
-              cron <input value={j.cron} onChange={(e) => patchJob(i, { cron: e.target.value })} placeholder="0 9 * * 1" />
-            </label>
-            <label>
-              {t("admin.auto.webhook")}{" "}
-              <select value={j.webhook} onChange={(e) => patchJob(i, { webhook: e.target.value })}>
-                <option value="">{t("admin.auto.pick")}</option>
-                {hooks
-                  .filter((h) => h.secret)
-                  .map((h) => (
-                    <option key={h.id} value={h.id}>
-                      {h.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <label>
-              {t("admin.auto.topic")}{" "}
-              <input value={j.topic ?? ""} onChange={(e) => patchJob(i, { topic: e.target.value || null })} placeholder={t("admin.auto.allTopics")} />
-            </label>
-            <label className="wide">
-              {t("admin.auto.instructions")}{" "}
-              <input
-                value={j.instructions ?? ""}
-                onChange={(e) => patchJob(i, { instructions: e.target.value || null })}
-                placeholder={t("admin.auto.instructionsPlaceholder")}
-              />
-            </label>
-          </div>
-          <div className="event-checks">
-            <label>
-              <input type="checkbox" checked={j.lint} onChange={(e) => patchJob(i, { lint: e.target.checked })} /> {t("admin.auto.lint")}
-            </label>
-            <label>
-              <input type="checkbox" checked={j.enabled} onChange={(e) => patchJob(i, { enabled: e.target.checked })} /> {t("admin.enable")}
-            </label>
-          </div>
-          <div className="agent-actions">
-            <span className="meta">
-              {j.error
-                ? `⚠ ${j.error}`
-                : `${t("admin.auto.jobStatus", { next: when(j.next), last: when(j.lastRun) })}${j.lastResult ? ` (${j.lastResult})` : ""}`}
-            </span>
-            <span className="spacer" />
-            {j.next !== undefined && (
-              <button
-                onClick={() =>
-                  act(async () => {
-                    const r = await automation.run(j.id);
-                    return r.job.lastResult ?? t("admin.auto.ran");
-                  })
-                }
-              >
-                {t("admin.auto.runNow")}
-              </button>
-            )}
-            <button onClick={() => setJobs((js) => js.filter((_, k) => k !== i))}>{t("common.delete")}</button>
-          </div>
-        </section>
+        <Card key={i} className="agent-card">
+          <CardBody>
+            <div className="hook-grid">
+              <Field label="id">
+                <TextInput value={j.id} onChange={(e) => patchJob(i, { id: e.target.value })} placeholder="weekly-lint" />
+              </Field>
+              <Field label={t("admin.auto.name")}>
+                <TextInput value={j.name} onChange={(e) => patchJob(i, { name: e.target.value })} />
+              </Field>
+              <Field label="cron">
+                <TextInput value={j.cron} onChange={(e) => patchJob(i, { cron: e.target.value })} placeholder="0 9 * * 1" />
+              </Field>
+              <Field label={t("admin.auto.webhook")}>
+                <NativeSelect value={j.webhook} onChange={(e) => patchJob(i, { webhook: e.target.value })}>
+                  <option value="">{t("admin.auto.pick")}</option>
+                  {hooks
+                    .filter((h) => h.secret)
+                    .map((h) => (
+                      <option key={h.id} value={h.id}>
+                        {h.name}
+                      </option>
+                    ))}
+                </NativeSelect>
+              </Field>
+              <Field label={t("admin.auto.topic")}>
+                <TextInput value={j.topic ?? ""} onChange={(e) => patchJob(i, { topic: e.target.value || null })} placeholder={t("admin.auto.allTopics")} />
+              </Field>
+              <Field className="wide" label={t("admin.auto.instructions")}>
+                <TextInput
+                  value={j.instructions ?? ""}
+                  onChange={(e) => patchJob(i, { instructions: e.target.value || null })}
+                  placeholder={t("admin.auto.instructionsPlaceholder")}
+                />
+              </Field>
+            </div>
+            <div className="event-checks">
+              <Checkbox isSelected={j.lint} onChange={(lint) => patchJob(i, { lint })}>
+                {t("admin.auto.lint")}
+              </Checkbox>
+              <Checkbox isSelected={j.enabled} onChange={(enabled) => patchJob(i, { enabled })}>
+                {t("admin.enable")}
+              </Checkbox>
+            </div>
+            <div className="agent-actions">
+              <Text color="muted">
+                {j.error
+                  ? `⚠ ${j.error}`
+                  : `${t("admin.auto.jobStatus", { next: when(j.next), last: when(j.lastRun) })}${j.lastResult ? ` (${j.lastResult})` : ""}`}
+              </Text>
+              <span className="spacer" />
+              {j.next !== undefined && (
+                <Button
+                  color="neutral"
+                  onClick={() =>
+                    act(async () => {
+                      const r = await automation.run(j.id);
+                      return r.job.lastResult ?? t("admin.auto.ran");
+                    })
+                  }
+                >
+                  {t("admin.auto.runNow")}
+                </Button>
+              )}
+              <Button color="danger" onClick={() => setJobs((js) => js.filter((_, k) => k !== i))}>
+                {t("common.delete")}
+              </Button>
+            </div>
+          </CardBody>
+        </Card>
       ))}
       <div className="agent-actions">
-        <button
+        <Button
+          color="neutral"
           onClick={() =>
             setJobs((js) => [
               ...js,
@@ -1255,47 +1335,40 @@ function AutomationView() {
           }
         >
           {t("admin.auto.addJob")}
-        </button>
-        <button className="on" onClick={() => act(async () => t("admin.auto.jobsSaved", { count: (await automation.saveJobs(jobs)).jobs.length }))}>
+        </Button>
+        <Button onClick={() => act(async () => t("admin.auto.jobsSaved", { count: (await automation.saveJobs(jobs)).jobs.length }))}>
           {t("admin.auto.saveJobs")}
-        </button>
+        </Button>
       </div>
 
-      <h4>{t("admin.auto.deliveries")}</h4>
-      <table className="widget-table">
-        <thead>
-          <tr>
-            <th>{t("admin.auto.time")}</th>
-            <th>{t("admin.auto.webhook")}</th>
-            <th>{t("admin.auto.eventCol")}</th>
-            <th>{t("admin.auto.result")}</th>
-          </tr>
-        </thead>
-        <tbody>
+      <Heading level={3}>{t("admin.auto.deliveries")}</Heading>
+      <Table aria-label={t("admin.auto.deliveries")}>
+        <TableHeader>
+          <Column isRowHeader>{t("admin.auto.time")}</Column>
+          <Column>{t("admin.auto.webhook")}</Column>
+          <Column>{t("admin.auto.eventCol")}</Column>
+          <Column>{t("admin.auto.result")}</Column>
+        </TableHeader>
+        <TableBody renderEmptyState={() => t("admin.auto.noDeliveries")}>
           {deliveries.map((d) => (
-            <tr key={d.id}>
-              <td>{when(d.time)}</td>
-              <td>{d.webhook}</td>
-              <td>{eventLabel(d.event)}</td>
-              <td className={d.status === "failed" ? "form-error" : undefined}>
-                {d.status === "ok"
-                  ? t("admin.auto.deliveryOk", { status: String(d.httpStatus) })
-                  : d.status === "pending"
-                    ? t("admin.auto.deliverySending")
-                    : t("admin.auto.deliveryFailed", { error: String(d.error) })}{" "}
-                {d.attempts > 1 && <span className="meta">{t("admin.auto.attempts", { count: d.attempts })}</span>}
-              </td>
-            </tr>
+            <Row key={d.id} id={d.id}>
+              <Cell nowrap>{when(d.time)}</Cell>
+              <Cell nowrap>{d.webhook}</Cell>
+              <Cell nowrap>{eventLabel(d.event)}</Cell>
+              <Cell wide>
+                <Text color={d.status === "failed" ? "danger" : "default"}>
+                  {d.status === "ok"
+                    ? t("admin.auto.deliveryOk", { status: String(d.httpStatus) })
+                    : d.status === "pending"
+                      ? t("admin.auto.deliverySending")
+                      : t("admin.auto.deliveryFailed", { error: String(d.error) })}
+                </Text>{" "}
+                {d.attempts > 1 && <Text color="muted">{t("admin.auto.attempts", { count: d.attempts })}</Text>}
+              </Cell>
+            </Row>
           ))}
-          {deliveries.length === 0 && (
-            <tr>
-              <td colSpan={4} className="widget-empty">
-                {t("admin.auto.noDeliveries")}
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </div>
   );
 }

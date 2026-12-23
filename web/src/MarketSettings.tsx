@@ -1,3 +1,4 @@
+import { Alert, Badge, Button, Checkbox, Code, Field, Heading, NativeSelect, Text, TextInput } from "@develma/ui";
 import {
   APP_VERSION,
   CONTRAST_MIN,
@@ -57,6 +58,15 @@ function contrastNotes(colors: ThemePackage["colors"] | undefined): string[] {
     if (r === null) return [`${t(`theme.${mode}`)}: ${t("theme.contrastUnknown")}`];
     return r < CONTRAST_MIN ? [`${t(`theme.${mode}`)}: ${t("theme.contrastLow", { ratio: contrastLabel(r) })}`] : [];
   });
+}
+
+/** 줄 아래에 붙는 상태 한 줄 */
+function RowNote({ text, warn }: { text: string; warn?: boolean }) {
+  return (
+    <Text as="div" size="sm" color={warn ? "warn" : "muted"}>
+      {text}
+    </Text>
+  );
 }
 
 export function MarketSettings() {
@@ -203,18 +213,24 @@ export function MarketSettings() {
         {live}
       </div>
       {!available && (
-        <p className="note-ok market-unavailable" role="status">
+        <Alert color="info" live="polite" className="market-unavailable">
           {t("market.unavailable")}
-        </p>
+        </Alert>
       )}
 
       <section className="market-section" aria-labelledby="market-installed">
-        <h3 id="market-installed">{t("market.installedHeading")}</h3>
-        {installed.length === 0 && <p className="setting-hint">{t("market.none")}</p>}
+        <Heading level={3} id="market-installed">
+          {t("market.installedHeading")}
+        </Heading>
+        {installed.length === 0 && (
+          <Text as="p" color="muted">
+            {t("market.none")}
+          </Text>
+        )}
         {shortNotices.map((k) => (
-          <p key={k} className="market-note">
+          <Text as="p" color="muted" key={k}>
             {t(k)}
-          </p>
+          </Text>
         ))}
         {installed.map((p) => {
           const name = nameOf(p);
@@ -239,31 +255,31 @@ export function MarketSettings() {
             <div key={p.id} className="market-row">
               <div className="market-text">
                 <div className="market-name">
-                  {name} <code>{p.id}</code> <span className="market-version">{p.version}</span>
-                  {p.type && <span className="badge-device">{t(MARKET_KINDS[p.type].label)}</span>}
-                  {row?.update && <span className="badge warn">{t("market.updateAvailable")}</span>}
+                  <strong>{name}</strong> <Code size="sm">{p.id}</Code> <Text color="muted">{p.version}</Text>
+                  {p.type && <Badge variant="outline">{t(MARKET_KINDS[p.type].label)}</Badge>}
+                  {row?.update && <Badge color="primary">{t("market.updateAvailable")}</Badge>}
                 </div>
-                <div className="setting-hint market-repo">{p.repo}</div>
+                <Text as="div" size="sm" color="muted" className="market-repo">
+                  {p.repo}
+                </Text>
                 {notes.map((n) => (
-                  <div key={n.text} className={n.warn ? "market-note warn" : "market-note"}>
-                    {n.text}
-                  </div>
+                  <RowNote key={n.text} {...n} />
                 ))}
               </div>
               <div className="market-actions">
                 {row?.update && (
-                  <button
-                    type="button"
+                  <Button
+                    color="neutral"
                     disabled={!available || !!busy[p.id]}
                     aria-label={`${t("market.update", { version: row.update })} — ${name}`}
                     onClick={() => void install(row, row.update!)}
                   >
                     {busy[p.id] ?? t("market.update", { version: row.update })}
-                  </button>
+                  </Button>
                 )}
-                <button type="button" disabled={!!busy[p.id]} aria-label={`${t("market.uninstall")} — ${name}`} onClick={() => void uninstall(p)}>
+                <Button color="danger" disabled={!!busy[p.id]} aria-label={`${t("market.uninstall")} — ${name}`} onClick={() => void uninstall(p)}>
                   {t("market.uninstall")}
-                </button>
+                </Button>
               </div>
             </div>
           );
@@ -271,30 +287,37 @@ export function MarketSettings() {
       </section>
 
       <section className="market-section" aria-labelledby="market-browse">
-        <h3 id="market-browse">{t("market.browse")}</h3>
+        <Heading level={3} id="market-browse">
+          {t("market.browse")}
+        </Heading>
         <div className="market-toolbar">
-          <select aria-label={t("market.kind.label")} value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
+          <NativeSelect aria-label={t("market.kind.label")} value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
             {kinds.map((k) => (
               <option key={k} value={k}>
                 {k === "all" ? t("market.kind.all") : t(MARKET_KINDS[k].label)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           {only && (
-            <button type="button" onClick={() => setOnly(null)}>
+            <Button color="neutral" onClick={() => setOnly(null)}>
               {t("market.showAll")}
-            </button>
+            </Button>
           )}
-          <button type="button" disabled={loading} onClick={() => void refresh()}>
+          <Button color="neutral" disabled={loading} onClick={() => void refresh()}>
             {loading ? t("market.loading") : t("market.refresh")}
-          </button>
+          </Button>
         </div>
         {missing ? (
-          <p className="market-note warn" role="status">
+          <Alert color="warn" live="polite">
             {t("market.notInRepos", { id: only! })}
-          </p>
+          </Alert>
         ) : (
-          indexes && shownRows.length === 0 && <p className="setting-hint">{t("market.noneFound")}</p>
+          indexes &&
+          shownRows.length === 0 && (
+            <Text as="p" color="muted">
+              {t("market.noneFound")}
+            </Text>
+          )
         )}
         {shownRows.map((r) => {
           const name = r.info.name ?? r.id;
@@ -303,38 +326,33 @@ export function MarketSettings() {
             <div key={r.id} className="market-row">
               <div className="market-text">
                 <div className="market-name">
-                  {name} <code>{r.id}</code> {r.version && <span className="market-version">{r.version}</span>}
-                  <span className="badge-device">{t(kindInfo.label)}</span>
+                  <strong>{name}</strong> <Code size="sm">{r.id}</Code> {r.version && <Text color="muted">{r.version}</Text>}
+                  <Badge variant="outline">{t(kindInfo.label)}</Badge>
                 </div>
                 {r.info.description && <div className="market-desc">{r.info.description}</div>}
-                <div className="setting-hint">
+                <Text as="div" size="sm" color="muted">
                   {(r.info.author || r.info.license) && <>{t("market.by", { author: r.info.author ?? "-", license: r.info.license ?? "-" })} · </>}
                   <span className="market-repo">{r.repoName}</span>
-                </div>
-                {r.alsoIn.length > 0 && <div className="market-note">{t("market.alsoIn", { repos: r.alsoIn.join(", ") })}</div>}
-                {r.incompatible && <div className="market-note warn">{t("market.incompatible", { range: r.incompatible.range })}</div>}
-                {!r.installed &&
-                  (rowNote[r.id] ?? []).map((n) => (
-                    <div key={n.text} className={n.error ? "market-note warn" : "market-note"}>
-                      {n.text}
-                    </div>
-                  ))}
+                </Text>
+                {r.alsoIn.length > 0 && <RowNote text={t("market.alsoIn", { repos: r.alsoIn.join(", ") })} />}
+                {r.incompatible && <RowNote warn text={t("market.incompatible", { range: r.incompatible.range })} />}
+                {!r.installed && (rowNote[r.id] ?? []).map((n) => <RowNote key={n.text} text={n.text} warn={n.error} />)}
               </div>
               <div className="market-actions">
                 {r.installed ? (
-                  <button type="button" disabled>
+                  <Button color="neutral" disabled>
                     {t("market.installed")}
-                  </button>
+                  </Button>
                 ) : (
-                  <button
-                    type="button"
+                  <Button
+                    color="neutral"
                     ref={(el) => void buttons.current.set(`install:${r.id}`, el)}
                     disabled={!available || !kindInfo.installable || !r.version || !!busy[r.id]}
                     aria-label={`${t("market.install")} — ${name} (${r.repoName})`}
                     onClick={() => void install(r)}
                   >
                     {busy[r.id] ?? t("market.install")}
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -343,7 +361,9 @@ export function MarketSettings() {
       </section>
 
       <section className="market-section" aria-labelledby="market-repos">
-        <h3 id="market-repos">{t("market.repos")}</h3>
+        <Heading level={3} id="market-repos">
+          {t("market.repos")}
+        </Heading>
         {repos.map((url, i) => {
           const err = errorOfRepo(url);
           return (
@@ -351,37 +371,37 @@ export function MarketSettings() {
               <div className="market-text">
                 <div className="market-url">
                   {url}
-                  {isOfficialRepo(url) && <span className="badge-shared">{t("market.repoOfficial")}</span>}
+                  {isOfficialRepo(url) && <Badge>{t("market.repoOfficial")}</Badge>}
                 </div>
-                {err && <div className="market-note warn">{t("market.repoError", { error: codeError(err.code, err.params) })}</div>}
+                {err && <RowNote warn text={t("market.repoError", { error: codeError(err.code, err.params) })} />}
               </div>
               <div className="market-actions">
-                <button
-                  type="button"
+                <Button
+                  color="neutral"
                   ref={(el) => void buttons.current.set(`repo:${url}:up`, el)}
                   disabled={i === 0}
                   aria-label={`${t("market.repoUp")} — ${url}`}
                   onClick={() => move(i, -1)}
                 >
                   {t("market.repoUp")}
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  color="neutral"
                   ref={(el) => void buttons.current.set(`repo:${url}:down`, el)}
                   disabled={i === repos.length - 1}
                   aria-label={`${t("market.repoDown")} — ${url}`}
                   onClick={() => move(i, 1)}
                 >
                   {t("market.repoDown")}
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  color="danger"
                   ref={(el) => void buttons.current.set(`repo:${url}:remove`, el)}
                   aria-label={`${t("market.repoRemove")} — ${url}`}
                   onClick={() => remove(i)}
                 >
                   {t("market.repoRemove")}
-                </button>
+                </Button>
               </div>
             </div>
           );
@@ -393,40 +413,37 @@ export function MarketSettings() {
             addRepo();
           }}
         >
-          <input
-            ref={(el) => void buttons.current.set("repo-input", el)}
-            aria-label={t("market.repoAdd")}
-            placeholder="https://…"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            aria-invalid={!!inputError}
-            aria-describedby={inputError ? "market-repo-error" : undefined}
-          />
-          <button type="submit">{t("market.repoAddRun")}</button>
+          <Field className="market-add-url" isInvalid={!!inputError} errorMessage={inputError}>
+            <TextInput
+              ref={(el) => void buttons.current.set("repo-input", el)}
+              aria-label={t("market.repoAdd")}
+              placeholder="https://…"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+            />
+          </Field>
+          <Button color="neutral" type="submit">
+            {t("market.repoAddRun")}
+          </Button>
         </form>
-        {inputError && (
-          <p id="market-repo-error" className="market-note warn" role="alert">
-            {inputError}
-          </p>
-        )}
         {!repos.some((r) => r === OFFICIAL_REPO_URL) && (
-          <button type="button" onClick={() => void saveRepos([OFFICIAL_REPO_URL, ...repos])}>
+          <Button color="neutral" onClick={() => void saveRepos([OFFICIAL_REPO_URL, ...repos])}>
             {t("market.repoReaddOfficial")}
-          </button>
+          </Button>
         )}
       </section>
 
       {isApp && (
         <section className="market-section" aria-labelledby="market-device">
-          <h3 id="market-device">{t("market.device")}</h3>
-          <label className="market-check">
-            <input type="checkbox" checked={device.allowHttp} onChange={(e) => setDeviceOpt("allowHttp", e.target.checked)} />
+          <Heading level={3} id="market-device">
+            {t("market.device")}
+          </Heading>
+          <Checkbox className="market-check" isSelected={device.allowHttp} onChange={(v) => setDeviceOpt("allowHttp", v)}>
             {t("market.deviceAllowHttp")}
-          </label>
-          <label className="market-check">
-            <input type="checkbox" checked={device.allowPrivate} onChange={(e) => setDeviceOpt("allowPrivate", e.target.checked)} />
+          </Checkbox>
+          <Checkbox className="market-check" isSelected={device.allowPrivate} onChange={(v) => setDeviceOpt("allowPrivate", v)}>
             {t("market.deviceAllowPrivate")}
-          </label>
+          </Checkbox>
         </section>
       )}
     </div>

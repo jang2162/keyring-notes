@@ -1,6 +1,8 @@
+import { Alert, Button, Checkbox, Code, Field, Heading, Link, Text, TextInput } from "@develma/ui";
 import { useEffect, useState, type FormEvent } from "react";
 import type { SyncReport } from "@keyring-notes/core";
 import { confirmDialog } from "./dialog";
+import { ErrorAlert, Password } from "./forms";
 import { useCloseGuard } from "./Modal";
 import type { LocalContext } from "./local/boot";
 import { defaultDeviceName, type SyncStatus } from "./local/syncController";
@@ -20,7 +22,7 @@ export function useSyncStatus(ctx: LocalContext | null): SyncStatus | null {
 
 function Report({ r, onOpen }: { r: SyncReport; onOpen: (p: string) => void }) {
   const link = (p: string) => (
-    <a
+    <Link
       href={`#/${encodeURIComponent(p)}`}
       onClick={(e) => {
         e.preventDefault();
@@ -28,13 +30,13 @@ function Report({ r, onOpen }: { r: SyncReport; onOpen: (p: string) => void }) {
       }}
     >
       {p}
-    </a>
+    </Link>
   );
   const merged = r.merged ?? [];
   const total = r.pulled.length + r.pushed.length + r.deletedLocal.length + r.deletedRemote.length + r.conflicts.length + merged.length;
   return (
     <div className="sync-report">
-      <p className="meta">
+      <Text as="p" color="muted">
         {fmtDateTime(r.finishedAt)} ·{" "}
         {t("sync.report.counts", {
           pulled: r.pulled.length,
@@ -43,10 +45,10 @@ function Report({ r, onOpen }: { r: SyncReport; onOpen: (p: string) => void }) {
           merged: merged.length,
           conflicts: r.conflicts.length,
         })}
-      </p>
-      {total === 0 && r.errors.length === 0 && (r.settingsConflicts ?? []).length === 0 && <p className="note-ok">{t("sync.report.same")}</p>}
+      </Text>
+      {total === 0 && r.errors.length === 0 && (r.settingsConflicts ?? []).length === 0 && <Alert color="success">{t("sync.report.same")}</Alert>}
       {merged.length > 0 && (
-        <p className="note-ok">
+        <Alert color="success">
           {t("sync.report.merged")}{" "}
           {merged.map((p, i) => (
             <span key={p}>
@@ -54,12 +56,11 @@ function Report({ r, onOpen }: { r: SyncReport; onOpen: (p: string) => void }) {
               {link(p)}
             </span>
           ))}
-        </p>
+        </Alert>
       )}
       <SettingsConflicts list={r.settingsConflicts ?? []} />
       {r.conflicts.length > 0 && (
-        <div className="banner conflict">
-          {t("sync.report.conflicts")}
+        <Alert color="warn" title={t("sync.report.conflicts")}>
           <ul>
             {r.conflicts.map((c) => (
               <li key={c.copy}>
@@ -67,16 +68,16 @@ function Report({ r, onOpen }: { r: SyncReport; onOpen: (p: string) => void }) {
               </li>
             ))}
           </ul>
-        </div>
+        </Alert>
       )}
       {r.errors.length > 0 && (
-        <ul className="form-error">
+        <Alert color="danger">
           {r.errors.map((e) => (
-            <li key={e.path}>
+            <div key={e.path}>
               {e.path}: {e.message}
-            </li>
+            </div>
           ))}
-        </ul>
+        </Alert>
       )}
       {r.skipped.length > 0 && (
         <details>
@@ -103,35 +104,34 @@ function SettingsConflicts({ list }: { list: { key: string[]; local: unknown; se
   if (list.length === 0) return null;
   const show = (v: unknown) => (v === undefined ? t("common.none") : typeof v === "string" ? v : JSON.stringify(v));
   return (
-    <div className="banner info">
-      {t("sync.report.settings")}
+    <Alert color="info" title={t("sync.report.settings")}>
       <ul>
         {list.map((c) => {
           const id = c.key.join(".");
           const ui = c.key.length === 2 && c.key[0] === "ui" && isSynced(c.key[1] as SyncedKey) ? (c.key[1] as SyncedKey) : null;
           return (
             <li key={id}>
-              <code>{id}</code>: {t("sync.report.settingValues", { server: show(c.server), local: show(c.local) })}{" "}
+              <Code>{id}</Code>: {t("sync.report.settingValues", { server: show(c.server), local: show(c.local) })}{" "}
               {ui &&
                 c.local !== undefined &&
                 (kept.has(id) ? (
-                  <span className="meta">{t("sync.report.kept")}</span>
+                  <Text color="muted">{t("sync.report.kept")}</Text>
                 ) : (
-                  <button
-                    type="button"
+                  <Button
+                    color="neutral"
                     onClick={() => {
                       setLocalOverride(ui, true, c.local);
                       setKept((s) => new Set(s).add(id));
                     }}
                   >
                     {t("sync.report.keepDevice")}
-                  </button>
+                  </Button>
                 ))}
             </li>
           );
         })}
       </ul>
-    </div>
+    </Alert>
   );
 }
 
@@ -161,30 +161,33 @@ export function SyncSettings({ ctx, onOpen }: { ctx: LocalContext; onOpen: (p: s
     <div className="sync-settings">
       <SyncGuard busy={busy} />
       <section>
-        <h3>{t("sync.vaultTitle")}</h3>
-        <p className="meta">{ctx.kind === "app" ? t("sync.vaultHintApp") : t("sync.vaultHintWeb")}</p>
+        <Heading level={3}>{t("sync.vaultTitle")}</Heading>
+        <Text as="p" color="muted">
+          {ctx.kind === "app" ? t("sync.vaultHintApp") : t("sync.vaultHintWeb")}
+        </Text>
         {ctx.kind === "browser" && <PersistNote />}
         {ctx.vaultDir && (
           <p>
-            <code className="vault-dir">{ctx.vaultDir}</code>{" "}
-            {ctx.chooseFolder && <button onClick={() => ctx.chooseFolder!().catch((e) => setError(msg(e)))}>{t("sync.otherFolder")}</button>}
+            <Code className="vault-dir">{ctx.vaultDir}</Code>{" "}
+            {ctx.chooseFolder && (
+              <Button color="neutral" onClick={() => ctx.chooseFolder!().catch((e) => setError(msg(e)))}>
+                {t("sync.otherFolder")}
+              </Button>
+            )}
           </p>
         )}
       </section>
 
       <section>
-        <h3>{t("sync.serverTitle")}</h3>
-        {error && (
-          <p className="form-error" onClick={() => setError(null)}>
-            {error}
-          </p>
-        )}
+        <Heading level={3}>{t("sync.serverTitle")}</Heading>
+        {error && <ErrorAlert onClose={() => setError(null)}>{error}</ErrorAlert>}
         {!s ? (
           <form className="sync-form" onSubmit={connect}>
-            <p className="meta">{t("sync.serverHint")}</p>
-            <label>
-              {t("sync.serverUrl")}
-              <input
+            <Text as="p" color="muted">
+              {t("sync.serverHint")}
+            </Text>
+            <Field label={t("sync.serverUrl")}>
+              <TextInput
                 name="server"
                 // 브라우저 로컬 볼트는 이 앱을 내준 서버가 곧 동기화 서버다
                 defaultValue={ctx.kind === "browser" ? location.origin : undefined}
@@ -193,43 +196,46 @@ export function SyncSettings({ ctx, onOpen }: { ctx: LocalContext; onOpen: (p: s
                 autoComplete="url"
                 inputMode="url"
               />
-            </label>
-            <label>
-              {t("sync.deviceName")}
-              <input name="device" defaultValue={defaultDeviceName()} maxLength={40} />
-            </label>
-            <label>
-              {t("sync.serverPassword")}
-              <input name="password" type="password" required autoComplete="current-password" />
-            </label>
-            <button type="submit" disabled={busy}>
+            </Field>
+            <Field label={t("sync.deviceName")}>
+              <TextInput name="device" defaultValue={defaultDeviceName()} maxLength={40} />
+            </Field>
+            <Field label={t("sync.serverPassword")}>
+              <Password name="password" required autoComplete="current-password" />
+            </Field>
+            <Button type="submit" loading={busy}>
               {busy ? t("sync.connecting") : t("sync.connect")}
-            </button>
+            </Button>
           </form>
         ) : (
           <>
             <p>
               <strong>{s.server}</strong> · {s.device}
               <br />
-              <span className="meta">
+              <Text color="muted">
                 {status.running ? t("sync.running") : status.lastSync ? t("sync.last", { date: fmtDateTime(status.lastSync) }) : t("sync.never")}
-              </span>
+              </Text>
             </p>
-            {status.lastError && <p className="form-error">{status.lastError}</p>}
+            {status.lastError && <ErrorAlert>{status.lastError}</ErrorAlert>}
             {SOLO ? (
-              <p className="meta">{t("sync.soloWindow")}</p>
+              <Text as="p" color="muted">
+                {t("sync.soloWindow")}
+              </Text>
             ) : (
-              <p className="sync-actions">
-                <button disabled={status.running} onClick={() => void ctx.sync.run()}>
+              <div className="sync-actions">
+                <Button color="neutral" disabled={status.running} onClick={() => void ctx.sync.run()}>
                   {t("sync.now")}
-                </button>
-                <label>
-                  <input type="checkbox" checked={s.auto} onChange={(e) => ctx.sync.setAuto(e.target.checked)} /> {t("sync.auto")}
-                </label>
-                <button onClick={async () => (await confirmDialog(t("sync.disconnectAsk"), t("sync.disconnect"))) && ctx.sync.disconnect()}>
+                </Button>
+                <Checkbox isSelected={s.auto} onChange={(v) => ctx.sync.setAuto(v)}>
+                  {t("sync.auto")}
+                </Checkbox>
+                <Button
+                  color="danger"
+                  onClick={async () => (await confirmDialog(t("sync.disconnectAsk"), t("sync.disconnect"), { danger: true })) && ctx.sync.disconnect()}
+                >
                   {t("sync.disconnect")}
-                </button>
-              </p>
+                </Button>
+              </div>
             )}
             {status.lastReport && <Report r={status.lastReport} onOpen={onOpen} />}
           </>
@@ -250,7 +256,13 @@ function PersistNote() {
     };
   }, []);
   if (kept === null) return null;
-  return <p className={kept ? "meta" : "note-warn"}>{kept ? t("sync.persisted") : t("sync.notPersisted")}</p>;
+  return kept ? (
+    <Text as="p" color="muted">
+      {t("sync.persisted")}
+    </Text>
+  ) : (
+    <Alert color="warn">{t("sync.notPersisted")}</Alert>
+  );
 }
 
 /** 서버에 처음 연결하는 동안은 닫지 않는다 */

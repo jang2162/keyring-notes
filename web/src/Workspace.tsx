@@ -1416,7 +1416,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       // 노트 바꾸기: 앞 노트가 다른 칸에 없으면 그 노트가 연 그림을 비운다. 노트 초안은 저장소에 남아 자동 저장이 이어지지만
       // 그림은 위젯이 사라지면 화면에 안 보이는 바이트만 남으므로 — 노트 선례가 아니라 코디네이터 결정의 새 규칙이다
       if (replaced && replaced !== path && !beforePanes.some((p) => p.id !== pane && p.tabs.includes(replaced)) && !(await flushDataFiles(replaced))) {
-        if (!(await confirmDialog(t("kw.discardDrawingClose", { name: stemOf(replaced) }), t("tab.discardCloseButton")))) return;
+        if (!(await confirmDialog(t("kw.discardDrawingClose", { name: stemOf(replaced) }), t("tab.discardCloseButton"), { danger: true }))) return;
         discardDataFiles(follow(replaced));
       }
       // 읽은 문서를 저장소와 배치에 같은 틈에 넣는다(안 쓰는 문서 정리가 그 사이에 치우지 않게)
@@ -1563,7 +1563,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     if (noteLeft || drawingsLeft) {
       // 둘 다 남았으면 노트 물음 하나로 묻는다
       const ask = noteLeft ? t("tab.discardClose", { name: stemOf(path) }) : t("kw.discardDrawingClose", { name: stemOf(path) });
-      if (!(await confirmDialog(ask, t("tab.discardCloseButton")))) return;
+      if (!(await confirmDialog(ask, t("tab.discardCloseButton"), { danger: true }))) return;
       discard = noteLeft;
       if (drawingsLeft) discardDataFiles(follow(path));
     }
@@ -2590,7 +2590,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         counts.nodes || counts.attachments
           ? t("node.deleteAskChildren", { name, nodes: counts.nodes, attachments: counts.attachments })
           : t("node.deleteAsk", { name });
-      if (await confirmDialog(`${message}\n${node}`, t("common.delete"), held.ready)) await removeNode(node, held, { menu });
+      if (await confirmDialog(`${message}\n${node}`, t("common.delete"), { ready: held.ready, danger: true })) await removeNode(node, held, { menu });
     });
   };
 
@@ -2698,7 +2698,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     const ask = t("ws.deleteAsk", { name, nodes: n ? countNode(n).nodes : 0, attachments });
     await withHeldFiles(name, async (held) => {
       if (await unsavedBlocksDelete(name)) return;
-      if (await confirmDialog(ask, t("common.delete"), held.ready)) await removeHeldWorkspace(name, held);
+      if (await confirmDialog(ask, t("common.delete"), { ready: held.ready, danger: true })) await removeHeldWorkspace(name, held);
     });
   };
 
@@ -2740,7 +2740,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     const asked = api.readBytes(path);
     asked.catch(() => undefined);
     const refs = await api.backlinks(path).catch(() => null);
-    if (!(await confirmDialog(attachmentDeleteText(path.split("/").pop()!, refs, appMode.local), t("common.delete")))) return;
+    if (!(await confirmDialog(attachmentDeleteText(path.split("/").pop()!, refs, appMode.local), t("common.delete"), { danger: true }))) return;
     try {
       const data = await asked;
       await api.remove(path, await sha256Hex(data));
