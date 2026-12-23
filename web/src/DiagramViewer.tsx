@@ -34,7 +34,7 @@ function ownsKey(box: Element, target: Node): boolean {
   if (box.contains(target)) return true;
   if (target !== document.body) return false;
   // 위에 뜨는 것은 body 에 나중에 붙는다
-  const others = [...document.querySelectorAll(".kmodal, .modal-backdrop, .ask-dialog, .menu, [role='dialog']")];
+  const others = [...document.querySelectorAll(".ask-dialog, [role='menu'], [role='dialog']")];
   return !others.some((el) => !box.contains(el) && box.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
 }
 

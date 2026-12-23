@@ -1,6 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { Glyph } from "./Glyph";
+import { ContextMenu, MenuItem as UiMenuItem, MenuSection, MenuSeparator } from "@develma/ui";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { createPortal, flushSync } from "react-dom";
 import type { LucideIcon } from "lucide-react";
+import { t } from "./i18n";
 import { formatCombo } from "./shortcuts";
 import { tipProps } from "./Tooltip";
 import { pushOverlay } from "./backStack";
@@ -90,96 +93,88 @@ export function menuItemRole(it: Pick<MenuItem, "checked" | "checkKind">): "menu
   return it.checkKind === "checkbox" ? "menuitemcheckbox" : "menuitemradio";
 }
 
+const SELECTION = { menuitem: "none", menuitemradio: "single", menuitemcheckbox: "multiple" } as const;
+
+/** 이어진 항목을 묶는다. 고르는 항목은 @develma/ui 의 묶음(MenuSection)이 표시를 그리므로, 같은 뜻으로 이어진 것끼리 한 묶음이다 */
+function menuGroups(items: MenuEntry[]): ("-" | { kind: "none" | "single" | "multiple"; items: { it: MenuItem; id: number }[] })[] {
+  const out: ReturnType<typeof menuGroups> = [];
+  items.forEach((it, id) => {
+    if (it === "-") return void out.push("-");
+    const kind = SELECTION[menuItemRole(it)];
+    const last = out.at(-1);
+    if (last && last !== "-" && last.kind === kind) last.items.push({ it, id });
+    else out.push({ kind, items: [{ it, id }] });
+  });
+  return out;
+}
+
 /**
- * 띄우는 메뉴(⋯ 메뉴·오른쪽 클릭 메뉴). at: 화면 좌표. ↑↓ Enter Esc로 다룬다.
+ * 띄우는 메뉴(⋯ 메뉴·오른쪽 클릭 메뉴). at: 화면 좌표.
+ * TODO(develma-ui): 좌표로 여는 메뉴가 생기면 anchor 와 dispatchEvent 를 지운다. 0.8.0 의 ContextMenu 는 감싼 영역의
+ * contextmenu 이벤트로만 열려, 보이지 않는 영역을 두고 그 이벤트를 우리가 보낸다.
  */
 export function Menu({ at, items, onClose, label }: { at: { x: number; y: number }; items: MenuEntry[]; onClose: () => void; label?: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState(at);
-  const [sel, setSel] = useState(-1);
-  const actions = items.map((it, i) => ({ it, i })).filter((x): x is { it: MenuItem; i: number } => x.it !== "-" && !x.it.disabled);
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    setPos({ x: Math.max(4, Math.min(at.x, window.innerWidth - r.width - 4)), y: Math.max(4, Math.min(at.y, window.innerHeight - r.height - 4)) });
-    el.focus();
-  }, [at.x, at.y]);
-
-  // 뒤로가기(터치)로 닫기
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  // 뒤로가기(터치)로 닫기
   useLayoutEffect(() => pushOverlay(() => closeRef.current()), []);
-
   useEffect(() => {
-    const down = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose();
-    };
-    const blur = () => onClose();
-    window.addEventListener("mousedown", down, true);
+    const blur = () => closeRef.current();
     window.addEventListener("blur", blur);
     window.addEventListener("resize", blur);
     return () => {
-      window.removeEventListener("mousedown", down, true);
       window.removeEventListener("blur", blur);
       window.removeEventListener("resize", blur);
     };
-  }, [onClose]);
+  }, []);
 
+  // 닫고 나서 한다. 메뉴가 떠 있는 동안은 바깥이 막혀(inert) 있어 그 일이 포커스를 옮기지 못한다
   const run = (it: MenuItem) => {
-    onClose();
+    flushSync(() => closeRef.current());
     it.run();
   };
-
-  return createPortal(
-    <div
-      ref={ref}
-      className="menu"
-      role="menu"
-      aria-label={label}
-      tabIndex={-1}
-      style={{ left: pos.x, top: pos.y }}
-      onKeyDown={(e) => {
-        const at = actions.findIndex((a) => a.i === sel);
-        if (e.key === "ArrowDown") {
-          e.preventDefault();
-          setSel(actions[(at + 1) % actions.length]?.i ?? -1);
-        } else if (e.key === "ArrowUp") {
-          e.preventDefault();
-          setSel(actions[(at - 1 + actions.length) % actions.length]?.i ?? -1);
-        } else if (e.key === "Enter") {
-          e.preventDefault();
-          const a = actions[at];
-          if (a) run(a.it);
-        } else if (e.key === "Escape") {
-          e.preventDefault();
-          e.stopPropagation();
-          onClose();
-        }
-      }}
+  // 아이콘이 있는 메뉴에서는 없는 항목도 자리를 비워 글이 나란히 선다
+  const hasIcons = items.some((it) => it !== "-" && (it.icon || it.lead));
+  const row = ({ it, id }: { it: MenuItem; id: number }) => (
+    <UiMenuItem
+      key={id}
+      id={id}
+      textValue={it.label}
+      icon={it.lead ? <span className="menu-lead">{it.lead}</span> : it.icon ? <Glyph of={it.icon} /> : hasIcons ? <span className="menu-lead" /> : undefined}
+      shortcut={it.keys && formatCombo(it.keys)}
+      color={it.danger ? "danger" : undefined}
+      isDisabled={it.disabled}
+      onAction={() => run(it)}
     >
-      {items.map((it, i) =>
-        it === "-" ? (
-          <div key={i} className="menu-sep" role="separator" />
+      {it.label}
+    </UiMenuItem>
+  );
+
+  const anchor = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    anchor.current?.dispatchEvent(new MouseEvent("contextmenu", { clientX: at.x, clientY: at.y, bubbles: true, cancelable: true }));
+  }, [at.x, at.y]);
+
+  const name = label ?? t("common.menu");
+  return createPortal(
+    <ContextMenu
+      label={name}
+      triggerClassName="menu-anchor"
+      onOpenChange={(open) => !open && closeRef.current()}
+      items={menuGroups(items).map((g, i) =>
+        g === "-" ? (
+          <MenuSeparator key={`sep${i}`} />
+        ) : g.kind === "none" ? (
+          g.items.map(row)
         ) : (
-          <button
-            key={i}
-            type="button"
-            role={menuItemRole(it)}
-            aria-checked={it.checked}
-            className={`menu-item${it.danger ? " danger" : ""}${sel === i ? " on" : ""}${it.checked ? " checked" : ""}`}
-            disabled={it.disabled}
-            onMouseEnter={() => setSel(i)}
-            onClick={() => run(it)}
-          >
-            <span className="menu-icon">{it.lead ?? (it.icon && <it.icon size={15} strokeWidth={1.75} aria-hidden />)}</span>
-            <span className="menu-label">{it.label}</span>
-            {it.keys && <kbd className="menu-keys">{formatCombo(it.keys)}</kbd>}
-          </button>
+          <MenuSection key={`group${i}`} aria-label={name} selectionMode={g.kind} selectedKeys={g.items.filter((x) => x.it.checked).map((x) => x.id)}>
+            {g.items.map(row)}
+          </MenuSection>
         ),
       )}
-    </div>,
+    >
+      <span ref={anchor} />
+    </ContextMenu>,
     document.body,
   );
 }

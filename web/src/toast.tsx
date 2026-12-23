@@ -1,47 +1,49 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
+import { toast as uiToast } from "@develma/ui";
+import type { ReactNode } from "react";
 import { ApiError } from "./api";
 import { t } from "./i18n";
 import { KeyedError } from "@keyring-notes/core";
 
 /**
- * 토스트: 금방 끝나는 결과(저장 실패·이동 완료·링크 N곳 고침)를 잠깐 보인다.
+ * 토스트: 금방 끝나는 결과(저장 실패·이동 완료·링크 N곳 고침)를 잠깐 보인다. 띄우는 자리는 App.tsx 의 UIProvider 가 갖는다.
  * 오래 가는 상태는 상태 표시줄, 문서 자체 상태(충돌·과거 버전)는 배너로.
  */
 export type ToastKind = "info" | "success" | "error" | "warn";
 
-export interface ToastItem {
-  id: number;
-  kind: ToastKind;
-  message: string;
-  /** message 를 요소로 나눠 그릴 것(글은 같다). 없으면 message 그대로 */
-  body?: ReactNode;
-  action?: { label: string; run: () => void };
-  /** ms. 0이면 닫을 때까지 */
-  duration: number;
+export interface ToastAction {
+  label: string;
+  run: () => void;
 }
 
-let seq = 0;
-let items: ToastItem[] = [];
-const listeners = new Set<(list: ToastItem[]) => void>();
-const emit = () => {
-  for (const l of listeners) l(items);
-};
+const COLOR = { info: undefined, success: "success", error: "danger", warn: "warn" } as const;
 
-export function dismissToast(id: number) {
-  items = items.filter((x) => x.id !== id);
-  emit();
+export function dismissToast(id: string) {
+  uiToast.close(id);
 }
 
-export function toast(message: string, opts: { kind?: ToastKind; action?: ToastItem["action"]; duration?: number; body?: ReactNode } = {}): number {
-  const kind = opts.kind ?? "info";
-  // 같은 글이 이미 떠 있으면 하나만 둔다
-  items = items.filter((x) => x.message !== message);
-  const id = ++seq;
-  const duration = opts.duration ?? (kind === "error" ? 8000 : opts.action ? 7000 : 4000);
-  items = [...items.slice(-4), { id, kind, message, body: opts.body, action: opts.action, duration }];
-  emit();
-  if (duration > 0) setTimeout(() => dismissToast(id), duration);
+/**
+ * detail: 제목 아래에 붙일 설명. duration: ms, 0이면 닫을 때까지. 오류는 늘 닫을 때까지 남는다(@develma/ui 의 규칙).
+ * 같은 글이 이미 떠 있으면 하나만 둔다
+ */
+export function toast(message: string, opts: { kind?: ToastKind; action?: ToastAction; duration?: number; detail?: ReactNode } = {}): string {
+  const { kind = "info", action, detail } = opts;
+  const duration = opts.duration ?? (action ? 7000 : 4000);
+  const id: string = uiToast(
+    {
+      id: message,
+      title: message,
+      description: detail,
+      color: COLOR[kind],
+      action: action && {
+        label: action.label,
+        onPress: () => {
+          dismissToast(id);
+          action.run();
+        },
+      },
+    },
+    { timeout: duration || undefined },
+  );
   return id;
 }
 
@@ -62,43 +64,4 @@ export function errorText(e: unknown): string {
 /** 오류를 토스트로 */
 export function toastError(e: unknown) {
   toast(errorText(e), { kind: "error" });
-}
-
-const ICON = { info: Info, success: CircleCheck, error: CircleAlert, warn: CircleAlert };
-
-export function Toasts() {
-  const [list, setList] = useState(items);
-  useEffect(() => {
-    listeners.add(setList);
-    return () => {
-      listeners.delete(setList);
-    };
-  }, []);
-  return (
-    <div className="toasts" role="status" aria-live="polite">
-      {list.map((item) => {
-        const Icon = ICON[item.kind];
-        return (
-          <div key={item.id} className={`toast toast-${item.kind}`} role={item.kind === "error" ? "alert" : undefined}>
-            <Icon size={16} aria-hidden className="toast-icon" />
-            <span className="toast-msg">{item.body ?? item.message}</span>
-            {item.action && (
-              <button
-                className="toast-action"
-                onClick={() => {
-                  dismissToast(item.id);
-                  item.action!.run();
-                }}
-              >
-                {item.action.label}
-              </button>
-            )}
-            <button className="icon-btn toast-close" aria-label={t("common.close")} onClick={() => dismissToast(item.id)}>
-              <X size={14} />
-            </button>
-          </div>
-        );
-      })}
-    </div>
-  );
 }

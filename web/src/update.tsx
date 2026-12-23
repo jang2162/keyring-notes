@@ -1,6 +1,8 @@
+import { Accordion, AccordionItem, Button, Text } from "@develma/ui";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import type { Update } from "@tauri-apps/plugin-updater";
+import { ErrorAlert } from "./forms";
 import { Modal } from "./Modal";
 import { t, useLang } from "./i18n";
 import { getPrefs } from "./prefs";
@@ -156,53 +158,61 @@ function UpdateDialog({ update, onClose }: { update: Update; onClose: () => void
   };
 
   return (
-    <Modal title={t("update.title")} size="sm" onClose={close} className="update-dialog">
+    <Modal
+      title={t("update.title")}
+      size="sm"
+      onClose={close}
+      className="update-dialog"
+      footer={
+        <>
+          {state.phase === "installed" ? (
+            <Button type="button" onClick={close} data-autofocus>
+              {t("common.ok")}
+            </Button>
+          ) : (
+            <>
+              <Button type="button" color="neutral" onClick={close} disabled={busy}>
+                {t("update.later")}
+              </Button>
+              <Button type="button" onClick={() => void install()} disabled={busy} data-autofocus>
+                {state.phase === "error" ? t("common.retry") : t("update.install")}
+              </Button>
+            </>
+          )}
+        </>
+      }
+    >
       <p>{t("update.available", { version: update.version, current: update.currentVersion })}</p>
       {update.body?.trim() && (
-        <details className="update-notes">
-          <summary>{t("update.notes")}</summary>
-          <pre>{update.body.trim()}</pre>
-        </details>
+        <Accordion className="update-notes">
+          <AccordionItem title={t("update.notes")}>
+            <pre>{update.body.trim()}</pre>
+          </AccordionItem>
+        </Accordion>
       )}
       {state.phase === "download" && (
-        <p className="meta" role="status">
+        <Text as="p" color="muted" role="status">
           {state.total
             ? t("update.downloading", { percent: Math.min(100, Math.floor((state.done / state.total) * 100)) })
             : t("update.downloadingSize", { size: mb(state.done) })}
-        </p>
+        </Text>
       )}
       {state.phase === "install" && (
-        <p className="meta" role="status">
+        <Text as="p" color="muted" role="status">
           {t("update.installing")}
-        </p>
+        </Text>
       )}
       {state.phase === "restart" && (
-        <p className="meta" role="status">
+        <Text as="p" color="muted" role="status">
           {t("update.restarting")}
-        </p>
+        </Text>
       )}
       {state.phase === "installed" && (
-        <p className="meta" role="status">
+        <Text as="p" color="muted" role="status">
           {t("update.restartCancelled")}
-        </p>
+        </Text>
       )}
-      {state.phase === "error" && <p className="form-error">{t("update.failed", { message: state.message })}</p>}
-      <div className="ask-actions">
-        {state.phase === "installed" ? (
-          <button type="button" className="on" onClick={close} data-autofocus>
-            {t("common.ok")}
-          </button>
-        ) : (
-          <>
-            <button type="button" onClick={close} disabled={busy}>
-              {t("update.later")}
-            </button>
-            <button type="button" className="on" onClick={() => void install()} disabled={busy} data-autofocus>
-              {state.phase === "error" ? t("common.retry") : t("update.install")}
-            </button>
-          </>
-        )}
-      </div>
+      {state.phase === "error" && <ErrorAlert>{t("update.failed", { message: state.message })}</ErrorAlert>}
     </Modal>
   );
 }
@@ -253,34 +263,41 @@ function QuitUpdateDialog({ update, onClose }: { update: Update; onClose: () => 
   };
 
   return (
-    <Modal title={t("update.quitTitle")} size="sm" onClose={cancel} className="update-dialog">
+    <Modal
+      title={t("update.quitTitle")}
+      size="sm"
+      onClose={cancel}
+      className="update-dialog"
+      footer={
+        <>
+          <Button type="button" color="neutral" onClick={cancel} disabled={busy}>
+            {t("common.cancel")}
+          </Button>
+          <Button type="button" color="neutral" onClick={quit} disabled={busy} data-autofocus={state.phase === "error" || undefined}>
+            {t("update.quitOnly")}
+          </Button>
+          {state.phase !== "error" && (
+            <Button type="button" onClick={() => void install()} disabled={busy} data-autofocus>
+              {t("update.installAndQuit")}
+            </Button>
+          )}
+        </>
+      }
+    >
       <p>{t("update.quitAsk", { version: update.version, current: update.currentVersion })}</p>
       {state.phase === "download" && (
-        <p className="meta" role="status">
+        <Text as="p" color="muted" role="status">
           {state.total
             ? t("update.downloading", { percent: Math.min(100, Math.floor((state.done / state.total) * 100)) })
             : t("update.downloadingSize", { size: mb(state.done) })}
-        </p>
+        </Text>
       )}
       {state.phase === "install" && (
-        <p className="meta" role="status">
+        <Text as="p" color="muted" role="status">
           {t("update.installing")}
-        </p>
+        </Text>
       )}
-      {state.phase === "error" && <p className="form-error">{t("update.failed", { message: state.message })}</p>}
-      <div className="ask-actions">
-        <button type="button" onClick={cancel} disabled={busy}>
-          {t("common.cancel")}
-        </button>
-        <button type="button" onClick={quit} disabled={busy} data-autofocus={state.phase === "error" || undefined}>
-          {t("update.quitOnly")}
-        </button>
-        {state.phase !== "error" && (
-          <button type="button" className="on" onClick={() => void install()} disabled={busy} data-autofocus>
-            {t("update.installAndQuit")}
-          </button>
-        )}
-      </div>
+      {state.phase === "error" && <ErrorAlert>{t("update.failed", { message: state.message })}</ErrorAlert>}
     </Modal>
   );
 }

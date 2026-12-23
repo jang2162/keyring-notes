@@ -4,3 +4,62 @@
   /* 코드 글꼴에 D2Coding 을 더한다 */
   --ui-font-mono: ui-monospace, "SF Mono", "D2Coding", Menlo, Consolas, monospace;
 }
+
+/* 앱의 겹침(사이드바·하단 바)이 body 에 붙는 창·메뉴 위로 올라오지 않게 */
+#root {
+  isolation: isolate;
+}
+
+/* ── 창 안의 내용 ── */
+.modal-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ask-message {
+  white-space: pre-line;
+}
+/* 「더 보기」 시트는 내용만큼 올라온다 */
+.modal-sheet {
+  height: auto;
+  max-height: 85dvh;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+/* 좌표로 여는 메뉴(ui.tsx)의 보이지 않는 영역 */
+.menu-anchor {
+  position: fixed;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+.topic-field {
+  flex: 1;
+  min-width: 200px;
+}
+.tab-sheet-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ── 토스트: 상태 줄·하단 바 위 ── */
+.app-toasts {
+  bottom: var(--status-h);
+}
+body:has(.shell.focus-mode) .app-toasts,
+body:has(.shell.kb-up) .app-toasts {
+  bottom: env(safe-area-inset-bottom);
+}
+/* 메뉴의 아이콘 자리. 이모지·글자도 같은 폭에 둔다 */
+.menu-lead {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ui-icon);
+}
+@media (max-width: 640px) {
+  .kmodal-close {
+    order: 2;
+    margin-left: auto;
+  }
+}

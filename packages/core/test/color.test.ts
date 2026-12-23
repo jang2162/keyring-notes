@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { composite, CONTRAST_MIN, contrastLabel, contrastRatio, isThemeColor, parseCssColor, type Rgba, themeContrast, toHex } from "../src/index.js";
+import {
+  composite,
+  CONTRAST_MIN,
+  contrastLabel,
+  contrastRatio,
+  isThemeColor,
+  parseCssColor,
+  type Rgba,
+  themeContrast,
+  THEME_DEFAULTS,
+  toHex,
+} from "../src/index.js";
 
 function hex(v: string): string | undefined {
   const c = parseCssColor(v);
@@ -101,8 +112,11 @@ describe("themeContrast·contrastLabel", () => {
   });
 
   it("테마에 없는 토큰은 그 모드 기본값", () => {
-    expect(themeContrast({ dark: { "--bg": "#000" } }, "dark")).toBeCloseTo(contrastRatio(parseCssColor("#e6e6e6")!, rgb(0, 0, 0)), 9);
-    expect(themeContrast({ dark: { "--bg": "#000" } }, "light")).toBeCloseTo(contrastRatio(parseCssColor("#1f2328")!, rgb(255, 255, 255)), 9);
+    expect(themeContrast({ dark: { "--bg": "#000" } }, "dark")).toBeCloseTo(contrastRatio(parseCssColor(THEME_DEFAULTS.dark["--fg"]!)!, rgb(0, 0, 0)), 9);
+    expect(themeContrast({ dark: { "--bg": "#000" } }, "light")).toBeCloseTo(
+      contrastRatio(parseCssColor(THEME_DEFAULTS.light["--fg"]!)!, parseCssColor(THEME_DEFAULTS.light["--bg"]!)!),
+      9,
+    );
   });
 
   it("반투명 --bg 는 기본 --bg 위에 합성", () => {

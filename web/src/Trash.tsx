@@ -1,7 +1,10 @@
+import { Glyph } from "./Glyph";
+import { Button, Text, ToggleButton } from "@develma/ui";
 import type { TrashItem } from "@keyring-notes/core";
 import { ChevronRight, File, FileText, FolderClosed, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, appMode } from "./api";
+import { ErrorAlert } from "./forms";
 import { fmtDateTime, t } from "./i18n";
 import { renderMarkdown, type LinkResolver } from "./markdown";
 import { Modal } from "./Modal";
@@ -131,9 +134,17 @@ export function TrashPanel({
   return (
     <Modal title={t("tool.trash")} size="md" onClose={onClose}>
       <div className="admin-body trash">
-        {error && <p className="form-error">{error}</p>}
-        {items === null && !error && <p className="meta">{t("common.loading")}</p>}
-        {items?.length === 0 && next === null && <p className="meta">{t("trash.empty")}</p>}
+        {error && <ErrorAlert>{error}</ErrorAlert>}
+        {items === null && !error && (
+          <Text as="p" color="muted">
+            {t("common.loading")}
+          </Text>
+        )}
+        {items?.length === 0 && next === null && (
+          <Text as="p" color="muted">
+            {t("trash.empty")}
+          </Text>
+        )}
         <ul className="trash-list">
           {items?.map((item) => {
             const head = trashHeadName(item);
@@ -154,9 +165,9 @@ export function TrashPanel({
                     <span className="trash-title">{stemOf(head)}</span>
                     {parentOf(head) && <span className="meta trash-path">{parentOf(head)}</span>}
                   </button>
-                  <button type="button" className="trash-restore" disabled={busy !== null} onClick={() => void restore(item)}>
-                    <RotateCcw size={14} aria-hidden /> {t("trash.restore")}
-                  </button>
+                  <Button size="sm" color="neutral" disabled={busy !== null} onClick={() => void restore(item)}>
+                    <Glyph of={RotateCcw} /> {t("trash.restore")}
+                  </Button>
                 </div>
                 <p className="meta trash-sub">
                   {[
@@ -176,9 +187,9 @@ export function TrashPanel({
                     {many && (
                       <div className="trash-notes" role="group" aria-label={t("trash.preview")}>
                         {shown.map((p) => (
-                          <button type="button" key={p} aria-pressed={open?.path === p} onClick={() => show(item.id, p)}>
+                          <ToggleButton size="sm" key={p} isSelected={open?.path === p} onChange={() => show(item.id, p)}>
                             {p.startsWith(`${item.node}/`) ? p.slice(item.node!.length + 1).replace(/\.md$/i, "") : stemOf(p)}
-                          </button>
+                          </ToggleButton>
                         ))}
                       </div>
                     )}
@@ -186,12 +197,16 @@ export function TrashPanel({
                       imageUrl ? (
                         <img className="trash-image" src={imageUrl} alt={stemOf(open.path)} />
                       ) : (
-                        <p className="meta">{open.path}</p>
+                        <Text as="p" color="muted">
+                          {open.path}
+                        </Text>
                       )
                     ) : preview === undefined ? (
-                      <p className="meta">{t("common.loading")}</p>
+                      <Text as="p" color="muted">
+                        {t("common.loading")}
+                      </Text>
                     ) : typeof preview === "object" ? (
-                      <p className="form-error">{preview.error}</p>
+                      <ErrorAlert>{preview.error}</ErrorAlert>
                     ) : (
                       <RenderBoundary resetKey={key(open!.id, open!.path)} source={preview}>
                         <TrashPreview content={preview} path={open!.path} resolver={resolver} />
@@ -204,9 +219,9 @@ export function TrashPanel({
           })}
         </ul>
         {next !== null && (
-          <button type="button" className="trash-more" disabled={loading} onClick={() => void load(next)}>
+          <Button color="neutral" loading={loading} onClick={() => void load(next)}>
             {t("trash.more")}
-          </button>
+          </Button>
         )}
       </div>
     </Modal>

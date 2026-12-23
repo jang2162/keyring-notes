@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { ToastRegion } from "@develma/ui";
+import { askOk, clearToasts, toastButton, toastTexts } from "./ui.testkit";
 import { assertUnlocked, lockedBy, setLocked } from "@keyring-notes/core";
 import { EditorView } from "@codemirror/view";
 import { act } from "react";
@@ -174,7 +176,7 @@ beforeEach(async () => {
   root = createRoot(box);
 });
 afterEach(async () => {
-  await act(async () => document.querySelectorAll<HTMLElement>(".toast-close").forEach((b) => b.click()));
+  await act(async () => clearToasts());
   await act(async () => root.unmount());
   box.remove();
   proto.getClientRects = original;
@@ -192,7 +194,14 @@ const lockElsewhere = async (on: boolean) => {
 };
 const banner = () => [...box.querySelectorAll("button")].some((b) => b.textContent === "Unlock");
 const start = async () => {
-  await act(async () => root.render(<Workspace onLogout={() => undefined} />));
+  await act(async () =>
+    root.render(
+      <>
+        <Workspace onLogout={() => undefined} />
+        <ToastRegion />
+      </>,
+    ),
+  );
   await pass(300);
 };
 /** 주소로 NOTE 를 열지 않고 시작한다 */
@@ -394,7 +403,7 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
     await act(async () => box.querySelector<HTMLElement>('[aria-label="Note menu"]')!.click());
     await pass(50);
   };
-  const told = () => [...document.querySelectorAll(".toast-msg")].map((e) => e.textContent);
+  const told = toastTexts;
   const CHANGED = "The note changed in the meantime, so its lock was left as it was. Try again.";
   /** 이 창이 알림을 듣기 전에 서버에서 바뀐다 */
   const unheard = (change: (notes: Map<string, string>) => void) => change(server.notes);
@@ -447,7 +456,7 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
     await menu();
     await click(item("Delete"));
     unheard(lock(path));
-    await click(document.querySelector<HTMLElement>(".ask-dialog button.on")!);
+    await click(askOk()!);
     expect([server.notes.has(NOTE), server.notes.has("W/a/하위.md")]).toEqual([true, true]);
     expect(told()).toEqual([`Locked, so it cannot be changed: ${at}`]);
   });
@@ -695,7 +704,7 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
     server.notes.set("W/a/하위.md", setLocked("하위\n", true));
     await start();
     await menu();
-    const off = (label: string) => (item(label) as HTMLButtonElement).disabled;
+    const off = (label: string) => item(label)!.getAttribute("aria-disabled") === "true";
     expect(["Rename", "Move to another note", "Delete", "New child note", "Change icon"].map(off)).toEqual([true, true, true, false, false]);
   });
 
@@ -720,7 +729,7 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
     await pass(1000);
     expect(server.changes).toEqual([`POST /api/move ${NOTE}`]);
     unheard(lock("W/새이름.md"));
-    await click([...document.querySelectorAll<HTMLElement>(".toast button")].find((b) => b.textContent === "Undo")!);
+    await click(toastButton("Undo")!);
     expect(server.changes).toEqual([`POST /api/move ${NOTE}`]);
     expect(told()).toContain("Locked, so it cannot be changed: W/새이름.md");
   });

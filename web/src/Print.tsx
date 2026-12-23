@@ -44,7 +44,7 @@ export function PrintStage({ job, ctx, onDone }: { job: PrintJob; ctx: PaneConte
     const html = document.documentElement;
     const title = document.title;
     let alive = true;
-    let wait: number | null = null;
+    let wait: string | null = null;
     const waiting = setTimeout(() => (wait = toast(t("print.preparing"), { duration: 0 })), 600);
     const quiet = () => {
       clearTimeout(waiting);

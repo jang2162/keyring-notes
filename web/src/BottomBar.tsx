@@ -1,3 +1,5 @@
+import { Glyph } from "./Glyph";
+import { Badge, Button, List, ListItem, Text } from "@develma/ui";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Ellipsis, Files, Plus, Search, type LucideIcon } from "lucide-react";
 import { pressOutcome, LONG_PRESS_MS } from "./bottomBarState";
@@ -180,31 +182,29 @@ export function MoreSheetBody({ status, entries, onClose }: { status: MoreStatus
       {status.length > 0 && (
         <div className="more-status-list">
           {status.map((s) => {
-            const cls = `more-status${s.kind ? ` ${s.kind}` : ""}`;
             return s.run ? (
-              <button key={s.id} type="button" className={cls} onClick={() => go(s.run!)}>
+              <Button key={s.id} color={s.kind === "error" ? "danger" : "neutral"} onClick={() => go(s.run!)}>
                 {s.text}
-              </button>
+              </Button>
             ) : (
-              <p key={s.id} className={cls}>
+              <Text key={s.id} as="p" color={s.kind === "error" ? "danger" : s.kind === "warn" ? "warn" : "muted"}>
                 {s.text}
-              </p>
+              </Text>
             );
           })}
         </div>
       )}
-      <ul className="more-list">
+      <List flush>
         {entries.map((e) => (
-          <li key={e.id}>
-            <button type="button" className="more-item" onClick={() => go(e.run)}>
-              <e.icon size={18} strokeWidth={1.75} aria-hidden />
-              <span className="more-label">{e.label}</span>
-              {e.badge ? <span className="bar-badge">{countText(e.badge)}</span> : null}
-              {e.dot ? <span className="update-dot bar-dot" aria-hidden /> : null}
-            </button>
-          </li>
+          <ListItem
+            key={e.id}
+            icon={<Glyph of={e.icon} />}
+            title={e.label}
+            onClick={() => go(e.run)}
+            action={e.badge ? <Badge>{countText(e.badge)}</Badge> : e.dot ? <span className="update-dot" aria-hidden /> : undefined}
+          />
         ))}
-      </ul>
+      </List>
     </>
   );
 }
@@ -215,7 +215,7 @@ export function MoreSheetBody({ status, entries, onClose }: { status: MoreStatus
  */
 export function MoreSheet(props: { status: MoreStatusLine[]; entries: MoreEntry[]; onClose(): void }) {
   return (
-    <Modal title={t("bar.more")} size="sm" onClose={props.onClose} className="more-sheet" bodyClassName="more-sheet-body">
+    <Modal title={t("bar.more")} size="sheet" onClose={props.onClose}>
       <MoreSheetBody {...props} />
     </Modal>
   );

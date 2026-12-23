@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { menuEntry } from "./ui.testkit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -45,7 +46,6 @@ describe("「파일」 패널에서 메뉴 띄우기", () => {
   const draw = (actions?: AttachmentMenuActions) =>
     act(() => root.render(<AttachmentList paths={[PATH, "W/다른.pdf"]} embedText={(p) => p} onOpen={() => undefined} actions={actions} />));
   const item = (name: string) => [...host.querySelectorAll<HTMLElement>(".attachment-item")].find((el) => el.textContent?.includes(name))!;
-  const menuButton = (label: string) => [...document.querySelectorAll<HTMLButtonElement>(".menu .menu-item")].find((b) => b.textContent === label);
 
   it("거르기: 파일 이름의 초성으로도 찾고, 글자 그대로 맞은 것이 먼저다", () => {
     const paths = ["W/회의.png", "W/나중 ㅎㅇ.png", "W/일기.png"];
@@ -65,18 +65,18 @@ describe("「파일」 패널에서 메뉴 띄우기", () => {
     const a = spies();
     draw(a);
     act(() => void item("그림.png").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 30, clientY: 40 })));
-    expect(document.querySelector(".menu")).not.toBeNull();
-    act(() => menuButton(t("common.delete"))!.click());
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    act(() => menuEntry(t("common.delete"))!.click());
     expect(a.remove).toHaveBeenCalledWith(PATH, "file");
     expect(a.remove).toHaveBeenCalledTimes(1);
-    expect(document.querySelector(".menu")).toBeNull();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
   });
 
   it("메뉴 키로도 열린다(트리와 같이)", () => {
     const a = spies();
     draw(a);
     act(() => void item("다른.pdf").dispatchEvent(new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true })));
-    act(() => menuButton(t("file.replace"))!.click());
+    act(() => menuEntry(t("file.replace"))!.click());
     expect(a.replace).toHaveBeenCalledWith("W/다른.pdf");
   });
 
@@ -84,7 +84,7 @@ describe("「파일」 패널에서 메뉴 띄우기", () => {
     draw(undefined);
     const ev = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
     act(() => void item("그림.png").dispatchEvent(ev));
-    expect(document.querySelector(".menu")).toBeNull();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
     expect(ev.defaultPrevented).toBe(false);
   });
 });

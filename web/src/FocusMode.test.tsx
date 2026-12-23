@@ -57,8 +57,8 @@ describe("집중 모드 켜고 끄기", () => {
   it("다른 창·메뉴·자동 완성·찾기가 떠 있으면 Esc 는 그쪽 것이다 — 같은 키에 먼저 닫혀 사라져도", () => {
     act(() => mode.toggle());
     for (const html of [
-      '<div class="kmodal-backdrop"></div>',
-      '<div class="modal-backdrop"></div>',
+      '<section role="alertdialog"><span class="ask-dialog"></span></section>',
+      '<div role="menu"></div>',
       '<div class="menu"></div>',
       '<div role="dialog"></div>',
       '<div class="cm-tooltip-autocomplete"></div>',

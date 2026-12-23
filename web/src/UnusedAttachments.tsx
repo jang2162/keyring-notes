@@ -1,3 +1,5 @@
+import { Alert, Button, Checkbox, Heading, Text } from "@develma/ui";
+import { ErrorAlert } from "./forms";
 import { AttachmentUse, type UnusedAttachment, type UnusedReport } from "@keyring-notes/core";
 import { File } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -133,18 +135,19 @@ export function UnusedAttachments({
     });
 
   return (
-    <section className="lint-group unused" aria-busy={busy !== null}>
+    <section className="unused" aria-busy={busy !== null}>
       <div className="unused-head">
-        <h4>{t("unused.title")}</h4>
-        <button type="button" disabled={busy !== null} onClick={() => void find()}>
+        <Heading level={3}>{t("unused.title")}</Heading>
+        <Button color="neutral" loading={busy === "find"} disabled={busy !== null} onClick={() => void find()}>
           {busy === "find" ? t("unused.finding") : t("unused.find")}
-        </button>
+        </Button>
       </div>
-      <p className="meta">{t("unused.hint")}</p>
-      {error && <p className="form-error">{error}</p>}
+      <Text as="p" color="muted">
+        {t("unused.hint")}
+      </Text>
+      {error && <ErrorAlert>{error}</ErrorAlert>}
       {report && report.unreadable.length > 0 && (
-        <div className="form-error">
-          {t("unused.unreadable")}
+        <Alert color="danger" live="assertive" title={t("unused.unreadable")}>
           <ul>
             {report.unreadable.map((u) => (
               <li key={`${u.reason}:${u.path}`}>
@@ -156,25 +159,25 @@ export function UnusedAttachments({
           </ul>
           {report.unreadable.some((u) => u.reason !== "trash") && <p>{t("unused.unreadableFix")}</p>}
           {report.unreadable.some((u) => u.reason === "trash") && <p>{t("unused.unreadableTrash")}</p>}
-        </div>
+        </Alert>
       )}
-      {report && report.unreadable.length === 0 && items.length === 0 && <p className="note-ok">{t("unused.none")}</p>}
+      {report && report.unreadable.length === 0 && items.length === 0 && <Alert color="success">{t("unused.none")}</Alert>}
       {items.length > 0 && (
         <>
           <div className="unused-bar">
-            <label>
-              <input
-                type="checkbox"
-                checked={chosen.length === items.length}
-                ref={(el) => void (el && (el.indeterminate = chosen.length > 0 && chosen.length < items.length))}
-                onChange={() => setPicked(chosen.length === items.length ? new Set() : new Set(items.map((i) => i.path)))}
-              />
+            <Checkbox
+              isSelected={chosen.length === items.length}
+              isIndeterminate={chosen.length > 0 && chosen.length < items.length}
+              onChange={() => setPicked(chosen.length === items.length ? new Set() : new Set(items.map((i) => i.path)))}
+            >
               {t("unused.selectAll")}
-            </label>
-            <span className="meta">{t("unused.found", { count: items.length, size: size(items) })}</span>
-            <button type="button" className="danger" disabled={busy !== null || chosen.length === 0} onClick={() => void remove()}>
+            </Checkbox>
+            <Text color="muted" className="unused-found">
+              {t("unused.found", { count: items.length, size: size(items) })}
+            </Text>
+            <Button color="danger" disabled={busy !== null || chosen.length === 0} onClick={() => void remove()}>
               {busy === "delete" ? t("unused.deleting") : t("unused.delete", { count: chosen.length })}
-            </button>
+            </Button>
           </div>
           <ul className="unused-list">
             {items.map((i) => {
@@ -183,10 +186,8 @@ export function UnusedAttachments({
               return (
                 <li key={i.path}>
                   <div className="unused-row">
-                    <label className="unused-pick">
-                      <input type="checkbox" aria-label={name} checked={picked.has(i.path)} disabled={busy !== null} onChange={() => toggle(i.path)} />
-                      <Thumb path={i.path} />
-                    </label>
+                    <Checkbox aria-label={name} isSelected={picked.has(i.path)} isDisabled={busy !== null} onChange={() => toggle(i.path)} />
+                    <Thumb path={i.path} />
                     <button
                       type="button"
                       className="unused-name"
@@ -195,10 +196,10 @@ export function UnusedAttachments({
                     >
                       <span className="attachment-name">{name}</span>
                       <span className="attachment-folder">{parentOf(i.path)}</span>
-                      <span className="meta">
+                      <Text size="sm" color="muted">
                         {fmtBytes(i.size)} · {fmtDate(i.mtime)}
                         {!i.restorable && <span className="trash-lost"> · {t("unused.lost")}</span>}
-                      </span>
+                      </Text>
                     </button>
                   </div>
                   {preview === i.path && <img className="trash-image" src={api.rawUrl(i.path)} alt={name} />}

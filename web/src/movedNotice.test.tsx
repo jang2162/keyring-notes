@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
+import { ToastRegion } from "@develma/ui";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLanguage } from "./i18n";
 import { toastMoved } from "./movedNotice";
-import { Toasts } from "./toast";
+import { clearToasts } from "./ui.testkit";
 import source from "./Workspace.tsx?raw";
 
 let root: ReturnType<typeof createRoot>;
@@ -15,14 +16,16 @@ beforeEach(() => {
   setLanguage("ko");
   box = document.createElement("div");
   root = createRoot(box);
-  act(() => root.render(<Toasts />));
+  act(() => root.render(<ToastRegion />));
 });
 afterEach(() => {
   act(() => vi.runAllTimers());
   act(() => root.unmount());
   vi.useRealTimers();
 });
-const shown = () => [...box.querySelectorAll(".toast-msg")].map((e) => e.textContent);
+const alerts = () => [...document.querySelectorAll<HTMLElement>('[role="region"] [role="alert"]')];
+const shown = () => alerts().map((e) => [...e.children].map((x) => x.textContent).join(" "));
+const closeAll = () => act(() => clearToasts());
 
 describe("이동을 마친 알림", () => {
   it("남은 링크가 없으면 잠시 뒤 사라진다", () => {
@@ -35,15 +38,15 @@ describe("이동을 마친 알림", () => {
   it("이름마다 글의 방향을 격리하고, 글자는 더하지 않는다", () => {
     act(() => toastMoved(["שלום, 나 을(를) 옮겼습니다."], ["W/שלום.md", "W/나.md"]));
     expect(shown()).toEqual(["שלום, 나 을(를) 옮겼습니다. 노트 2개에는 옛 이름의 링크가 남았습니다(שלום, 나)."]);
-    expect([...box.querySelectorAll(".toast-msg bdi")].map((e) => e.textContent)).toEqual(["שלום", "나"]);
-    act(() => box.querySelector<HTMLElement>(".toast-close")!.click());
+    expect([...document.querySelectorAll('[role="alert"] bdi')].map((e) => e.textContent)).toEqual(["שלום", "나"]);
+    closeAll();
   });
 
   it("옛 이름의 링크가 남은 노트가 있으면 이름을 알리고 닫을 때까지 둔다", () => {
     act(() => toastMoved(["옮겼습니다."], ["W/가.md", "W/나.md", "W/다.md", "W/라.md"]));
     act(() => vi.advanceTimersByTime(3_600_000));
     expect(shown()).toEqual(["옮겼습니다. 노트 4개에는 옛 이름의 링크가 남았습니다(가, 나, 다 등)."]);
-    act(() => box.querySelector<HTMLElement>(".toast-close")!.click());
+    closeAll();
     expect(shown()).toEqual([]);
   });
 });

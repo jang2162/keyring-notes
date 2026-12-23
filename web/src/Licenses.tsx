@@ -1,3 +1,5 @@
+import { Text } from "@develma/ui";
+import { ErrorAlert } from "./forms";
 import { useEffect, useMemo, useState } from "react";
 import { Modal } from "./Modal";
 import { errorText } from "./toast";
@@ -36,9 +38,11 @@ export function LicensesDialog({ onClose }: { onClose: () => void }) {
       {/* 틀은 불러오기 전부터 그린다 — 모달은 처음 붙을 때만 [data-autofocus] 를 찾는다 */}
       <div className="licenses-text" role="region" aria-label={t("settings.licenses")} tabIndex={0} data-autofocus>
         {error ? (
-          <p role="alert">{t("licenses.failed", { message: error })}</p>
+          <ErrorAlert>{t("licenses.failed", { message: error })}</ErrorAlert>
         ) : text === null ? (
-          <p className="meta">{t("common.loading")}</p>
+          <Text as="p" color="muted">
+            {t("common.loading")}
+          </Text>
         ) : (
           blocks.map((block, i) => (
             <pre key={i} className="licenses-block">

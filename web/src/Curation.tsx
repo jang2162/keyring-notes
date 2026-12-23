@@ -1,3 +1,22 @@
+import { Glyph } from "./Glyph";
+import {
+  Accordion,
+  AccordionItem,
+  Alert,
+  Badge,
+  Button,
+  Heading,
+  Link,
+  List,
+  ListItem,
+  NativeSelect,
+  Segment,
+  SegmentedControl,
+  Text,
+  Textarea,
+} from "@develma/ui";
+import { ArrowLeft } from "lucide-react";
+import { ErrorAlert, NoteAlert } from "./forms";
 import { useCallback, useEffect, useState } from "react";
 import { api, review, type LintKind, type LintReport, type Proposal, type ProposalSummary } from "./api";
 import { DiffView } from "./DiffView";
@@ -64,30 +83,22 @@ export function ReviewPanel({ onClose, onChanged, onOpen }: { onClose: () => voi
       title={t("tool.review")}
       onClose={onClose}
       head={
-        <div className="kmodal-tabs" role="tablist">
-          <button className={tab === "pending" ? "on" : ""} onClick={() => setTab("pending")}>
-            {t("review.pending", { count: pending.length })}
-          </button>
-          <button className={tab === "done" ? "on" : ""} onClick={() => setTab("done")}>
-            {t("review.done")}
-          </button>
-          <button className={tab === "settings" ? "on" : ""} onClick={() => setTab("settings")}>
-            {t("review.targets")}
-          </button>
-        </div>
+        <SegmentedControl aria-label={t("tool.review")} value={tab} onChange={(v) => setTab(v as typeof tab)}>
+          <Segment value="pending">{t("review.pending", { count: pending.length })}</Segment>
+          <Segment value="done">{t("review.done")}</Segment>
+          <Segment value="settings">{t("review.targets")}</Segment>
+        </SegmentedControl>
       }
     >
       <PathsGuard dirty={pathsDirty} />
       <div className="admin-body">
-        {note && (
-          <p className={note.ok ? "note-ok" : "form-error"} onClick={() => setNote(null)}>
-            {note.text}
-          </p>
-        )}
+        {note && <NoteAlert note={note} onClose={() => setNote(null)} />}
         {tab === "settings" && (
           <div>
-            <p className="meta">{t("review.targetsHint")}</p>
-            <textarea
+            <Text as="p" color="muted">
+              {t("review.targetsHint")}
+            </Text>
+            <Textarea
               className="paths-input"
               rows={6}
               value={paths}
@@ -96,8 +107,7 @@ export function ReviewPanel({ onClose, onChanged, onOpen }: { onClose: () => voi
               placeholder={t("review.targetsPlaceholder")}
             />
             <div className="agent-actions">
-              <button
-                className="on"
+              <Button
                 onClick={async () => {
                   try {
                     const r = await review.saveSettings(
@@ -115,58 +125,59 @@ export function ReviewPanel({ onClose, onChanged, onOpen }: { onClose: () => voi
                 }}
               >
                 {t("common.save")}
-              </button>
+              </Button>
             </div>
           </div>
         )}
         {tab !== "settings" && !open && (
-          <ul className="proposal-list">
+          <List divider wrap emptyState={<Text color="muted">{tab === "pending" ? t("review.noPending") : t("review.noDone")}</Text>}>
             {(tab === "pending" ? pending : done).map((p) => (
-              <li key={p.id}>
-                <button className="proposal-item" onClick={async () => setOpen(await review.get(p.id))}>
-                  <span className="proposal-msg">
-                    {p.message}
-                    {p.stale && <span className="badge warn">{t("review.stale")}</span>}
+              <ListItem
+                key={p.id}
+                onClick={async () => setOpen(await review.get(p.id))}
+                title={
+                  <>
+                    {p.message} {p.stale && <Badge color="warn">{t("review.stale")}</Badge>}
                     {p.status !== "pending" && (
-                      <span className={`badge ${p.status === "approved" ? "" : "muted"}`}>
+                      <Badge color={p.status === "approved" ? "success" : undefined}>
                         {p.status === "approved" ? t("review.statusApproved") : t("review.statusRejected")}
-                      </span>
+                      </Badge>
                     )}
-                  </span>
-                  <span className="meta">
-                    {p.agent} · {fmtDateTime(p.createdAt)} · {p.files.map((f) => `${t(`review.change.${f.change}`)} ${f.path.split("/").pop()}`).join(", ")}
-                    {p.reason && ` · ${t("review.reason", { reason: p.reason })}`}
-                  </span>
-                </button>
-              </li>
+                  </>
+                }
+              >
+                {p.agent} · {fmtDateTime(p.createdAt)} · {p.files.map((f) => `${t(`review.change.${f.change}`)} ${f.path.split("/").pop()}`).join(", ")}
+                {p.reason && ` · ${t("review.reason", { reason: p.reason })}`}
+              </ListItem>
             ))}
-            {(tab === "pending" ? pending : done).length === 0 && <li className="meta">{tab === "pending" ? t("review.noPending") : t("review.noDone")}</li>}
-          </ul>
+          </List>
         )}
         {open && (
           <div>
             <div className="agent-actions">
-              <button onClick={() => setOpen(null)}>← {t("review.list")}</button>
+              <Button color="neutral" onClick={() => setOpen(null)}>
+                <Glyph of={ArrowLeft} /> {t("review.list")}
+              </Button>
               <span className="spacer" />
               {open.status === "pending" && (
                 <>
-                  <button className="on" onClick={() => decide(open, true)}>
-                    {t("review.approve")}
-                  </button>
-                  <button onClick={() => decide(open, false)}>{t("review.reject")}</button>
+                  <Button onClick={() => decide(open, true)}>{t("review.approve")}</Button>
+                  <Button color="danger" onClick={() => decide(open, false)}>
+                    {t("review.reject")}
+                  </Button>
                 </>
               )}
             </div>
-            <h4>{open.message}</h4>
-            <p className="meta">
+            <Heading level={3}>{open.message}</Heading>
+            <Text as="p" color="muted">
               {open.agent} · {fmtDateTime(open.createdAt)}
               {open.status !== "pending" &&
                 ` · ${open.status === "approved" ? t("review.statusApproved") : t("review.statusRejected")}: ${open.decidedBy} ${fmtDateTime(open.decidedAt!)}`}
-            </p>
+            </Text>
             {open.preview.map((f) => (
               <section key={f.path} className="diff-file">
                 <div className="diff-head">
-                  <a
+                  <Link
                     href={`#/${encodeURIComponent(f.path)}`}
                     onClick={(e) => {
                       e.preventDefault();
@@ -174,12 +185,18 @@ export function ReviewPanel({ onClose, onChanged, onOpen }: { onClose: () => voi
                     }}
                   >
                     {f.path}
-                  </a>{" "}
-                  <span className="meta">
+                  </Link>{" "}
+                  <Text color="muted">
                     {f.beforeHash === null ? t("review.newFile") : f.afterHash === null ? t("review.change.delete") : t("review.change.modify")}
-                  </span>
+                  </Text>
                 </div>
-                {f.binary ? <p className="meta">{t("review.binary")}</p> : <DiffView before={f.before} after={f.after} />}
+                {f.binary ? (
+                  <Text as="p" color="muted">
+                    {t("review.binary")}
+                  </Text>
+                ) : (
+                  <DiffView before={f.before} after={f.after} />
+                )}
               </section>
             ))}
           </div>
@@ -246,7 +263,7 @@ export function LintPanel({
       onClose={onClose}
       head={
         <>
-          <select value={folder} aria-label={t("lint.scope")} onChange={(e) => setFolder(e.target.value)}>
+          <NativeSelect value={folder} aria-label={t("lint.scope")} onChange={(e) => setFolder(e.target.value)}>
             <option value="">{t("lint.wholeVault")}</option>
             {folders
               .filter((f) => f.split("/").length <= 2)
@@ -255,45 +272,46 @@ export function LintPanel({
                   {f}
                 </option>
               ))}
-          </select>
-          <button disabled={busy} onClick={() => run(folder)}>
+          </NativeSelect>
+          <Button color="neutral" loading={busy} onClick={() => run(folder)}>
             {busy ? t("lint.running") : t("lint.run")}
-          </button>
+          </Button>
         </>
       }
     >
       <div className="admin-body">
         <UnusedAttachments folder={folder} unsaved={unsaved} onOpen={onOpen} onChanged={onChanged} />
-        {error && <p className="form-error">{error}</p>}
+        {error && <ErrorAlert>{error}</ErrorAlert>}
         {report && (
           <>
-            <p className="meta">
+            <Text as="p" color="muted">
               {t("lint.summary", { date: fmtDateTime(report.checkedAt), scope: report.folder ?? t("lint.wholeVault"), count: report.issues.length })}
-            </p>
-            {groups.length === 0 && <p className="note-ok">{t("lint.none")}</p>}
-            {groups.map(([k, issues]) => (
-              <details key={k} className="lint-group" open={issues.length <= 20}>
-                <summary>
-                  {t(`lint.k.${k}`)} <span className="count">{issues.length}</span>
-                </summary>
-                <ul>
-                  {issues.map((i, n) => (
-                    <li key={n}>
-                      <a
-                        href={`#/${encodeURIComponent(i.path)}`}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          onOpen(i.path);
-                        }}
-                      >
-                        {i.path}
-                      </a>{" "}
-                      <span className="meta">{lintDetail(i)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            ))}
+            </Text>
+            {groups.length === 0 && <Alert color="success">{t("lint.none")}</Alert>}
+            {groups.length > 0 && (
+              <Accordion key={report.checkedAt} allowsMultipleExpanded defaultExpandedKeys={groups.filter(([, l]) => l.length <= 20).map(([k]) => k)}>
+                {groups.map(([k, issues]) => (
+                  <AccordionItem key={k} id={k} title={`${t(`lint.k.${k}`)} ${issues.length}`}>
+                    <ul className="lint-issues">
+                      {issues.map((i, n) => (
+                        <li key={n}>
+                          <Link
+                            href={`#/${encodeURIComponent(i.path)}`}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              onOpen(i.path);
+                            }}
+                          >
+                            {i.path}
+                          </Link>{" "}
+                          <Text color="muted">{lintDetail(i)}</Text>
+                        </li>
+                      ))}
+                    </ul>
+                  </AccordionItem>
+                ))}
+              </Accordion>
+            )}
           </>
         )}
       </div>

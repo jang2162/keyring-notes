@@ -6,7 +6,7 @@ import { ClipPage } from "./Ingest";
 import { Login } from "./Login";
 import { authMemo, isNetworkError, offline } from "./offline";
 import { Workspace } from "./Workspace";
-import { locale, useLang } from "./i18n";
+import { locale, t, useLang } from "./i18n";
 import { TooltipLayer } from "./Tooltip";
 import { UpdateChecker } from "./update";
 
@@ -16,7 +16,7 @@ export function App() {
   // 데스크톱·모바일 앱(또는 브라우저 ?local): 기기 볼트라 로그인이 없다
   return (
     <I18nProvider locale={locale()}>
-      <UIProvider toastRegion={false}>
+      <UIProvider toastRegion={{ className: "app-toasts", closeLabel: t("common.close"), "aria-label": t("common.notifications") }}>
         {appMode.local ? <Workspace onLogout={() => undefined} /> : <ServerApp />}
         {appMode.local && <UpdateChecker />}
         <TooltipLayer />

@@ -1,3 +1,5 @@
+import { Glyph } from "./Glyph";
+import { Button, IconButton, List, ListItem, Text } from "@develma/ui";
 import type { ReactNode } from "react";
 import { FilePlus, X } from "lucide-react";
 import { DocIcon } from "./IconPicker";
@@ -33,34 +35,33 @@ export function TabSwitcher({
   onClose: () => void;
 }) {
   return (
-    <Modal title={t("tab.label")} size="sm" onClose={onClose} bodyClassName="tab-sheet-body">
-      <button type="button" className="tab-sheet-new" disabled={!canNew} onClick={onNew}>
-        <FilePlus size={16} aria-hidden /> {t("tree.newNote")}
-      </button>
-      {tabs.length === 0 ? (
-        <p className="meta tab-sheet-empty">{t("tab.none")}</p>
-      ) : (
-        <ul className="tab-sheet" aria-label={t("tab.label")}>
-          {tabs.map((tp) => {
-            const dir = tp.includes("/") ? tp.slice(0, tp.lastIndexOf("/")) : "";
-            return (
-              <li key={tp} className={tp === active ? "on" : undefined}>
-                <button type="button" className="tab-sheet-open" aria-current={tp === active || undefined} onClick={() => onPick(tp)}>
-                  <span className="tab-sheet-name">
-                    <DocIcon icon={icon(tp)} />
-                    {label(tp)}
-                  </span>
-                  {dir && <span className="tab-sheet-path">{dir}</span>}
-                </button>
+    <Modal title={t("tab.label")} size="sm" onClose={onClose}>
+      <Button color="neutral" disabled={!canNew} onClick={onNew}>
+        <Glyph of={FilePlus} /> {t("tree.newNote")}
+      </Button>
+      <List aria-label={t("tab.label")} flush emptyState={<Text color="muted">{t("tab.none")}</Text>}>
+        {tabs.map((tp) => (
+          <ListItem
+            key={tp}
+            isCurrent={tp === active}
+            onClick={() => onPick(tp)}
+            title={
+              <span className="tab-sheet-name">
+                <DocIcon icon={icon(tp)} />
+                {label(tp)}
+              </span>
+            }
+            action={
+              <>
                 {isDirty(tp) ? <span className="tab-dirty" aria-label={t("status.unsaved")} /> : null}
-                <button type="button" className="tab-sheet-close icon-btn" aria-label={t("tab.closeName", { name: stemOf(tp) })} onClick={() => onCloseTab(tp)}>
-                  <X size={16} aria-hidden />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                <IconButton icon={<Glyph of={X} />} label={t("tab.closeName", { name: stemOf(tp) })} tooltip={false} onClick={() => onCloseTab(tp)} />
+              </>
+            }
+          >
+            {tp.includes("/") ? tp.slice(0, tp.lastIndexOf("/")) : undefined}
+          </ListItem>
+        ))}
+      </List>
     </Modal>
   );
 }

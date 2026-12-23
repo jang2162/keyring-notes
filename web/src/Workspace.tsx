@@ -1,3 +1,4 @@
+import { Alert, Button, Code, Text } from "@develma/ui";
 import {
   useCallback,
   useEffect,
@@ -132,7 +133,7 @@ import { LinkText } from "./LinkText";
 import { LogoMark } from "./Logo";
 import { DEFAULT_PREFS, setPrefs, usePrefs, type Prefs } from "./prefs";
 import { toastMoved } from "./movedNotice";
-import { dismissToast, errorText, toast, toastError, Toasts } from "./toast";
+import { dismissToast, errorText, toast, toastError } from "./toast";
 import { exportBlocker, flushDocs, logoutLoss, settleGate, unsavedAfterSaving, unsavedInNode, unsentAfterSending } from "./saveFlow";
 import { commandKey, formatCombo, keyCapture, matchCommand, type Command } from "./shortcuts";
 import { IconButton, Menu, Resizer, Segmented, type MenuEntry } from "./ui";
@@ -1852,7 +1853,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   /** 답이 없어 건너뛴 대기분의 rootId(오래된 것부터) */
   const lateItems = useRef(new Set<string>());
   /** 거절을 이미 알린 항목: 경로 → 알린 때의 대기 시각과 이유(told), 띄운 알림(toast) */
-  const rejectedTold = useRef(new Map<string, { told: string; toast: number }>());
+  const rejectedTold = useRef(new Map<string, { told: string; toast: string }>());
   const flushOutbox = useCallback(
     async (opts: { manual?: boolean } = {}) => {
       if (flushing.current) return;
@@ -3597,7 +3598,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       // 대화상자(확인·입력·팔레트) 안에서는 Mod 조합만
       const c = matchCommand(e, commandsRef.current, prefsRef.current.keys);
       if (!c) return;
-      if ((e.target as HTMLElement).closest?.(".modal-backdrop, .kmodal-backdrop") && !/^(palette|quick-open)/.test(c.id)) return;
+      if ((e.target as HTMLElement).closest?.('[role="dialog"], section[role="alertdialog"]') && !/^(palette|quick-open)/.test(c.id)) return;
       e.preventDefault();
       e.stopPropagation();
       // 속성 칸에 치던 값은 칸을 떠날 때 넘어간다. 명령이 다른 노트를 열거나 저장하기 전에 이 노트에 넣는다
@@ -5018,22 +5019,43 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           />
         )}
         {migration && (
-          <Modal title={t("daily.migrateTitle")} size="md" onClose={() => setMigration(null)}>
-            <p className="meta">
+          <Modal
+            title={t("daily.migrateTitle")}
+            size="md"
+            onClose={() => setMigration(null)}
+            footer={
+              <>
+                <Button color="neutral" onClick={() => setMigration(null)}>
+                  {t("common.close")}
+                </Button>
+                {migration.moves.length > 0 && (
+                  <Button
+                    onClick={() => void runMigration()}
+                    disabled={migration.moves.length > 500}
+                    disabledMode="aria"
+                    {...(migration.moves.length > 500 ? tipProps({ label: t("daily.migrateLimit") }) : {})}
+                  >
+                    {t("daily.migrateRun", { count: migration.moves.length })}
+                  </Button>
+                )}
+              </>
+            }
+          >
+            <Text as="p" color="muted">
               {t("daily.migrateHint", {
                 example: dailyNotePath(migration.cfg.folder, migration.cfg.format, new Date(), {
                   weekStart: migration.cfg.weekStart,
                   lang: migration.cfg.lang,
                 }),
               })}
-            </p>
+            </Text>
             {migration.moves.length === 0 ? (
-              <p className="note-ok">{t("daily.migrateNone")}</p>
+              <Alert color="success">{t("daily.migrateNone")}</Alert>
             ) : (
               <ul className="migration-list">
                 {migration.moves.slice(0, 300).map((m) => (
                   <li key={m.from}>
-                    <code>{m.from}</code> → <code>{m.to}</code>
+                    <Code size="sm">{m.from}</Code> → <Code size="sm">{m.to}</Code>
                   </li>
                 ))}
                 {migration.moves.length > 300 && <li className="meta">{t("daily.migrateMore", { count: migration.moves.length - 300 })}</li>}
@@ -5045,26 +5067,13 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
                 <ul className="migration-list">
                   {migration.skipped.map((x) => (
                     <li key={x.path}>
-                      <code>{x.path}</code>{" "}
+                      <Code size="sm">{x.path}</Code>{" "}
                       <span className="meta">{x.reason === "noDate" ? t("daily.skipNoDate") : t("daily.skipTaken", { path: x.to ?? "" })}</span>
                     </li>
                   ))}
                 </ul>
               </details>
             )}
-            <div className="ask-actions">
-              <button onClick={() => setMigration(null)}>{t("common.close")}</button>
-              {migration.moves.length > 0 && (
-                <button
-                  className="on"
-                  onClick={() => void runMigration()}
-                  aria-disabled={migration.moves.length > 500 || undefined}
-                  {...(migration.moves.length > 500 ? tipProps({ label: t("daily.migrateLimit") }) : {})}
-                >
-                  {t("daily.migrateRun", { count: migration.moves.length })}
-                </button>
-              )}
-            </div>
           </Modal>
         )}
         {palette && (
@@ -5132,7 +5141,6 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           />
         )}
         {keysOpen && <KeysDialog commands={commands} onClose={() => setKeysOpen(false)} onEdit={() => (setKeysOpen(false), openSettings("keys"))} />}
-        <Toasts />
       </div>
     </IconLookup.Provider>
   );
@@ -5140,9 +5148,19 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
 
 function KeysDialog({ commands, onClose, onEdit }: { commands: Command[]; onClose: () => void; onEdit: () => void }) {
   return (
-    <Modal title={t("keys.title")} size="md" onClose={onClose} className="keys-dialog" head={<button onClick={onEdit}>{t("keys.edit")}</button>}>
+    <Modal
+      title={t("keys.title")}
+      size="md"
+      onClose={onClose}
+      className="keys-dialog"
+      footer={
+        <Button color="neutral" onClick={onEdit}>
+          {t("keys.edit")}
+        </Button>
+      }
+    >
       <KeySettings commands={commands} query="" readOnly />
-      <p className="meta">
+      <Text as="p" color="muted">
         {t("keys.editor", {
           bold: formatCombo("Mod+B"),
           italic: formatCombo("Mod+I"),
@@ -5158,7 +5176,7 @@ function KeysDialog({ commands, onClose, onEdit }: { commands: Command[]; onClos
         {t("keys.tree")}
         <br />
         {t("keys.other", { mod: formatCombo("Mod") })}
-      </p>
+      </Text>
     </Modal>
   );
 }

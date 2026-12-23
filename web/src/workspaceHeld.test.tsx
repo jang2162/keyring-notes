@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { ToastRegion } from "@develma/ui";
+import { askOk, blockFocusOutside, clearToasts, toastButton, toastTexts } from "./ui.testkit";
 import { undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { act } from "react";
@@ -141,6 +143,7 @@ const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const view = () => EditorView.findFromDOM(box.querySelector<HTMLElement>(".cm-editor")!)!;
 const type = (text: string) => act(async () => view().dispatch({ changes: { from: view().state.doc.length, insert: text } }));
 
+let restoreFocus: () => void;
 beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers();
@@ -180,9 +183,11 @@ beforeEach(async () => {
   location.hash = `#/${encodeURIComponent(NOTE)}`;
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);
+  restoreFocus = blockFocusOutside();
 });
 afterEach(async () => {
-  await act(async () => document.querySelectorAll<HTMLElement>(".toast-close").forEach((b) => b.click()));
+  restoreFocus();
+  await act(async () => clearToasts());
   await act(async () => root.unmount());
   box.remove();
   proto.getClientRects = original;
@@ -201,7 +206,14 @@ const elsewhere = async (path: string, content: string) => {
   await pass(1000);
 };
 const start = async () => {
-  await act(async () => root.render(<Workspace onLogout={() => undefined} />));
+  await act(async () =>
+    root.render(
+      <>
+        <Workspace onLogout={() => undefined} />
+        <ToastRegion />
+      </>,
+    ),
+  );
   await pass(300);
 };
 const row = (name: string) => box.querySelector<HTMLElement>(`.tree [data-key="W/${name}"]`)!;
@@ -216,14 +228,14 @@ const openNote = async (name = "a") => {
   await pass(500);
 };
 const tabs = () => [...box.querySelectorAll<HTMLElement>('.tab[role="tab"]')].map((e) => e.dataset.tip + (e.classList.contains("on") ? "*" : ""));
-const told = () => [...document.querySelectorAll(".toast-msg")].map((e) => e.textContent);
+const told = toastTexts;
 const files = () => [...server.notes.keys()].filter((p) => p.startsWith("W/")).sort();
 const CHANGED = "The note or its children changed in the meantime. Try again.";
 
 describe("노드 삭제(Workspace.tsx)", () => {
   const meeting = (day: string, what: string) => `# 회의\n\n## 안건\n\n- ${what}\n\n## 결정\n\n- ${day}까지 정리해서 공유한다\n`;
   const [MINE, OTHER] = [meeting("1일", "배포 일정"), meeting("8일", "예산")];
-  const ok = () => document.querySelector<HTMLButtonElement>(".ask-dialog button.on")!;
+  const ok = askOk;
   /** open: 메뉴가 떠 있는 동안 할 일 */
   const ask = async (open?: () => void) => {
     await act(async () => void row("a").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
@@ -234,7 +246,7 @@ describe("노드 삭제(Workspace.tsx)", () => {
     await pass(300);
   };
   const confirm = async () => {
-    await act(async () => ok().click());
+    await act(async () => ok()!.click());
     await pass(1000);
   };
   beforeEach(() => {
@@ -466,7 +478,7 @@ describe("노드 삭제(Workspace.tsx)", () => {
       expect(view().state.doc.toString()).toBe("옆 노트\n");
       expect(box.querySelector(".banner.conflict")).not.toBeNull();
     }
-    await act(async () => [...document.querySelectorAll<HTMLElement>(".toast button")].find((b) => b.textContent === "Undo")!.click());
+    await act(async () => toastButton("Undo")!.click());
     await pass(1000);
     expect(tabs()).toEqual(["W/c.md", "W/a.md*"]);
   });
@@ -579,7 +591,9 @@ describe("노드 삭제(Workspace.tsx)", () => {
     go("W/z", "W/a");
     await act(async () => announce("change", { revs: ["back"], paths: ["W/z.md", "W/a.md"] }));
     await pass(9000);
-    expect(told()).toEqual([]);
+    // 실패는 읽기 전에 사라지지 않는다
+    expect(told()).toEqual([CHANGED]);
+    await act(async () => clearToasts());
     await ask();
     go("W/a", "W/y");
     await confirm();
@@ -595,7 +609,7 @@ describe("노드 삭제(Workspace.tsx)", () => {
     expect(server.notes.get(NOTE)).toBe(`${MINE}친 글`);
     await confirm();
     expect(files()).toEqual(["W/c.md"]);
-    await act(async () => [...document.querySelectorAll<HTMLElement>(".toast button")].find((b) => b.textContent === "Undo")!.click());
+    await act(async () => toastButton("Undo")!.click());
     await pass(1000);
     expect(server.notes.get(NOTE)).toBe(`${MINE}친 글`);
     expect(server.notes.get("W/a/b.md")).toBe("하위\n");

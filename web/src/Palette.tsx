@@ -1,3 +1,4 @@
+import { TextInput } from "@develma/ui";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Modal } from "./Modal";
 import { TitleMatcher } from "./titleMatch";
@@ -89,7 +90,7 @@ export function Palette({
       {numbered ? (
         <p className="palette-title">{placeholder}</p>
       ) : (
-        <input autoFocus placeholder={placeholder} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey} aria-label={placeholder} />
+        <TextInput autoFocus placeholder={placeholder} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey} aria-label={placeholder} />
       )}
       <ul
         ref={listRef}

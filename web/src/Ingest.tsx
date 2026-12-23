@@ -1,4 +1,6 @@
+import { Alert, Button, Checkbox, Field, Heading, Link, NativeSelect, Segment, SegmentedControl, Text, TextInput, Textarea } from "@develma/ui";
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { ErrorAlert } from "./forms";
 import { Modal, useCloseGuard } from "./Modal";
 import { api, type IngestResult, type Topic } from "./api";
 import { errorText } from "./toast";
@@ -46,21 +48,19 @@ function TopicPicker({ value, onChange, workspace }: { value: string; onChange: 
 
   return (
     <div className="topic-picker">
-      <label>
-        {t("ingest.topic")}{" "}
-        <select value={value} onChange={(e) => onChange(e.target.value)}>
+      <Field label={t("ingest.topic")} className="topic-field" isInvalid={!!error} errorMessage={error}>
+        <NativeSelect value={value} onChange={(e) => onChange(e.target.value)}>
           {topics.length === 0 && <option value="">{t("ingest.noTopic")}</option>}
           {topics.map((x) => (
             <option key={x.name} value={x.name}>
               {t("ingest.topicOption", { name: x.name, pages: x.pages, raw: x.raw })}
             </option>
           ))}
-        </select>
-      </label>
-      <button type="button" onClick={create}>
+        </NativeSelect>
+      </Field>
+      <Button color="neutral" onClick={create}>
         {t("ingest.newTopic")}
-      </button>
-      {error && <div className="form-error">{error}</div>}
+      </Button>
     </div>
   );
 }
@@ -152,15 +152,17 @@ export function IngestDialog({
   return (
     <Modal title={t("tool.ingest")} size="md" onClose={onClose}>
       <IngestGuard busy={busy} unsaved={(tab === "text" && !!text.trim()) || (tab === "url" && !!url.trim())} />
-      <p className="meta">{t("ingest.hint")}</p>
+      <Text as="p" color="muted">
+        {t("ingest.hint")}
+      </Text>
       <TopicPicker value={topic} onChange={setTopic} workspace={workspace} />
-      <div className="tabs" role="tablist">
+      <SegmentedControl aria-label={t("tool.ingest")} value={tab} onChange={(v) => setTab(v as Tab)}>
         {(["url", "file", "text"] as const).map((x) => (
-          <button key={x} role="tab" aria-selected={tab === x} className={tab === x ? "on" : ""} onClick={() => setTab(x)}>
+          <Segment key={x} value={x}>
             {t(`ingest.tab.${x}`)}
-          </button>
+          </Segment>
         ))}
-      </div>
+      </SegmentedControl>
       {tab === "file" && (
         <div
           className={`dropzone${drag ? " over" : ""}`}
@@ -178,7 +180,7 @@ export function IngestDialog({
       )}
       {tab === "url" && (
         <form onSubmit={submitUrl} className="ingest-form">
-          <textarea
+          <Textarea
             rows={3}
             data-autofocus
             placeholder={t("ingest.urlPlaceholder")}
@@ -187,12 +189,14 @@ export function IngestDialog({
             onChange={(e) => setUrl(e.target.value)}
             required
           />
-          <input placeholder={t("ingest.urlTitle")} value={title} onChange={(e) => setTitle(e.target.value)} />
-          <button type="submit" disabled={busy}>
+          <TextInput aria-label={t("ingest.urlTitle")} placeholder={t("ingest.urlTitle")} value={title} onChange={(e) => setTitle(e.target.value)} />
+          <Button type="submit" disabled={busy}>
             {t("ingest.fetch")}
-          </button>
+          </Button>
           <div className="bookmarklet">
-            <p className="meta">{t("ingest.bookmarkletHint")}</p>
+            <Text as="p" color="muted">
+              {t("ingest.bookmarkletHint")}
+            </Text>
             <a ref={bm} className="bookmarklet-link" onClick={(e) => e.preventDefault()}>
               <Paperclip size={15} strokeWidth={1.75} aria-hidden />
               <span className="sr-only">📎 </span>
@@ -203,14 +207,25 @@ export function IngestDialog({
       )}
       {tab === "text" && (
         <form onSubmit={submitText} className="ingest-form">
-          <input placeholder={t("ingest.title")} value={title} onChange={(e) => setTitle(e.target.value)} required />
-          <textarea rows={10} placeholder={t("ingest.textPlaceholder")} value={text} onChange={(e) => setText(e.target.value)} required />
-          <button type="submit" disabled={busy}>
+          <TextInput aria-label={t("ingest.title")} placeholder={t("ingest.title")} value={title} onChange={(e) => setTitle(e.target.value)} required />
+          <Textarea
+            rows={10}
+            aria-label={t("ingest.textPlaceholder")}
+            placeholder={t("ingest.textPlaceholder")}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            required
+          />
+          <Button type="submit" disabled={busy}>
             {t("common.save")}
-          </button>
+          </Button>
         </form>
       )}
-      {busy && <p className="meta">{t("ingest.working")}</p>}
+      {busy && (
+        <Text as="p" color="muted">
+          {t("ingest.working")}
+        </Text>
+      )}
       {log.length > 0 && (
         <ul className="ingest-log">
           {log.map((l, i) => (
@@ -268,39 +283,51 @@ export function ClipPage() {
 
   return (
     <div className="clip-page">
-      <h1>{t("clip.title")}</h1>
+      <Heading level={1} size="title">
+        {t("clip.title")}
+      </Heading>
       {!clip ? (
-        <p className="meta">{window.opener ? t("clip.waiting") : t("clip.needBookmarklet")}</p>
+        <Text as="p" color="muted">
+          {window.opener ? t("clip.waiting") : t("clip.needBookmarklet")}
+        </Text>
       ) : state.done ? (
         <div>
-          <p>✓ {t("clip.saved", { path: state.done.path })}</p>
-          <a href={`/#/${encodeURIComponent(state.done.path)}`} target="_blank" rel="noreferrer">
+          <Alert color="success">{t("clip.saved", { path: state.done.path })}</Alert>
+          <Link href={`/#/${encodeURIComponent(state.done.path)}`} target="_blank" rel="noreferrer">
             {t("common.open")}
-          </a>{" "}
-          <button onClick={() => window.close()}>{t("clip.closeWindow")}</button>
+          </Link>{" "}
+          <Button color="neutral" onClick={() => window.close()}>
+            {t("clip.closeWindow")}
+          </Button>
         </div>
       ) : (
         <>
-          <p className="meta clip-url">{clip.url}</p>
+          <Text as="p" color="muted" className="clip-url">
+            {clip.url}
+          </Text>
           <TopicPicker value={topic} onChange={setTopic} />
-          <label className="clip-field">
-            {t("ingest.title")} <input value={title} onChange={(e) => setTitle(e.target.value)} />
-          </label>
+          <Field label={t("ingest.title")}>
+            <TextInput value={title} onChange={(e) => setTitle(e.target.value)} />
+          </Field>
           {clip.selectionHtml && (
-            <label className="clip-field">
-              <input type="checkbox" checked={onlySelection} onChange={(e) => setOnlySelection(e.target.checked)} /> {t("clip.onlySelection")}
-            </label>
+            <Checkbox isSelected={onlySelection} onChange={setOnlySelection}>
+              {t("clip.onlySelection")}
+            </Checkbox>
           )}
           <div className="clip-actions">
-            <button className="on" disabled={state.busy || !topic} onClick={() => save(false)}>
+            <Button disabled={state.busy || !topic} onClick={() => save(false)}>
               {t("common.save")}
-            </button>
-            <button disabled={state.busy || !topic} onClick={() => save(true)} {...tipProps({ label: t("clip.byUrlTip") })}>
+            </Button>
+            <Button color="neutral" disabled={state.busy || !topic} onClick={() => save(true)} {...tipProps({ label: t("clip.byUrlTip") })}>
               {t("clip.byUrl")}
-            </button>
+            </Button>
           </div>
-          {state.busy && <p className="meta">{t("clip.converting")}</p>}
-          {state.error && <p className="form-error">{state.error}</p>}
+          {state.busy && (
+            <Text as="p" color="muted">
+              {t("clip.converting")}
+            </Text>
+          )}
+          {state.error && <ErrorAlert>{state.error}</ErrorAlert>}
         </>
       )}
     </div>

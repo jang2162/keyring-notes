@@ -93,7 +93,7 @@ describe("정리 점검의 「안 쓰는 첨부」", () => {
     vi.mocked(api.unusedAttachments).mockResolvedValue({ checkedAt: "", folder: null, items: [], unreadable });
     await draw();
     await press("Find");
-    const lines = () => [...host.querySelectorAll(".form-error li")].map((li) => li.textContent);
+    const lines = () => [...host.querySelectorAll('[role="alert"] li')].map((li) => li.textContent);
     expect(lines()).toEqual(["W/bad.md · couldn't be read (EIO)", "W/locked.csv · no permission to read"]);
     expect(host.textContent).toContain("move it out of the vault");
     expect(host.textContent).not.toContain("S3");

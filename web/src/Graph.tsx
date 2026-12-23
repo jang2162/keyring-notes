@@ -1,3 +1,5 @@
+import { NativeSelect, Text } from "@develma/ui";
+import { ErrorAlert } from "./forms";
 import {
   forceCenter,
   forceCollide,
@@ -288,7 +290,7 @@ export function GraphView({
       bodyClassName="flush"
       head={
         <>
-          <select value={folder} onChange={(e) => setFolder(e.target.value)} aria-label={t("graph.scope")}>
+          <NativeSelect value={folder} onChange={(e) => setFolder(e.target.value)} aria-label={t("graph.scope")}>
             <option value="">{t("lint.wholeVault")}</option>
             {folders
               .filter((f) => !f.includes("/"))
@@ -297,24 +299,24 @@ export function GraphView({
                   {f}
                 </option>
               ))}
-          </select>
-          <select value={local} onChange={(e) => setLocal(Number(e.target.value) as 0 | 1 | 2)} disabled={!current} aria-label={t("graph.depth")}>
+          </NativeSelect>
+          <NativeSelect value={local} onChange={(e) => setLocal(Number(e.target.value) as 0 | 1 | 2)} disabled={!current} aria-label={t("graph.depth")}>
             <option value={0}>{t("graph.all")}</option>
             <option value={1}>{t("graph.local1")}</option>
             <option value={2}>{t("graph.local2")}</option>
-          </select>
+          </NativeSelect>
         </>
       }
     >
       <div className="graph-legend">
         {legend.map((l) => (
           <span key={l.topic}>
-            <i style={{ background: `var(${l.slot})` }} /> {l.topic} <span className="meta">{l.n}</span>
+            <i style={{ background: `var(${l.slot})` }} /> {l.topic} <Text color="muted">{l.n}</Text>
           </span>
         ))}
-        <span className="meta">{t("graph.legend")}</span>
+        <Text color="muted">{t("graph.legend")}</Text>
       </div>
-      {error && <p className="form-error">{error}</p>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
       <div className="graph-wrap" ref={wrap}>
         <canvas
           ref={canvas}
@@ -346,7 +348,11 @@ export function GraphView({
             </div>
           </div>
         )}
-        {data && data.nodes.length === 0 && <p className="graph-empty meta">{t("graph.empty")}</p>}
+        {data && data.nodes.length === 0 && (
+          <Text as="p" color="muted" className="graph-empty">
+            {t("graph.empty")}
+          </Text>
+        )}
       </div>
     </Modal>
   );
