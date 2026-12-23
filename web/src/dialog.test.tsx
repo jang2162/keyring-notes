@@ -4,7 +4,12 @@ import { act } from "react";
 import { alertDialog, chooseDialog, confirmDialog, promptDialog } from "./dialog";
 import { askBox, askButtons, askOk as ok } from "./ui.testkit";
 
-afterEach(() => expect(askBox()).toBeNull());
+// 시험이 도중에 끝나면(시간 초과) 창이 남아 뒤의 시험이 그 창을 제 것으로 본다. 남은 창은 닫고, 남았다는 것은 그 시험의 실패로 알린다
+afterEach(async () => {
+  const left = askBox() !== null;
+  for (let i = 0; askBox() && i < 5; i++) await act(async () => askButtons()[0]!.click());
+  expect([left, askBox()]).toEqual([false, null]);
+});
 
 describe("준비를 기다리는 확인 창", () => {
   it.each([
@@ -17,13 +22,15 @@ describe("준비를 기다리는 확인 창", () => {
     void answer.then(() => (answered = true));
     // 되돌릴 수 없는 일일 수 있으므로 첫 포커스는 취소다
     expect(document.activeElement).toBe(askButtons()[0]);
-    ok()!.click();
+    // 이 시험의 단추를 쥔다. 시간이 넘은 뒤 이어 돌더라도 다음 시험의 창을 누르지 않는다
+    const button = ok()!;
+    button.click();
     await Promise.resolve();
-    expect([answered, ok()!.getAttribute("aria-disabled")]).toEqual([false, "true"]);
+    expect([answered, button.getAttribute("aria-disabled")]).toEqual([false, "true"]);
     go();
     await new Promise((r) => setTimeout(r));
-    expect(ok()!.hasAttribute("aria-disabled")).toBe(false);
-    ok()!.click();
+    expect(button.hasAttribute("aria-disabled")).toBe(false);
+    button.click();
     expect(await answer).toBe(true);
   });
 
