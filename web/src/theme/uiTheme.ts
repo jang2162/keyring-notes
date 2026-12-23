@@ -36,11 +36,11 @@ function opaque(value: string | undefined, bg: string): string | undefined {
 
 /**
  * 받은 테마의 색 변수. 테마가 준 색은 대비가 모자라도 그대로 쓴다(고르는 자리에서 알리기만 한다).
- * 빠진 색은 테마의 --bg(없으면 --accent)에 맞춰 만든다. 기본 테마의 회색은 주황이 섞여 있어, 그대로 채우면 다른 색의 바탕과 어긋난다.
+ * 빠진 색은 테마의 --bg(없으면 --accent, 둘 다 없으면 기본 바탕)에 맞춰 만든다. 기본 테마의 회색은 제 바탕(흰색·회청색)에서 만든 것이라, 그대로 채우면 다른 색의 바탕과 어긋난다.
  */
 export function uiThemeVars(tokens: Readonly<Record<string, string>>, mode: ThemeMode): Record<string, string> {
   const base = THEME_DEFAULTS[mode];
-  const bg = opaque(tokens["--bg"], base["--bg"]!);
+  const bg = opaque(tokens["--bg"] ?? (tokens["--accent"] === undefined ? base["--bg"] : undefined), base["--bg"]!);
   const own = (name: string) => opaque(tokens[name], bg ?? base["--bg"]!);
   const { vars } = createTheme({
     mode,

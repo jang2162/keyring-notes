@@ -82,22 +82,22 @@ The `colors` object of a theme has `light`, `dark` or both. Each maps a color to
 
 - Token names look like `--bg`: two dashes, then lowercase letters, digits and `-`. Size, font and spacing tokens (`--fs-*`, `--font-*`, `--radius-*`, `--*-h`, `--*-w`) are refused. Themes change colors only. The app reads only the tokens in the table below. Other tokens are ignored, and `keyring-market check` warns about them (`unknown_tokens`).
 - Values are `#rgb`, `#rrggbb`, `#rrggbbaa`, or `rgb()`, `rgba()`, `hsl()`, `hsla()`, `oklch()`, `oklab()` with numbers, `%`, `deg`, spaces, `,` and `/` inside. Anything else is refused, including names such as `red`, `var(…)`, `url(…)` and values with `;`, `{`, `}` or `!`.
-- When a theme leaves out a background, text, line or status color (`--bg` through `--success-bg` in the table below, except `--notice`), the app derives it from the theme's `--bg` and `--accent`. Any other missing token keeps the default value of that mode. A few more rules apply when the theme sets `--accent`. A missing `--accent-text` or `--focus-ring` uses the theme's `--accent`. A missing `--active` uses a pale version of it (12% in light, 15% in dark). A missing `--on-accent` is `#ffffff` or `#241104`, whichever has more contrast with the theme's `--accent`.
+- When a theme leaves out a background, text, line or status color (`--bg` through `--success-bg` in the table below, except `--notice`), the app derives it from the theme's `--bg` and `--accent`. If the theme sets neither, it derives it from the default background. Any other missing token keeps the default value of that mode. A few more rules apply when the theme sets `--accent`. A missing `--accent-text` or `--focus-ring` uses the theme's `--accent`. A missing `--active` uses a pale version of it (12% in light, 15% in dark). A missing `--on-accent` is `#ffffff` or `#241104`, whichever has more contrast with the theme's `--accent`.
 - If a theme has only `light` or only `dark`, the app always draws it in that mode, whatever the system setting is.
 
 #### Theme tokens
 
 | Token | Used for | Light default | Dark default |
 | --- | --- | --- | --- |
-| `--bg` | Page background | `#fcf7f5` | `#1a1511` |
-| `--bg-soft` | Side panels, code blocks, inputs | `#f8eeea` | `#140e0a` |
-| `--fg` | Body text | `#241e1b` | `#f2e9e4` |
-| `--muted` | Secondary text | `#655752` | `#b7a9a1` |
-| `--border` | Lines and borders | `#e0d5d0` | `#443b35` |
+| `--bg` | Page background | `#fdfeff` | `#17191c` |
+| `--bg-soft` | Side panels, code blocks, inputs | `#f5f6f7` | `#101215` |
+| `--fg` | Body text | `#1f1f1f` | `#eaebec` |
+| `--muted` | Secondary text | `#5a5b5b` | `#aeb0b4` |
+| `--border` | Lines and borders | `#dcddde` | `#3e4144` |
 | `--accent` | Links, buttons, selection | `#be4a07` | `#ff9540` |
 | `--accent-text` | Accent-colored text on a light accent background (the current row, the selected tab) | `#973f14` | `#fda667` |
 | `--on-accent` | Text and icons on an `--accent` background (pressed buttons, the sign-in button) | `#ffffff` | `#241104` |
-| `--hover` | Hovered rows | `rgb(36 30 27 / 0.07)` | `rgb(242 233 228 / 0.07)` |
+| `--hover` | Hovered rows | `rgb(31 31 31 / 0.07)` | `rgb(234 235 236 / 0.07)` |
 | `--active` | Selected rows | `#ffe0d4` | `#55341c` |
 | `--focus-ring` | Keyboard focus ring | `#973f14` | `#fda667` |
 | `--warn-bg` | Warning background | `#fbeeda` | `#3e2d10` |
@@ -106,15 +106,15 @@ The `colors` object of a theme has `light`, `dark` or both. Each maps a color to
 | `--danger` | Errors and destructive actions | `#9d3343` | `#ff9ea5` |
 | `--danger-bg` | Error background | `#ffeaeb` | `#462528` |
 | `--notice` | Notification dot (for example a new version) | `#e8590c` | `#ff9f43` |
-| `--success` | Success text | `#006c2f` | `#75d78d` |
+| `--success` | Success text | `#007031` | `#75d78d` |
 | `--success-bg` | Success background | `#e3f6e6` | `#1c3723` |
 | `--series` | Chart series | `#e2600e` | `#f07c2e` |
 | `--cat-1` | Graph topic color 1 | `#2a78d6` | `#3987e5` |
 | `--cat-2` | Graph topic color 2 | `#eb6834` | `#d95926` |
 | `--cat-3` | Graph topic color 3 | `#1baf7a` | `#199e70` |
 | `--cat-other` | Graph: other topics | `#a3a29d` | `#6b6a66` |
-| `--grid` | Chart grid | `#efe6e2` | `#2f2722` |
-| `--axis` | Chart axis | `#cdc2bd` | `#4b423c` |
+| `--grid` | Chart grid | `#eceef1` | `#26292e` |
+| `--axis` | Chart axis | `#c9ced6` | `#3a3f46` |
 | `--find-match` | Find in note: matches | `rgb(250 204 21 / 0.4)` | `rgb(250 204 21 / 0.22)` |
 | `--find-current` | Find in note: current match | `rgb(249 115 22 / 0.45)` | `rgb(249 115 22 / 0.5)` |
 | `--tok-keyword` | Code: keywords | `#8250df` | `#ff7b72` |

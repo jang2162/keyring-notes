@@ -254,7 +254,7 @@
 
 ## 색과 대비
 
-기본 테마의 색은 `web/src/brand.css`(`develma-ui theme` 이 만든 파일)의 `--ui-*` 다. `styles.css` 의 `--bg`·`--accent` 들은 그것을 가리키는 이름으로, 테마 패키지·플러그인·위젯이 쓰므로 지우지 않는다. `packages/core/src/themeTokens.ts` 의 기본값은 `brand.css` 와 같아야 한다. `web/src/theme/tokens.test.ts` 가 일치와 대비 하한을 지킨다. 받은 테마의 색은 `web/src/theme/uiTheme.ts` 가 `--ui-*` 로 잇고, 테마가 준 값이 언제나 이긴다.
+기본 테마의 색은 `web/src/brand.css` 의 `--ui-*` 다. `develma-ui theme --accent '#be4a07' --accent-dark '#ff9540' --surface '#fdfeff' --surface-dark '#17191c' --danger '#bf1d43'` 로 만들고 손으로 고치지 않는다. 바탕은 흰색과 회청색, 다크는 어두운 회색이다. `styles.css` 의 `--bg`·`--accent` 들은 그것을 가리키는 이름으로, 테마 패키지·플러그인·위젯이 쓰므로 지우지 않는다. `packages/core/src/themeTokens.ts` 의 기본값은 `brand.css` 와 같아야 한다. `web/src/theme/tokens.test.ts` 가 일치와 대비 하한을 지킨다. 받은 테마의 색은 `web/src/theme/uiTheme.ts` 가 `--ui-*` 로 잇고, 테마가 준 값이 언제나 이긴다.
 
 - 글자는 4.5:1, 글자가 아닌 것(포커스 고리·그래프)은 3:1 이상이다.
 - 강조색 위의 글자는 `--on-accent`, 옅은 강조 바탕 위의 강조색 글자는 `--accent-text` 를 쓴다. `--accent` 를 글자에 바로 쓰면 옅은 바탕에서 하한 아래로 내려간다.

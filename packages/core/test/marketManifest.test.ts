@@ -222,7 +222,7 @@ describe("checkPackageFiles", () => {
     expect(check({ dark: { "--fg": "#000", "--bg": "#000" } })).toEqual(["contrast: dark 1.0"]);
     // 기본 대비 이상이면 경고 없음
     expect(check({ light: { "--accent": "#ff0000" }, dark: { "--bg": "#000" } })).toEqual([]);
-    expect(check({ light: { "--fg": "#777" } })).toEqual(["contrast: light 4.2"]);
+    expect(check({ light: { "--fg": "#777" } })).toEqual(["contrast: light 4.4"]);
     // 꼴은 지났는데 읽을 수 없음
     expect(check({ light: { "--fg": "rgb(1 2)" } })).toEqual(["contrast: light ?"]);
     expect(reason(() => checkPackageFiles(files({ "keyring-package.json": { ...theme, colors: { light: { "--bg": "#fff; x: url(y)" } } } })))).toMatch(

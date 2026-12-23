@@ -27,8 +27,8 @@
   --cat-2: #eb6834;
   --cat-3: #1baf7a;
   --cat-other: #a3a29d;
-  --grid: #efe6e2;
-  --axis: #cdc2bd;
+  --grid: #eceef1;
+  --axis: #c9ced6;
   /* 알림 점(새 버전 등): 오류(--danger)가 아니라 「볼 것이 있다」 라 주황 */
   --notice: #e8590c;
   /* 노트 안 찾기: 일치·지금 일치 */
@@ -70,8 +70,8 @@
     --cat-2: #d95926;
     --cat-3: #199e70;
     --cat-other: #6b6a66;
-    --grid: #2f2722;
-    --axis: #4b423c;
+    --grid: #26292e;
+    --axis: #3a3f46;
     --notice: #ff9f43;
     --find-match: rgb(250 204 21 / 0.22);
     --find-current: rgb(249 115 22 / 0.5);
@@ -84,8 +84,8 @@
     --cat-2: #d95926;
     --cat-3: #199e70;
     --cat-other: #6b6a66;
-    --grid: #2f2722;
-    --axis: #4b423c;
+    --grid: #26292e;
+    --axis: #3a3f46;
     --notice: #ff9f43;
     --find-match: rgb(250 204 21 / 0.22);
     --find-current: rgb(249 115 22 / 0.5);

@@ -1,4 +1,4 @@
-import { contrastRatio, parseCssColor } from "@keyring-notes/core";
+import { contrastRatio, parseCssColor, THEME_DEFAULTS } from "@keyring-notes/core";
 import { describe, expect, it } from "vitest";
 import { UI_VAR_OF, uiThemeVars } from "./uiTheme";
 
@@ -10,6 +10,10 @@ describe("uiThemeVars", () => {
     own["--muted"] = "rgb(1deg 2 3)";
     const vars = uiThemeVars(own, "light");
     for (const [t, ui] of Object.entries(UI_VAR_OF)) expect(vars[ui], t).toBe(own[t]);
+  });
+
+  it("바탕도 강조색도 정하지 않은 테마는 기본 바탕을 쓴다", () => {
+    for (const mode of ["light", "dark"] as const) expect(uiThemeVars({ "--fg": "#808080" }, mode)["--ui-bg"], mode).toBe(THEME_DEFAULTS[mode]["--bg"]);
   });
 
   it("빠진 바탕·글·선은 테마의 바탕에 맞춰 만든다", () => {

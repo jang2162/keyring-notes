@@ -64,7 +64,7 @@ describe("resolveTheme", () => {
     const glass: ThemePackage = { ...paper, colors: { dark: { "--bg": "rgb(255 255 255 / 0.5)" } } };
     const r = resolveTheme("@me/paper", [glass], env(false));
     expect(r.mode).toBe("dark");
-    expect(r.metaBg.light).toBe("#8d8a88");
+    expect(r.metaBg.light).toBe("#8b8c8e");
     expect(r.tokens["--bg"]).toBe("rgb(255 255 255 / 0.5)");
   });
 
