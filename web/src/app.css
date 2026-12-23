@@ -46,6 +46,11 @@
 .app-toasts {
   bottom: var(--status-h);
 }
+@media (max-width: 800px) {
+  .app-toasts {
+    bottom: calc(var(--bar-h) + env(safe-area-inset-bottom));
+  }
+}
 body:has(.shell.focus-mode) .app-toasts,
 body:has(.shell.kb-up) .app-toasts {
   bottom: env(safe-area-inset-bottom);
@@ -128,4 +133,79 @@ body:has(.shell.kb-up) .app-toasts {
   position: fixed;
   inset: 0;
   z-index: 50;
+}
+/* 권한 표 한 줄: 경로 · 권한 · 지우기 */
+.rules {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+.rule {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rule-path {
+  flex: 1;
+  min-width: 0;
+  max-width: 320px;
+}
+.market-check {
+  margin-right: 16px;
+}
+.boot-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+/* 폭 손잡이가 경계선을 그린다. 손잡이가 없을 때(서랍·떠 있는 패널)만 패널이 제 선을 갖는다 */
+@media (min-width: 801px) {
+  .shell:has(> .dock-resize-left) > .left-dock {
+    border-right: none;
+  }
+  .shell:has(> .dock-resize-right) > .right-panel {
+    border-left: none;
+  }
+}
+
+/* 부품에 주는 여백은 이 레이어에 있어야 먹는다(styles.css 의 legacy 는 부품의 margin: 0 보다 약하다) */
+.agent-card {
+  margin: 10px 0;
+}
+.pack-report {
+  margin: 8px 0;
+}
+.pack-report ul {
+  margin: 6px 0;
+  padding-left: 20px;
+}
+.pack-report li.warn {
+  color: var(--ui-warn-text);
+}
+.key-group h3 {
+  margin: 16px 0 4px;
+}
+.key-group:first-child h3 {
+  margin-top: 0;
+}
+.kmodal-nav .settings-search {
+  margin-bottom: 8px;
+}
+.password-form > button,
+.sync-form > button {
+  align-self: flex-start;
+}
+/* 창을 채우면 제목과 팔레트 입력칸이 창 맨 위 왼쪽에 닿는다 — macOS 신호등만큼 비킨다 */
+@media (max-width: 640px) {
+  .kmodal-title {
+    margin-left: max(0px, calc(var(--lights-w) - 12px));
+  }
+  .palette-input {
+    margin-left: max(0px, calc(var(--lights-w) - 8px));
+  }
+  .settings-search {
+    flex-basis: 100%;
+  }
 }

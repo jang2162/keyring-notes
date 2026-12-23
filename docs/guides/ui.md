@@ -244,8 +244,10 @@
 단추·입력·목록·창·메뉴·토스트는 `@develma/ui` 의 부품을 쓴다(`docs/guideline/develma-ui/00-screens.md`). 앱이 남겨 둔 것은 부품에 없는 것뿐이다: 레일과 문서 머리의 아이콘 단추(`web/src/ui.tsx` 의 `IconButton`), 트리, 탭 줄, 상태 줄, 하단 바, 팔레트, 바뀐 곳 표시(`DiffView.tsx`), 편집기 안의 위젯. 이것들도 색은 `--ui-*` 로 쓴다.
 
 - **위에 뜨는 것은 모두 react-aria 의 겹침에 둔다.** `Modal.tsx`(작은 창은 `Dialog`, 큰 창과 팔레트는 앱의 틀), `dialog.tsx`(확인·입력), `ui.tsx` 의 `Menu` 를 쓴다. DOM 으로 직접 만든 창을 섞으면, 아래 창이 바깥을 막고 있어 위에 뜬 창에 포커스도 누름도 닿지 않는다.
-- 되돌릴 수 없는 일을 묻는 `confirmDialog` 에는 `danger` 를 준다. 첫 포커스는 취소다. 여러 줄이면 첫 줄이 제목, 나머지가 설명이다.
-- 오류 토스트는 사람이 닫을 때까지 남는다.
+- `confirmDialog` 는 그냥 부르면 확인에서 시작한다. Enter 가 확인이고 바깥을 누르면 취소다. 되돌릴 수 없는 일에는 `danger`, 되돌릴 수 있어도 읽고 지나가야 하는 물음(권한·알림)에는 `careful` 을 준다. 둘은 취소에서 시작하고 바깥을 눌러도 닫히지 않는다. 여러 줄이면 첫 줄이 제목, 나머지가 설명이다.
+- 오류 토스트는 사람이 닫을 때까지 남는다. 좁은 화면에서는 하단 바 위에 띄운다.
+- 토스트는 `web/src/toast.tsx` 의 토스터로만 띄운다. `@develma/ui` 의 기본 `toast` 는 닫을 때 View Transition 을 써서 그동안 화면이 눌리지 않는다.
+- 부품에 주는 여백은 `web/src/app.css` 의 `components` 레이어에 둔다. `styles.css` 의 `legacy` 레이어에 두면 부품의 `margin: 0` 에 져서 먹지 않는다.
 - 메뉴에서 고른 일은 메뉴를 닫은 뒤에 한다. 떠 있는 동안은 바깥이 `inert` 라 그 일이 포커스를 옮기지 못한다.
 - 부품 안의 아이콘은 `Glyph.tsx` 로 감싼다. 맨 `<svg>` 는 크기가 맞지 않는다.
 - CSS 는 `web/src/index.css` 의 레이어에 둔다. 앱의 전역 규칙(`styles.css`)은 `legacy`, 부품을 놓는 자리(`app.css`)는 `components` 다. CodeMirror·KaTeX 를 이겨야 하는 규칙만 레이어 밖의 `editor.css` 에 둔다 — 레이어 밖의 규칙은 언제나 부품을 이긴다.

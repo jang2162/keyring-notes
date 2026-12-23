@@ -120,9 +120,16 @@ export function Menu({ at, items, onClose, label }: { at: { x: number; y: number
   useLayoutEffect(() => pushOverlay(() => closeRef.current()), []);
   useEffect(() => {
     const blur = () => closeRef.current();
+    // 메뉴가 바깥을 막고 있어 다른 줄의 오른쪽 클릭이 닿지 않는다. 누르는 순간 닫아, 뒤따르는 contextmenu 가 그 줄로 가게 한다
+    const down = (e: MouseEvent) => {
+      const secondary = e.button === 2 || (e.button === 0 && e.ctrlKey);
+      if (secondary && !(e.target as Element).closest?.('[role="menu"]')) flushSync(() => closeRef.current());
+    };
+    window.addEventListener("pointerdown", down, true);
     window.addEventListener("blur", blur);
     window.addEventListener("resize", blur);
     return () => {
+      window.removeEventListener("pointerdown", down, true);
       window.removeEventListener("blur", blur);
       window.removeEventListener("resize", blur);
     };

@@ -355,7 +355,7 @@ function SharedText({
     });
   };
   return (
-    <Field className="shared-text" isInvalid={!!err} errorMessage={err}>
+    <Field className="shared-text" isInvalid={!!err} errorMessage={err && <span role="alert">{err}</span>}>
       <TextInput
         value={v}
         placeholder={placeholder}

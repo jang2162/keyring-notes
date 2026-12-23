@@ -58,6 +58,8 @@
   /* 네이티브 체크박스·라디오 */
   accent-color: var(--ui-accent);
 }
+/* 터치 기기의 큰 글자(@develma/ui 의 pointer: coarse)를 종이에는 쓰지 않는다 */
+.print-sheet { --ui-text: 13px; --ui-text-sub: 12px; }
 /* macOS 앱의 신호등(app/src-tauri/tauri.conf.json 의 trafficLightPosition, soloWindow.ts 의 새 창)이 떠 있다 — 판정은 windowChrome.ts.
    창 맨 위 왼쪽에 닿는 줄은 왼쪽 여백을 max(원래 여백, var(--lights-w)) 로 둔다. 전체 화면이면 신호등이 사라져 원래 여백이 된다 */
 :root.traffic-lights { --lights-w: 84px; }
@@ -249,19 +251,14 @@ button:disabled { color: var(--ui-muted); cursor: default; }
 .kmodal pre.licenses-block { margin: 0; border-radius: 0; background: none; white-space: pre-wrap; overflow-wrap: anywhere; content-visibility: auto; contain-intrinsic-size: auto 600px; }
 .inline-form { display: flex; gap: 8px; margin: 10px 0; }
 .inline-form input { flex: 1; }
-.agent-card { margin: 10px 0; }
 .agent-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .agent-head .spacer { flex: 1; }
 /* 하위 토큰: 발급자 카드 아래로 들여 묶는다 */
 .agent-children { margin-left: 20px; padding-left: 10px; border-left: 2px solid var(--ui-border); }
-.rules { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: var(--fs-md); }
-.rules th { text-align: left; color: var(--ui-muted); font-weight: 600; padding: 4px; }
-.rules td { padding: 3px 4px; }
 .agent-actions { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
 .backups .row-actions { display: flex; gap: 6px; align-items: center; justify-content: flex-end; white-space: nowrap; }
 .backups .row-actions a { color: var(--ui-accent-text); font-size: var(--fs-sm); }
 .password-form { display: flex; flex-direction: column; gap: 8px; max-width: 360px; }
-.password-form button { align-self: flex-start; }
 .login p { margin: 0; }
 @media (max-width: 640px) {
   .admin-body { padding: 12px; }
@@ -319,9 +316,6 @@ button:disabled { color: var(--ui-muted); cursor: default; }
 .admin-body section + section { margin-top: 18px; }
 .admin-body h3 { margin: 0 0 6px; font-size: 15px; }
 .sync-form { display: flex; flex-direction: column; gap: 8px; max-width: 420px; }
-.sync-form label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-md); }
-.sync-form input { font: inherit; font-size: var(--fs-md); padding: 6px 8px; border: 1px solid var(--ui-border); border-radius: var(--radius); background: var(--ui-bg); color: var(--ui-fg); }
-.sync-form button { align-self: flex-start; }
 .sync-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .sync-actions label { font-size: var(--fs-md); display: flex; gap: 4px; align-items: center; }
 .sync-report ul { margin: 6px 0 0; padding-left: 18px; }
@@ -854,8 +848,6 @@ button.status-item:hover { background: var(--ui-hover); color: var(--ui-fg); bor
 .settings-section { max-width: 760px; }
 .kmodal-body.settings-body { display: flex; flex-direction: column; gap: var(--sp-8); }
 .setting-control { flex-shrink: 0; display: flex; gap: 6px; align-items: center; }
-.key-group h3 { font-size: var(--fs-md); color: var(--ui-muted); margin: var(--sp-4) 0 var(--sp-1); }
-.key-group:first-child h3 { margin-top: 0; }
 .key-table { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }
 .key-table td { padding: 5px 4px; border-bottom: 1px solid var(--grid); }
 .key-cell { width: 190px; }
@@ -885,7 +877,8 @@ button.status-item:hover { background: var(--ui-hover); color: var(--ui-fg); bor
 /* 좁은 화면: 왼쪽 패널은 왼쪽 서랍, 오른쪽 패널은 오른쪽 서랍. 위쪽 탭 줄·상태 표시줄·레일 대신 하단 바 */
 .nav-backdrop { display: none; }
 @media (max-width: 800px) {
-  .shell { --bar-h: 56px; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "center" "bar"; }
+  :root { --bar-h: 56px; }
+  .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "center" "bar"; }
   .shell > .dock-resize { display: none; }
   .bottom-bar { grid-area: bar; position: relative; z-index: 31; display: grid; grid-template-columns: repeat(5, 1fr); box-sizing: border-box; height: calc(var(--bar-h) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--ui-border); background: var(--ui-bg); }
   .left-dock { position: fixed; top: 0; bottom: 0; left: 0; z-index: 30; max-width: 92vw; transform: translateX(-100%); transition: transform 0.18s ease; box-shadow: 0 0 24px rgb(0 0 0 / 0.25); }
@@ -911,7 +904,6 @@ button.status-item:hover { background: var(--ui-hover); color: var(--ui-fg); bor
   .crumbs.clip-start { -webkit-mask-image: linear-gradient(to right, transparent, #000 16px); mask-image: linear-gradient(to right, transparent, #000 16px); }
   .crumbs .crumb, .crumbs .crumb-btn, .crumbs .crumb-text, .crumbs .crumb.current { flex-shrink: 0; overflow: visible; text-overflow: clip; }
   .inline-title { font-size: 24px; }
-  .settings-search { flex-basis: 100%; }
   .kmodal-body.settings-body { padding: var(--sp-4); }
 }
 @media (max-width: 800px) and (prefers-reduced-motion: reduce) { .left-dock { transition: none; } }
@@ -952,7 +944,7 @@ button.status-item:hover { background: var(--ui-hover); color: var(--ui-fg); bor
 .kmodal-body h4 { margin: 20px 0 8px; }
 .kmodal-body pre { background: var(--ui-sunken); padding: 8px 10px; border-radius: var(--radius); overflow: auto; font-size: var(--fs-sm); }
 .kmodal-body section + section { margin-top: 18px; }
-/* 기본값일 뿐이다: :where 로 우선순위를 h3 하나로 낮춰, .ws-settings-head·.key-group h3 처럼 자리마다 준 여백을 덮지 않게 한다 */
+/* 기본값일 뿐이다: :where 로 우선순위를 h3 하나로 낮춰, .ws-settings-head 처럼 자리마다 준 여백을 덮지 않게 한다 */
 :where(.kmodal-body) h3 { margin: 0 0 6px; font-size: 15px; }
 @media (max-width: 640px) {
   .kmodal-backdrop { padding: 0; align-items: stretch; }
@@ -962,10 +954,8 @@ button.status-item:hover { background: var(--ui-hover); color: var(--ui-fg); bor
   /* 창을 채우므로 머리줄 첫 줄(제목)과 팔레트 입력칸이 창 맨 위 왼쪽에 닿는다.
      머리줄 padding 이 아니라 제목만 민다 — 둘째 줄로 내려간 도구 줄은 창 맨 위가 아니다.
      끌기 영역은 Modal.tsx 의 fillsWindow 가 같은 조건(640px)으로 붙인다 */
-  .kmodal-head > .kmodal-title { margin-left: max(0px, calc(var(--lights-w) - var(--sp-3))); }
   /* 최대화한 채 좁아지면 위 .max 규칙의 머리줄 padding 과 겹쳐 두 번 밀린다 */
   .kmodal-backdrop.max .kmodal-head { padding-left: var(--sp-3); }
-  .kmodal-palette .palette input { margin-left: max(0px, calc(var(--lights-w) - 8px)); }
   .kmodal-tools { order: 3; flex-basis: 100%; padding-bottom: 4px; }
   .kmodal-main.with-nav { flex-direction: column; }
   .kmodal-nav { width: auto; flex-direction: row; flex-wrap: wrap; border-right: none; border-bottom: 1px solid var(--ui-border); max-height: 40vh; }
@@ -1033,7 +1023,6 @@ h1.inline-title.static .doc-icon { font-size: var(--fs-title); width: auto; }
 .settings-body .settings-section:not(.keep):not(:has(.setting-row, .daily-preview)) { display: none; }
 .settings-noresult { display: none; }
 .settings-body:not(:has(.settings-section.keep, .settings-section .setting-row)) .settings-noresult { display: block; }
-.kmodal-nav .settings-search { margin-bottom: var(--sp-2); }
 .shared-text { display: inline-flex; flex-direction: column; }
 .daily-preview { margin: var(--sp-2) 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--ui-sunken); border-radius: var(--radius); font-size: var(--fs-md); overflow-x: auto; }
 .daily-preview table { border-collapse: collapse; }
@@ -1150,10 +1139,6 @@ h1.inline-title.static .doc-icon { font-size: var(--fs-title); width: auto; }
 .ws-icon-btn { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--ui-border); border-radius: var(--radius); background: var(--ui-bg); font-size: var(--fs-lg); }
 .ws-tools { display: inline-flex; align-items: center; gap: 2px; flex-wrap: wrap; justify-content: flex-end; }
 .ws-settings-head { margin: var(--sp-8) 0 0; font-size: var(--fs-base); }
-.pack-report { margin: var(--sp-2) 0; padding: var(--sp-3); border: 1px solid var(--ui-border); border-radius: var(--radius-lg); background: var(--ui-sunken); font-size: var(--fs-md); }
-.pack-report.error { border-color: var(--ui-danger-text); }
-.pack-report ul { margin: 6px 0; padding-left: 20px; }
-.pack-report li.warn { color: var(--ui-warn-text); }
 /* 설정 → 마켓플레이스(MarketSettings.tsx): 넓으면 「글 | 단추」, 좁으면 쌓는다. 새 색은 토큰만 */
 .market { display: flex; flex-direction: column; gap: var(--sp-6); }
 .market-row { display: flex; gap: var(--sp-3); align-items: flex-start; justify-content: space-between; padding: var(--sp-3) 0; border-bottom: 1px solid var(--ui-border); }
@@ -1165,7 +1150,6 @@ h1.inline-title.static .doc-icon { font-size: var(--fs-title); width: auto; }
 .market-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: flex-end; flex-shrink: 0; }
 .market-toolbar, .market-add { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin-bottom: var(--sp-2); }
 .market-add { margin-top: var(--sp-3); }
-.market-check { display: flex; gap: var(--sp-2); align-items: center; padding: var(--sp-1) 0; }
 @media (max-width: 480px) {
   .market-row { flex-direction: column; }
   .market-actions { justify-content: flex-start; }

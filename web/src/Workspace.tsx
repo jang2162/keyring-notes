@@ -3126,7 +3126,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     const d = rev ? docsRef.current[rev.path]?.doc : undefined;
     if (!rev || !d) return;
     const follow = trail.follow();
-    if (isUnsaved(docsRef.current[d.path]) && !(await confirmDialog(t("history.discardRollback"), t("history.rollback")))) return;
+    if (isUnsaved(docsRef.current[d.path]) && !(await confirmDialog(t("history.discardRollback"), t("history.rollback"), { danger: true }))) return;
     try {
       const at = follow(d.path);
       await api.rollback(at, rev.commit.rev, d.hash);
@@ -3599,7 +3599,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       // 대화상자(확인·입력·팔레트) 안에서는 Mod 조합만
       const c = matchCommand(e, commandsRef.current, prefsRef.current.keys);
       if (!c) return;
-      if ((e.target as HTMLElement).closest?.('[role="dialog"], section[role="alertdialog"]') && !/^(palette|quick-open)/.test(c.id)) return;
+      if ((e.target as HTMLElement).closest?.('[role="dialog"]:not(.pdf-viewer), section[role="alertdialog"]') && !/^(palette|quick-open)/.test(c.id)) return;
       e.preventDefault();
       e.stopPropagation();
       // 속성 칸에 치던 값은 칸을 떠날 때 넘어간다. 명령이 다른 노트를 열거나 저장하기 전에 이 노트에 넣는다
@@ -3824,7 +3824,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       ]
         .filter(Boolean)
         .join(" ");
-      if (!(await confirmDialog(ask, t("rail.logout")))) return;
+      if (!(await confirmDialog(ask, t("rail.logout"), { danger: true }))) return;
     }
     try {
       await onLogout();

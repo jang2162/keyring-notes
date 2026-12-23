@@ -1,7 +1,7 @@
 import { Glyph } from "./Glyph";
 import { Badge, Button, List, ListItem, Text } from "@develma/ui";
 import { useEffect, useRef, type ReactNode } from "react";
-import { Ellipsis, Files, Plus, Search, type LucideIcon } from "lucide-react";
+import { Ellipsis, Files, Plus, Search, type LucideIcon, TriangleAlert } from "lucide-react";
 import { pressOutcome, LONG_PRESS_MS } from "./bottomBarState";
 import { Modal } from "./Modal";
 import { t } from "./i18n";
@@ -183,7 +183,12 @@ export function MoreSheetBody({ status, entries, onClose }: { status: MoreStatus
         <div className="more-status-list">
           {status.map((s) => {
             return s.run ? (
-              <Button key={s.id} color={s.kind === "error" ? "danger" : "neutral"} onClick={() => go(s.run!)}>
+              <Button
+                key={s.id}
+                startIcon={s.kind ? <Glyph of={TriangleAlert} /> : undefined}
+                color={s.kind === "error" ? "danger" : "neutral"}
+                onClick={() => go(s.run!)}
+              >
                 {s.text}
               </Button>
             ) : (

@@ -413,7 +413,7 @@ export function MarketSettings() {
             addRepo();
           }}
         >
-          <Field className="market-add-url" isInvalid={!!inputError} errorMessage={inputError}>
+          <Field className="market-add-url" isInvalid={!!inputError} errorMessage={inputError && <span role="alert">{inputError}</span>}>
             <TextInput
               ref={(el) => void buttons.current.set("repo-input", el)}
               aria-label={t("market.repoAdd")}

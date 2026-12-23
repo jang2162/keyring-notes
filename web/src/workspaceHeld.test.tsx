@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { ToastRegion } from "@develma/ui";
-import { askOk, blockFocusOutside, clearToasts, conflictBanner, toastButton, toastTexts } from "./ui.testkit";
+import { clearToasts, Toasts } from "./toast";
+import { askOk, blockFocusOutside, conflictBanner, toastButton, toastTexts } from "./ui.testkit";
 import { undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { act } from "react";
@@ -210,7 +210,7 @@ const start = async () => {
     root.render(
       <>
         <Workspace onLogout={() => undefined} />
-        <ToastRegion />
+        <Toasts />
       </>,
     ),
   );

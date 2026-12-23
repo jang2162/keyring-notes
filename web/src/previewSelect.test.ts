@@ -70,7 +70,7 @@ describe("미리보기의 전체 선택", () => {
 
   it("대화상자·메뉴 안이거나 모달이 열려 있으면 그쪽에 맡긴다", () => {
     expect(takes(dialogButton)).toBe(false);
-    const behindModal = { ...node("BUTTON"), ownerDocument: { querySelector: (sel: string) => (sel.includes("aria-modal") ? {} : null) } };
+    const behindModal = { ...node("BUTTON"), ownerDocument: { querySelector: (sel: string) => (sel.includes('section[role="alertdialog"]') ? {} : null) } };
     expect(takes(behindModal)).toBe(false);
   });
 

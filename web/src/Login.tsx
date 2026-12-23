@@ -52,7 +52,7 @@ export function Login({ passwordSet, passkey, onDone }: { passwordSet: boolean; 
         </h1>
         {passwordSet ? (
           <Field label={t("login.password")}>
-            <Password autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <Password autoFocus data-autofocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
         ) : (
           <>

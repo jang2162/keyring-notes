@@ -45,6 +45,8 @@ const Mark = () => <span className="ask-dialog" hidden />;
 export interface ConfirmOptions {
   /** 되돌릴 수 없는 일. 마지막 단추를 빨강으로 채운다 */
   danger?: boolean;
+  /** 되돌릴 수 있지만 Enter 로 지나치면 안 되는 물음(권한·알림). danger 처럼 취소에서 시작한다 */
+  careful?: boolean;
   /** 이것이 끝날 때까지 확인을 누를 수 없다. 실패해도 풀리므로 부르는 쪽이 결과를 본다 */
   ready?: Promise<unknown>;
 }
@@ -118,6 +120,7 @@ function Choose<T extends string>({
       size="sm"
       title={title}
       showCloseButton={false}
+      isDismissable
       onOpenChange={() => done(null)}
       footer={
         <>
@@ -148,8 +151,9 @@ export function chooseDialog<T extends string>(message: string, ok: Choice<T>, o
   return ask<T | null>((done) => <Choose cancelable {...{ message, ok, others, done }} />, null);
 }
 
-/** 확인(true) / 취소(false) */
-export function confirmDialog(message: string, okLabel = t("common.ok"), options: ConfirmOptions = {}): Promise<boolean> {
+/** 확인(true) / 취소(false). 그냥 물음은 확인에서 시작해 Enter 가 확인이다. danger·careful 은 취소에서 시작하고 바깥을 눌러도 닫히지 않는다 */
+export async function confirmDialog(message: string, okLabel = t("common.ok"), options: ConfirmOptions = {}): Promise<boolean> {
+  if (!options.danger && !options.careful && !options.ready) return (await chooseDialog(message, { value: "ok", label: okLabel }, [])) !== null;
   return ask<boolean>((done) => <Confirm {...options} {...{ message, okLabel, done }} />, false);
 }
 

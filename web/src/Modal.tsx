@@ -56,7 +56,7 @@ async function passGuards(guards: Iterable<CloseGuard>): Promise<boolean> {
   }
   const ask = list.filter((g) => g.kind === "confirm");
   if (ask.length === 0) return true;
-  return confirmDialog(`${ask.map((g) => g.reason).join("\n")}\n\n${t("modal.confirmClose")}`, t("common.close"));
+  return confirmDialog(`${ask.map((g) => g.reason).join("\n")}\n\n${t("modal.confirmClose")}`, t("common.close"), { danger: true });
 }
 
 interface ModalControl {

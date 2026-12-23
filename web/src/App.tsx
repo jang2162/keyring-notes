@@ -4,9 +4,11 @@ import { Dialog, I18nProvider, Modal, ModalOverlay } from "react-aria-components
 import { api, ApiError, appMode } from "./api";
 import { ClipPage } from "./Ingest";
 import { Login } from "./Login";
+import { FirstFocus } from "./Modal";
 import { authMemo, isNetworkError, offline } from "./offline";
 import { Workspace } from "./Workspace";
 import { locale, t, useLang } from "./i18n";
+import { Toasts } from "./toast";
 import { TooltipLayer } from "./Tooltip";
 import { UpdateChecker } from "./update";
 
@@ -16,9 +18,10 @@ export function App() {
   // 데스크톱·모바일 앱(또는 브라우저 ?local): 기기 볼트라 로그인이 없다
   return (
     <I18nProvider locale={locale()}>
-      <UIProvider toastRegion={{ className: "app-toasts", closeLabel: t("common.close"), "aria-label": t("common.notifications") }}>
+      <UIProvider toastRegion={false}>
         {appMode.local ? <Workspace onLogout={() => undefined} /> : <ServerApp />}
         {appMode.local && <UpdateChecker />}
+        <Toasts />
         <TooltipLayer />
       </UIProvider>
     </I18nProvider>
@@ -77,6 +80,7 @@ function ServerApp() {
         <ModalOverlay isOpen isKeyboardDismissDisabled className="login-overlay">
           <Modal>
             <Dialog aria-label={t("login.login")}>
+              <FirstFocus />
               <Login passwordSet={auth.passwordSet} passkey={auth.passkey} onDone={checkAuth} />
             </Dialog>
           </Modal>

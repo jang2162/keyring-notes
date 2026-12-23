@@ -1,11 +1,11 @@
-import { toast as uiToast } from "@develma/ui";
+import { createToaster, ToastRegion } from "@develma/ui";
 import type { ReactNode } from "react";
 import { ApiError } from "./api";
 import { t } from "./i18n";
 import { KeyedError } from "@keyring-notes/core";
 
 /**
- * 토스트: 금방 끝나는 결과(저장 실패·이동 완료·링크 N곳 고침)를 잠깐 보인다. 띄우는 자리는 App.tsx 의 UIProvider 가 갖는다.
+ * 토스트: 금방 끝나는 결과(저장 실패·이동 완료·링크 N곳 고침)를 잠깐 보인다. 띄우는 자리는 App.tsx 의 Toasts 다.
  * 오래 가는 상태는 상태 표시줄, 문서 자체 상태(충돌·과거 버전)는 배너로.
  */
 export type ToastKind = "info" | "success" | "error" | "warn";
@@ -14,6 +14,9 @@ export interface ToastAction {
   label: string;
   run: () => void;
 }
+
+/** 기본 토스터는 닫을 때 View Transition 을 써서 그동안 화면 전체가 멈추고 눌리지 않는다. 편집 중에 저절로 닫히므로 쓰지 않는다 */
+const uiToast = createToaster({ wrapUpdate: (update) => update() });
 
 const COLOR = { info: undefined, success: "success", error: "danger", warn: "warn" } as const;
 
@@ -65,3 +68,11 @@ export function errorText(e: unknown): string {
 export function toastError(e: unknown) {
   toast(errorText(e), { kind: "error" });
 }
+
+/** 앱에 하나만 둔다 */
+export function Toasts() {
+  return <ToastRegion queue={uiToast.queue} className="app-toasts" closeLabel={t("common.close")} aria-label={t("common.notifications")} />;
+}
+
+/** 시험용: 모두 닫는다 */
+export const clearToasts = () => uiToast.clear();

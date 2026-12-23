@@ -91,6 +91,7 @@ export function Palette({
         <p className="palette-title">{placeholder}</p>
       ) : (
         <TextInput
+          className="palette-input"
           data-autofocus
           placeholder={placeholder}
           value={query}

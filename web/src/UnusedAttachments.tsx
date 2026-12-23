@@ -186,8 +186,9 @@ export function UnusedAttachments({
               return (
                 <li key={i.path}>
                   <div className="unused-row">
-                    <Checkbox aria-label={name} isSelected={picked.has(i.path)} isDisabled={busy !== null} onChange={() => toggle(i.path)} />
-                    <Thumb path={i.path} />
+                    <Checkbox aria-label={name} isSelected={picked.has(i.path)} isDisabled={busy !== null} onChange={() => toggle(i.path)}>
+                      <Thumb path={i.path} />
+                    </Checkbox>
                     <button
                       type="button"
                       className="unused-name"

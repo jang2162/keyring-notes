@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
-import { ToastRegion } from "@develma/ui";
+import { Toasts } from "./toast";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLanguage } from "./i18n";
 import { toastMoved } from "./movedNotice";
-import { clearToasts } from "./ui.testkit";
 import source from "./Workspace.tsx?raw";
 
 let root: ReturnType<typeof createRoot>;
@@ -16,7 +15,7 @@ beforeEach(() => {
   setLanguage("ko");
   box = document.createElement("div");
   root = createRoot(box);
-  act(() => root.render(<ToastRegion />));
+  act(() => root.render(<Toasts />));
 });
 afterEach(() => {
   act(() => vi.runAllTimers());
@@ -25,7 +24,8 @@ afterEach(() => {
 });
 const alerts = () => [...document.querySelectorAll<HTMLElement>('[role="region"] [role="alert"]')];
 const shown = () => alerts().map((e) => [...e.children].map((x) => x.textContent).join(" "));
-const closeAll = () => act(() => clearToasts());
+/** 사람이 닫는 길 */
+const closeAll = () => act(() => document.querySelector<HTMLElement>('[role="alertdialog"] button[aria-label="닫기"]')!.click());
 
 describe("이동을 마친 알림", () => {
   it("남은 링크가 없으면 잠시 뒤 사라진다", () => {

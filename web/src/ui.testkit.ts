@@ -1,5 +1,3 @@
-import { toast } from "@develma/ui";
-
 /** 화면 시험이 @develma/ui 의 창·토스트를 찾는 길. 부품의 클래스가 아니라 역할과 이름으로 찾는다 */
 
 const labelOf = (e: Element) => document.getElementById(e.getAttribute("aria-labelledby") ?? "")?.textContent ?? "";
@@ -14,8 +12,6 @@ export const toastButton = (label: string) =>
   toasts()
     .flatMap((x) => [...x.querySelectorAll("button")])
     .find((b) => b.textContent === label || b.getAttribute("aria-label") === label);
-
-export const clearToasts = () => toast.clear();
 
 /** 떠 있는 확인·입력 창(dialog.tsx) */
 export const askBox = () => document.querySelector(".ask-dialog")?.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]') ?? null;

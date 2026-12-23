@@ -13,8 +13,9 @@ export function takesPreviewSelectAll(
 ): boolean {
   if (!pane || eventCombo(e as KeyboardEvent) !== "Mod+A" || inEditable(e.target)) return false;
   const target = e.target as Element | null;
-  if (!target || target.closest?.('[role="dialog"], [role="menu"], dialog')) return false;
-  return !target.ownerDocument?.querySelector('[aria-modal="true"]');
+  if (!target || target.closest?.('[role="dialog"], section[role="alertdialog"], [role="menu"], dialog')) return false;
+  // react-aria 의 창은 aria-modal 을 달지 않는다. 토스트도 alertdialog 라 창(section)만 본다
+  return !target.ownerDocument?.querySelector('section[role="dialog"], section[role="alertdialog"]');
 }
 
 /** 미리보기 본문만 고른다. 「문서 위에 속성 보기」 로 그린 프런트매터(pre.frontmatter)는 뺀다 */

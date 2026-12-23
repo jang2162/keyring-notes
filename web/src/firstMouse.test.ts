@@ -116,7 +116,7 @@ describe("첫 클릭이 바로 닿으므로 한 번에 지우는 단추는 묻�
     confirmDialog.mockReset();
     confirmDialog.mockResolvedValue(true);
     expect(await askInstallNotice("market.widgetNotice")).toBe(true);
-    expect(confirmDialog.mock.calls[0]).toEqual([t("market.widgetNotice"), t("market.install")]);
+    expect(confirmDialog.mock.calls[0]).toEqual([t("market.widgetNotice"), t("market.install"), { careful: true }]);
     confirmDialog.mockResolvedValue(false);
     expect(await askInstallNotice("market.widgetNotice")).toBe(false);
   });
