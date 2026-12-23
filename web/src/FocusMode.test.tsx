@@ -59,7 +59,6 @@ describe("집중 모드 켜고 끄기", () => {
     for (const html of [
       '<section role="alertdialog"><span class="ask-dialog"></span></section>',
       '<div role="menu"></div>',
-      '<div class="menu"></div>',
       '<div role="dialog"></div>',
       '<div class="cm-tooltip-autocomplete"></div>',
       '<div class="find-bar"></div>',

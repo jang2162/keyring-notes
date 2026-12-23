@@ -1180,6 +1180,7 @@
   "search.addTag": "태그 추가",
   "search.allFolders": "모든 폴더",
   "search.beyondLines#other": "나머지 {count}줄은 노트에서 찾으세요",
+  "search.clear": "검색어 지우기",
   "search.clearFilters": "필터 지우기",
   "search.fewerLines": "접기",
   "search.filters": "검색 필터",

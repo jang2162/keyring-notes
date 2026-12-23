@@ -1,3 +1,4 @@
+import { SearchInput, Text } from "@develma/ui";
 import { File, FileImage, FileText, FileType, Plus, Upload } from "lucide-react";
 import { useMemo, useRef, useState, type DragEvent } from "react";
 import { choseongWords, foldTitle } from "@keyring-notes/core";
@@ -85,9 +86,11 @@ export function AttachmentList({
   return (
     <div className="attachments-view">
       {paths.length > 0 && (
-        <input
-          type="search"
+        <SearchInput
+          size="sm"
           className="attachments-filter"
+          onClear={() => setQ("")}
+          clearLabel={t("search.clear")}
           placeholder={t("attach.filter")}
           aria-label={t("attach.filter")}
           value={q}
@@ -153,7 +156,11 @@ export function AttachmentList({
           );
         })}
       </ul>
-      {paths.length > 0 && shown.length === 0 && <p className="meta">{t("attach.noMatch")}</p>}
+      {paths.length > 0 && shown.length === 0 && (
+        <Text as="p" color="muted">
+          {t("attach.noMatch")}
+        </Text>
+      )}
       {menu && actions && <Menu at={menu} items={attachmentMenu(menu.path, actions)} onClose={() => setMenu(null)} />}
       {onUpload && (
         <button

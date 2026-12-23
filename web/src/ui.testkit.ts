@@ -36,3 +36,6 @@ export function blockFocusOutside(): () => void {
 /** 떠 있는 메뉴의 항목 */
 export const menuEntry = (label: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].find((b) => labelOf(b) === label || b.textContent === label);
+
+/** 문서 위의 충돌 띠(DocPane.tsx). 저절로 읽히는 띠는 이것뿐이다 */
+export const conflictBanner = (box: ParentNode) => box.querySelector('.doc-head ~ [role="alert"]');

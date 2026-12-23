@@ -1,3 +1,5 @@
+import { Text } from "@develma/ui";
+import { ErrorAlert } from "./forms";
 import { KeyedError, withoutEdited } from "@keyring-notes/core";
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "./api";
@@ -44,13 +46,22 @@ export function RevisionDiff({
   if (compare === "now") return <Compared before={content} after={current} />;
   // 다른 버전으로 옮긴 직후에는 앞 버전의 응답이 남아 있다 — 섞어 견주지 않는다
   const now = loaded?.key === key ? loaded : null;
-  if (!now) return <p className="meta">{t("common.loading")}</p>;
-  if (!now.previous) return <p className="form-error">{now.error}</p>;
+  if (!now)
+    return (
+      <Text as="p" color="muted">
+        {t("common.loading")}
+      </Text>
+    );
+  if (!now.previous) return <ErrorAlert>{now.error}</ErrorAlert>;
   const { previous } = now;
   const note = previous.content === null ? t("history.noPrevious") : previous.path !== path ? t("history.renamedFrom", { path: previous.path }) : null;
   return (
     <>
-      {note && <p className="meta">{note}</p>}
+      {note && (
+        <Text as="p" color="muted">
+          {note}
+        </Text>
+      )}
       <Compared before={previous.content} after={content} />
     </>
   );
@@ -62,7 +73,12 @@ export function RevisionDiff({
  */
 function Compared({ before, after }: { before: string | null; after: string | null }) {
   const [a, b] = useMemo(() => [withoutEdited(before ?? ""), withoutEdited(after ?? "")], [before, after]);
-  if (a === b) return <p className="meta">{t("history.noDiff")}</p>;
+  if (a === b)
+    return (
+      <Text as="p" color="muted">
+        {t("history.noDiff")}
+      </Text>
+    );
   return (
     <div className="revision-diff">
       <DiffView before={a} after={b} />

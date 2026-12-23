@@ -7,6 +7,7 @@ import { pushOverlay } from "./backStack";
 import { confirmDialog } from "./dialog";
 import { formatCombo, keyCapture } from "./shortcuts";
 import { toast } from "./toast";
+import { isTouch } from "./touch";
 import { t } from "./i18n";
 import { DRAG_REGION, DRAG_SELF } from "./windowChrome";
 
@@ -17,7 +18,7 @@ import { DRAG_REGION, DRAG_SELF } from "./windowChrome";
  *
  * - 닫기 세 가지: 오른쪽 위 X, Esc, 배경 누르기. 닫으면 열기 전 포커스로 돌아간다.
  * - 처음 열 때 포커스는 모달 상자에 둔다. 바로 입력해야 하는 창(명령 팔레트·빠른 열기·원본 수집 URL)만
- *   안의 [data-autofocus]·autoFocus 입력칸에 둔다. 그래서 Esc 한 번에 닫힌다.
+ *   안의 [data-autofocus] 입력칸에 둔다. 그래서 Esc 한 번에 닫힌다.
  * - 큰 창에서 사람이 직접 들어간 입력칸 안의 Esc는 그 칸이 먼저 쓴다(첫 Esc는 칸에서 나오기, 검색칸은 지우기).
  *   처음 열 때 자동으로 포커스한 칸은 직접 들어간 것이 아니므로 바로 닫는다. 단축키 바꾸는 중(keyCapture)에는 무시.
  * - 닫으면 안 되는 상태는 안의 화면이 useCloseGuard로 알린다:
@@ -92,6 +93,8 @@ const subscribeCompact = (on: () => void) => {
   return () => mq?.removeEventListener("change", on);
 };
 const isCompact = () => compactQuery()?.matches ?? false;
+/** 큰 창이 화면을 가득 채우는 폭인가 */
+export const useCompact = () => useSyncExternalStore(subscribeCompact, isCompact);
 
 /** 닫기 확인을 거쳐 닫는 길. 뒤로가기(터치)·Esc·배경·X 가 모두 attempt 를 지난다 */
 function useModalEntry(onClose: () => void, backClose: boolean) {
@@ -134,15 +137,29 @@ function useModalEntry(onClose: () => void, backClose: boolean) {
   return { entry, control };
 }
 
-/** 처음 포커스할 칸([data-autofocus])으로 보낸다. onAuto: 저절로 포커스가 간 입력칸(없으면 null) */
-function FirstFocus({ onAuto }: { onAuto?: (el: HTMLElement | null) => void }) {
+/**
+ * 터치로 연 창에서 첫 그림보다 먼저 입력칸에 포커스하면 Chromium 이 창을 약 0.4초 늦게 그린다(2026-12, Chromium 161 에서 잼).
+ * iOS 는 누른 그 자리에서 포커스해야 키보드가 올라오므로 미루지 않는다(-webkit-touch-callout 은 iOS 만 안다)
+ */
+const focusAfterPaint = () => isTouch() && !CSS.supports?.("-webkit-touch-callout", "none");
+
+/**
+ * 처음 포커스할 칸([data-autofocus])으로 보낸다. autoFocus 로 하지 않는다 — 그때는 아래 창이 아직 포커스를 가두고 있어 되가져간다.
+ * onAuto: 저절로 포커스가 간 입력칸(없으면 null)
+ */
+export function FirstFocus({ onAuto }: { onAuto?: (el: HTMLElement | null) => void }) {
   const mark = useRef<HTMLSpanElement>(null);
   const report = useRef(onAuto);
   useEffect(() => {
     const dialog = mark.current?.closest('[role="dialog"]');
-    dialog?.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true });
-    const now = document.activeElement;
-    report.current?.(now instanceof HTMLElement && now !== dialog && dialog?.contains(now) ? now : null);
+    const run = () => {
+      dialog?.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true });
+      const now = document.activeElement;
+      report.current?.(now instanceof HTMLElement && now !== dialog && dialog?.contains(now) ? now : null);
+    };
+    if (!focusAfterPaint()) return run();
+    let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(run)));
+    return () => cancelAnimationFrame(frame);
   }, []);
   return <span ref={mark} hidden />;
 }
@@ -188,7 +205,7 @@ export function Modal({
   backClose?: boolean;
 }) {
   const { entry, control } = useModalEntry(onClose, backClose);
-  const compact = useSyncExternalStore(subscribeCompact, isCompact);
+  const compact = useCompact();
   const [max, setMax] = useState(false);
   /** 처음 열 때 자동으로 포커스한 입력칸(사람이 직접 들어간 칸이 아니다) */
   const autoFocused = useRef<HTMLElement | null>(null);

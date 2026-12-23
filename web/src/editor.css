@@ -69,3 +69,9 @@
 @media (max-width: 800px) { .editor .cm-editor { font-size: max(16px, var(--editor-size, 16px)); } }
 @media (pointer: coarse) { .cm-editor input.cm-lp-task { width: 20px; height: 20px; } }
 @media (max-width: 800px) { .editor .cm-gutters { margin-left: -14px; } }
+/* 링크·태그 자동완성 목록. CodeMirror 기본 테마(.ͼ… .cm-tooltip-autocomplete ul li[aria-selected])보다 구체적이어야 이긴다 */
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete { background: var(--ui-popover); color: var(--ui-fg); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-lg); box-shadow: var(--ui-shadow-overlay); overflow: hidden; }
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--font-sans); padding: 4px; }
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li { padding: 4px 8px; border-radius: var(--ui-radius); }
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--ui-accent-soft); color: var(--ui-accent-text); }
+.cm-editor .cm-tooltip-autocomplete .cm-completionDetail { color: var(--ui-muted); font-style: normal; }

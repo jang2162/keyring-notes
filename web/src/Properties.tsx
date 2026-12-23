@@ -1,3 +1,6 @@
+import { Button, Checkbox, IconButton, NativeSelect, Text, TextInput } from "@develma/ui";
+import { Glyph } from "./Glyph";
+import { ErrorAlert } from "./forms";
 import { useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import {
   BUILTIN_FIELDS,
@@ -9,7 +12,7 @@ import {
   type PropertyStat,
   type PropertyType,
 } from "@keyring-notes/core";
-import { SmilePlus } from "lucide-react";
+import { Plus, SmilePlus, X } from "lucide-react";
 import { removeProperty } from "./askFirst";
 import { fmtNumber, t } from "./i18n";
 import { errorText } from "./toast";
@@ -81,7 +84,7 @@ export function Properties({ content, onChange, stats, readOnly: fixed = false, 
   if (fm.error)
     return (
       <div className="properties">
-        <p className="prop-error">{t("props.yamlError", { error: fm.error })}</p>
+        <ErrorAlert>{t("props.yamlError", { error: fm.error })}</ErrorAlert>
       </div>
     );
   // 앱이 적는 정렬·순서·수정 시각(sort·rank·edited)은 보이지 않는다 — 트리 메뉴와 끌어 놓기로 바꾼다
@@ -110,9 +113,9 @@ export function Properties({ content, onChange, stats, readOnly: fixed = false, 
     if (readOnly) return null;
     return (
       <div className="properties properties-empty">
-        <button className="prop-add-btn" onClick={() => setAdding(true)}>
-          ＋ {t("props.add")}
-        </button>
+        <Button size="sm" color="neutral" buttonStyle="plain" startIcon={<Glyph of={Plus} />} onClick={() => setAdding(true)}>
+          {t("props.add")}
+        </Button>
       </div>
     );
   }
@@ -127,7 +130,9 @@ export function Properties({ content, onChange, stats, readOnly: fixed = false, 
               return (
                 <tr key={key}>
                   <th>
-                    <input
+                    <TextInput
+                      inputFieldStyle="plain"
+                      size="sm"
                       className="prop-key"
                       defaultValue={key}
                       key={key}
@@ -140,9 +145,10 @@ export function Properties({ content, onChange, stats, readOnly: fixed = false, 
                   </th>
                   <td className="prop-type">
                     {type === "object" ? (
-                      <span className="meta">{typeLabel("object")}</span>
+                      <Text color="muted">{typeLabel("object")}</Text>
                     ) : (
-                      <select
+                      <NativeSelect
+                        size="sm"
                         value={type}
                         disabled={readOnly}
                         aria-label={t("props.typeLabel", { key })}
@@ -157,7 +163,7 @@ export function Properties({ content, onChange, stats, readOnly: fixed = false, 
                             {typeLabel(ty)}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     )}
                   </td>
                   <td className="prop-value">
@@ -186,16 +192,7 @@ export function Properties({ content, onChange, stats, readOnly: fixed = false, 
                     )}
                   </td>
                   <td>
-                    {!readOnly && (
-                      <button
-                        className="link-btn"
-                        {...tipProps({ label: t("props.removeTip", { key }) })}
-                        aria-label={t("props.removeTip", { key })}
-                        onClick={() => void remove(key)}
-                      >
-                        ×
-                      </button>
-                    )}
+                    {!readOnly && <IconButton size="sm" icon={<Glyph of={X} />} label={t("props.removeTip", { key })} onClick={() => void remove(key)} />}
                   </td>
                 </tr>
               );
@@ -205,7 +202,8 @@ export function Properties({ content, onChange, stats, readOnly: fixed = false, 
       )}
       {!readOnly && (
         <div className="prop-add">
-          <input
+          <TextInput
+            size="sm"
             list="prop-keys"
             autoFocus={adding && entries.length === 0}
             onBlur={() => !newKey.trim() && setAdding(false)}
@@ -220,9 +218,9 @@ export function Properties({ content, onChange, stats, readOnly: fixed = false, 
               }
             }}
           />
-          <button onClick={add} disabled={!newKey.trim()}>
+          <Button size="sm" color="neutral" onClick={add} disabled={!newKey.trim()}>
             {t("props.addButton")}
-          </button>
+          </Button>
           <datalist id="prop-keys">
             {stats
               .filter((s) => !(fm.data && s.key in fm.data) && !isAppField(s.key))
@@ -235,7 +233,7 @@ export function Properties({ content, onChange, stats, readOnly: fixed = false, 
           </datalist>
         </div>
       )}
-      {error && <p className="prop-error">{error}</p>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
     </div>
   );
 }
@@ -271,10 +269,12 @@ function ValueInput({
 
   switch (type) {
     case "checkbox":
-      return <input type="checkbox" checked={value === true} disabled={readOnly} aria-label={name} onChange={(e) => onSet(e.target.checked)} />;
+      return <Checkbox isSelected={value === true} isDisabled={readOnly} aria-label={name} onChange={onSet} />;
     case "number":
       return (
-        <input
+        <TextInput
+          inputFieldStyle="plain"
+          size="sm"
           type="number"
           step="any"
           key={String(value)}
@@ -288,7 +288,9 @@ function ValueInput({
     case "date":
     case "datetime":
       return (
-        <input
+        <TextInput
+          inputFieldStyle="plain"
+          size="sm"
           type={type === "date" ? "date" : "datetime-local"}
           value={typeof value === "string" ? value.replace(" ", "T") : ""}
           disabled={readOnly}
@@ -305,7 +307,9 @@ function ValueInput({
     default:
       return (
         <>
-          <input
+          <TextInput
+            inputFieldStyle="plain"
+            size="sm"
             type="text"
             key={String(value ?? "")}
             defaultValue={value === null || value === undefined ? "" : String(value)}
@@ -363,7 +367,9 @@ function ListInput({
       ))}
       {!readOnly && (
         <>
-          <input
+          <TextInput
+            inputFieldStyle="plain"
+            size="sm"
             value={draft}
             list={options ? listId : undefined}
             placeholder={t("props.addButton")}

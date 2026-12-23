@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
 import { Settings, Tag } from "lucide-react";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -102,12 +103,14 @@ describe("MoreSheetBody", () => {
   });
 
   it("run 이 있는 줄은 단추, 없는 줄은 단추가 아니다", () => {
-    expect(html).toMatch(/<button[^>]*class="more-status warn"[^>]*>[^]*?Offline · 2 to send/);
-    expect(html).not.toMatch(/<button[^>]*class="more-status"[^>]*>[^]*?Plain status/);
+    const box = document.createElement("div");
+    box.innerHTML = html;
+    const inButton = (text: string) => [...box.querySelectorAll("button")].some((b) => b.textContent!.includes(text));
+    expect([inButton("Offline · 2 to send"), inButton("Plain status"), box.textContent!.includes("Plain status")]).toEqual([true, false, true]);
   });
 
   it("항목의 수 배지·점이 보인다", () => {
-    expect(html).toMatch(/>Review<[^]*?class="bar-badge"[^>]*>5</);
-    expect(html).toMatch(/>Settings<[^]*?bar-dot/);
+    expect(html).toMatch(/>Review<[^]*?>5</);
+    expect(html).toMatch(/>Settings<[^]*?update-dot/);
   });
 });

@@ -1,3 +1,5 @@
+import { Button, Chip, IconButton, NativeSelect } from "@develma/ui";
+import { Glyph } from "./Glyph";
 import { Folder, X } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import type { SearchHit } from "./api";
@@ -56,39 +58,36 @@ export function SearchFilters({
   const folderName = scope && filter.folder.startsWith(scope + "/") ? filter.folder.slice(scope.length + 1) : filter.folder;
   return (
     <div className="search-filters" role="group" aria-label={t("search.filters")}>
-      <span className={`search-chip${filter.folder ? " on" : ""}`}>
-        <button className="search-chip-main" onClick={onPickFolder} {...tipProps({ label: t("search.folderTip") })}>
-          <Folder size={13} aria-hidden />
-          <span className="search-chip-name">{folderName || t("search.allFolders")}</span>
-        </button>
-        {filter.folder && (
-          <button
-            className="search-chip-x"
-            aria-label={t("search.removeFilter", { name: folderName })}
-            onClick={(e) => remove(e, null, { ...filter, folder: "" })}
-          >
-            <X size={12} aria-hidden />
-          </button>
-        )}
-      </span>
+      {/* 폴더 칩은 누르면 고르는 창이 뜨고, 고른 폴더는 옆 단추로 뺀다 */}
+      <Chip isSelected={!!filter.folder} onPress={onPickFolder} {...tipProps({ label: t("search.folderTip") })}>
+        <Glyph of={Folder} /> {folderName || t("search.allFolders")}
+      </Chip>
+      {filter.folder && (
+        <IconButton
+          size="sm"
+          icon={<Glyph of={X} />}
+          label={t("search.removeFilter", { name: folderName })}
+          onClick={(e) => remove(e, null, { ...filter, folder: "" })}
+        />
+      )}
       {filter.tags.map((tag) => (
-        <span key={tag} className="search-chip on">
-          <span className="search-chip-name">#{tag}</span>
-          <button
-            className="search-chip-x"
+        <span key={tag} className="search-tag">
+          #{tag}
+          <IconButton
+            size="sm"
             ref={(el) => {
               if (el) xButtons.current.set(tag, el);
               else xButtons.current.delete(tag);
             }}
-            aria-label={t("search.removeFilter", { name: `#${tag}` })}
+            icon={<Glyph of={X} />}
+            label={t("search.removeFilter", { name: `#${tag}` })}
             onClick={(e) => remove(e, tag, { ...filter, tags: filter.tags.filter((x) => x !== tag) })}
-          >
-            <X size={12} aria-hidden />
-          </button>
+          />
         </span>
       ))}
       {left.length > 0 && (
-        <select
+        <NativeSelect
+          size="sm"
           className="search-add-tag"
           value=""
           aria-label={t("search.addTag")}
@@ -100,12 +99,12 @@ export function SearchFilters({
               #{x.tag} ({fmtNumber(x.count)})
             </option>
           ))}
-        </select>
+        </NativeSelect>
       )}
       {filterActive(filter) && (
-        <button className="search-clear" onClick={(e) => remove(e, null, NO_FILTER)}>
+        <Button size="sm" color="neutral" buttonStyle="plain" onClick={(e) => remove(e, null, NO_FILTER)}>
           {t("search.clearFilters")}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -195,9 +194,9 @@ export function SearchResults({
             {beyond > 0 && <span className="hit-beyond meta">{t("search.beyondLines", { count: beyond })}</span>}
             {/* 펴기·접기는 같은 단추 하나다 — 단추가 바뀌면 키보드로 누른 뒤 포커스가 body 로 떨어진다 */}
             {(more > 0 || open) && (
-              <button className="hit-more" aria-expanded={open} onClick={() => toggle(h.path, !open)}>
+              <Button size="sm" color="neutral" buttonStyle="plain" className="hit-more" aria-expanded={open} onClick={() => toggle(h.path, !open)}>
                 {open ? t("search.fewerLines") : t("search.moreLines", { count: more })}
-              </button>
+              </Button>
             )}
           </li>
         );

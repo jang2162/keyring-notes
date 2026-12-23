@@ -1,3 +1,7 @@
+import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
+import { Button, Heading, IconButton, Text, TextInput } from "@develma/ui";
+import { Glyph } from "./Glyph";
+import { ErrorAlert } from "./forms";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   addPdfAnnotation,
@@ -18,7 +22,6 @@ import { editCompanion, type Companion, type CompanionTarget } from "./pdfCompan
 import { useRawVersion } from "./rawVersion";
 import { errorText } from "./toast";
 import { vaultLang } from "./vaultSettings";
-import { tipProps } from "./Tooltip";
 import { DRAG_REGION } from "./windowChrome";
 import type { PDFDocumentProxy } from "./render/pdf";
 
@@ -292,10 +295,10 @@ export function PdfViewer({ path, page, from, resolver, onClose, onEditOpenDoc, 
         </strong>
         {pdf && (
           <span className="pdf-nav">
-            <button onClick={() => goto(current - 1)} aria-label={t("pdf.prevPage")} {...tipProps({ label: t("pdf.prevPage") })}>
-              ‹
-            </button>
-            <input
+            <IconButton size="sm" icon={<Glyph of={ChevronLeft} />} label={t("pdf.prevPage")} onClick={() => goto(current - 1)} />
+            <TextInput
+              size="sm"
+              className="pdf-page-input"
               key={current}
               defaultValue={current}
               aria-label={t("pdf.page")}
@@ -303,30 +306,26 @@ export function PdfViewer({ path, page, from, resolver, onClose, onEditOpenDoc, 
               onKeyDown={(e) => e.key === "Enter" && goto(Number((e.target as HTMLInputElement).value))}
             />
             <span className="meta">/ {pdf.numPages}</span>
-            <button onClick={() => goto(current + 1)} aria-label={t("pdf.nextPage")} {...tipProps({ label: t("pdf.nextPage") })}>
-              ›
-            </button>
-            <button
-              onClick={() => setScale((s) => Math.max(0.5, +(s - 0.2).toFixed(1)))}
-              aria-label={t("pdf.zoomOut")}
-              {...tipProps({ label: t("pdf.zoomOut") })}
-            >
-              −
-            </button>
-            <button onClick={() => setScale((s) => Math.min(3, +(s + 0.2).toFixed(1)))} aria-label={t("pdf.zoomIn")} {...tipProps({ label: t("pdf.zoomIn") })}>
-              ＋
-            </button>
+            <IconButton size="sm" icon={<Glyph of={ChevronRight} />} label={t("pdf.nextPage")} onClick={() => goto(current + 1)} />
+            <IconButton size="sm" icon={<Glyph of={Minus} />} label={t("pdf.zoomOut")} onClick={() => setScale((s) => Math.max(0.5, +(s - 0.2).toFixed(1)))} />
+            <IconButton size="sm" icon={<Glyph of={Plus} />} label={t("pdf.zoomIn")} onClick={() => setScale((s) => Math.min(3, +(s + 0.2).toFixed(1)))} />
           </span>
         )}
-        <a className="pdf-raw" href={api.rawUrl(path)} target="_blank" rel="noreferrer">
+        <Button size="sm" color="neutral" className="pdf-raw" href={api.rawUrl(path)} target="_blank" rel="noreferrer">
           {t("pdf.original")}
-        </a>
-        <button onClick={onClose}>{t("common.close")}</button>
+        </Button>
+        <Button size="sm" color="neutral" onClick={onClose}>
+          {t("common.close")}
+        </Button>
       </header>
       <div className="pdf-body">
         <div className="pdf-pages" ref={pagesRef}>
-          {error && <p className="prop-error">{error}</p>}
-          {!pdf && !error && <p className="meta">{t("pdf.opening")}</p>}
+          {error && <ErrorAlert>{error}</ErrorAlert>}
+          {!pdf && !error && (
+            <Text as="p" color="muted">
+              {t("pdf.opening")}
+            </Text>
+          )}
           {pages.map((n) => (
             <div key={n} className="pdf-page" data-page={n} style={{ width: w, minHeight: h }}>
               <div className="pdf-page-inner" style={{ width: w, height: h }} />
@@ -334,48 +333,54 @@ export function PdfViewer({ path, page, from, resolver, onClose, onEditOpenDoc, 
           ))}
         </div>
         <aside className="pdf-notes">
-          <h4>{t("pdf.annotations", { count: notes.length })}</h4>
+          <Heading level={3}>{t("pdf.annotations", { count: notes.length })}</Heading>
           {companion && (
-            <p className="meta">
+            <Text as="p" color="muted">
               {t("pdf.savesTo", {
                 target: companionIsOpen ? t("pdf.thisNote") : companion.content === null ? t("pdf.createdOnFirst", { path: companion.path }) : companion.path,
               })}
-            </p>
+            </Text>
           )}
-          {notes.length === 0 && <p className="meta">{t("pdf.empty")}</p>}
+          {notes.length === 0 && (
+            <Text as="p" color="muted">
+              {t("pdf.empty")}
+            </Text>
+          )}
           <ul>
             {notes.map((a) => (
               <li key={a.id}>
-                <button className="link-btn pdf-page-btn" onClick={() => goto(a.page)}>
+                <Button size="sm" color="neutral" onClick={() => goto(a.page)}>
                   {t("pdf.pageShort", { page: a.page })}
-                </button>{" "}
+                </Button>{" "}
                 <span className="pdf-quote">“{a.quote}”</span>
                 {a.note && <div className="pdf-note">{a.note}</div>}
                 <div className="pdf-actions">
                   {canCite && (
-                    <button
-                      className="link-btn"
+                    <Button
+                      size="sm"
+                      color="neutral"
                       disabled={fromSources.includes(sourceLink(a))}
                       onClick={() => cite(a)}
                       title={t("pdf.citeTip", { path: from!.path, link: sourceLink(a) })}
                     >
                       {fromSources.includes(sourceLink(a)) ? t("pdf.cited") : t("pdf.cite")}
-                    </button>
+                    </Button>
                   )}
-                  <button
-                    className="link-btn"
+                  <Button
+                    size="sm"
+                    color="neutral"
                     onClick={() => void navigator.clipboard?.writeText(sourceLink(a)).then(() => setMessage(t("pdf.copied", { link: sourceLink(a) })))}
                   >
                     {t("pdf.copyLink")}
-                  </button>
+                  </Button>
                   {!companionIsOpen && (
-                    <button className="link-btn" onClick={() => onOpenDoc(companion!.path, a.id)}>
+                    <Button size="sm" color="neutral" onClick={() => onOpenDoc(companion!.path, a.id)}>
                       {t("pdf.showInNote")}
-                    </button>
+                    </Button>
                   )}
-                  <button className="link-btn" disabled={busy} onClick={() => void remove(a)}>
+                  <Button size="sm" color="danger" disabled={busy} onClick={() => void remove(a)}>
                     {t("common.delete")}
-                  </button>
+                  </Button>
                 </div>
               </li>
             ))}
@@ -389,23 +394,28 @@ export function PdfViewer({ path, page, from, resolver, onClose, onEditOpenDoc, 
               <span className="pdf-pick-quote">
                 {t("pdf.pageShort", { page: pick.page })} “{pick.text.length > 80 ? `${pick.text.slice(0, 80)}…` : pick.text}”
               </span>
-              <input
+              <TextInput
+                size="sm"
                 placeholder={t("pdf.notePlaceholder")}
                 aria-label={t("pdf.noteLabel")}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && void save()}
               />
-              <button className="primary" disabled={busy || !companion} onClick={() => void save()}>
+              <Button size="sm" disabled={busy || !companion} onClick={() => void save()}>
                 {t("pdf.annotate")}
-              </button>
-              <button onClick={() => setPick(null)}>{t("common.cancel")}</button>
+              </Button>
+              <Button size="sm" color="neutral" onClick={() => setPick(null)}>
+                {t("common.cancel")}
+              </Button>
             </>
           )}
           {!pick && message && (
             <>
               <span className="meta">{message}</span>
-              <button onClick={() => setMessage(null)}>{t("common.close")}</button>
+              <Button size="sm" color="neutral" onClick={() => setMessage(null)}>
+                {t("common.close")}
+              </Button>
             </>
           )}
         </div>

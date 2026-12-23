@@ -81,7 +81,7 @@ describe("속성 칸에 쓰던 중에 잠기면", () => {
   });
 
   it("속성 이름을 고치던 중이어도 같다", () => {
-    const key = () => box.querySelector<HTMLInputElement>(".prop-key")!;
+    const key = () => box.querySelector<HTMLInputElement>(".prop-key input")!;
     act(() => key().focus());
     key().value = "새 이름";
     draw({ locked: true });

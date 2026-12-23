@@ -1,4 +1,5 @@
-import { Alert, Button, Code, Text } from "@develma/ui";
+import { Alert, Button, Code, Heading, Kbd, List, ListItem, ResizeHandle, SearchInput, Text, ToggleButton, Tooltip } from "@develma/ui";
+import { Glyph } from "./Glyph";
 import {
   useCallback,
   useEffect,
@@ -136,7 +137,7 @@ import { toastMoved } from "./movedNotice";
 import { dismissToast, errorText, toast, toastError } from "./toast";
 import { exportBlocker, flushDocs, logoutLoss, settleGate, unsavedAfterSaving, unsavedInNode, unsentAfterSending } from "./saveFlow";
 import { commandKey, formatCombo, keyCapture, matchCommand, type Command } from "./shortcuts";
-import { IconButton, Menu, Resizer, Segmented, type MenuEntry } from "./ui";
+import { IconButton, Menu, Segmented, type MenuEntry } from "./ui";
 import {
   childSortItems,
   folderMenuItem,
@@ -4044,26 +4045,27 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       {prefs.leftView === "search" && (
         <>
           <div className="panel-head">
-            <strong>{t("rail.search")}</strong>
+            <Heading level={2} size="title">
+              {t("rail.search")}
+            </Heading>
           </div>
           <div className="search-box">
-            <input
+            <SearchInput
               ref={searchInput}
-              type="search"
               placeholder={t("search.placeholder")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onClear={() => setQuery("")}
+              clearLabel={t("search.clear")}
               onKeyDown={(e) => e.key === "Escape" && setQuery("")}
               aria-label={t("search.label")}
             />
             {semanticOn && (
-              <button
-                className={`search-mode${searchMode === "semantic" ? " on" : ""}`}
-                {...tipProps({ label: t("search.semanticTip") })}
-                onClick={() => setSearchMode((m) => (m === "text" ? "semantic" : "text"))}
-              >
-                {t("search.semantic")}
-              </button>
+              <Tooltip content={t("search.semanticTip")} placement="bottom">
+                <ToggleButton size="sm" isSelected={searchMode === "semantic"} onChange={(on) => setSearchMode(on ? "semantic" : "text")}>
+                  {t("search.semantic")}
+                </ToggleButton>
+              </Tooltip>
             )}
           </div>
           {searchMode === "text" && (
@@ -4097,7 +4099,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       {prefs.leftView === "attachments" && (
         <>
           <div className="panel-head">
-            <strong>{t("attach.title", { count: attachmentPaths.length })}</strong>
+            <Heading level={2} size="title">
+              {t("attach.title", { count: attachmentPaths.length })}
+            </Heading>
           </div>
           <AttachmentList
             paths={attachmentPaths}
@@ -4112,22 +4116,29 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       {prefs.leftView === "tags" && (
         <>
           <div className="panel-head">
-            <strong>{t("tags.title", { count: tags.length })}</strong>
+            <Heading level={2} size="title">
+              {t("tags.title", { count: tags.length })}
+            </Heading>
           </div>
           <div className="tag-cloud">
             {tags.map((tg) => (
-              <button
+              <Button
                 key={tg.tag}
-                className="tag"
+                size="sm"
+                color="neutral"
                 onClick={() => {
                   setQuery(`#${tg.tag}`);
                   showLeft("search");
                 }}
               >
-                #{tg.tag} <span className="count">{fmtNumber(tg.count)}</span>
-              </button>
+                #{tg.tag} <Text color="muted">{fmtNumber(tg.count)}</Text>
+              </Button>
             ))}
-            {tags.length === 0 && <p className="meta">{t("tags.none")}</p>}
+            {tags.length === 0 && (
+              <Text as="p" color="muted">
+                {t("tags.none")}
+              </Text>
+            )}
           </div>
         </>
       )}
@@ -4229,7 +4240,11 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
                 }}
               />
             ) : (
-              !doc.virtual && <p className="meta">{t("common.loading")}</p>
+              !doc.virtual && (
+                <Text as="p" color="muted">
+                  {t("common.loading")}
+                </Text>
+              )
             )}
             {!doc.generated && !doc.virtual && (
               <section className="backlinks mentions-wrap">
@@ -4245,19 +4260,13 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           </>
         )}
         {rightTab === "history" && (
-          <ol className="history-list">
-            {commits.map((c) => (
-              <li key={c.rev} className={revision?.commit.rev === c.rev ? "active" : ""}>
-                <button onClick={() => showRevision(c)}>
-                  <span className="msg">{c.message}</span>
-                  <span className="meta">
-                    {c.author} · {fmtDateTime(c.date)}
-                  </span>
-                </button>
-              </li>
+          <List as="ol" size="sm" wrap className="history-list" emptyState={<Text color="muted">{t("history.none")}</Text>}>
+            {(doc.virtual ? [] : commits).map((c) => (
+              <ListItem key={c.rev} isCurrent={revision?.commit.rev === c.rev} title={c.message} onClick={() => showRevision(c)}>
+                {c.author} · {fmtDateTime(c.date)}
+              </ListItem>
             ))}
-            {(commits.length === 0 || doc.virtual) && <li className="meta">{t("history.none")}</li>}
-          </ol>
+          </List>
         )}
       </div>
     </aside>
@@ -4815,14 +4824,15 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           </div>
         </div>
         {prefs.leftOpen && !isNarrow && (
-          <Resizer
-            side="left"
+          <ResizeHandle
+            className="dock-resize dock-resize-left"
             label={t("panel.leftWidth")}
-            width={prefs.leftWidth}
-            min={180}
-            max={520}
+            value={prefs.leftWidth}
+            minValue={180}
+            maxValue={520}
+            defaultValue={DEFAULT_PREFS.leftWidth}
+            formatValue={(w) => `${w}px`}
             onChange={(w) => setPrefs({ leftWidth: w })}
-            onReset={() => setPrefs({ leftWidth: DEFAULT_PREFS.leftWidth })}
           />
         )}
         <main className="center" ref={centerRef}>
@@ -4831,14 +4841,16 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         {doc && ((rightOpen && !isNarrow) || drawer === "right") && (
           <>
             {rightOpen && !isNarrow && !rightFloat && (
-              <Resizer
-                side="right"
+              <ResizeHandle
+                className="dock-resize dock-resize-right"
+                panel="end"
                 label={t("panel.rightWidth")}
-                width={prefs.rightWidth}
-                min={200}
-                max={560}
+                value={prefs.rightWidth}
+                minValue={200}
+                maxValue={560}
+                defaultValue={DEFAULT_PREFS.rightWidth}
+                formatValue={(w) => `${w}px`}
                 onChange={(w) => setPrefs({ rightWidth: w })}
-                onReset={() => setPrefs({ rightWidth: DEFAULT_PREFS.rightWidth })}
               />
             )}
             {rightPanel}
@@ -5338,11 +5350,11 @@ function Home({
   /** 좁은 화면에서는 탭 줄도 문서 머리도 없어 창을 끌 곳이 없다 — 홈의 빈 바탕을 끌게 한다 */
   dragWindow: boolean;
 }) {
-  const k = (id: string) => (keyOf(id) ? <kbd>{formatCombo(keyOf(id))}</kbd> : null);
+  const k = (id: string) => (keyOf(id) ? <Kbd size="sm">{formatCombo(keyOf(id))}</Kbd> : undefined);
   return (
     <div className="home" {...(dragWindow ? DRAG_SELF : {})}>
       <div className="home-inner">
-        <h1>
+        <Heading level={1} size="sm">
           {workspace ? (
             <>
               {wsIcon ? (
@@ -5359,71 +5371,87 @@ function Home({
               <LogoMark size={24} /> Keyring Notes
             </>
           )}
-        </h1>
+        </Heading>
         {!hasWorkspace && (
-          <p className="home-empty">
-            {t("ws.firstHint")} <button onClick={onManage}>{t("ws.create")}</button>
-          </p>
+          <Alert
+            color="info"
+            className="home-empty"
+            action={
+              <Button size="sm" onClick={onManage}>
+                {t("ws.create")}
+              </Button>
+            }
+          >
+            {t("ws.firstHint")}
+          </Alert>
         )}
         <div className="home-actions">
-          <button onClick={onNew} disabled={!hasWorkspace}>
-            <FilePlus size={16} aria-hidden /> {t("tree.newNote")} {k("new")}
-          </button>
+          <Button color="neutral" startIcon={<Glyph of={FilePlus} />} endIcon={k("new")} onClick={onNew} disabled={!hasWorkspace}>
+            {t("tree.newNote")}
+          </Button>
           {onDaily && (
-            <button onClick={onDaily}>
-              <CalendarDays size={16} aria-hidden /> {t("cmd.daily")} {k("daily")}
-            </button>
+            <Button color="neutral" startIcon={<Glyph of={CalendarDays} />} endIcon={k("daily")} onClick={onDaily}>
+              {t("cmd.daily")}
+            </Button>
           )}
-          <button onClick={onQuick}>
-            <Files size={16} aria-hidden /> {t("home.quick")} {k("quick-open")}
-          </button>
-          <button onClick={onSearch}>
-            <Search size={16} aria-hidden /> {t("rail.search")} {k("search")}
-          </button>
+          <Button color="neutral" startIcon={<Glyph of={Files} />} endIcon={k("quick-open")} onClick={onQuick}>
+            {t("home.quick")}
+          </Button>
+          <Button color="neutral" startIcon={<Glyph of={Search} />} endIcon={k("search")} onClick={onSearch}>
+            {t("rail.search")}
+          </Button>
         </div>
         {!local && pendingCount > 0 && (
-          <button className="home-review" onClick={onReview}>
-            <ListChecks size={16} aria-hidden /> {t("home.review", { count: pendingCount })}
-          </button>
+          <Alert
+            color="info"
+            icon={<Glyph of={ListChecks} />}
+            action={
+              <Button size="sm" color="neutral" onClick={onReview}>
+                {t("common.open")}
+              </Button>
+            }
+          >
+            {t("home.review", { count: pendingCount })}
+          </Alert>
         )}
         {pinned.length > 0 && (
           <section>
-            <h2>{t("home.pinned")}</h2>
-            <ul className="home-list">
+            <Heading level={2} size="title">
+              {t("home.pinned")}
+            </Heading>
+            <List flush>
               {pinned.map((n) => (
-                <li key={n}>
-                  <button onClick={() => onOpenNode(n)}>
-                    <span className="home-doc">{stemOf(n)}</span>
-                    <span className="meta">{parentOf(n)}</span>
-                    {tabs.includes(`${n}.md`) && <span className="meta"> · {t("home.inTab")}</span>}
-                  </button>
-                </li>
+                <ListItem key={n} title={stemOf(n)} onClick={() => onOpenNode(n)}>
+                  {[parentOf(n), tabs.includes(`${n}.md`) && t("home.inTab")].filter(Boolean).join(" · ")}
+                </ListItem>
               ))}
-            </ul>
+            </List>
           </section>
         )}
         {recent.length > 0 && (
           <section>
-            <h2>{t("home.recent")}</h2>
-            <ul className="home-list">
+            <Heading level={2} size="title">
+              {t("home.recent")}
+            </Heading>
+            <List flush>
               {recent.slice(0, 12).map((p) => (
-                <li key={p}>
-                  <button onClick={() => onOpen(p)}>
-                    <span className="home-doc">{stemOf(p)}</span>
-                    <span className="meta">{parentOf(p)}</span>
-                    {tabs.includes(p) && <span className="meta"> · {t("home.inTab")}</span>}
-                  </button>
-                </li>
+                <ListItem key={p} title={stemOf(p)} onClick={() => onOpen(p)}>
+                  {[parentOf(p), tabs.includes(p) && t("home.inTab")].filter(Boolean).join(" · ")}
+                </ListItem>
               ))}
-            </ul>
+            </List>
           </section>
         )}
         {hasWorkspace && (
-          <button type="button" className="home-trash" onClick={onTrash}>
-            <Trash2 size={14} aria-hidden /> {t("tool.trash")}
-          </button>
+          <Button color="neutral" buttonStyle="plain" className="home-trash" startIcon={<Glyph of={Trash2} />} onClick={onTrash}>
+            {t("tool.trash")}
+          </Button>
         )}
-        {local && <p className="meta">{t("home.localHint")}</p>}
+        {local && (
+          <Text as="p" color="muted">
+            {t("home.localHint")}
+          </Text>
+        )}
       </div>
     </div>
   );

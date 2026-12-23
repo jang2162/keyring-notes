@@ -1213,6 +1213,7 @@
   "search.allFolders": "All folders",
   "search.beyondLines#one": "{count} more line not listed. Find it in the note",
   "search.beyondLines#other": "{count} more lines not listed. Find them in the note",
+  "search.clear": "Clear search",
   "search.clearFilters": "Clear filters",
   "search.fewerLines": "Show fewer",
   "search.filters": "Search filters",

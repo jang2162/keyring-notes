@@ -1,5 +1,5 @@
 import { Glyph } from "./Glyph";
-import { ContextMenu, MenuItem as UiMenuItem, MenuSection, MenuSeparator } from "@develma/ui";
+import { ContextMenu, MenuItem as UiMenuItem, MenuSection, MenuSeparator, Segment, SegmentedControl, Tooltip } from "@develma/ui";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import type { LucideIcon } from "lucide-react";
@@ -179,93 +179,36 @@ export function Menu({ at, items, onClose, label }: { at: { x: number; y: number
   );
 }
 
-/**
- * 끌어서 폭을 바꾸는 경계. side: 패널이 경계의 어느 쪽에 있는지(left면 오른쪽으로 끌수록 넓어진다).
- * 두 번 누르면 기본 폭.
- */
-export function Resizer({
-  side,
-  width,
-  min,
-  max,
-  onChange,
-  onReset,
-  label,
-  className,
-}: {
-  side: "left" | "right";
-  className?: string;
-  width: number;
-  min: number;
-  max: number;
-  onChange: (w: number) => void;
-  onReset: () => void;
-  label: string;
-}) {
-  const start = useRef<{ x: number; w: number } | null>(null);
-  return (
-    <div
-      className={`resizer resizer-${side}${className ? ` ${className}` : ""}`}
-      role="separator"
-      aria-orientation="vertical"
-      aria-label={label}
-      aria-valuenow={width}
-      aria-valuemin={min}
-      aria-valuemax={max}
-      tabIndex={0}
-      onDoubleClick={onReset}
-      onKeyDown={(e) => {
-        const step = e.shiftKey ? 40 : 10;
-        const dir = side === "left" ? 1 : -1;
-        if (e.key === "ArrowRight") onChange(Math.min(max, Math.max(min, width + step * dir)));
-        else if (e.key === "ArrowLeft") onChange(Math.min(max, Math.max(min, width - step * dir)));
-      }}
-      onPointerDown={(e) => {
-        e.preventDefault();
-        (e.target as HTMLElement).setPointerCapture(e.pointerId);
-        start.current = { x: e.clientX, w: width };
-        document.body.classList.add("resizing");
-      }}
-      onPointerMove={(e) => {
-        if (!start.current) return;
-        const dx = e.clientX - start.current.x;
-        onChange(Math.round(Math.min(max, Math.max(min, start.current.w + (side === "left" ? dx : -dx)))));
-      }}
-      onPointerUp={() => {
-        start.current = null;
-        document.body.classList.remove("resizing");
-      }}
-    />
-  );
-}
-
-/** 오른쪽 패널 등에서 쓰는 작은 탭 줄 */
+/** 여럿 중 하나(문서 보기·오른쪽 패널). title: 아이콘만 있는 칸의 이름과 단축키(툴팁) */
 export function Segmented<T extends string>({
   value,
   options,
   onChange,
   label,
+  equalWidth,
 }: {
   value: T;
   options: { value: T; label: ReactNode; title?: string }[];
   onChange: (v: T) => void;
   label: string;
+  equalWidth?: boolean;
 }) {
   return (
-    <div className="segmented" role="tablist" aria-label={label}>
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="tab"
-          aria-selected={value === o.value}
-          {...(o.title ? tipProps({ label: o.title }) : {})}
-          className={value === o.value ? "on" : ""}
-          onClick={() => onChange(o.value)}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
+    <SegmentedControl size="sm" aria-label={label} value={value} equalWidth={equalWidth} onChange={(v) => onChange(v as T)}>
+      {options.map((o) => {
+        const segment = (
+          <Segment key={o.value} value={o.value}>
+            {o.label}
+          </Segment>
+        );
+        return o.title ? (
+          <Tooltip key={o.value} content={o.title} placement="bottom" delay={300}>
+            {segment}
+          </Tooltip>
+        ) : (
+          segment
+        );
+      })}
+    </SegmentedControl>
   );
 }

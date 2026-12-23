@@ -3,6 +3,8 @@
  * 칸마다 하나씩 그린다. 문서의 원본(초안·저장 상태·충돌)은 Workspace 의 저장소에 있고, 여기는 그 문서를 보는 자리의 것
  * (보기 모드·과거 판·커서·미리보기·위젯·접힘 표시)만 갖는다.
  */
+import { Banner, Button, Segment, SegmentedControl, ToggleButton } from "@develma/ui";
+import { Glyph } from "./Glyph";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type MutableRefObject, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Columns2, Ellipsis, Eye, ListTree, Lock, Pencil, SlidersHorizontal, SmilePlus } from "lucide-react";
@@ -750,24 +752,54 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
         </div>
       </header>
 
-      {doc.cachedOffline && <div className="banner info">{t("doc.cachedOffline")}</div>}
-      {doc.virtual && <div className="banner info">{t("node.emptyBanner")}</div>}
-      {doc.generated && <div className="banner generated">{local ? t("doc.generatedApp") : t("doc.generatedServer")}</div>}
+      {doc.cachedOffline && <Banner color="info">{t("doc.cachedOffline")}</Banner>}
+      {doc.virtual && <Banner color="info">{t("node.emptyBanner")}</Banner>}
+      {doc.generated && <Banner color="warn">{local ? t("doc.generatedApp") : t("doc.generatedServer")}</Banner>}
       {lockNote && !doc.generated && (
-        <div className="banner locked">
-          <Lock size={14} aria-hidden />
+        <Banner
+          icon={<Glyph of={Lock} />}
+          action={
+            <>
+              {doc.draft !== doc.saved && !conflict && lockNote.includes("/") && (
+                <Button size="sm" color="neutral" onClick={() => void ctx.saveConflictCopy(doc.path)}>
+                  {t("doc.saveCopy")}
+                </Button>
+              )}
+              <Button size="sm" color="neutral" onClick={() => void ctx.setNodeLock(stripMd(lockNote), false)}>
+                {lockNote === doc.path ? t("lock.off") : t("lock.offName", { name: stemOf(lockNote) })}
+              </Button>
+            </>
+          }
+        >
           {lockNote === doc.path ? t("lock.bySelf") : t("lock.byAbove", { name: stemOf(lockNote) })}
           {doc.draft !== doc.saved && ` ${t("lock.unsaved")}`}
-          <button onClick={() => void ctx.setNodeLock(stripMd(lockNote), false)}>
-            {lockNote === doc.path ? t("lock.off") : t("lock.offName", { name: stemOf(lockNote) })}
-          </button>
-          {doc.draft !== doc.saved && !conflict && lockNote.includes("/") && (
-            <button onClick={() => void ctx.saveConflictCopy(doc.path)}>{t("doc.saveCopy")}</button>
-          )}
-        </div>
+        </Banner>
       )}
       {conflict && (
-        <div className="banner conflict" role="alert">
+        <Banner
+          color="warn"
+          live="assertive"
+          action={
+            <>
+              {conflict.currentHash !== null && (
+                <Button
+                  size="sm"
+                  color="neutral"
+                  onClick={async () => {
+                    const now = ctx.follow();
+                    if (await confirmDialog(local ? t("doc.reloadAskLocal") : t("doc.reloadAskServer"), t("doc.reload"), { danger: true }))
+                      void ctx.takeServer(now(doc.path));
+                  }}
+                >
+                  {local ? t("doc.reloadLocal") : t("doc.reloadServer")}
+                </Button>
+              )}
+              <Button size="sm" onClick={() => void ctx.saveConflictCopy(doc.path)}>
+                {t("doc.saveCopy")}
+              </Button>
+            </>
+          }
+        >
           {conflict.movedTo
             ? t("doc.movedUnsaved", { path: stripMd(conflict.movedTo) })
             : conflict.currentHash === null
@@ -775,39 +807,34 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
               : local
                 ? t("doc.conflictLocal")
                 : t("doc.conflictServer")}
-          <button onClick={() => void ctx.saveConflictCopy(doc.path)}>{t("doc.saveCopy")}</button>
-          {conflict.currentHash !== null && (
-            <button
-              onClick={async () => {
-                const now = ctx.follow();
-                if (await confirmDialog(local ? t("doc.reloadAskLocal") : t("doc.reloadAskServer"), t("doc.reload"))) void ctx.takeServer(now(doc.path));
-              }}
-            >
-              {local ? t("doc.reloadLocal") : t("doc.reloadServer")}
-            </button>
-          )}
-        </div>
+        </Banner>
       )}
       {revision && (
-        <div className="banner revision">
+        <Banner
+          color="info"
+          onClose={() => ctx.setRevision(pane, null)}
+          closeLabel={t("common.close")}
+          action={
+            <>
+              <ToggleButton size="sm" isSelected={!!compare} onChange={(on) => setCompare(on ? "own" : null)}>
+                {t("history.changes")}
+              </ToggleButton>
+              {compare && (
+                <SegmentedControl size="sm" aria-label={t("history.compare")} value={compare} onChange={(v) => setCompare(v as typeof compare)}>
+                  <Segment value="own">{t("history.compareOwn")}</Segment>
+                  <Segment value="now">{t("history.compareNow")}</Segment>
+                </SegmentedControl>
+              )}
+              {revision.content !== null && !lockNote && (
+                <Button size="sm" color="neutral" onClick={() => void ctx.rollback(pane)}>
+                  {t("history.rollbackThis")}
+                </Button>
+              )}
+            </>
+          }
+        >
           {t("history.viewing", { rev: revision.commit.rev.slice(0, 7), author: revision.commit.author, date: fmtDateTime(revision.commit.date) })}
-          <button className={compare ? "on" : ""} aria-pressed={!!compare} onClick={() => setCompare(compare ? null : "own")}>
-            {t("history.changes")}
-          </button>
-          {compare && (
-            <Segmented
-              label={t("history.compare")}
-              value={compare}
-              onChange={setCompare}
-              options={[
-                { value: "own", label: t("history.compareOwn") },
-                { value: "now", label: t("history.compareNow") },
-              ]}
-            />
-          )}
-          {revision.content !== null && !lockNote && <button onClick={() => void ctx.rollback(pane)}>{t("history.rollbackThis")}</button>}
-          <button onClick={() => ctx.setRevision(pane, null)}>{t("common.close")}</button>
-        </div>
+        </Banner>
       )}
 
       <div className="doc-area">

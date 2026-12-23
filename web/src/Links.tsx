@@ -1,3 +1,5 @@
+import { Button, Text } from "@develma/ui";
+import { ErrorAlert } from "./forms";
 import { useEffect, useState } from "react";
 import { api, type MentionsInfo, type SourcesInfo } from "./api";
 import { LinkResolver } from "./markdown";
@@ -111,9 +113,17 @@ export function UnlinkedMentions({
       <summary>
         <h4>{info ? t("links.mentionsCount", { count: total }) : t("links.mentions")}</h4>
       </summary>
-      {error && <p className="mention-error">{error}</p>}
-      {!info && !error && <p className="meta">{t("links.searching")}</p>}
-      {info && info.docs.length === 0 && <p className="meta">{t("links.noMentions", { names: info.names.join(", ") })}</p>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
+      {!info && !error && (
+        <Text as="p" color="muted">
+          {t("links.searching")}
+        </Text>
+      )}
+      {info && info.docs.length === 0 && (
+        <Text as="p" color="muted">
+          {t("links.noMentions", { names: info.names.join(", ") })}
+        </Text>
+      )}
       {info && info.docs.length > 0 && (
         <ul>
           {info.docs.map((d) => (
@@ -129,9 +139,9 @@ export function UnlinkedMentions({
               </a>{" "}
               <span className="meta">{d.path}</span>{" "}
               {d.mentions.length > 1 && (
-                <button className="link-btn" disabled={busy} onClick={() => void link(d, d.mentions)}>
+                <Button size="sm" color="neutral" disabled={busy} onClick={() => void link(d, d.mentions)}>
                   {t("links.linkAll")}
-                </button>
+                </Button>
               )}
               <ul className="mention-list">
                 {d.mentions.map((m) => (
@@ -141,14 +151,15 @@ export function UnlinkedMentions({
                       <mark>{m.context.slice(m.contextAt, m.contextAt + m.text.length)}</mark>
                       <LinkText text={m.context.slice(m.contextAt + m.text.length)} />
                     </span>{" "}
-                    <button
-                      className="link-btn"
+                    <Button
+                      size="sm"
+                      color="neutral"
                       disabled={busy}
                       title={t("links.linkOneTip", { line: m.line, text: m.text, target })}
                       onClick={() => void link(d, [m])}
                     >
                       {t("links.linkOne")}
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>

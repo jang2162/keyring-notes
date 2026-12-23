@@ -50,7 +50,7 @@ describe("「파일」 패널에서 메뉴 띄우기", () => {
   it("거르기: 파일 이름의 초성으로도 찾고, 글자 그대로 맞은 것이 먼저다", () => {
     const paths = ["W/회의.png", "W/나중 ㅎㅇ.png", "W/일기.png"];
     act(() => root.render(<AttachmentList paths={paths} embedText={(p) => p} onOpen={() => undefined} />));
-    const input = host.querySelector<HTMLInputElement>(".attachments-filter")!;
+    const input = host.querySelector<HTMLInputElement>(".attachments-filter input")!;
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "ㅎㅇ");
       input.dispatchEvent(new Event("input", { bubbles: true }));

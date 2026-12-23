@@ -16,7 +16,7 @@ import { DRAG_REGION } from "./windowChrome";
  */
 
 /** Esc 를 먼저 받을 것: 모달·확인 창·메뉴·PDF·그림 보기(dialog), 자동 완성, 찾기 막대, 전체 화면 위젯 */
-const ESC_OWNERS = ".menu, [role='menu'], .ask-dialog, [role='dialog'], .cm-tooltip-autocomplete, .find-bar, .kw-fixed, .kw-frame-wrap[popover]";
+const ESC_OWNERS = "[role='menu'], .ask-dialog, [role='dialog'], .cm-tooltip-autocomplete, .find-bar, .kw-fixed, .kw-frame-wrap[popover]";
 
 /** 이 Esc 로 집중 모드를 나갈 수 있는가(누른 순간의 화면으로 본다). 입력칸의 Esc 는 그 칸의 것이다 */
 export function escLeavesFocus(e: Pick<KeyboardEvent, "key" | "isComposing" | "keyCode" | "target">, root: ParentNode = document): boolean {

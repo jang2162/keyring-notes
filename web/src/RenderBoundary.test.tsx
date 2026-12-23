@@ -51,7 +51,7 @@ describe("RenderBoundary", () => {
   it("자식이 던지면 안내·원문·다시 시도 단추를 보이고, 경계 밖은 남는다", () => {
     draw(pane("a.md", "# 제목\n던짐 <b>굵게</b>"));
     const box = host.querySelector(".render-failed")!;
-    expect(box.querySelector("[role=alert]")?.textContent).toBe(t("doc.renderFailed"));
+    expect(box.querySelector("[role=alert]")?.textContent).toContain(t("doc.renderFailed"));
     expect(box.querySelector("pre")?.textContent).toBe("# 제목\n던짐 <b>굵게</b>");
     // 원문은 글자로만 보인다(HTML 로 풀리지 않는다)
     expect(box.querySelector("pre b")).toBeNull();

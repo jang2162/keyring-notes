@@ -20,7 +20,7 @@ describe("이력의 변경점", () => {
   const show = (props: { rev?: string; content: string | null; current?: string; compare?: RevisionCompare }) =>
     act(async () => root.render(<RevisionDiff path="W/a.md" rev="r1" current="" compare="own" {...props} />));
   const texts = (kind: string) => [...host.querySelectorAll(`.diff-${kind}`)].map((e) => e.textContent);
-  const notes = () => [...host.querySelectorAll(".meta")].map((e) => e.textContent);
+  const notes = () => [...host.querySelectorAll("p")].map((e) => e.textContent);
 
   beforeEach(() => {
     setLanguage("en");
@@ -68,7 +68,7 @@ describe("이력의 변경점", () => {
     for (const e of [new ApiError(404, "not_found", "x", undefined, "rev_missing", { rev: "r1" }), new NotFoundError("rev_missing", { rev: "r1" })]) {
       ask.mockRejectedValueOnce(e);
       await show({ rev: e.name + String(e instanceof ApiError), content: "하나" });
-      expect([texts("add"), host.querySelector(".form-error")?.textContent]).toEqual([[], t("history.versionGone")]);
+      expect([texts("add"), host.querySelector('[role="alert"]')?.textContent]).toEqual([[], t("history.versionGone")]);
     }
   });
 
@@ -76,6 +76,6 @@ describe("이력의 변경점", () => {
     ask.mockRejectedValue(new Error("없음"));
     await show({ content: "하나" });
     expect(texts("add")).toEqual([]);
-    expect(host.querySelector(".form-error")?.textContent).toContain("없음");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("없음");
   });
 });

@@ -4,6 +4,13 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ## [Unreleased]
 
+### Changed
+
+- Buttons, fields, dialogs, menus and notifications have a new, consistent look, and the default colors are slightly warmer. Installed themes keep their own colors, and dialogs, menus and form controls now follow them too.
+- Confirmation dialogs start on **Cancel** instead of the action, so pressing `Enter` right away no longer confirms. Actions that can't be undone have a red button.
+- Error notifications stay until you close them.
+- Password fields have a button that shows what you typed.
+
 ## [0.15.0] - 2026-12-21
 
 ### Added

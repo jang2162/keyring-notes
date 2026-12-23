@@ -63,3 +63,69 @@ body:has(.shell.kb-up) .app-toasts {
     margin-left: auto;
   }
 }
+
+/* ── 사이드바·패널·홈 ── */
+.search-box > :first-child,
+.home-inner > section,
+.prop-add > :first-child,
+.pdf-pick > input {
+  flex: 1;
+  min-width: 0;
+}
+.attachments-filter {
+  margin: 4px 0 8px;
+}
+.search-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--ui-accent-text);
+}
+.search-add-tag {
+  max-width: 140px;
+}
+.hit-more {
+  margin-left: calc(2.5em + 14px);
+}
+.home-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.home-trash {
+  align-self: flex-start;
+}
+.pdf-page-input {
+  width: 56px;
+}
+.prop-key,
+.prop-value > :not(button) {
+  width: 100%;
+}
+.settings-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.settings-chips-group {
+  flex-basis: 100%;
+}
+/* 설정 화면의 제목 앞뒤 간격 */
+.settings-section h2 {
+  margin-bottom: 8px;
+}
+.settings-section h3:not(:first-child) {
+  margin-top: 20px;
+}
+.icon-grid-none {
+  padding: 8px;
+  grid-column: 1 / -1;
+}
+.ws-tools {
+  margin-left: auto;
+}
+.login-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+}

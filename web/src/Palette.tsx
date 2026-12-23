@@ -90,7 +90,14 @@ export function Palette({
       {numbered ? (
         <p className="palette-title">{placeholder}</p>
       ) : (
-        <TextInput autoFocus placeholder={placeholder} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey} aria-label={placeholder} />
+        <TextInput
+          data-autofocus
+          placeholder={placeholder}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={onKey}
+          aria-label={placeholder}
+        />
       )}
       <ul
         ref={listRef}

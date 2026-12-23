@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { ToastRegion } from "@develma/ui";
-import { askOk, clearToasts, toastButton, toastTexts } from "./ui.testkit";
+import { askOk, clearToasts, conflictBanner, toastButton, toastTexts } from "./ui.testkit";
 import { assertUnlocked, lockedBy, setLocked } from "@keyring-notes/core";
 import { EditorView } from "@codemirror/view";
 import { act } from "react";
@@ -342,7 +342,7 @@ describe("잠금과 저장(Workspace.tsx)", () => {
     // 치던 값은 앞 노트의 글과 함께 남고, 사람이 고른다
     expect(server.notes.get(NOTE)).toBe(came);
     expect(view().state.doc.toString()).toBe("---\nowner: new\n---\n앞 노트의 본문은 이렇게 생겼다\n둘째 줄도 있다\n");
-    expect(box.querySelector(".banner.conflict")).not.toBeNull();
+    expect(conflictBanner(box)).not.toBeNull();
   });
 
   it("속성 칸에 치다 만 이름은 그 자리에 온 다른 노트로 이어지지 않는다", async () => {
@@ -504,7 +504,7 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
     unheard(lock(path));
     await act(async () => announce("change", { revs: ["r"], paths: [path] }));
     await pass(1000);
-    expect(box.querySelector(".banner.locked")).not.toBeNull();
+    expect(box.textContent).toMatch(/This note is locked|Locked by the note above/);
     const target = [...document.querySelectorAll<HTMLElement>(".palette li")].find((e) => e.textContent!.startsWith("W/b"))!;
     await act(async () => void target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })));
     await pass(500);

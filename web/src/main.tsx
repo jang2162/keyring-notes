@@ -1,3 +1,4 @@
+import { Alert, Button, Heading } from "@develma/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { isTauri } from "@tauri-apps/api/core";
@@ -53,9 +54,13 @@ async function boot() {
     } catch (e) {
       root.render(
         <div className="boot-error">
-          <h1>{t("app.cannotOpenVault")}</h1>
-          <p>{e instanceof Error ? e.message : String(e)}</p>
-          <button onClick={() => (localStorage.removeItem("keyring:vaultDir"), location.reload())}>{t("app.reopenDefault")}</button>
+          <Heading level={1} size="title">
+            {t("app.cannotOpenVault")}
+          </Heading>
+          <Alert color="danger" live="assertive">
+            {e instanceof Error ? e.message : String(e)}
+          </Alert>
+          <Button onClick={() => (localStorage.removeItem("keyring:vaultDir"), location.reload())}>{t("app.reopenDefault")}</Button>
         </div>,
       );
       return;

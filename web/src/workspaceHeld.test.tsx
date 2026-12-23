@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { ToastRegion } from "@develma/ui";
-import { askOk, blockFocusOutside, clearToasts, toastButton, toastTexts } from "./ui.testkit";
+import { askOk, blockFocusOutside, clearToasts, conflictBanner, toastButton, toastTexts } from "./ui.testkit";
 import { undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { act } from "react";
@@ -476,7 +476,7 @@ describe("노드 삭제(Workspace.tsx)", () => {
       await act(async () => view().dispatch({ changes: { from: 0, to: 5, insert: "옆 " } }));
       await pass(100);
       expect(view().state.doc.toString()).toBe("옆 노트\n");
-      expect(box.querySelector(".banner.conflict")).not.toBeNull();
+      expect(conflictBanner(box)).not.toBeNull();
     }
     await act(async () => toastButton("Undo")!.click());
     await pass(1000);
@@ -910,7 +910,7 @@ describe("아이콘과 폴더로 쓰기(Workspace.tsx)", () => {
       server.notes.set(NOTE, "통째로 바꿈\n");
       await act(async () => void window.dispatchEvent(new Event("keyring:save")));
       await pass(1000);
-      expect(box.querySelector(".banner.conflict")).not.toBeNull();
+      expect(conflictBanner(box)).not.toBeNull();
       await leave();
       await pick();
       expect(server.notes.get(NOTE)).toBe("통째로 바꿈\n");
@@ -950,7 +950,7 @@ describe("아이콘과 폴더로 쓰기(Workspace.tsx)", () => {
     server.notes.set(NOTE, "에이전트가 통째로 바꿈\n");
     await act(async () => view().dispatch({ changes: { from: 0, to: 2, insert: "쓰던 글" } }));
     await pass(4000);
-    expect(box.querySelector(".banner.conflict")).not.toBeNull();
+    expect(conflictBanner(box)).not.toBeNull();
     await asFolder();
     expect(server.notes.get(NOTE)).toBe("에이전트가 통째로 바꿈\n");
     expect(draft()).toBe("쓰던 글\n");
@@ -1327,7 +1327,7 @@ describe("속성 칸과 그 자리에 온 다른 노트(Workspace.tsx)", () => {
     await pass(25_000);
     expect(server.notes.get(NOTE)).toBe(CAME);
     expect(view().state.doc.toString()).toBe("---\nowner: new\n---\n앞 노트의 본문은 이렇게 생겼다\n둘째 줄도 있다\n");
-    expect(box.querySelector(".banner.conflict")).not.toBeNull();
+    expect(conflictBanner(box)).not.toBeNull();
   });
 
   it("치다 만 이름은 온 노트로 이어지지 않는다", async () => {

@@ -1,5 +1,6 @@
-import { createContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { Button, Text, TextInput } from "@develma/ui";
+import { createContext, useEffect, useMemo, useRef, useState } from "react";
+import { Dialog, Popover } from "react-aria-components";
 import {
   activeSection,
   addRecentIcon,
@@ -14,6 +15,7 @@ import {
   type Searchable,
 } from "./emojiCatalog";
 import { locale, t } from "./i18n";
+import { FirstFocus } from "./Modal";
 import { tipProps } from "./Tooltip";
 
 /**
@@ -78,9 +80,8 @@ export function IconPicker({
   const [recent] = useState(loadRecent);
   const [catalog, setCatalog] = useState(loaded);
   const [failed, setFailed] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const anchor = useRef<HTMLSpanElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState(at);
   const searching = !!q.trim();
   const shown = useMemo(() => (catalog && searching ? searchEmoji(catalog.all, q) : []), [catalog, q, searching]);
   const sections = [
@@ -105,31 +106,6 @@ export function IconPicker({
       live = false;
     };
   }, [catalog]);
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    setPos({ x: Math.max(8, Math.min(at.x, window.innerWidth - r.width - 8)), y: Math.max(8, Math.min(at.y, window.innerHeight - r.height - 8)) });
-  }, [at.x, at.y]);
-
-  useEffect(() => {
-    const down = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose();
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      e.stopPropagation();
-      onClose();
-    };
-    window.addEventListener("mousedown", down, true);
-    window.addEventListener("keydown", key, true);
-    return () => {
-      window.removeEventListener("mousedown", down, true);
-      window.removeEventListener("keydown", key, true);
-    };
-  }, [onClose]);
 
   const pick = (icon: string | null) => {
     if (icon) remember(icon);
@@ -165,78 +141,85 @@ export function IconPicker({
   );
   const status = failed ? t("icon.loadFailed") : !catalog ? t("common.loading") : null;
 
-  return createPortal(
-    <div
-      ref={ref}
-      className="icon-picker menu"
-      role="dialog"
-      aria-label={t("icon.pickTitle", { title: title ?? t("icon.title") })}
-      style={{ left: pos.x, top: pos.y }}
-    >
-      <div className="icon-picker-head">
-        <input
-          autoFocus
-          type="text"
-          placeholder={t("icon.searchPlaceholder")}
-          aria-label={t("icon.searchLabel")}
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value);
-            if (body.current) body.current.scrollTop = 0;
-            setActive(sections[0].key);
-          }}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-            e.preventDefault();
-            const pasted = pastedEmoji(q);
-            if (pasted) pick(pasted);
-            else if (shown[0]) pick(shown[0]);
-          }}
-        />
-        <button type="button" onClick={() => pick(null)} disabled={!value} {...tipProps({ label: t("icon.clearTip") })}>
-          {t("icon.clear")}
-        </button>
-      </div>
-      {!searching && (
-        <nav className="icon-picker-tabs" aria-label={t("icon.groups")}>
-          {sections.map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              className={s.key === active ? "on" : ""}
-              aria-current={s.key === active || undefined}
-              aria-label={s.label}
-              onClick={() => jump(s.key)}
-              {...tipProps({ label: s.label })}
-            >
-              {s.icon}
-            </button>
-          ))}
-        </nav>
-      )}
-      <div ref={body} className="icon-picker-body" onScroll={onScroll}>
-        {searching ? (
-          <div className="icon-grid">
-            {shown.map(cell)}
-            {shown.length === 0 && <p className="meta">{status ?? t("icon.noMatch")}</p>}
+  return (
+    <>
+      <span ref={anchor} className="menu-anchor" style={{ left: at.x, top: at.y }} aria-hidden />
+      <Popover isOpen triggerRef={anchor} placement="bottom start" offset={0} onOpenChange={() => onClose()} className="icon-picker">
+        <Dialog aria-label={t("icon.pickTitle", { title: title ?? t("icon.title") })} className="icon-picker-box">
+          <FirstFocus />
+          <div className="icon-picker-head">
+            <TextInput
+              size="sm"
+              data-autofocus
+              placeholder={t("icon.searchPlaceholder")}
+              aria-label={t("icon.searchLabel")}
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                if (body.current) body.current.scrollTop = 0;
+                setActive(sections[0].key);
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                const pasted = pastedEmoji(q);
+                if (pasted) pick(pasted);
+                else if (shown[0]) pick(shown[0]);
+              }}
+            />
+            <Button size="sm" color="neutral" onClick={() => pick(null)} disabled={!value} {...tipProps({ label: t("icon.clearTip") })}>
+              {t("icon.clear")}
+            </Button>
           </div>
-        ) : (
-          <>
-            {sections.map(
-              (s) =>
-                s.items.length > 0 && (
-                  <section key={s.key} data-section={s.key} aria-label={s.label}>
-                    <div className="icon-picker-label">{s.label}</div>
-                    <div className="icon-grid">{s.items.map(cell)}</div>
-                  </section>
-                ),
+          {!searching && (
+            <nav className="icon-picker-tabs" aria-label={t("icon.groups")}>
+              {sections.map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  className={s.key === active ? "on" : ""}
+                  aria-current={s.key === active || undefined}
+                  aria-label={s.label}
+                  onClick={() => jump(s.key)}
+                  {...tipProps({ label: s.label })}
+                >
+                  {s.icon}
+                </button>
+              ))}
+            </nav>
+          )}
+          <div ref={body} className="icon-picker-body" onScroll={onScroll}>
+            {searching ? (
+              <div className="icon-grid">
+                {shown.map(cell)}
+                {shown.length === 0 && (
+                  <Text as="p" color="muted" className="icon-grid-none">
+                    {status ?? t("icon.noMatch")}
+                  </Text>
+                )}
+              </div>
+            ) : (
+              <>
+                {sections.map(
+                  (s) =>
+                    s.items.length > 0 && (
+                      <section key={s.key} data-section={s.key} aria-label={s.label}>
+                        <div className="icon-picker-label">{s.label}</div>
+                        <div className="icon-grid">{s.items.map(cell)}</div>
+                      </section>
+                    ),
+                )}
+                {status && (
+                  <Text as="p" color="muted">
+                    {status}
+                  </Text>
+                )}
+              </>
             )}
-            {status && <p className="meta">{status}</p>}
-          </>
-        )}
-      </div>
-    </div>,
-    document.body,
+          </div>
+        </Dialog>
+      </Popover>
+    </>
   );
 }
 

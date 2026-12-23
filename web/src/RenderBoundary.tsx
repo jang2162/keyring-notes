@@ -1,3 +1,5 @@
+import { Button } from "@develma/ui";
+import { ErrorAlert } from "./forms";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { t } from "./i18n";
 
@@ -44,10 +46,15 @@ export class RenderBoundary extends Component<Props, State> {
     return (
       <div className="render-failed">
         <div className="render-failed-head">
-          <p role="alert">{t("doc.renderFailed")}</p>
-          <button type="button" onClick={() => this.setState({ failed: false })}>
-            {t("common.retry")}
-          </button>
+          <ErrorAlert
+            action={
+              <Button size="sm" color="neutral" onClick={() => this.setState({ failed: false })}>
+                {t("common.retry")}
+              </Button>
+            }
+          >
+            {t("doc.renderFailed")}
+          </ErrorAlert>
         </div>
         <pre>{this.props.source}</pre>
       </div>

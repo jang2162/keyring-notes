@@ -6,6 +6,7 @@ import {
   CardBody,
   CardFooter,
   Checkbox,
+  Chip,
   Code,
   Field,
   Heading,
@@ -25,7 +26,8 @@ import {
   TextInput,
   ToggleButton,
 } from "@develma/ui";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Glyph } from "./Glyph";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -75,7 +77,7 @@ import {
 } from "@keyring-notes/core";
 import { DEFAULT_PREFS, isLocalOverride, resetSharedPrefs, setLocalOverride, setPrefs, sharedPref, usePrefs, type Prefs, type SyncedKey } from "./prefs";
 import { commandKey, eventCombo, formatCombo, inApp, keyCapture, normalizeCombo, type Command } from "./shortcuts";
-import { Modal, useModalControl } from "./Modal";
+import { Modal, useModalControl, useCompact } from "./Modal";
 import { ErrorAlert } from "./forms";
 import { resetDevice } from "./askFirst";
 import { SERVER_SECTIONS, ServerSettings, type ServerSection } from "./Admin";
@@ -483,18 +485,22 @@ function SettingsNav({
   const ctl = useModalControl();
   const update = useAvailableUpdate();
   const groups = [...new Set(sections.flatMap((s) => s.group ?? []))];
+  const compact = useCompact();
+  const go = async (id: SettingsSection) => {
+    if (id === current) return;
+    // 토큰을 보여 주는 중이거나 저장 안 한 입력이 있으면 묻는다
+    if (ctl && !(await ctl.confirmLeave())) return;
+    onSection(id);
+  };
+  // 좁은 화면에서는 세로 목록이 화면을 다 차지하므로 칩으로 늘어놓는다
+  const chip = (s: (typeof SECTIONS)[number]) => (
+    <Chip key={s.id} isSelected={current === s.id} aria-current={current === s.id || undefined} onPress={() => void go(s.id)}>
+      <Glyph of={s.icon} /> {t(s.label)}
+      {s.id === "about" && update && <span className="update-dot" role="img" aria-label={t("update.availableShort", { version: update.version })} />}
+    </Chip>
+  );
   const item = (s: (typeof SECTIONS)[number]) => (
-    <SidebarItem
-      key={s.id}
-      icon={<s.icon size={16} strokeWidth={1.75} aria-hidden />}
-      isActive={current === s.id}
-      onPress={async () => {
-        if (s.id === current) return;
-        // 토큰을 보여 주는 중이거나 저장 안 한 입력이 있으면 묻는다
-        if (ctl && !(await ctl.confirmLeave())) return;
-        onSection(s.id);
-      }}
-    >
+    <SidebarItem key={s.id} icon={<Glyph of={s.icon} />} isActive={current === s.id} onPress={() => void go(s.id)}>
       {t(s.label)}
       {s.id === "about" && update && <span className="update-dot" role="img" aria-label={t("update.availableShort", { version: update.version })} />}
     </SidebarItem>
@@ -510,16 +516,30 @@ function SettingsNav({
         onChange={(e) => onQuery(e.target.value)}
         onClear={() => onQuery("")}
       />
-      <Sidebar className="settings-nav">
-        <SidebarNav aria-label={t("settings.title")}>
-          {sections.filter((s) => !s.group).map(item)}
+      {compact ? (
+        <nav className="settings-chips" aria-label={t("settings.title")}>
+          {sections.filter((s) => !s.group).map(chip)}
           {groups.map((g) => (
-            <SidebarSection key={g} title={t(g)}>
-              {sections.filter((s) => s.group === g).map(item)}
-            </SidebarSection>
+            <Fragment key={g}>
+              <Text size="sm" color="muted" className="settings-chips-group">
+                {t(g)}
+              </Text>
+              {sections.filter((s) => s.group === g).map(chip)}
+            </Fragment>
           ))}
-        </SidebarNav>
-      </Sidebar>
+        </nav>
+      ) : (
+        <Sidebar className="settings-nav">
+          <SidebarNav aria-label={t("settings.title")}>
+            {sections.filter((s) => !s.group).map(item)}
+            {groups.map((g) => (
+              <SidebarSection key={g} title={t(g)}>
+                {sections.filter((s) => s.group === g).map(item)}
+              </SidebarSection>
+            ))}
+          </SidebarNav>
+        </Sidebar>
+      )}
     </>
   );
 }

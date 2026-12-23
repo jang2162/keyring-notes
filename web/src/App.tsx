@@ -1,6 +1,6 @@
 import { UIProvider } from "@develma/ui";
 import { useCallback, useEffect, useState } from "react";
-import { I18nProvider } from "react-aria-components";
+import { Dialog, I18nProvider, Modal, ModalOverlay } from "react-aria-components";
 import { api, ApiError, appMode } from "./api";
 import { ClipPage } from "./Ingest";
 import { Login } from "./Login";
@@ -71,7 +71,17 @@ function ServerApp() {
           }}
         />
       )}
-      {!auth.ok && <Login passwordSet={auth.passwordSet} passkey={auth.passkey} onDone={checkAuth} />}
+      {!auth.ok && !auth.wasIn && <Login passwordSet={auth.passwordSet} passkey={auth.passkey} onDone={checkAuth} />}
+      {/* 세션이 끊긴 때에 열려 있던 창 위에 뜨도록 같은 겹침에 둔다. 닫을 수 없다 */}
+      {!auth.ok && auth.wasIn && (
+        <ModalOverlay isOpen isKeyboardDismissDisabled className="login-overlay">
+          <Modal>
+            <Dialog aria-label={t("login.login")}>
+              <Login passwordSet={auth.passwordSet} passkey={auth.passkey} onDone={checkAuth} />
+            </Dialog>
+          </Modal>
+        </ModalOverlay>
+      )}
     </>
   );
 }
