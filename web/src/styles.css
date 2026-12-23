@@ -106,13 +106,6 @@ button {
 button:hover:not(:disabled) { border-color: var(--ui-accent); }
 /* 비활성은 opacity 대신 --muted 글자로 — opacity 0.5 는 라이트 3.16:1·다크 4.42:1, --muted 는 바탕(#fff·#f6f7f9) 위 5.78·5.40, 다크 6.67·6.05 */
 button:disabled { color: var(--ui-muted); cursor: default; }
-button.on { background: var(--ui-accent); color: var(--ui-on-accent); border-color: var(--ui-accent); }
-/* 채운 단추의 올림·누름: 글자색(--fg) 쪽으로 섞어 밝음에서는 짙게, 어두움에서는 밝게 — --on-accent 와의 대비가 늘어난다.
-   :where 라 button.on 과 무게가 같다 — 아래에서 제 바탕을 주는 .on(메뉴·탭·스위치)을 이기지 않는다 */
-button.on:where(:hover:not(:disabled)) { background: color-mix(in srgb, var(--ui-accent) 88%, var(--ui-fg)); }
-button.on:where(:active:not(:disabled)) { background: color-mix(in srgb, var(--ui-accent) 78%, var(--ui-fg)); }
-/* 채운 주 단추(--accent 바탕)는 바탕까지 빼야 비활성으로 읽힌다. 스위치는 아래 흐리기 목록 */
-button.on:not(.switch):disabled { background: var(--ui-sunken); color: var(--ui-muted); border-color: var(--ui-border); }
 .markdown-body img { max-width: 100%; }
 .markdown-body pre { background: var(--ui-sunken); padding: 10px 12px; border-radius: var(--radius); overflow: auto; }
 .markdown-body code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.9em; }
@@ -739,7 +732,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 .tab:hover .tab-close, .tab.on .tab-close { opacity: 1; }
 .tab-close:hover { background: var(--ui-hover) !important; }
 .tab-new { align-self: center; margin-bottom: 2px; }
-/* 열린 탭 목록(좁은 화면의 화면 전체 시트) */
 /* 문서 머리: 경로 › 제목 · 보기 전환 · ⋯ */
 .doc-head { display: flex; align-items: center; gap: var(--sp-2); padding: 4px var(--sp-2) 4px var(--sp-4); min-height: var(--head-h); border-bottom: 1px solid var(--ui-border); }
 .crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; overflow: hidden; white-space: nowrap; font-size: var(--fs-md); color: var(--ui-muted); }
@@ -749,7 +741,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 .crumb-text { padding: 2px 4px; color: var(--ui-muted); overflow: hidden; text-overflow: ellipsis; }
 .crumb.current { color: var(--ui-fg); overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
 .doc-tools { display: flex; align-items: center; gap: 2px; }
-/* 배너: 문서 자체 상태만 */
 /* 노트를 그리지 못했을 때(RenderBoundary.tsx): 안내·다시 시도 단추, 그 아래 원문 */
 .render-failed pre { margin: 8px 0 0; padding: 10px 12px; border-radius: var(--radius); background: var(--ui-sunken); font-family: var(--font-mono); font-size: var(--fs-md); white-space: pre-wrap; overflow-wrap: anywhere; }
 .trash-body .render-failed pre { max-height: 50vh; overflow: auto; }
@@ -831,13 +822,8 @@ button.status-item:hover { background: var(--ui-hover); color: var(--ui-fg); bor
 .save-status.dirty .dot { background: var(--ui-accent); }
 .save-status.warn .dot { background: var(--ui-warn-text); }
 .save-status.error .dot { background: var(--ui-danger-text); }
-/* 메뉴 */
-/* 고른 줄의 .on 은 전역 button.on(눌린 토글, 글자 --on-accent)에도 걸린다 — 글자색은 항목 것을 그대로 둔다. 아래 .danger·.checked 가 이것을 이긴다 */
-/* 위험·체크 항목의 클래스 색(0,2,0)은 button:disabled(0,1,1)를 이긴다 — 비활성이면 글자·아이콘을 --muted 로 되돌린다(위 규칙들보다 뒤에 둔다) */
 .menu-emoji { font-size: var(--fs-base); line-height: 1; }
 .menu-letter { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; font-size: 10px; font-weight: 600; border-radius: var(--radius-sm); border: 1px solid var(--ui-border); background: var(--ui-sunken); color: var(--ui-fg); }
-/* 토스트 */
-/* 안내는 파랑이다 — 강조색(주황)이면 경고로 읽힌다 */
 /* 홈 */
 .home { flex: 1; overflow: auto; display: flex; flex-direction: column; }
 .home-inner { width: min(640px, 100%); margin: 10vh auto 0; padding: 0 var(--sp-6) var(--sp-8); }
@@ -896,8 +882,6 @@ button.status-item:hover { background: var(--ui-hover); color: var(--ui-fg); bor
 .bar-tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 3px; border: 1.75px solid currentColor; border-radius: 5px; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
 .bar-badge { position: absolute; top: -2px; right: -8px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: var(--ui-danger-text); color: var(--ui-bg); font-size: 10px; line-height: 15px; font-weight: 600; text-align: center; }
 .bar-dot { position: absolute; top: 2px; right: 0; }
-/* 「더 보기」 시트: 화면 아래에 붙어 내용만큼(넘치면 안에서 스크롤), 위쪽은 반투명 배경. 좁은 화면의 화면 전체 모달 규칙(!important)을 이긴다.
-   위에 알아야 할 상태, 아래 레일 항목 */
 /* 좁은 화면: 왼쪽 패널은 왼쪽 서랍, 오른쪽 패널은 오른쪽 서랍. 위쪽 탭 줄·상태 표시줄·레일 대신 하단 바 */
 .nav-backdrop { display: none; }
 @media (max-width: 800px) {
