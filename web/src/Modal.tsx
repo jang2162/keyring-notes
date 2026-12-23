@@ -292,7 +292,7 @@ export function Modal({
                 </div>
               )}
               <div className={`kmodal-main${nav ? " with-nav" : ""}`}>
-                {nav && <nav className="kmodal-nav">{nav}</nav>}
+                {nav && <div className="kmodal-nav">{nav}</div>}
                 <div className={`kmodal-body${bodyClassName ? ` ${bodyClassName}` : ""}`} {...(hideHead && fillsWindow ? DRAG_SELF : {})}>
                   {children}
                 </div>

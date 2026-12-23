@@ -17,6 +17,7 @@ import {
   SettingsGroup,
   SettingsRow,
   Sidebar,
+  SidebarHeader,
   SidebarItem,
   SidebarNav,
   SidebarSection,
@@ -505,18 +506,21 @@ function SettingsNav({
       {s.id === "about" && update && <span className="update-dot" role="img" aria-label={t("update.availableShort", { version: update.version })} />}
     </SidebarItem>
   );
-  return (
-    <>
-      <SearchInput
-        className="settings-search"
-        placeholder={t("settings.search")}
-        aria-label={t("settings.search")}
-        clearLabel={t("settings.searchClear")}
-        value={query}
-        onChange={(e) => onQuery(e.target.value)}
-        onClear={() => onQuery("")}
-      />
-      {compact ? (
+  const search = (
+    <SearchInput
+      className="settings-search"
+      placeholder={t("settings.search")}
+      aria-label={t("settings.search")}
+      clearLabel={t("settings.searchClear")}
+      value={query}
+      onChange={(e) => onQuery(e.target.value)}
+      onClear={() => onQuery("")}
+    />
+  );
+  if (compact)
+    return (
+      <>
+        {search}
         <nav className="settings-chips" aria-label={t("settings.title")}>
           {sections.filter((s) => !s.group).map(chip)}
           {groups.map((g) => (
@@ -528,19 +532,20 @@ function SettingsNav({
             </Fragment>
           ))}
         </nav>
-      ) : (
-        <Sidebar className="settings-nav">
-          <SidebarNav aria-label={t("settings.title")}>
-            {sections.filter((s) => !s.group).map(item)}
-            {groups.map((g) => (
-              <SidebarSection key={g} title={t(g)}>
-                {sections.filter((s) => s.group === g).map(item)}
-              </SidebarSection>
-            ))}
-          </SidebarNav>
-        </Sidebar>
-      )}
-    </>
+      </>
+    );
+  return (
+    <Sidebar className="settings-nav">
+      <SidebarHeader className="settings-nav-head">{search}</SidebarHeader>
+      <SidebarNav aria-label={t("settings.title")}>
+        {sections.filter((s) => !s.group).map(item)}
+        {groups.map((g) => (
+          <SidebarSection key={g} title={t(g)}>
+            {sections.filter((s) => s.group === g).map(item)}
+          </SidebarSection>
+        ))}
+      </SidebarNav>
+    </Sidebar>
   );
 }
 

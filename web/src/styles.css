@@ -937,7 +937,7 @@ button.status-item:hover { background: var(--ui-hover); color: var(--ui-fg); bor
 .kmodal-head { display: flex; align-items: center; gap: var(--sp-3); min-height: 48px; padding: 6px 8px 6px var(--sp-4); border-bottom: 1px solid var(--ui-border); flex-shrink: 0; }
 .kmodal-tools { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .kmodal-main { flex: 1; min-height: 0; display: flex; }
-.kmodal-nav { width: 220px; flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3) var(--sp-2); border-right: 1px solid var(--ui-border); background: var(--ui-sunken); overflow: auto; }
+.kmodal-nav { width: 220px; flex-shrink: 0; display: flex; flex-direction: column; background: var(--ui-sunken); }
 .kmodal-body { flex: 1; min-width: 0; overflow: auto; padding: var(--sp-4) var(--sp-6) var(--sp-6); font-size: var(--fs-base); }
 .kmodal-body.flush { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
 .kmodal-palette .kmodal-body { padding: 0; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
@@ -958,7 +958,7 @@ button.status-item:hover { background: var(--ui-hover); color: var(--ui-fg); bor
   .kmodal-backdrop.max .kmodal-head { padding-left: var(--sp-3); }
   .kmodal-tools { order: 3; flex-basis: 100%; padding-bottom: 4px; }
   .kmodal-main.with-nav { flex-direction: column; }
-  .kmodal-nav { width: auto; flex-direction: row; flex-wrap: wrap; border-right: none; border-bottom: 1px solid var(--ui-border); max-height: 40vh; }
+  .kmodal-nav { width: auto; flex-direction: row; flex-wrap: wrap; gap: 2px; padding: var(--sp-3) var(--sp-2); overflow: auto; border-bottom: 1px solid var(--ui-border); max-height: 40vh; }
   .kmodal-body { padding: var(--sp-4); }
 }
 /* 이모지 고르기·문서 아이콘 */

@@ -208,7 +208,11 @@ body:has(.shell.kb-up) .app-toasts {
 .key-group:first-child h3 {
   margin-top: 0;
 }
-.kmodal-nav .settings-search {
+/* 부품의 기본 폭(256px)이 왼쪽 칸보다 넓다 */
+.settings-nav {
+  width: 100%;
+}
+.kmodal-nav > .settings-search {
   margin-bottom: 8px;
 }
 .password-form > button,
