@@ -180,9 +180,11 @@ afterEach(async () => {
   await act(async () => root.unmount());
   box.remove();
   proto.getClientRects = original;
+  // 공통 설정은 0.7초 뒤에 파일에 쓴다. 진짜 시계로 예약하면 다음 시험의 서버에 쓰므로, 가짜 시계에서 되돌리고 예약을 버린다
+  setPrefs(DEFAULT_PREFS);
+  vi.clearAllTimers();
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  setPrefs(DEFAULT_PREFS);
 });
 
 let revs = 0;

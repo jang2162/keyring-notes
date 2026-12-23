@@ -94,7 +94,7 @@ function fakeServer(notes: Map<string, string>) {
           });
           return { name: path.split("/").pop(), path, type: "dir", children };
         };
-        return json({ tree: [...new Set([...notes.keys()].map((p) => p.split("/")[0]))].map(dir) });
+        return json({ tree: [...new Set([...notes.keys()].filter((p) => p.includes("/")).map((p) => p.split("/")[0]))].map(dir) });
       }
       if (pathname === "/api/properties") return json({ properties: [] });
       if (pathname === "/api/history") return json({ commits: [{ rev: "old", author: "나", email: "", date: "2026-01-01T00:00:00Z", message: "옛 버전" }] });
@@ -148,7 +148,13 @@ beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers();
   proto.getClientRects = () => [];
-  server = fakeServer(new Map([[NOTE, "본문\n"]]));
+  // 공통 설정 파일이 없으면 앱이 처음 열릴 때 만든다(ensureVaultSettings). 그 쓰기가 노트의 쓰기에 섞이지 않게 처음부터 둔다
+  server = fakeServer(
+    new Map([
+      [NOTE, "본문\n"],
+      ["keyring-settings.md", "---\nvault:\n  language: en\n---\n"],
+    ]),
+  );
   for (const store of Object.values(db.stores)) store.clear();
   // 앞 시험의 탭이 되살아나지 않게
   localStorage.clear();
@@ -191,11 +197,13 @@ afterEach(async () => {
   await act(async () => root.unmount());
   box.remove();
   proto.getClientRects = original;
+  // 공통 설정은 0.7초 뒤에 파일에 쓴다. 진짜 시계로 예약하면 다음 시험의 서버에 쓰므로, 가짜 시계에서 되돌리고 예약을 버린다
+  setPrefs(DEFAULT_PREFS);
+  vi.clearAllTimers();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "locks");
   device.ctx = null;
-  setPrefs(DEFAULT_PREFS);
 });
 
 let revs = 0;
