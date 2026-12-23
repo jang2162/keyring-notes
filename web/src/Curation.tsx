@@ -137,9 +137,14 @@ export function ReviewPanel({ onClose, onChanged, onOpen }: { onClose: () => voi
                 onClick={async () => setOpen(await review.get(p.id))}
                 title={
                   <>
-                    {p.message} {p.stale && <Badge color="warn">{t("review.stale")}</Badge>}
+                    {p.message}{" "}
+                    {p.stale && (
+                      <Badge className="name-badge" color="warn">
+                        {t("review.stale")}
+                      </Badge>
+                    )}
                     {p.status !== "pending" && (
-                      <Badge color={p.status === "approved" ? "success" : undefined}>
+                      <Badge className="name-badge" color={p.status === "approved" ? "success" : undefined}>
                         {p.status === "approved" ? t("review.statusApproved") : t("review.statusRejected")}
                       </Badge>
                     )}

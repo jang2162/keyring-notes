@@ -115,6 +115,10 @@ body:has(.shell.kb-up) .app-toasts {
 .settings-chips-group {
   flex-basis: 100%;
 }
+/* 이름이나 값 바로 뒤에 붙는 배지 */
+.name-badge {
+  margin-left: 6px;
+}
 /* 설정 화면의 세로 간격. 부품은 제 여백이 없어 쌓는 쪽이 준다. 줄마다 선이 있는 것(.market-row·.setting-row)과 부품의 안쪽은 뺀다 */
 :where(
     .settings-section,

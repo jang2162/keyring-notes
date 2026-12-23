@@ -207,7 +207,7 @@ function Row({
 /** 이 값이 모든 기기에 걸리는지 이 기기에만 걸리는지 */
 function ScopeBadge({ device, tip }: { device: boolean; tip?: string }) {
   return (
-    <Badge color={device ? "primary" : "default"} {...(tip ? tipProps({ label: tip }) : {})}>
+    <Badge className="name-badge" color={device ? "primary" : "default"} {...(tip ? tipProps({ label: tip }) : {})}>
       {device ? t("settings.scope.device") : t("settings.scope.all")}
     </Badge>
   );

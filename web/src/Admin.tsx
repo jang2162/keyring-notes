@@ -898,7 +898,12 @@ function UpdateView() {
       <DescriptionList size="sm">
         <DescriptionItem term={t("admin.update.current")}>{info.current}</DescriptionItem>
         <DescriptionItem term={t("admin.update.latest")}>
-          {info.latest ?? "—"} {info.updateAvailable && <Badge color="primary">{t("admin.update.available")}</Badge>}
+          {info.latest ?? "—"}{" "}
+          {info.updateAvailable && (
+            <Badge className="name-badge" color="primary">
+              {t("admin.update.available")}
+            </Badge>
+          )}
           {info.checked && !info.updateAvailable && <Text color="muted">({t("admin.update.upToDate")})</Text>}
           {info.url && (
             <>
