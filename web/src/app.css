@@ -1,0 +1,6 @@
+/* @develma/ui 부품을 놓는 자리와 앱 전용 틀. index.css 가 @layer components 로 부른다.
+   부품에는 폭·여백·놓이는 자리만 준다(docs/guideline/develma-ui/00-screens.md) */
+:root {
+  /* 코드 글꼴에 D2Coding 을 더한다 */
+  --ui-font-mono: ui-monospace, "SF Mono", "D2Coding", Menlo, Consolas, monospace;
+}

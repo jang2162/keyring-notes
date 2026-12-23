@@ -82,39 +82,39 @@ The `colors` object of a theme has `light`, `dark` or both. Each maps a color to
 
 - Token names look like `--bg`: two dashes, then lowercase letters, digits and `-`. Size, font and spacing tokens (`--fs-*`, `--font-*`, `--radius-*`, `--*-h`, `--*-w`) are refused. Themes change colors only. The app reads only the tokens in the table below. Other tokens are ignored, and `keyring-market check` warns about them (`unknown_tokens`).
 - Values are `#rgb`, `#rrggbb`, `#rrggbbaa`, or `rgb()`, `rgba()`, `hsl()`, `hsla()`, `oklch()`, `oklab()` with numbers, `%`, `deg`, spaces, `,` and `/` inside. Anything else is refused, including names such as `red`, `var(…)`, `url(…)` and values with `;`, `{`, `}` or `!`.
-- A token the theme leaves out keeps the default value of that mode. There are exceptions when the theme sets `--accent`. A missing `--accent-text` or `--focus-ring` uses the theme's `--accent`. A missing `--active` uses it at the default opacity of that mode. A missing `--on-accent` is `#ffffff` or `#17191c`, whichever has more contrast with the theme's `--accent`.
+- When a theme leaves out a background, text, line or status color (`--bg` through `--success-bg` in the table below, except `--notice`), the app derives it from the theme's `--bg` and `--accent`. Any other missing token keeps the default value of that mode. A few more rules apply when the theme sets `--accent`. A missing `--accent-text` or `--focus-ring` uses the theme's `--accent`. A missing `--active` uses a pale version of it (12% in light, 15% in dark). A missing `--on-accent` is `#ffffff` or `#241104`, whichever has more contrast with the theme's `--accent`.
 - If a theme has only `light` or only `dark`, the app always draws it in that mode, whatever the system setting is.
 
 #### Theme tokens
 
 | Token | Used for | Light default | Dark default |
 | --- | --- | --- | --- |
-| `--bg` | Page background | `#ffffff` | `#17191c` |
-| `--bg-soft` | Side panels, code blocks, inputs | `#f6f7f9` | `#1f2226` |
-| `--fg` | Body text | `#1f2328` | `#e6e6e6` |
-| `--muted` | Secondary text | `#5f6672` | `#9aa0a6` |
-| `--border` | Lines and borders | `#e3e6ea` | `#30343a` |
+| `--bg` | Page background | `#fcf7f5` | `#1a1511` |
+| `--bg-soft` | Side panels, code blocks, inputs | `#f8eeea` | `#140e0a` |
+| `--fg` | Body text | `#241e1b` | `#f2e9e4` |
+| `--muted` | Secondary text | `#655752` | `#b7a9a1` |
+| `--border` | Lines and borders | `#e0d5d0` | `#443b35` |
 | `--accent` | Links, buttons, selection | `#be4a07` | `#ff9540` |
-| `--accent-text` | Accent-colored text on a light accent background (the current row, the selected tab) | `#b04305` | `#ff9540` |
-| `--on-accent` | Text and icons on an `--accent` background (pressed buttons, the sign-in button) | `#ffffff` | `#17191c` |
-| `--hover` | Hovered rows | `rgb(0 0 0 / 0.05)` | `rgb(255 255 255 / 0.06)` |
-| `--active` | Selected rows | `rgb(226 96 14 / 0.12)` | `rgb(255 149 64 / 0.15)` |
-| `--focus-ring` | Keyboard focus ring | `#be4a07` | `#ff9540` |
-| `--warn-bg` | Warning background | `#fff7d6` | `#332a0c` |
-| `--warn-fg` | Warning text | `#6b5200` | `#f0d060` |
-| `--info-bg` | Notice background | `#eef4ff` | `#1d2a42` |
-| `--danger` | Errors and destructive actions | `#bf1d43` | `#ff8299` |
-| `--danger-bg` | Error background | `#fdebef` | `#3a1a22` |
+| `--accent-text` | Accent-colored text on a light accent background (the current row, the selected tab) | `#973f14` | `#fda667` |
+| `--on-accent` | Text and icons on an `--accent` background (pressed buttons, the sign-in button) | `#ffffff` | `#241104` |
+| `--hover` | Hovered rows | `rgb(36 30 27 / 0.07)` | `rgb(242 233 228 / 0.07)` |
+| `--active` | Selected rows | `#ffe0d4` | `#55341c` |
+| `--focus-ring` | Keyboard focus ring | `#973f14` | `#fda667` |
+| `--warn-bg` | Warning background | `#fbeeda` | `#3e2d10` |
+| `--warn-fg` | Warning text | `#7b5600` | `#e0b771` |
+| `--info-bg` | Notice background | `#e2f3ff` | `#163347` |
+| `--danger` | Errors and destructive actions | `#9d3343` | `#ff9ea5` |
+| `--danger-bg` | Error background | `#ffeaeb` | `#462528` |
 | `--notice` | Notification dot (for example a new version) | `#e8590c` | `#ff9f43` |
-| `--success` | Success text | `#1d7438` | `#84d39f` |
-| `--success-bg` | Success background | `#eaf6ed` | `#16281c` |
+| `--success` | Success text | `#006c2f` | `#75d78d` |
+| `--success-bg` | Success background | `#e3f6e6` | `#1c3723` |
 | `--series` | Chart series | `#e2600e` | `#f07c2e` |
 | `--cat-1` | Graph topic color 1 | `#2a78d6` | `#3987e5` |
 | `--cat-2` | Graph topic color 2 | `#eb6834` | `#d95926` |
 | `--cat-3` | Graph topic color 3 | `#1baf7a` | `#199e70` |
 | `--cat-other` | Graph: other topics | `#a3a29d` | `#6b6a66` |
-| `--grid` | Chart grid | `#eceef1` | `#26292e` |
-| `--axis` | Chart axis | `#c9ced6` | `#3a3f46` |
+| `--grid` | Chart grid | `#efe6e2` | `#2f2722` |
+| `--axis` | Chart axis | `#cdc2bd` | `#4b423c` |
 | `--find-match` | Find in note: matches | `rgb(250 204 21 / 0.4)` | `rgb(250 204 21 / 0.22)` |
 | `--find-current` | Find in note: current match | `rgb(249 115 22 / 0.45)` | `rgb(249 115 22 / 0.5)` |
 | `--tok-keyword` | Code: keywords | `#8250df` | `#ff7b72` |

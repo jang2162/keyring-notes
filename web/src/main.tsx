@@ -11,7 +11,7 @@ import { browserEnv, watchUpdates } from "./pwaUpdate";
 import { SOLO } from "./soloWindow";
 import { registerThemeKind } from "./theme/marketThemes";
 import { watchTrafficLights } from "./windowChrome";
-import "./styles.css";
+import "./index.css";
 import { t } from "./i18n";
 import { registerBuiltins } from "./widgets/builtins";
 import { registerWidgetKind } from "./widgets/marketWidgets";

@@ -1,0 +1,71 @@
+/* CodeMirror·KaTeX 의 규칙을 이겨야 하는 것. 둘 다 레이어 밖에 스타일을 넣으므로 이 파일도 레이어 밖에 둔다(index.css).
+   @develma/ui 의 부품에 걸리는 선택자를 여기 쓰지 않는다 — 언제나 부품을 이긴다 */
+/* 편집기 선택. CodeMirror 기본값(연보라·회색)을 이긴다. 선택 위 글자(--fg·--muted)가 읽히는 만큼만 진하게 한다 */
+.cm-editor .cm-selectionBackground { background: color-mix(in srgb, var(--ui-accent) 12%, transparent) !important; }
+.cm-editor.cm-focused .cm-selectionBackground { background: color-mix(in srgb, var(--ui-accent) 18%, transparent) !important; }
+.cm-editor .cm-selectionMatch { background: color-mix(in srgb, var(--ui-accent) 12%, transparent) !important; }
+:root[data-theme="dark"] .cm-editor { color-scheme: dark; }
+:root[data-theme="dark"] .cm-activeLine { background: #ffffff08 !important; }
+:root[data-theme="dark"] .cm-gutters { background: var(--ui-sunken) !important; border-color: var(--ui-border) !important; color: var(--ui-muted) !important; }
+:root[data-theme="dark"] .cm-cursor { border-left-color: var(--ui-fg) !important; }
+:root[data-theme="dark"] .cm-selectionBackground { background: color-mix(in srgb, var(--ui-accent) 18%, transparent) !important; }
+:root[data-theme="dark"] .cm-editor.cm-focused .cm-selectionBackground { background: color-mix(in srgb, var(--ui-accent) 26%, transparent) !important; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .cm-editor { color-scheme: dark; }
+  :root:not([data-theme="light"]) .cm-activeLine { background: #ffffff08 !important; }
+  :root:not([data-theme="light"]) .cm-gutters { background: var(--ui-sunken) !important; border-color: var(--ui-border) !important; color: var(--ui-muted) !important; }
+  :root:not([data-theme="light"]) .cm-cursor { border-left-color: var(--ui-fg) !important; }
+  :root:not([data-theme="light"]) .cm-selectionBackground { background: color-mix(in srgb, var(--ui-accent) 18%, transparent) !important; }
+  :root:not([data-theme="light"]) .cm-editor.cm-focused .cm-selectionBackground { background: color-mix(in srgb, var(--ui-accent) 26%, transparent) !important; }
+}
+/* Live Preview 는 링크 글자에 점선 밑줄(.cm-lp-link)을 따로 긋는다 — 안쪽 실선까지 두 줄이 되지 않게 */
+.cm-lp-link .tok-link { text-decoration: none; }
+.markdown-body, .cm-content { --li-indent: 1.75em; }
+.cm-tooltip-autocomplete { font-size: var(--fs-md); }
+.markdown-body .katex { font-size: 1.05em; }
+.markdown-body .mermaid-open:focus-visible, .cm-editor .mermaid-open:focus-visible { outline: none; box-shadow: var(--focus); }
+/* 편집기 안의 .kw-fixed: CodeMirror 의 .cm-scroller 는 z-index: 0 으로 쌓임 맥락을 만들어 그 안의 z-index: 1000 을 가둔다. 그러면 뒤에 오는
+   쌓임 맥락(레이아웃을 가둔 미리보기 칸, 좁은 화면의 아래 막대, opacity 가 걸린 상태 막대 항목)이 전체 화면 위에 그려진다.
+   전체 화면인 동안만 그 쌓임 맥락을 없앤다. :has() 를 모르는 엔진은 이 규칙을 버리므로 거기서는 아래 막대·상태 막대 항목이 위에 남는다.
+   선택자에 .editor 를 붙인 것은 CodeMirror 기본 테마(.ͼ… .cm-scroller)보다 구체적이어야 이기기 때문이다 */
+.editor .cm-scroller:has(.kw-fixed) { z-index: auto; }
+.panes.font-serif .markdown-body, .panes.font-serif .cm-scroller { font-family: var(--font-serif); }
+.panes.font-mono .markdown-body, .panes.font-mono .cm-scroller { font-family: var(--font-mono); }
+.editor .cm-editor { flex: 1; font-size: var(--editor-size, 16px); }
+.editor .cm-editor.cm-focused { outline: none; }
+.editor .cm-scroller { font-family: var(--font-sans); line-height: 1.75; overflow: visible; }
+.editor .cm-content { padding: 0; caret-color: var(--ui-fg); }
+.editor .cm-line { padding: 0; }
+.editor:not(.lines) .cm-activeLine { background: transparent !important; }
+/* 에디터 거터는 투명해야 한다: 접기 칸(z-index 200)의 오른쪽 끝이 본문 왼쪽 끝과 같아, 칠해지면 맨 왼쪽 캐럿을 가린다.
+   위 어두운 테마 규칙(:root… .cm-gutters, 구체성 0,3,0)을 !important 끼리 이기려면 구체성이 그 이상이어야 한다 */
+.editor .cm-editor .cm-gutters { background: transparent !important; border-right: none; color: var(--ui-muted); }
+.editor.lines .cm-content { padding-left: 4px; }
+.cm-editor :focus-visible, .cm-content:focus-visible, .cm-editor:focus-visible { box-shadow: none; }
+/* 위 규칙이 편집기 안 단추의 고리까지 껐다 — 키보드로 닿는 네 가지는 다시 켠다(위보다 구체적) */
+.cm-editor .cm-lp-table-menu:focus-visible, .cm-editor .cm-lp-handle:focus-visible, .cm-editor .cm-lp-codecopy:focus-visible, .cm-editor input.cm-lp-task:focus-visible { box-shadow: var(--focus); }
+/* 노트 안 찾기 막대(findBar.ts): 에디터 위 오른쪽에 떠 있다. 위쪽 패널 칸을 높이 0으로 두어 열고 닫아도 본문이 밀리지 않는다.
+   CodeMirror 기본 테마(.ͼ… .cm-panels)보다 구체적이어야 이긴다 */
+.editor .cm-editor .cm-panels.cm-panels-top { height: 0; overflow: visible; background: transparent; border: none; }
+.editor .cm-editor .cm-searchMatch { background: var(--find-match); border-radius: 2px; }
+.editor .cm-editor .cm-searchMatch.cm-searchMatch-selected { background: var(--find-current); outline: 1px solid var(--ui-accent); }
+/* 접기: 에디터 ▸/▾(마우스를 올리면 보임), 접힌 자리 …, 미리보기 단추, 개요 */
+.editor .cm-gutters { margin-left: -22px; }
+.editor.lines .cm-gutters { margin-left: 0; }
+.cm-foldGutter .cm-gutterElement { width: 20px; display: flex; justify-content: center; align-items: flex-start; --fold-lh: 1lh; }
+.cm-foldGutter .cm-gutterElement.cm-fold-h1 { font-size: 1.6em; }
+.cm-foldGutter .cm-gutterElement.cm-fold-h2 { font-size: 1.35em; }
+.cm-foldGutter .cm-gutterElement.cm-fold-h3 { font-size: 1.18em; }
+.editor.live .cm-foldGutter .cm-gutterElement.cm-fold-h1 { font-size: 2em; }
+.editor.live .cm-foldGutter .cm-gutterElement.cm-fold-h2 { font-size: 1.5em; }
+.editor.live .cm-foldGutter .cm-gutterElement.cm-fold-h3 { font-size: 1.17em; }
+.editor.live .cm-foldGutter .cm-gutterElement.cm-fold-h5 { font-size: 0.83em; }
+.editor.live .cm-foldGutter .cm-gutterElement.cm-fold-h6 { font-size: 0.67em; }
+.cm-fold-marker { display: flex; align-items: center; justify-content: center; height: var(--fold-lh); cursor: pointer; color: var(--ui-muted); font-size: var(--fs-base); line-height: inherit; user-select: none; }
+.cm-fold-marker.open { opacity: 0; transition: opacity 0.12s; }
+.editor:hover .cm-fold-marker.open { opacity: 0.55; }
+.cm-fold-marker:hover { color: var(--ui-accent-text); opacity: 1 !important; }
+.cm-foldPlaceholder { background: var(--ui-sunken) !important; border: 1px solid var(--ui-border) !important; color: var(--ui-muted) !important; border-radius: var(--radius-sm); padding: 0 6px !important; margin: 0 4px; cursor: pointer; }
+@media (max-width: 800px) { .editor .cm-editor { font-size: max(16px, var(--editor-size, 16px)); } }
+@media (pointer: coarse) { .cm-editor input.cm-lp-task { width: 20px; height: 20px; } }
+@media (max-width: 800px) { .editor .cm-gutters { margin-left: -14px; } }

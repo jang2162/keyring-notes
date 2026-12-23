@@ -54,9 +54,9 @@ function insertLink(view: EditorView): boolean {
 /** 제목: 밑줄 없이 굵게(기본 강조 모양은 밑줄을 긋는다). 크기는 원문 모드만 headingSizes 로 준다 */
 export const headingStyle = HighlightStyle.define([
   { tag: tags.heading, fontWeight: "700", textDecoration: "none" },
-  { tag: tags.link, color: "var(--accent)" },
-  { tag: tags.url, color: "var(--muted)" },
-  { tag: tags.processingInstruction, color: "var(--muted)" },
+  { tag: tags.link, color: "var(--ui-accent-text)" },
+  { tag: tags.url, color: "var(--ui-muted)" },
+  { tag: tags.processingInstruction, color: "var(--ui-muted)" },
   // classHighlighter 에는 취소선 클래스가 없다
   { tag: tags.strikethrough, textDecoration: "line-through" },
 ]);

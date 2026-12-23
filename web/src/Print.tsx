@@ -96,7 +96,7 @@ export function PrintStage({ job, ctx, onDone }: { job: PrintJob; ctx: PaneConte
 
   return createPortal(
     <div className="print-stage" ref={stage} aria-hidden inert>
-      <div className={`print-sheet font-${ctx.prefs.editorFont}`}>
+      <div data-ui-theme="light" className={`print-sheet font-${ctx.prefs.editorFont}`}>
         <h1 className="inline-title static">
           {ctx.prefs.showIcons && <DocIcon icon={job.icon} />}
           {ctx.docLabel(job.doc.path, { plain: true })}

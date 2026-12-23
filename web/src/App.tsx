@@ -1,10 +1,12 @@
+import { UIProvider } from "@develma/ui";
 import { useCallback, useEffect, useState } from "react";
+import { I18nProvider } from "react-aria-components";
 import { api, ApiError, appMode } from "./api";
 import { ClipPage } from "./Ingest";
 import { Login } from "./Login";
 import { authMemo, isNetworkError, offline } from "./offline";
 import { Workspace } from "./Workspace";
-import { useLang } from "./i18n";
+import { locale, useLang } from "./i18n";
 import { TooltipLayer } from "./Tooltip";
 import { UpdateChecker } from "./update";
 
@@ -13,11 +15,13 @@ export function App() {
   useLang();
   // 데스크톱·모바일 앱(또는 브라우저 ?local): 기기 볼트라 로그인이 없다
   return (
-    <>
-      {appMode.local ? <Workspace onLogout={() => undefined} /> : <ServerApp />}
-      {appMode.local && <UpdateChecker />}
-      <TooltipLayer />
-    </>
+    <I18nProvider locale={locale()}>
+      <UIProvider toastRegion={false}>
+        {appMode.local ? <Workspace onLogout={() => undefined} /> : <ServerApp />}
+        {appMode.local && <UpdateChecker />}
+        <TooltipLayer />
+      </UIProvider>
+    </I18nProvider>
   );
 }
 

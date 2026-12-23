@@ -21,6 +21,7 @@ describe("resolveTheme", () => {
         dataTheme: null,
         mode: dark ? "dark" : "light",
         tokens: {},
+        ui: {},
         metaBg: { light: LIGHT_BG, dark: DARK_BG },
         packageId: null,
         missing: null,
@@ -33,7 +34,7 @@ describe("resolveTheme", () => {
   });
 
   it("둘 다 가진 테마는 시스템을 따른다", () => {
-    expect(resolveTheme("@me/sea", [sea], env(true))).toEqual({
+    expect(resolveTheme("@me/sea", [sea], env(true))).toMatchObject({
       dataTheme: "dark",
       mode: "dark",
       tokens: { "--bg": "#0d1b2a" },
@@ -63,7 +64,7 @@ describe("resolveTheme", () => {
     const glass: ThemePackage = { ...paper, colors: { dark: { "--bg": "rgb(255 255 255 / 0.5)" } } };
     const r = resolveTheme("@me/paper", [glass], env(false));
     expect(r.mode).toBe("dark");
-    expect(r.metaBg.light).toBe("#8b8c8e");
+    expect(r.metaBg.light).toBe("#8d8a88");
     expect(r.tokens["--bg"]).toBe("rgb(255 255 255 / 0.5)");
   });
 
@@ -93,7 +94,7 @@ describe("resolveTheme — --accent 에서 나오는 토큰(--accent-text·--on-
 
   it("밝은 강조색이면 어두운 글자", () => {
     const r = resolveTheme("@me/paper", [withAccent("dark", { "--accent": "#9ecbff" })], env(true));
-    expect(r.tokens["--on-accent"]).toBe("#17191c");
+    expect(r.tokens["--on-accent"]).toBe(THEME_DEFAULTS.dark["--on-accent"]);
     expect(r.tokens["--active"]).toBe("rgb(158 203 255 / 0.15)");
   });
 
@@ -118,7 +119,7 @@ describe("resolveTheme — --accent 에서 나오는 토큰(--accent-text·--on-
     expect(r.tokens["--on-accent"]).toBe("#ffffff");
     // 테마의 --bg 위에: 흰 바탕 위 검정 10% 는 밝다
     const light = resolveTheme("@me/paper", [withAccent("dark", { "--bg": "#ffffff", "--accent": "rgb(0 0 0 / 0.1)" })], env(true));
-    expect(light.tokens["--on-accent"]).toBe("#17191c");
+    expect(light.tokens["--on-accent"]).toBe(THEME_DEFAULTS.dark["--on-accent"]);
   });
 
   it("꼴은 지났지만 읽지 못하는 --accent 면 --on-accent·--active 는 채우지 않는다", () => {

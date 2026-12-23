@@ -76,7 +76,7 @@ const between = typeof CSS !== "undefined" && CSS.supports?.("selector(:has(*))"
 const DIM = `&.cm-para-focus:focus-within > .cm-scroller > .cm-content > :not(.cm-para-on):not(:focus-within)${between}`;
 
 const theme = EditorView.baseTheme({
-  [`${DIM}, ${DIM} *`]: { color: "var(--muted) !important" },
+  [`${DIM}, ${DIM} *`]: { color: "var(--ui-muted) !important" },
   [`${DIM} mark, ${DIM} .cm-lp-mark`]: { backgroundColor: "transparent !important" },
   [`${DIM} :is(img, video, canvas, iframe, svg, input)`]: { opacity: "0.5" },
 });

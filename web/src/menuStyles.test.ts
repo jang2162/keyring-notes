@@ -69,17 +69,17 @@ function match(sel: string, classes: string[], state: { hover?: boolean }): numb
 
 describe("메뉴 항목의 글자색", () => {
   it("포인터·화살표로 고른 줄(.on)도 평소 글자색 그대로다 — 전역 button.on(눌린 토글)의 --on-accent 를 받지 않는다", () => {
-    expect(menuItemColor(["menu-item"])).toBe("var(--fg)");
-    expect(menuItemColor(["menu-item", "on"], { hover: true })).toBe("var(--fg)");
-    expect(menuItemColor(["menu-item", "on"])).toBe("var(--fg)");
+    expect(menuItemColor(["menu-item"])).toBe("var(--ui-fg)");
+    expect(menuItemColor(["menu-item", "on"], { hover: true })).toBe("var(--ui-fg)");
+    expect(menuItemColor(["menu-item", "on"])).toBe("var(--ui-fg)");
   });
 
   it("위험 항목·지금 고른 항목은 고른 줄이어도 제 색을 지킨다", () => {
-    expect(menuItemColor(["menu-item", "danger", "on"], { hover: true })).toBe("var(--danger)");
-    expect(menuItemColor(["menu-item", "checked", "on"], { hover: true })).toBe("var(--accent-text)");
+    expect(menuItemColor(["menu-item", "danger", "on"], { hover: true })).toBe("var(--ui-danger-text)");
+    expect(menuItemColor(["menu-item", "checked", "on"], { hover: true })).toBe("var(--ui-accent-text)");
   });
 
   it("고르는 규칙이 전역 button.on 을 실제로 본다(검사 자체가 살아 있는지)", () => {
-    expect(menuItemColor(["on"])).toBe("var(--on-accent)");
+    expect(menuItemColor(["on"])).toBe("var(--ui-on-accent)");
   });
 });

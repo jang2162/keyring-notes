@@ -4,9 +4,10 @@ import { useSyncExternalStore } from "react";
 import type { ThemeChoice } from "../prefs";
 import { applyThemeColor } from "../themeColor";
 import { type ResolvedTheme, resolveTheme, type ThemePackage } from "./resolve";
+import { writeUiTheme } from "./uiTheme";
 
 /**
- * 테마를 DOM 에 쓰는 유일한 자리. 쓰는 것은 html[data-theme](그리는 모드)과 documentElement.style 의 THEME_TOKENS 뿐이다 —
+ * 테마를 DOM 에 쓰는 유일한 자리. 쓰는 것은 html[data-theme]·[data-ui-theme](그리는 모드)과 documentElement.style 의 THEME_TOKENS·--ui-* 뿐이다 —
  * CSS 글(<style>)을 만들지 않으므로 값이 규칙 밖으로 새는 길이 없고, 값은 resolveTheme 이 isThemeColor 로 거른 것만 온다.
  * docs/guides/marketplace.md 「테마 토큰」.
  */
@@ -73,13 +74,18 @@ let packages: ThemePackage[] = (() => {
 let applied: ResolvedTheme = resolveTheme(choice, packages, { systemDark: !!systemQuery?.matches, escape: themeEscape });
 const listeners = new Set<(r: ResolvedTheme) => void>();
 
+let written: Record<string, string> = {};
+
 function writeDom(r: ResolvedTheme) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   if (r.dataTheme === null) root.removeAttribute("data-theme");
   else root.setAttribute("data-theme", r.dataTheme);
+  root.setAttribute("data-ui-theme", r.dataTheme ?? "system");
   for (const t of THEME_TOKENS) root.style.removeProperty(t);
   for (const [t, v] of Object.entries(r.tokens)) root.style.setProperty(t, v);
+  writeUiTheme(root, r.ui, written);
+  written = r.ui;
   applyThemeColor(r.metaBg);
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import stylesCss from "./styles.css?raw";
+import indexHtml from "../index.html?raw";
 import { applyThemeColor, THEME_BG } from "./themeColor";
 
 /** querySelector 로 media 에 light·dark 가 든 theme-color 메타 둘을 돌려주는 가짜 문서 */
@@ -20,9 +20,9 @@ function fakeDoc() {
 }
 
 describe("themeColor", () => {
-  it("THEME_BG 는 styles.css 의 --bg 와 같다", () => {
-    expect(stylesCss).toContain(`--bg: ${THEME_BG.light};`);
-    expect(stylesCss).toContain(`--bg: ${THEME_BG.dark};`);
+  it("index.html 의 처음 값은 THEME_BG 와 같다", () => {
+    expect(indexHtml).toContain(`(prefers-color-scheme: light)" content="${THEME_BG.light}"`);
+    expect(indexHtml).toContain(`(prefers-color-scheme: dark)" content="${THEME_BG.dark}"`);
   });
 
   it("applyThemeColor 는 media 가 light·dark 인 메타에 각각 쓴다", () => {
@@ -31,8 +31,8 @@ describe("themeColor", () => {
     expect(doc.light.content).toBe("#000000");
     expect(doc.dark.content).toBe("#111111");
     applyThemeColor({ light: THEME_BG.light, dark: THEME_BG.dark }, doc as unknown as Document);
-    expect(doc.light.content).toBe("#ffffff");
-    expect(doc.dark.content).toBe("#17191c");
+    expect(doc.light.content).toBe(THEME_BG.light);
+    expect(doc.dark.content).toBe(THEME_BG.dark);
   });
 
   it("메타가 없으면 아무것도 하지 않는다(던지지 않는다)", () => {

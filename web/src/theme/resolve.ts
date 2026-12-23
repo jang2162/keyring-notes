@@ -1,5 +1,6 @@
 import { composite, contrastRatio, isThemeColor, parseCssColor, THEME_DEFAULTS, THEME_TOKENS, toHex } from "@keyring-notes/core";
 import type { ThemeChoice } from "../prefs";
+import { uiThemeVars } from "./uiTheme";
 
 /** 받은 테마(sha256 을 확인한 매니페스트에서, 또는 시작 캐시에서) */
 export interface ThemePackage {
@@ -19,6 +20,8 @@ export interface ResolvedTheme {
   mode: ThemeMode;
   /** THEME_TOKENS 안, isThemeColor 를 지난 것만 — documentElement.style 에 쓴다 */
   tokens: Record<string, string>;
+  /** @develma/ui 의 색 변수(uiTheme.ts). 기본 테마면 비어 있다 — brand.css 가 갖는다 */
+  ui: Record<string, string>;
   /** theme-color 메타 두 벌(prefers-color-scheme light·dark)의 #rrggbb */
   metaBg: { light: string; dark: string };
   /** 그리는 받은 테마 */
@@ -44,17 +47,14 @@ function cleanTokens(colors: Record<string, string> | undefined): Record<string,
 /** --on-accent 를 고를 때의 두 후보 — 기본 테마의 밝음·어두움 값 */
 const ON_ACCENT = [THEME_DEFAULTS.light["--on-accent"]!, THEME_DEFAULTS.dark["--on-accent"]!] as const;
 
-/** 기본 테마의 --active 투명도 */
-const ACTIVE_ALPHA = {
-  light: parseCssColor(THEME_DEFAULTS.light["--active"]!)!.a,
-  dark: parseCssColor(THEME_DEFAULTS.dark["--active"]!)!.a,
-};
+/** 강조색만 준 테마의 --active 투명도 */
+const ACTIVE_ALPHA = { light: 0.12, dark: 0.15 };
 
 /**
  * --accent 에서 나오는 토큰을 테마가 안 주면 그 테마의 --accent 로 채운다. 강조색만 바꾼 테마는 이것들을 모르므로,
  * 채우지 않으면 기본 테마의 값이 그 테마의 강조색과 섞인다(어두운 강조색 위에 어두운 글자, 파란 글자 밑에 주황 선택 바탕 등).
  * - --focus-ring: 그 --accent 그대로.
- * - --active: 그 --accent 를 기본 테마와 같은 투명도로. --accent 를 읽지 못하면 채우지 않는다(그 모드 기본값).
+ * - --active: 그 --accent 를 옅게(ACTIVE_ALPHA). --accent 를 읽지 못하면 채우지 않는다(그 모드 기본값).
  * - --accent-text: 그 --accent 그대로(두 토큰이 생기기 전과 같은 화면).
  * - --on-accent: ON_ACCENT 중 --accent 와 대비가 큰 쪽. 반투명 --accent 는 그 모드 바탕(테마 --bg, 반투명이면 기본 바탕 위에 합성) 위에 합성해 잰다.
  *   --accent 를 읽지 못하면 채우지 않는다(그 모드 기본값).
@@ -89,6 +89,7 @@ export function resolveTheme(choice: ThemeChoice, pkgs: ThemePackage[], env: { s
     dataTheme: null,
     mode: env.systemDark ? "dark" : "light",
     tokens: {},
+    ui: {},
     metaBg: { ...DEFAULT_BG },
     packageId: null,
     missing: null,
@@ -104,6 +105,7 @@ export function resolveTheme(choice: ThemeChoice, pkgs: ThemePackage[], env: { s
   const mode: ThemeMode = modes.length === 1 ? modes[0]! : env.systemDark ? "dark" : "light";
   const tokens = cleanTokens(p.colors[mode]);
   fillAccentTokens(tokens, mode);
-  const bg = metaColor(tokens["--bg"], mode);
-  return { dataTheme: mode, mode, tokens, metaBg: { light: bg, dark: bg }, packageId: p.id, missing: null };
+  const ui = uiThemeVars(tokens, mode);
+  const bg = metaColor(ui["--ui-bg"], mode);
+  return { dataTheme: mode, mode, tokens, ui, metaBg: { light: bg, dark: bg }, packageId: p.id, missing: null };
 }

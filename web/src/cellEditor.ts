@@ -502,7 +502,7 @@ class CellPlugin {
 const cellTheme = EditorView.theme({
   "&": { backgroundColor: "transparent", fontFamily: "var(--font-sans)", fontSize: "inherit" },
   "&.cm-focused": { outline: "none" },
-  ".cm-content": { padding: "0", caretColor: "var(--fg)" },
+  ".cm-content": { padding: "0", caretColor: "var(--ui-fg)" },
   ".cm-line": { padding: "0" },
   ".cm-scroller": { overflow: "visible", lineHeight: "inherit", fontFamily: "inherit" },
 });
@@ -564,7 +564,7 @@ export function cellEditing(getCtx: GetCtx, opts: TableOptions): Extension {
       ]),
     ),
     EditorView.baseTheme({
-      ".cm-lp-table .cm-lp-cell-editing": { outline: "2px solid var(--accent)", outlineOffset: "-2px", cursor: "text" },
+      ".cm-lp-table .cm-lp-cell-editing": { outline: "2px solid var(--ui-accent)", outlineOffset: "-2px", cursor: "text" },
     }),
   ];
 }

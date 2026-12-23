@@ -840,10 +840,10 @@ const theme = EditorView.baseTheme({
   ".cm-lp-block > :last-child": { marginBottom: "0" },
   ".cm-lp-block img": { maxWidth: "100%" },
   ".cm-lp-image p": { margin: "0" },
-  ".cm-lp-hidden-comment": { fontSize: "12px", color: "var(--muted)", fontFamily: "var(--font-sans)", padding: "2px 0" },
+  ".cm-lp-hidden-comment": { fontSize: "12px", color: "var(--ui-muted)", fontFamily: "var(--font-sans)", padding: "2px 0" },
   ".cm-lp-inline-img": { maxWidth: "100%", verticalAlign: "middle", maxHeight: "12em" },
-  ".cm-lp-fnref": { color: "var(--accent)", fontSize: "0.75em", lineHeight: "0" },
-  ".cm-lp-footnote": { fontSize: "0.9em", color: "var(--muted)" },
+  ".cm-lp-fnref": { color: "var(--ui-accent-text)", fontSize: "0.75em", lineHeight: "0" },
+  ".cm-lp-footnote": { fontSize: "0.9em", color: "var(--ui-muted)" },
 });
 
 export function liveBlocks(getCtx: GetCtx): Extension {

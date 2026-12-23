@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import stylesCss from "./styles.css?raw";
+import appCss from "./app.css?raw";
+import editorCss from "./editor.css?raw";
+import legacyCss from "./styles.css?raw";
+
+const stylesCss = `${legacyCss}\n${appCss}\n${editorCss}`;
 
 type Rule = { selector: string; decls: Record<string, string>; at: string[] };
 
@@ -40,7 +44,7 @@ const lifts = (r: Rule) => r.selector.split(",").every((s) => s.includes(":not(:
 const hasOnly = (r: Rule) => r.at.some((a) => /^@supports\s+selector\(\s*:has\(/.test(a));
 const unguarded = (css: string) => contained(css).filter((r) => !NEVER_HOLDS_WIDGET_FRAME.includes(r.selector) && !(lifts(r) && hasOnly(r)));
 
-describe("styles.css 의 contain", () => {
+describe("화면 CSS 의 contain", () => {
   it("미리보기 칸은 레이아웃을 가둔다", () => {
     const pane = contained(stylesCss).filter((r) => /^\.preview-pane\b/.test(r.selector));
     expect(pane.map((r) => r.decls.contain)).toEqual(["layout"]);
@@ -65,7 +69,7 @@ describe("styles.css 의 contain", () => {
   });
 });
 
-describe("styles.css 의 편집기 안 .kw-fixed", () => {
+describe("화면 CSS 의 편집기 안 .kw-fixed", () => {
   it(".kw-fixed 가 켜진 동안 .cm-scroller 의 쌓임 맥락을 없앤다", () => {
     // 선택자를 통째로 맞춘다: .editor 가 빠지면 CodeMirror 기본 테마(z-index: 0)를 못 이기고,
     // 다른 선택자와 쉼표로 묶이면 :has() 를 모르는 엔진이 묶음째 버린다

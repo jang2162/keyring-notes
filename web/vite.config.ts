@@ -106,8 +106,8 @@ export default defineConfig({
   // frames 를 licenseNotices 앞에 둔다 — 고지 수집(generateBundle)이 iframe 묶음의 모듈까지 본다
   plugins: [react(), stampServiceWorker(), emojiData(), frames, licenseNotices({ extraModules: () => frames.modules() }), inlineWidgetBudget()],
   define: { __KEYRING_BUILD__: JSON.stringify(BUILD) },
-  // 시험에서 styles.css 만 CSS 처리를 켠다 — 끈 기본값에서는 styles.css?raw 가 빈 글이다(themeColor.test.ts 가 --bg 를 읽는다)
-  test: { css: { include: [/styles\.css/] }, setupFiles: ["./src/parseBudget.testsetup.ts"] },
+  // 시험이 글로 읽는 CSS 만 처리를 켠다 — 끈 기본값에서는 ?raw 가 빈 글이다
+  test: { css: { include: [/(?:styles|editor|brand|app)\.css/] }, setupFiles: ["./src/parseBudget.testsetup.ts"] },
   // 같은 저장소의 core 패키지는 빌드 없이 TypeScript 원본을 쓴다
   resolve: { conditions: ["keyring-source", ...defaultClientConditions] },
   // vitest 는 Node(ssr) 쪽 해석을 쓰므로 여기에도 둬야 시험이 dist 가 아닌 원본을 읽는다

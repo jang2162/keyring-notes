@@ -1,13 +1,16 @@
 import { composite, contrastRatio, parseCssColor, THEME_DEFAULTS, THEME_TOKENS } from "@keyring-notes/core";
 import { describe, expect, it } from "vitest";
+import brandCss from "../brand.css?raw";
 import stylesCss from "../styles.css?raw";
+import { UI_VAR_OF } from "./uiTheme";
 
 const manuals = import.meta.glob("../../../docs/manual/*/how-to/publish-packages.md", { query: "?raw", import: "default", eager: true }) as Record<
   string,
   string
 >;
 
-const css = stylesCss.replace(/\/\*[\s\S]*?\*\//g, "");
+const clean = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "");
+const css = clean(stylesCss);
 
 /** 선택자가 정확히 sel 인 블록(중첩 없음)들의 선언을 모은다. media 가 주어지면 그 @media 블록 안에서만 */
 function decls(sel: string, media?: string): Record<string, string> {
@@ -50,6 +53,15 @@ const light = decls(":root");
 const dark = decls(':root[data-theme="dark"]');
 const mediaDark = decls(':root:not([data-theme="light"])', "(prefers-color-scheme: dark)");
 
+/** brand.css 의 그 모드 값. 맨 처음 것이 밝음, `[data-ui-theme="dark"]` 하나만 건 것이 어두움이다 */
+const brand = (mode: "light" | "dark") => {
+  const text = clean(brandCss);
+  const body = mode === "light" ? text : text.slice(text.search(/^\t\[data-ui-theme="dark"\] \{/m));
+  const block = body.slice(body.indexOf("--ui-bg") - 1, body.indexOf("}", body.indexOf("--ui-bg")));
+  return Object.fromEntries([...block.matchAll(/(--ui-[\w-]+): ([^;]+);/g)].map((m) => [m[1]!, m[2]!]));
+};
+const isAlias = (t: string) => t in UI_VAR_OF;
+
 /**
  * 테마 토큰이 아닌 것으로 정해 둔 변수: 크기·간격·글꼴·그림자(`--focus` 포함). 이 밖의 `:root` 변수는 모두 색으로 보고 THEME_TOKENS 에
  * 있어야 한다 — 색 꼴을 세면 `transparent`·이름 색·`color-mix()` 로 더한 새 색 변수를 놓친다.
@@ -57,12 +69,22 @@ const mediaDark = decls(':root:not([data-theme="light"])', "(prefers-color-schem
 const NOT_THEME_RE = /^--(?:sp-|fs-|font-|radius|shadow|focus$)|-(?:w|h)$/;
 
 describe("styles.css 와 THEME_TOKENS", () => {
-  it("밝음 값이 THEME_DEFAULTS.light 와 같다", () => {
-    for (const t of THEME_TOKENS) expect(light[t], t).toBe(THEME_DEFAULTS.light[t]);
+  it("ui 의 색에 이은 토큰은 UI_VAR_OF 와 같은 짝이고 어두운 벌에서 다시 정하지 않는다", () => {
+    for (const [t, ui] of Object.entries(UI_VAR_OF)) {
+      expect(light[t], t).toBe(`var(${ui})`);
+      expect(dark[t], t).toBeUndefined();
+    }
   });
 
-  it("어두움 값이 THEME_DEFAULTS.dark 와 같다", () => {
-    for (const t of THEME_TOKENS) expect(dark[t], t).toBe(THEME_DEFAULTS.dark[t]);
+  it.each(["light", "dark"] as const)("그 토큰의 기본값은 brand.css 와 같다 — %s", (mode) => {
+    const vars = brand(mode);
+    for (const [t, ui] of Object.entries(UI_VAR_OF)) expect(THEME_DEFAULTS[mode][t], t).toBe(vars[ui]);
+  });
+
+  it("나머지 토큰의 값이 THEME_DEFAULTS 와 같다", () => {
+    const own = THEME_TOKENS.filter((t) => !isAlias(t));
+    expect(own.length).toBeGreaterThan(0);
+    for (const t of own) expect([light[t], dark[t]], t).toEqual([THEME_DEFAULTS.light[t], THEME_DEFAULTS.dark[t]]);
   });
 
   it("시스템 어두움(미디어 쿼리) 벌이 data-theme=dark 벌과 같다", () => {
@@ -86,8 +108,8 @@ describe("styles.css 와 THEME_TOKENS", () => {
     }
   });
 
-  it("--focus 는 --focus-ring 을 쓰고 어두운 벌에는 없다", () => {
-    expect(light["--focus"]).toBe("0 0 0 2px var(--bg), 0 0 0 4px var(--focus-ring)");
+  it("--focus 는 초점 색을 쓰고 어두운 벌에는 없다", () => {
+    expect(light["--focus"]).toBe("0 0 0 2px var(--ui-bg), 0 0 0 4px var(--ui-focus)");
     expect(dark["--focus"]).toBeUndefined();
     expect(mediaDark["--focus"]).toBeUndefined();
   });
@@ -104,9 +126,9 @@ describe.each(["light", "dark"] as const)("기본 테마의 대비 — %s", (mod
     );
 
   it.each([
-    ["--accent", "--bg"],
-    ["--accent", "--bg-soft"],
-    ["--accent", "--info-bg"],
+    ["--accent-text", "--bg"],
+    ["--accent-text", "--bg-soft"],
+    ["--accent-text", "--info-bg"],
     ["--on-accent", "--accent"],
     ["--accent-text", "--bg", "--active"],
     ["--accent-text", "--bg-soft", "--active"],
@@ -122,6 +144,8 @@ describe.each(["light", "dark"] as const)("기본 테마의 대비 — %s", (mod
   });
 
   it.each([
+    ["--accent", "--bg"],
+    ["--accent", "--bg-soft"],
     ["--focus-ring", "--bg"],
     ["--focus-ring", "--bg-soft"],
     ["--series", "--bg"],

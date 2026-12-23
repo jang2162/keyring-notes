@@ -366,9 +366,15 @@ const theme = EditorView.baseTheme({
   ".cm-lp-h5": { fontSize: "0.83em" },
   ".cm-lp-h6": { fontSize: "0.67em" },
   ".cm-lp-mark": { backgroundColor: "var(--mark-bg)", color: "var(--mark-fg)", borderRadius: "3px" },
-  ".cm-lp-link": { color: "var(--accent)", textDecoration: "underline", textDecorationStyle: "dashed", textUnderlineOffset: "3px", unicodeBidi: "isolate" },
-  ".cm-lp-hr": { display: "inline-block", width: "100%", verticalAlign: "middle", borderTop: "1px solid var(--border)", cursor: "text" },
-  ".cm-lp-bullet": { color: "var(--muted)" },
+  ".cm-lp-link": {
+    color: "var(--ui-accent-text)",
+    textDecoration: "underline",
+    textDecorationStyle: "dashed",
+    textUnderlineOffset: "3px",
+    unicodeBidi: "isolate",
+  },
+  ".cm-lp-hr": { display: "inline-block", width: "100%", verticalAlign: "middle", borderTop: "1px solid var(--ui-border)", cursor: "text" },
+  ".cm-lp-bullet": { color: "var(--ui-muted)" },
   // 목록: 줄을 뎁스 × --li-indent 만큼 들이고 첫 줄만 그만큼 당긴다. 첫 줄은 [들여쓰기 칸][표시 칸] 다음에 글이 오므로
   // 줄바꿈된 줄이 글 시작에 선다. 칸 너비는 미리보기 ul·ol 의 padding 과 같은 --li-indent(styles.css 「목록」)
   ".cm-lp-li": {
@@ -389,21 +395,21 @@ const theme = EditorView.baseTheme({
   ".cm-lp-codehead": { borderTopLeftRadius: "6px", borderTopRightRadius: "6px", paddingTop: "2px !important" },
   ".cm-lp-codetail": { borderBottomLeftRadius: "6px", borderBottomRightRadius: "6px", lineHeight: "0.6" },
   ".cm-lp-codehead-bar": { display: "inline-flex", width: "100%", alignItems: "center", justifyContent: "space-between", gap: "8px" },
-  ".cm-lp-codelang": { fontSize: "11px", color: "var(--muted)", fontFamily: "var(--font-sans)" },
+  ".cm-lp-codelang": { fontSize: "11px", color: "var(--ui-muted)", fontFamily: "var(--font-sans)" },
   ".cm-lp-codecopy": {
     font: "11px var(--font-sans)",
-    color: "var(--muted)",
+    color: "var(--ui-muted)",
     background: "none",
-    border: "1px solid var(--border)",
+    border: "1px solid var(--ui-border)",
     borderRadius: "4px",
     padding: "0 6px",
     cursor: "pointer",
   },
   // 막대 하나, 겹친 단계마다 왼쪽 여백(미리보기 blockquote 와 같은 색)
   ".cm-lp-quote": {
-    borderLeft: "3px solid var(--border)",
+    borderLeft: "3px solid var(--ui-border)",
     paddingLeft: "calc(var(--quote-depth, 1) * 12px) !important",
-    color: "var(--muted)",
+    color: "var(--ui-muted)",
   },
 });
 
@@ -456,8 +462,8 @@ const codePlugin = ViewPlugin.fromClass(
 );
 
 const codeTheme = EditorView.baseTheme({
-  ".cm-code-line": { fontFamily: "var(--font-mono)", fontSize: "0.9em", backgroundColor: "var(--bg-soft)" },
-  ".cm-inline-code": { fontFamily: "var(--font-mono)", fontSize: "0.9em", backgroundColor: "var(--bg-soft)", borderRadius: "3px", padding: "0 2px" },
+  ".cm-code-line": { fontFamily: "var(--font-mono)", fontSize: "0.9em", backgroundColor: "var(--ui-sunken)" },
+  ".cm-inline-code": { fontFamily: "var(--font-mono)", fontSize: "0.9em", backgroundColor: "var(--ui-sunken)", borderRadius: "3px", padding: "0 2px" },
 });
 
 export function codeFont(): Extension {
@@ -707,9 +713,9 @@ const keepReplaceOut = EditorState.transactionFilter.of((tr): Transaction | Tran
 const hideFromFind = hiddenFromFind.of((state) => (isOpen(state) ? -1 : (frontmatterTo(state) ?? -1)));
 
 const foldTheme = EditorView.baseTheme({
-  ".cm-fm-fold": { fontSize: "12px", color: "var(--muted)", padding: "2px 0 6px", fontFamily: "var(--font-sans)" },
+  ".cm-fm-fold": { fontSize: "12px", color: "var(--ui-muted)", padding: "2px 0 6px", fontFamily: "var(--font-sans)" },
   ".cm-fm-props, .cm-fm-raw": { cursor: "pointer", borderRadius: "3px", padding: "0 2px" },
-  ".cm-fm-props:hover, .cm-fm-raw:hover": { color: "var(--accent)", textDecoration: "underline" },
+  ".cm-fm-props:hover, .cm-fm-raw:hover": { color: "var(--ui-accent-text)", textDecoration: "underline" },
 });
 
 export function frontmatterFold(onProps: () => void): Extension {

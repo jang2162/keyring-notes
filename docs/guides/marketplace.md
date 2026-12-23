@@ -34,7 +34,7 @@
 
 - 테마는 `packages/core/src/themeTokens.ts` 의 `THEME_TOKENS` 에 있는 색 토큰만 바꾼다. 크기·글꼴·간격은 바꾸지 못한다.
 - 값은 `isThemeColor` 를 지난 색만 받는다. **이 검사가 CSS 주입을 막는 유일한 자리다.** 시작 캐시에서 읽은 값도 다시 검사한다.
-- 적용은 `html` 요소의 스타일에 토큰 값만 쓴다(`web/src/theme/apply.ts`). CSS 글을 만들지 않는다. 테마에 없는 토큰은 기본 테마 값이다.
+- 적용은 `html` 요소의 스타일에 토큰 값만 쓴다(`web/src/theme/apply.ts`). CSS 글을 만들지 않는다. `@develma/ui` 의 색(`--ui-*`)도 같은 자리에서 `createTheme` 으로 만들어 넣는다(`web/src/theme/uiTheme.ts`). 바탕·글·선·상태 색이 테마에 없으면 거기서 테마의 `--bg` 와 `--accent` 에 맞춰 만들고, 그 밖의 없는 토큰은 기본 테마 값이다.
 - 본문과 배경의 대비가 `CONTRAST_MIN` 보다 낮으면 알리되 막지 않는다. 화면을 읽을 수 없게 됐을 때는 주소에 `?theme=default` 를 붙여 기본 테마로 연다.
 
 ## 설정과 잠금

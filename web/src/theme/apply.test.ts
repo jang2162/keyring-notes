@@ -51,13 +51,14 @@ describe("DOM 쓰기", () => {
       },
       querySelector: (sel: string) => (sel.includes("light") ? metas.light : sel.includes("dark") ? metas.dark : null),
     });
+    const tokens = () => Object.fromEntries([...style].filter(([k]) => !k.startsWith("--ui-")));
     try {
       const light: ThemePackage = { ...sea, colors: { light: { "--bg": "#eef6ff", "--accent": "#1d6fb8" } } };
       setThemePackages([light]);
       applyThemeChoice("@me/sea");
       expect(attrs.get("data-theme")).toBe("light");
       // --accent 에서 나오는 토큰은 resolveTheme 이 채운다(resolve.test.ts)
-      expect(Object.fromEntries(style)).toEqual({
+      expect(tokens()).toEqual({
         "--bg": "#eef6ff",
         "--accent": "#1d6fb8",
         "--accent-text": "#1d6fb8",
@@ -68,9 +69,9 @@ describe("DOM 쓰기", () => {
       expect(metas).toEqual({ light: { content: "#eef6ff" }, dark: { content: "#eef6ff" } });
       setThemePackages([{ ...sea, colors: { dark: { "--bg": "#0d1b2a" } } }]);
       expect(attrs.get("data-theme")).toBe("dark");
-      expect(Object.fromEntries(style)).toEqual({ "--bg": "#0d1b2a" });
+      expect([tokens(), style.get("--ui-bg"), attrs.get("data-ui-theme")]).toEqual([{ "--bg": "#0d1b2a" }, "#0d1b2a", "dark"]);
       applyThemeChoice("system");
-      expect(attrs.has("data-theme")).toBe(false);
+      expect([attrs.has("data-theme"), attrs.get("data-ui-theme")]).toEqual([false, "system"]);
       expect(style.size).toBe(0);
     } finally {
       vi.unstubAllGlobals();
