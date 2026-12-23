@@ -689,7 +689,14 @@ function BackupsView() {
         {t("admin.backup.intro")}
       </Text>
       {settings && (
-        <SettingsGroup title={<Heading level={3}>{t("admin.backup.auto")}</Heading>} description={t("admin.backup.autoHint")}>
+        <SettingsGroup
+          title={
+            <Heading level={3} size="title">
+              {t("admin.backup.auto")}
+            </Heading>
+          }
+          description={t("admin.backup.autoHint")}
+        >
           <SettingsRow label={t("admin.enable")} isDisabled={busy !== null}>
             <Switch isSelected={settings.enabled} onChange={(v) => void saveSettings({ enabled: v })} />
           </SettingsRow>
@@ -780,7 +787,9 @@ function BackupsView() {
         </TableBody>
       </Table>
 
-      <Heading level={3}>{t("admin.backup.s3Title")}</Heading>
+      <Heading level={3} size="title">
+        {t("admin.backup.s3Title")}
+      </Heading>
       {!remote?.configured ? (
         <Text as="p" color="muted">
           {t("admin.backup.s3Setup")}
@@ -909,7 +918,9 @@ function UpdateView() {
       <Button color="neutral" disabled={busy} onClick={() => check(true)}>
         {busy ? t("admin.update.checkingShort") : t("admin.update.recheck")}
       </Button>
-      <Heading level={3}>{t("admin.update.howTo")}</Heading>
+      <Heading level={3} size="title">
+        {t("admin.update.howTo")}
+      </Heading>
       <Text as="p" color="muted">
         {t("admin.update.howToHint")}
       </Text>
@@ -963,7 +974,9 @@ function PasskeysView() {
 
   return (
     <div className="passkeys">
-      <Heading level={3}>{t("admin.passkeys.title")}</Heading>
+      <Heading level={3} size="title">
+        {t("admin.passkeys.title")}
+      </Heading>
       <Text as="p" color="muted">
         {list?.here ? t("admin.passkeys.introHere", { here: list.here }) : t("admin.passkeys.intro")}
       </Text>
@@ -1032,7 +1045,9 @@ function SecurityView() {
   return (
     <div>
       <form className="password-form" onSubmit={submit}>
-        <Heading level={3}>{t("admin.security.changePassword")}</Heading>
+        <Heading level={3} size="title">
+          {t("admin.security.changePassword")}
+        </Heading>
         <Field label={t("admin.security.currentPassword")}>
           <Password name="current" autoComplete="current-password" required />
         </Field>
@@ -1048,7 +1063,9 @@ function SecurityView() {
         {note && <NoteAlert note={note} />}
       </form>
       <PasskeysView />
-      <Heading level={3}>{t("admin.security.remote")}</Heading>
+      <Heading level={3} size="title">
+        {t("admin.security.remote")}
+      </Heading>
       <ul className="meta">
         <li>{t("admin.security.tipProxy")}</li>
         <li>{withCode(t("admin.security.tipPublicUrl"), { code: "KEYRING_PUBLIC_URL" })}</li>
@@ -1132,7 +1149,9 @@ function AutomationView() {
         {withCode(t("admin.auto.intro"), { header: "X-Keyring-Signature: sha256=…" })}
       </Text>
       {note && <NoteAlert note={note} onClose={() => setNote(null)} />}
-      <Heading level={3}>{t("admin.auto.webhooks")}</Heading>
+      <Heading level={3} size="title">
+        {t("admin.auto.webhooks")}
+      </Heading>
       {hooks.map((h, i) => (
         <Card key={i} className="agent-card">
           <CardBody>
@@ -1240,7 +1259,9 @@ function AutomationView() {
         </Button>
       </div>
 
-      <Heading level={3}>{t("admin.auto.jobs")}</Heading>
+      <Heading level={3} size="title">
+        {t("admin.auto.jobs")}
+      </Heading>
       <Text as="p" color="muted">
         {withCode(t("admin.auto.jobsIntro"), { weekly: "0 9 * * 1", every30: "*/30 * * * *", event: "schedule" })}
       </Text>
@@ -1341,7 +1362,9 @@ function AutomationView() {
         </Button>
       </div>
 
-      <Heading level={3}>{t("admin.auto.deliveries")}</Heading>
+      <Heading level={3} size="title">
+        {t("admin.auto.deliveries")}
+      </Heading>
       <Table aria-label={t("admin.auto.deliveries")}>
         <TableHeader>
           <Column isRowHeader>{t("admin.auto.time")}</Column>

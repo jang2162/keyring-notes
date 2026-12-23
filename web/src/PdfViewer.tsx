@@ -333,7 +333,9 @@ export function PdfViewer({ path, page, from, resolver, onClose, onEditOpenDoc, 
           ))}
         </div>
         <aside className="pdf-notes">
-          <Heading level={3}>{t("pdf.annotations", { count: notes.length })}</Heading>
+          <Heading level={3} size="title">
+            {t("pdf.annotations", { count: notes.length })}
+          </Heading>
           {companion && (
             <Text as="p" color="muted">
               {t("pdf.savesTo", {

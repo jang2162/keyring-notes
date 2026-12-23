@@ -219,7 +219,7 @@ export function MarketSettings() {
       )}
 
       <section className="market-section" aria-labelledby="market-installed">
-        <Heading level={3} id="market-installed">
+        <Heading level={3} size="title" id="market-installed">
           {t("market.installedHeading")}
         </Heading>
         {installed.length === 0 && (
@@ -287,7 +287,7 @@ export function MarketSettings() {
       </section>
 
       <section className="market-section" aria-labelledby="market-browse">
-        <Heading level={3} id="market-browse">
+        <Heading level={3} size="title" id="market-browse">
           {t("market.browse")}
         </Heading>
         <div className="market-toolbar">
@@ -361,7 +361,7 @@ export function MarketSettings() {
       </section>
 
       <section className="market-section" aria-labelledby="market-repos">
-        <Heading level={3} id="market-repos">
+        <Heading level={3} size="title" id="market-repos">
           {t("market.repos")}
         </Heading>
         {repos.map((url, i) => {
@@ -435,7 +435,7 @@ export function MarketSettings() {
 
       {isApp && (
         <section className="market-section" aria-labelledby="market-device">
-          <Heading level={3} id="market-device">
+          <Heading level={3} size="title" id="market-device">
             {t("market.device")}
           </Heading>
           <Checkbox className="market-check" isSelected={device.allowHttp} onChange={(v) => setDeviceOpt("allowHttp", v)}>

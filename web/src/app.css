@@ -115,12 +115,25 @@ body:has(.shell.kb-up) .app-toasts {
 .settings-chips-group {
   flex-basis: 100%;
 }
-/* 설정 화면의 제목 앞뒤 간격 */
-.settings-section h2 {
-  margin-bottom: 8px;
+/* 설정 화면의 세로 간격. 부품은 제 여백이 없어 쌓는 쪽이 준다. 줄마다 선이 있는 것(.market-row·.setting-row)과 부품의 안쪽은 뺀다 */
+:where(
+    .settings-section,
+    .settings-section > div:not([class*="ui:"]),
+    .settings-section > section,
+    .settings-section > div:not([class*="ui:"]) > section
+  )
+  > :where(* + *:not(.market-row, .setting-row, .sr-only)) {
+  margin-top: 12px;
 }
-.settings-section h3:not(:first-child) {
+.settings-section h3:not(:first-child),
+.settings-section section + section {
   margin-top: 20px;
+}
+.settings-section h3 + * {
+  margin-top: 6px;
+}
+.admin-body h3 {
+  margin-bottom: 6px;
 }
 .icon-grid-none {
   padding: 8px;
@@ -176,6 +189,11 @@ body:has(.shell.kb-up) .app-toasts {
 }
 .pack-report {
   margin: 8px 0;
+}
+.sync-report {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .pack-report ul {
   margin: 6px 0;

@@ -137,7 +137,9 @@ export function UnusedAttachments({
   return (
     <section className="unused" aria-busy={busy !== null}>
       <div className="unused-head">
-        <Heading level={3}>{t("unused.title")}</Heading>
+        <Heading level={3} size="title">
+          {t("unused.title")}
+        </Heading>
         <Button color="neutral" loading={busy === "find"} disabled={busy !== null} onClick={() => void find()}>
           {busy === "find" ? t("unused.finding") : t("unused.find")}
         </Button>

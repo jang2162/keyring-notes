@@ -168,7 +168,9 @@ export function ReviewPanel({ onClose, onChanged, onOpen }: { onClose: () => voi
                 </>
               )}
             </div>
-            <Heading level={3}>{open.message}</Heading>
+            <Heading level={3} size="title">
+              {open.message}
+            </Heading>
             <Text as="p" color="muted">
               {open.agent} · {fmtDateTime(open.createdAt)}
               {open.status !== "pending" &&

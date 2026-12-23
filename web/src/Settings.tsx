@@ -935,7 +935,13 @@ function WorkspaceSettings({
         </SettingsGroup>
       )}
       {ws && w && (
-        <SettingsGroup title={<Heading level={3}>{t("ws.settingsOf", { name: ws })}</Heading>}>
+        <SettingsGroup
+          title={
+            <Heading level={3} size="title">
+              {t("ws.settingsOf", { name: ws })}
+            </Heading>
+          }
+        >
           <Row label="settings.dailyEnabled" hint="settings.dailyEnabledHint" query={query} scope="vault">
             <Toggle value={w.daily.enabled} onChange={(v) => void saveShared(path("daily", "enabled"))(v)} />
           </Row>
@@ -1401,7 +1407,7 @@ export function KeySettings({ commands, query, readOnly = false }: { commands: C
       )}
       {groups.map((gr) => (
         <div key={gr} className="key-group">
-          <Heading level={3} color="muted">
+          <Heading level={3} size="title" color="muted">
             {gr}
           </Heading>
           <table className="key-table">

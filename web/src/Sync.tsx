@@ -161,7 +161,9 @@ export function SyncSettings({ ctx, onOpen }: { ctx: LocalContext; onOpen: (p: s
     <div className="sync-settings">
       <SyncGuard busy={busy} />
       <section>
-        <Heading level={3}>{t("sync.vaultTitle")}</Heading>
+        <Heading level={3} size="title">
+          {t("sync.vaultTitle")}
+        </Heading>
         <Text as="p" color="muted">
           {ctx.kind === "app" ? t("sync.vaultHintApp") : t("sync.vaultHintWeb")}
         </Text>
@@ -179,7 +181,9 @@ export function SyncSettings({ ctx, onOpen }: { ctx: LocalContext; onOpen: (p: s
       </section>
 
       <section>
-        <Heading level={3}>{t("sync.serverTitle")}</Heading>
+        <Heading level={3} size="title">
+          {t("sync.serverTitle")}
+        </Heading>
         {error && <ErrorAlert onClose={() => setError(null)}>{error}</ErrorAlert>}
         {!s ? (
           <form className="sync-form" onSubmit={connect}>
