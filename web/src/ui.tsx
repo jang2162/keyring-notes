@@ -171,14 +171,15 @@ export function Menu({
     flushSync(() => closeRef.current());
     it.run();
   };
-  // 아이콘이 있는 메뉴에서는 없는 항목도 자리를 비워 글이 나란히 선다
+  // 아이콘이 있는 메뉴에서는 없는 항목도 자리를 비워 글이 나란히 선다. 켜고 끄는 항목은 부품이 ✓ 의 자리를 비운다
   const hasIcons = items.some((it) => it !== "-" && (it.icon || it.lead));
+  const blank = (it: MenuItem) => (hasIcons && menuItemRole(it) !== "menuitemcheckbox" ? <span className="menu-lead" /> : undefined);
   const row = ({ it, id }: { it: MenuItem; id: number }) => (
     <UiMenuItem
       key={id}
       id={id}
       textValue={it.label}
-      icon={it.lead ? <span className="menu-lead">{it.lead}</span> : it.icon ? <Glyph of={it.icon} /> : hasIcons ? <span className="menu-lead" /> : undefined}
+      icon={it.lead ? <span className="menu-lead">{it.lead}</span> : it.icon ? <Glyph of={it.icon} /> : blank(it)}
       shortcut={it.keys && formatCombo(it.keys)}
       color={it.danger ? "danger" : undefined}
       isDisabled={it.disabled}

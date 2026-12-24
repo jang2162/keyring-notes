@@ -45,6 +45,19 @@ describe("아이콘 단추", () => {
   });
 });
 
+describe("메뉴의 켜고 끄는 항목", () => {
+  // 부품이 ✓ 의 자리를 비우므로 앱이 빈 아이콘 자리를 또 두면 그 줄만 들여 써진다
+  it("아이콘이 있는 메뉴에서도 앞자리가 하나뿐이다", () => {
+    const items = [
+      { label: "복제", icon: ListChecks, run: () => undefined },
+      { label: "경로 복사", run: () => undefined },
+      { label: "폴더로 쓰기", checked: false, checkKind: "checkbox" as const, run: () => undefined },
+    ];
+    act(() => root.render(<Menu at={{ x: 0, y: 0 }} items={items} onClose={() => undefined} />));
+    expect(items.map((it) => menuEntry(it.label)!.querySelectorAll(':scope > [aria-hidden="true"]').length)).toEqual([1, 1, 1]);
+  });
+});
+
 describe("좌표로 여는 메뉴", () => {
   let unblock: () => void;
   beforeEach(() => (unblock = blockFocusOutside()));

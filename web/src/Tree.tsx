@@ -98,7 +98,6 @@ export function childSortItems(sort: ChildSort | undefined | null, descending: b
 export function folderMenuItem(on: boolean, disabled: boolean, set: (on: boolean) => void): MenuItem {
   return {
     label: t("tree.useAsFolder"),
-    icon: on ? Check : undefined,
     checked: on,
     checkKind: "checkbox",
     disabled: disabled || undefined,
