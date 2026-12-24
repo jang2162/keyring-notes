@@ -31,6 +31,14 @@
 .window-title.fills {
   padding-left: max(0px, calc(var(--lights-w) - 12px));
 }
+.window-drag {
+  position: fixed;
+  inset: 0 0 auto;
+}
+/* 머리의 도구는 그 띠 위에 있어야 눌린다 */
+.modal-slot > * {
+  position: relative;
+}
 .modal-content {
   display: flex;
   flex-direction: column;

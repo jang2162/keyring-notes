@@ -572,7 +572,7 @@ body.resizing { cursor: col-resize; user-select: none; }
   height: 100%;
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr) auto auto;
-  grid-template-rows: minmax(0, 1fr) var(--status-h);
+  grid-template-rows: minmax(0, 1fr) minmax(var(--status-h), auto);
   grid-template-areas: "dock lres center rres right" "status status status status status";
   background: var(--ui-bg);
 }
@@ -902,7 +902,8 @@ button.status-item:hover { background: var(--ui-hover); color: var(--ui-fg); bor
   .focus-bar button.status-item { min-height: 44px; }
   .tree-add { width: 36px; height: 36px; }
   .palette li { min-height: 44px; align-items: center; }
-  :root { --fs-xs: 12px; }
+  /* 터치에서는 부품의 항목(32px)과 단추(44px)가 커진다 */
+  :root { --fs-xs: 12px; --status-h: 33px; --top-h: 48px; --rail-w: 56px; }
   .markdown-body input.task { width: 20px; height: 20px; }
 }
 .properties-empty { padding: 0 !important; border-bottom: none !important; margin-bottom: var(--sp-2) !important; }

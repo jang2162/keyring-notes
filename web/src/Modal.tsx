@@ -163,24 +163,32 @@ export function FirstFocus({ onAuto }: { onAuto?: (el: HTMLElement | null) => vo
 }
 
 /**
- * 창을 가득 채운 큰 창의 제목. 창을 채우면 머리줄이 앱 창의 맨 위에 닿으므로, 제목 표시줄이 없는 창은 여기서 끌고
- * 신호등만큼 비킨다. 가운데 뜬 창에서는 끌지 않는다. 크게 보기의 상태는 Dialog 가 쥐고 있어 크기를 잰다
+ * 큰 창의 제목. 창을 가득 채우면 머리줄이 앱 창의 맨 위에 닿으므로, 제목 표시줄이 없는 창은 머리줄을 잡고 끌고 신호등만큼
+ * 비킨다. 가운데 뜬 창에서는 끌지 않는다. 크게 보기의 상태는 Dialog 가 쥐고 있어 크기를 잰다.
+ * 머리줄은 부품의 것이라 끌기 표시를 달 수 없어, 그 자리를 덮는 띠를 단추 아래에 깐다
  */
 function WindowTitle({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const [fills, setFills] = useState(false);
+  /** 창을 채웠을 때 머리줄(제목이 있는 줄)의 높이. 아니면 0 */
+  const [head, setHead] = useState(0);
   useLayoutEffect(() => {
-    const dialog = ref.current?.closest('[role="dialog"]');
-    if (!dialog || typeof ResizeObserver === "undefined") return;
-    const measure = () => setFills(dialog.clientWidth >= window.innerWidth);
+    const title = ref.current;
+    const dialog = title?.closest('[role="dialog"]');
+    if (!title || !dialog || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const at = title.getBoundingClientRect();
+      // 제목은 줄의 가운데에 선다. 위로 남은 만큼 아래로도 남는다
+      setHead(dialog.clientWidth >= window.innerWidth ? at.bottom + at.top - 2 * dialog.getBoundingClientRect().top : 0);
+    };
     measure();
     const seen = new ResizeObserver(measure);
     seen.observe(dialog);
     return () => seen.disconnect();
   }, []);
   return (
-    <span ref={ref} className={`window-title${fills ? " fills" : ""}`} {...(fills ? DRAG_REGION : {})}>
+    <span ref={ref} className={`window-title${head ? " fills" : ""}`}>
       {children}
+      {head > 0 && <span className="window-drag" style={{ height: head }} aria-hidden {...DRAG_REGION} />}
     </span>
   );
 }

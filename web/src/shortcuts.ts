@@ -77,7 +77,7 @@ function comboOf(key: string, e: Pick<KeyboardEvent, "metaKey" | "ctrlKey" | "al
 /** 단축키 입력칸(ShortcutInput)이 받은 자리 → 같은 글. 자리와 e.key 의 이름이 다른 키(숫자판의 + 등)는 쓰지 못한다(undefined) */
 export function pressCombo(p: ShortcutPress): string | undefined {
   const key =
-    codeName(p.code) ?? (/^(F\d{1,2}|Arrow(Left|Right|Up|Down)|Enter|Backspace|Delete|Insert|Home|End|PageUp|PageDown)$/.test(p.code) ? p.code : null);
+    codeName(p.code) ?? (/^(F\d{1,2}|Arrow(Left|Right|Up|Down)|Enter|Tab|Backspace|Delete|Insert|Home|End|PageUp|PageDown)$/.test(p.code) ? p.code : null);
   return key === null ? undefined : normalizeCombo(comboOf(key, p));
 }
 

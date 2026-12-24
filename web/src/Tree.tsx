@@ -203,6 +203,8 @@ export const Tree = forwardRef<
   /** 커스텀 부모 아래 행의 위·아래 가장자리에 끌고 있을 때 삽입선 자리 */
   const [dropLine, setDropLine] = useState<{ path: string; side: "before" | "after" } | null>(null);
   const dragging = useRef<{ path: string; kind: "node" | "file"; held: Held | null } | null>(null);
+  /** 끌고 있는 줄. 잠겨서 옮기지 못하는 줄(dragging 이 null)도 문서에 링크로 놓을 수 있다 */
+  const dragKey = useRef<string | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const loadedKey = useRef(storageKey);
@@ -579,6 +581,7 @@ export const Tree = forwardRef<
   };
   const dragEnd = () => {
     dragging.current = null;
+    dragKey.current = null;
     hoverTarget.current = null;
     setDropTarget(null);
     setDropLine(null);
@@ -587,7 +590,7 @@ export const Tree = forwardRef<
 
   const inCurrent = (node: string) => !!currentNode && currentNode.startsWith(node + "/");
   /** 화면 밖이어도 그려 두는 줄: 고른 줄(스크롤해 갈 곳), 이름을 치는 줄(치던 글), 끌고 있는 줄(사라지면 끌기가 끝난다) */
-  const kept = new Set([focused, renaming, dragging.current?.path]);
+  const kept = new Set([focused, renaming, dragKey.current]);
 
   return (
     <div
@@ -611,8 +614,11 @@ export const Tree = forwardRef<
       }}
       onDrop={(e) => drop(e, root)}
     >
-      {shownRows(rows, view, (r) => kept.has(rowKey(r))).map((r, i) => {
-        if ("gap" in r) return <div key={`\u0000gap${i}`} className="tree-gap" style={{ height: r.gap }} role="presentation" />;
+      {shownRows(rows, view, (r) => kept.has(rowKey(r))).map((r, i, all) => {
+        // 빈칸의 이름은 뒤따르는 줄의 것이다. 순번으로 지으면 빈칸이 새로 생길 때 React 가 이름을 치거나 끌고 있는 줄을 떼었다 붙인다
+        const next = all[i + 1];
+        if ("gap" in r)
+          return <div key={`\u0000gap ${next && !("gap" in next) ? rowKey(next) : ""}`} className="tree-gap" style={{ height: r.gap }} role="presentation" />;
         const key = rowKey(r);
         const place = { "aria-level": r.depth + 1, "aria-posinset": r.pos, "aria-setsize": r.of };
         const guides = Array.from({ length: r.depth }, (_, i) => <span key={i} className="tree-guide" style={{ left: 13 + i * 14 }} aria-hidden />);
@@ -653,6 +659,7 @@ export const Tree = forwardRef<
               draggable={renaming !== key}
               onDragStart={(e) => {
                 // 잠긴 첨부는 옮기지 않지만 문서에 링크로 놓을 수는 있다
+                dragKey.current = key;
                 dragging.current = rowFixed(r) ? null : { path: r.path, kind: "file", held: null };
                 // 트리 안에서는 옮기기, 문서(에디터)에 놓으면 embed 링크가 들어간다
                 e.dataTransfer.effectAllowed = "copyMove";
@@ -718,6 +725,7 @@ export const Tree = forwardRef<
             draggable={renaming !== n.path && !(n.note !== null && readOnly(n.note)) && n.path.includes("/")}
             onDragStart={(e) => {
               // 잠긴 노드는 옮기지 않지만 에디터에 링크로 놓을 수는 있다
+              dragKey.current = key;
               dragging.current = stuck ? null : { path: n.path, kind: "node", held: actions.hold(n.path) };
               e.dataTransfer.effectAllowed = "move";
               // 에디터에 놓으면 링크가 들어가게

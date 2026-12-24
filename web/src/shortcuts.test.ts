@@ -13,6 +13,7 @@ describe("단축키 입력칸이 받은 키", () => {
     ["BracketRight", "]", { altKey: true }],
     ["ArrowLeft", "ArrowLeft", { altKey: true, shiftKey: true }],
     ["F2", "F2", {}],
+    ["Tab", "Tab", { ctrlKey: true, shiftKey: true }],
     ["Enter", "Enter", { ctrlKey: true, metaKey: true }],
     ["Space", " ", { altKey: true }],
     ["Backspace", "Backspace", { altKey: true }],
