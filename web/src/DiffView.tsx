@@ -1,3 +1,4 @@
+import { DiffView as UiDiffView } from "@develma/ui";
 import { diffLines } from "diff";
 import { useMemo } from "react";
 import { t } from "./i18n";
@@ -41,22 +42,24 @@ export function diffRows(before: string, after: string, budget = DIFF_BUDGET): {
   return { rows, rough: false };
 }
 
-const SIGN = { add: "+", del: "−", ctx: " ", fold: " " };
+const KIND = { add: "added", del: "removed", ctx: "unchanged", fold: "gap" } as const;
 
 /** 두 내용의 줄 단위 비교(변경 검토, 이력의 변경점). null 은 파일이 없던 것 */
 export function DiffView({ before, after }: { before: string | null; after: string | null }) {
-  const { rows, rough } = useMemo(() => diffRows(before ?? "", after ?? ""), [before, after]);
+  const { rows, rough } = useMemo(() => {
+    const diff = diffRows(before ?? "", after ?? "");
+    return { rough: diff.rough, rows: diff.rows.map((r) => ({ kind: KIND[r.kind], text: r.text && <LinkText text={r.text} /> })) };
+  }, [before, after]);
   return (
     <>
       {rough && <p className="diff-note">{t("review.roughDiff")}</p>}
-      <pre className="diff">
-        {rows.map((r, i) => (
-          <div key={i} className={`diff-${r.kind}`}>
-            <span className="diff-sign">{SIGN[r.kind]}</span>
-            {r.text ? <LinkText text={r.text} /> : " "}
-          </div>
-        ))}
-      </pre>
+      <UiDiffView
+        rows={rows}
+        addedLabel={t("review.change.add")}
+        removedLabel={t("review.change.delete")}
+        unchangedLabel={t("review.change.same")}
+        emptyLabel={t("history.noDiff")}
+      />
     </>
   );
 }

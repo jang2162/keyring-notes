@@ -1,11 +1,9 @@
-import { Glyph } from "./Glyph";
-import { Dialog, Drawer, Heading, IconButton } from "@develma/ui";
+import { Dialog, Drawer } from "@develma/ui";
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Maximize2, Minimize2, X } from "lucide-react";
 import { Dialog as AriaDialog, Modal as AriaModal, ModalOverlay } from "react-aria-components";
 import { pushOverlay } from "./backStack";
 import { confirmDialog } from "./dialog";
-import { formatCombo, keyCapture } from "./shortcuts";
+import { keyCapture } from "./shortcuts";
 import { toast } from "./toast";
 import { isTouch } from "./touch";
 import { t } from "./i18n";
@@ -13,8 +11,8 @@ import { DRAG_REGION, DRAG_SELF } from "./windowChrome";
 
 /**
  * 모달 틀 하나: 설정·그래프·변경 검토·정리 점검·원본 수집·명령 팔레트·단축키가 같이 쓴다.
- * 작은 창(sm·md)과 아래 시트(sheet)는 @develma/ui 의 Dialog·Drawer 다. 큰 창(lg)과 팔레트(palette)는 거기에 없는 틀이라 앱이
- * 그리되, 겹침·포커스 가두기·바깥 가리기는 같은 react-aria 로 한다 — 섞으면 위에 뜬 창이 아래 창에 막힌다.
+ * 창은 @develma/ui 의 Dialog·Drawer 다. 팔레트(palette)는 거기에 없는 틀(위쪽에 붙고 머리가 없다)이라 앱이 그리되,
+ * 겹침·포커스 가두기·바깥 가리기는 같은 react-aria 로 한다 — 섞으면 위에 뜬 창이 아래 창에 막힌다.
  *
  * - 닫기 세 가지: 오른쪽 위 X, Esc, 배경 누르기. 닫으면 열기 전 포커스로 돌아간다.
  * - 처음 열 때 포커스는 모달 상자에 둔다. 바로 입력해야 하는 창(명령 팔레트·빠른 열기·원본 수집 URL)만
@@ -84,7 +82,7 @@ export function useModalControl(): ModalControl | null {
   return useContext(ModalContext);
 }
 
-/** styles.css 의 `@media (max-width: 640px)`: 이 폭 이하에서는 큰 창과 팔레트가 창을 가득 채운다 */
+/** 이 폭 이하에서는 큰 창(Dialog size="window")과 팔레트가 창을 가득 채운다 */
 const COMPACT = "(max-width: 640px)";
 const compactQuery = () => window.matchMedia?.(COMPACT);
 const subscribeCompact = (on: () => void) => {
@@ -164,6 +162,29 @@ export function FirstFocus({ onAuto }: { onAuto?: (el: HTMLElement | null) => vo
   return <span ref={mark} hidden />;
 }
 
+/**
+ * 창을 가득 채운 큰 창의 제목. 창을 채우면 머리줄이 앱 창의 맨 위에 닿으므로, 제목 표시줄이 없는 창은 여기서 끌고
+ * 신호등만큼 비킨다. 가운데 뜬 창에서는 끌지 않는다. 크게 보기의 상태는 Dialog 가 쥐고 있어 크기를 잰다
+ */
+function WindowTitle({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [fills, setFills] = useState(false);
+  useLayoutEffect(() => {
+    const dialog = ref.current?.closest('[role="dialog"]');
+    if (!dialog || typeof ResizeObserver === "undefined") return;
+    const measure = () => setFills(dialog.clientWidth >= window.innerWidth);
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(dialog);
+    return () => seen.disconnect();
+  }, []);
+  return (
+    <span ref={ref} className={`window-title${fills ? " fills" : ""}`} {...(fills ? DRAG_REGION : {})}>
+      {children}
+    </span>
+  );
+}
+
 export function Modal({
   title,
   label,
@@ -175,16 +196,15 @@ export function Modal({
   footer,
   className,
   bodyClassName,
+  flush = false,
   maximizable = false,
-  escapeFromInputs = false,
-  hideHead = false,
   backClose = true,
 }: {
   title: ReactNode;
   /** 스크린 리더용 이름(title이 글이 아닐 때) */
   label?: string;
   onClose: () => void;
-  /** lg: 큰 창(85%, 최대 1200×860), md: 중간, sm: 작은 확인 창, sheet: 화면 아래에 붙는 시트, palette: 위쪽 목록 */
+  /** lg: 안을 오가는 큰 창(최대 1200×860), md: 중간, sm: 작은 확인 창, sheet: 화면 아래에 붙는 시트, palette: 위쪽 목록(머리 없음) */
   size?: "lg" | "md" | "sm" | "sheet" | "palette";
   /** 머리의 제목 옆(탭·도구). 작은 창에서는 본문 맨 위 */
   head?: ReactNode;
@@ -195,112 +215,108 @@ export function Modal({
   footer?: ReactNode;
   className?: string;
   bodyClassName?: string;
+  /** 본문의 여백 없이 창 끝까지(그래프·다이어그램) */
+  flush?: boolean;
   /** 머리에 "크게"(화면 가득) 단추 */
   maximizable?: boolean;
-  /** 입력칸 안의 Esc도 바로 닫기(팔레트: 입력칸이 곧 창) */
-  escapeFromInputs?: boolean;
-  /** 머리 없이(팔레트). 닫기는 Esc·배경 */
-  hideHead?: boolean;
   /** 터치에서 뒤로가기로 닫기(backStack.ts). 설정은 자기 주소(#/:settings)로 닫으므로 false */
   backClose?: boolean;
 }) {
   const { entry, control } = useModalEntry(onClose, backClose);
   const compact = useCompact();
-  const [max, setMax] = useState(false);
   /** 처음 열 때 자동으로 포커스한 입력칸(사람이 직접 들어간 칸이 아니다) */
   const autoFocused = useRef<HTMLElement | null>(null);
 
-  // 포커스가 아무 데도 없으면(위에 뜬 팔레트를 막 닫은 뒤 등) Esc 가 창에 닿지 않는다 — 맨 위 창이 대신 듣는다
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || keyCapture.active || e.target !== document.body) return;
-      if (stack.at(-1) !== entry || document.querySelector('[role="menu"], .ask-dialog')) return;
-      e.preventDefault();
-      void entry.attempt();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [entry]);
+  if (size === "palette")
+    return (
+      <ModalOverlay isOpen isDismissable onOpenChange={() => void entry.attempt()} className="kmodal-backdrop">
+        <AriaModal className={`kmodal${className ? ` ${className}` : ""}`}>
+          <AriaDialog className="kmodal-box" aria-label={label ?? (typeof title === "string" ? title : undefined)}>
+            <ModalContext.Provider value={control}>
+              <FirstFocus />
+              <div className="kmodal-body" {...(compact ? DRAG_SELF : {})}>
+                {children}
+              </div>
+            </ModalContext.Provider>
+          </AriaDialog>
+        </AriaModal>
+      </ModalOverlay>
+    );
 
-  if (size === "sm" || size === "md" || size === "sheet") {
-    const shell = {
-      isOpen: true,
-      isDismissable: true,
-      title,
-      "aria-label": label,
-      closeLabel: t("common.close"),
-      // 닫을지는 지킬 것을 보고 정한다. 닫는 일은 부르는 쪽(onClose)이 한다
-      onRequestClose: () => (void entry.attempt(), false),
-      footer,
-      children: (
-        <ModalContext.Provider value={control}>
-          <div className={`modal-content${className ? ` ${className}` : ""}${bodyClassName ? ` ${bodyClassName}` : ""}`}>
-            <FirstFocus />
-            {head}
-            {children}
-          </div>
-        </ModalContext.Provider>
-      ),
-    };
-    if (size === "sheet") return <Drawer {...shell} placement="bottom" className="modal-sheet" />;
-    return <Dialog {...shell} size={size === "md" ? "xl" : "md"} />;
+  const shell = {
+    isOpen: true,
+    isDismissable: true,
+    "aria-label": label,
+    closeLabel: t("common.close"),
+    // 닫을지는 지킬 것을 보고 정한다. 닫는 일은 부르는 쪽(onClose)이 한다
+    onRequestClose: () => (void entry.attempt(), false),
+    footer,
+  };
+
+  if (size !== "lg") {
+    const body = (
+      <div className={`modal-content${className ? ` ${className}` : ""}${bodyClassName ? ` ${bodyClassName}` : ""}`}>
+        <FirstFocus />
+        {head}
+        {children}
+      </div>
+    );
+    return (
+      <ModalContext.Provider value={control}>
+        {size === "sheet" ? (
+          <Drawer {...shell} title={title} placement="bottom" className="modal-sheet">
+            {body}
+          </Drawer>
+        ) : (
+          <Dialog {...shell} title={title} size={size === "md" ? "xl" : "md"}>
+            {body}
+          </Dialog>
+        )}
+      </ModalContext.Provider>
+    );
   }
-
-  /** 창을 가득 채우면 머리줄이 창 맨 위에 닿는다 — 제목 표시줄이 없는 창은 여기서 끈다. 가운데 뜬 모달에서는 끌지 않는다 */
-  const fillsWindow = max || compact;
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key !== "Escape") return;
-    if (keyCapture.active || e.nativeEvent.isComposing) return e.stopPropagation();
+    if (keyCapture.active) return e.stopPropagation();
+    if (e.nativeEvent.isComposing) return;
     const at = e.target as HTMLElement;
-    const typed = !escapeFromInputs && at !== autoFocused.current && at.matches("input, textarea, select, [contenteditable='true']");
+    const typed = at !== autoFocused.current && at.matches("input, textarea, select, [contenteditable='true']");
+    // 안에서 띄운 창(라이선스)의 키도 React 를 타고 여기까지 온다
     if (!typed || !e.currentTarget.contains(at)) return;
     e.stopPropagation();
-    if (at instanceof HTMLInputElement && at.type === "search" && at.value) return; // 검색칸: 브라우저가 지운다
+    if (at instanceof HTMLInputElement && at.type === "search" && at.value) return; // 검색칸: 제 글을 지운다
     e.preventDefault();
     e.currentTarget.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
   };
+  /** 창의 세 자리(머리·목록·본문)에 같은 Esc 규칙을 건다 */
+  const slot = (node: ReactNode) =>
+    node && (
+      <div className="modal-slot" onKeyDown={onKeyDown}>
+        {node}
+      </div>
+    );
 
   return (
-    <ModalOverlay isOpen isDismissable onOpenChange={() => void entry.attempt()} className={`kmodal-backdrop kmodal-${size}${max ? " max" : ""}`}>
-      <AriaModal className={`kmodal${className ? ` ${className}` : ""}`}>
-        <AriaDialog className="kmodal-box" aria-label={label ?? (typeof title === "string" ? title : undefined)}>
-          <ModalContext.Provider value={control}>
-            <div className="kmodal-frame" onKeyDown={onKeyDown} {...(hideHead && fillsWindow ? DRAG_SELF : {})}>
-              <FirstFocus onAuto={(el) => (autoFocused.current = el)} />
-              {!hideHead && (
-                <div className="kmodal-head" {...(fillsWindow ? DRAG_REGION : {})}>
-                  <Heading level={2} size="title" className="kmodal-title">
-                    {title}
-                  </Heading>
-                  <div className="kmodal-tools">{head}</div>
-                  {maximizable && !compact && (
-                    <IconButton
-                      icon={<Glyph of={max ? Minimize2 : Maximize2} />}
-                      label={max ? t("modal.restoreSize") : t("modal.maximize")}
-                      aria-pressed={max}
-                      onClick={() => setMax((m) => !m)}
-                    />
-                  )}
-                  <IconButton
-                    className="kmodal-close"
-                    icon={<Glyph of={X} />}
-                    label={t("common.close")}
-                    shortcut={formatCombo("Escape")}
-                    onClick={() => void entry.attempt()}
-                  />
-                </div>
-              )}
-              <div className={`kmodal-main${nav ? " with-nav" : ""}`}>
-                {nav && <div className="kmodal-nav">{nav}</div>}
-                <div className={`kmodal-body${bodyClassName ? ` ${bodyClassName}` : ""}`} {...(hideHead && fillsWindow ? DRAG_SELF : {})}>
-                  {children}
-                </div>
-              </div>
-            </div>
-          </ModalContext.Provider>
-        </AriaDialog>
-      </AriaModal>
-    </ModalOverlay>
+    <ModalContext.Provider value={control}>
+      <Dialog
+        {...shell}
+        size="window"
+        title={<WindowTitle>{title}</WindowTitle>}
+        headerEnd={slot(head)}
+        nav={slot(nav)}
+        flush={flush}
+        isMaximizable={maximizable}
+        maximizeLabel={t("modal.maximize")}
+        className={className}
+      >
+        {slot(
+          <div className={`modal-body${flush ? " flush" : ""}${bodyClassName ? ` ${bodyClassName}` : ""}`}>
+            <FirstFocus onAuto={(el) => (autoFocused.current = el)} />
+            {children}
+          </div>,
+        )}
+      </Dialog>
+    </ModalContext.Provider>
   );
 }

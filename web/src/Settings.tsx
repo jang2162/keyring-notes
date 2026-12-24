@@ -9,18 +9,18 @@ import {
   Chip,
   Code,
   Field,
+  FileTrigger,
   Heading,
   IconButton,
   Kbd,
+  List,
+  ListItem,
   NativeSelect,
+  ReorderList,
   SearchInput,
   SettingsGroup,
   SettingsRow,
-  Sidebar,
-  SidebarHeader,
-  SidebarItem,
-  SidebarNav,
-  SidebarSection,
+  ShortcutInput,
   Slider,
   Switch,
   Text,
@@ -77,7 +77,8 @@ import {
   type VaultSettings,
 } from "@keyring-notes/core";
 import { DEFAULT_PREFS, isLocalOverride, resetSharedPrefs, setLocalOverride, setPrefs, sharedPref, usePrefs, type Prefs, type SyncedKey } from "./prefs";
-import { commandKey, eventCombo, formatCombo, inApp, keyCapture, normalizeCombo, type Command } from "./shortcuts";
+import { comboKeys, commandKey, formatCombo, inApp, isMac, keyCapture, normalizeCombo, pressCombo, type Command } from "./shortcuts";
+import { isTouch } from "./touch";
 import { Modal, useModalControl, useCompact } from "./Modal";
 import { ErrorAlert } from "./forms";
 import { resetDevice } from "./askFirst";
@@ -376,6 +377,9 @@ function SharedText({
 
 const saveShared = (path: SettingPath) => (v: unknown) => updateVaultSetting(path, v).catch(toastError);
 
+/** 언어팩 파일 */
+const PACK_FILES = ["application/json", ".json"];
+
 /** 형식 문제 → 글 */
 export function formatProblemText(p: FormatProblem): string {
   return t(`daily.problem.${p.code}`, { segment: p.segment ?? "" });
@@ -500,11 +504,19 @@ function SettingsNav({
       {s.id === "about" && update && <span className="update-dot" role="img" aria-label={t("update.availableShort", { version: update.version })} />}
     </Chip>
   );
-  const item = (s: (typeof SECTIONS)[number]) => (
-    <SidebarItem key={s.id} icon={<Glyph of={s.icon} />} isActive={current === s.id} onPress={() => void go(s.id)}>
-      {t(s.label)}
-      {s.id === "about" && update && <span className="update-dot" role="img" aria-label={t("update.availableShort", { version: update.version })} />}
-    </SidebarItem>
+  const list = (part: typeof sections, label?: string) => (
+    <List key={label} aria-label={label}>
+      {part.map((s) => (
+        <ListItem
+          key={s.id}
+          icon={<Glyph of={s.icon} />}
+          title={t(s.label)}
+          isCurrent={current === s.id}
+          action={s.id === "about" && update && <span className="update-dot" role="img" aria-label={t("update.availableShort", { version: update.version })} />}
+          onClick={() => void go(s.id)}
+        />
+      ))}
+    </List>
   );
   const search = (
     <SearchInput
@@ -535,17 +547,23 @@ function SettingsNav({
       </>
     );
   return (
-    <Sidebar className="settings-nav">
-      <SidebarHeader className="settings-nav-head">{search}</SidebarHeader>
-      <SidebarNav aria-label={t("settings.title")}>
-        {sections.filter((s) => !s.group).map(item)}
+    <>
+      {search}
+      <nav className="settings-nav" aria-label={t("settings.title")}>
+        {list(sections.filter((s) => !s.group))}
         {groups.map((g) => (
-          <SidebarSection key={g} title={t(g)}>
-            {sections.filter((s) => s.group === g).map(item)}
-          </SidebarSection>
+          <Fragment key={g}>
+            <Text as="p" size="sm" color="muted" className="settings-nav-group">
+              {t(g)}
+            </Text>
+            {list(
+              sections.filter((s) => s.group === g),
+              t(g),
+            )}
+          </Fragment>
         ))}
-      </SidebarNav>
-    </Sidebar>
+      </nav>
+    </>
   );
 }
 
@@ -874,56 +892,48 @@ function WorkspaceSettings({
     <>
       {(!q || both("settings.workspaces").includes(q) || both("settings.workspacesKeywords").includes(q)) && (
         <SettingsGroup description={t("ws.hint")}>
-          {ops.names.map((name, i) => (
-            <div key={name} className="ws-item">
-              <IconButton
-                label={t("icon.of", { name })}
-                icon={<span className="ws-emoji">{ops.iconOf(name) ?? [...name][0]}</span>}
-                onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  ops.pickIcon(name, { x: r.left, y: r.bottom + 4 });
-                }}
-              />
-              <ToggleButton className="ws-name" isSelected={name === sel} onChange={() => setSel(name)}>
-                {name}
-                {name === ops.current && ` · ${t("ws.currentShort")}`}
-              </ToggleButton>
-              <span className="ws-tools">
+          <ReorderList
+            label={t("settings.workspaces")}
+            items={ops.names}
+            getKey={(name) => name}
+            getText={(name) => name}
+            onReorder={(names) => run(() => ops.reorder(names))}
+          >
+            {(name) => (
+              <div className="ws-item">
                 <IconButton
-                  size="sm"
-                  label={t("ws.up", { name })}
-                  tooltip={t("ws.upShort")}
-                  icon={<ArrowUp size={14} aria-hidden />}
-                  disabled={i === 0}
-                  disabledMode="aria"
-                  onClick={() => move(i, -1)}
+                  label={t("icon.of", { name })}
+                  icon={<span className="ws-emoji">{ops.iconOf(name) ?? [...name][0]}</span>}
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    ops.pickIcon(name, { x: r.left, y: r.bottom + 4 });
+                  }}
                 />
-                <IconButton
-                  size="sm"
-                  label={t("ws.down", { name })}
-                  tooltip={t("ws.downShort")}
-                  icon={<ArrowDown size={14} aria-hidden />}
-                  disabled={i === ops.names.length - 1}
-                  disabledMode="aria"
-                  onClick={() => move(i, 1)}
-                />
-                <Button
-                  size="sm"
-                  color="neutral"
-                  onClick={() =>
-                    void promptDialog(t("ws.renamePrompt", { name }), name, t("common.rename")).then((to) => {
-                      if (to && to.trim() !== name) run(() => ops.rename(name, to.trim()));
-                    })
-                  }
-                >
-                  {t("common.rename")}
-                </Button>
-                <Button size="sm" color="danger" aria-label={t("ws.delete", { name })} onClick={() => run(() => ops.remove(name))}>
-                  {t("common.delete")}
-                </Button>
-              </span>
-            </div>
-          ))}
+                <ToggleButton className="ws-name" isSelected={name === sel} onChange={() => setSel(name)}>
+                  {name}
+                  {name === ops.current && ` · ${t("ws.currentShort")}`}
+                </ToggleButton>
+                <span className="ws-tools">
+                  {/* 손가락으로는 손잡이가 끌리지 않는 기기가 있다 */}
+                  {isTouch() && <MoveButtons name={name} at={ops.names.indexOf(name)} last={ops.names.length - 1} move={move} />}
+                  <Button
+                    size="sm"
+                    color="neutral"
+                    onClick={() =>
+                      void promptDialog(t("ws.renamePrompt", { name }), name, t("common.rename")).then((to) => {
+                        if (to && to.trim() !== name) run(() => ops.rename(name, to.trim()));
+                      })
+                    }
+                  >
+                    {t("common.rename")}
+                  </Button>
+                  <Button size="sm" color="danger" aria-label={t("ws.delete", { name })} onClick={() => run(() => ops.remove(name))}>
+                    {t("common.delete")}
+                  </Button>
+                </span>
+              </div>
+            )}
+          </ReorderList>
           <div className="ws-item">
             <Button
               color="neutral"
@@ -1129,8 +1139,6 @@ function LanguageSettings({ query, shared, local }: { query: string; shared: Vau
   const lang = useLang();
   const [report, setReport] = useState<{ pack: LanguagePack; report: PackReport; merge: boolean } | { error: string } | null>(null);
   const [base, setBase] = useState<OfficialLang>(officialLangOf(lang));
-  const fileInput = useRef<HTMLInputElement>(null);
-  const [mergeInto, setMergeInto] = useState<string | null>(null);
   const list = languages();
   const devicePacks = list.filter((l) => l.source === "device");
   const nameOf = (id: string) =>
@@ -1141,13 +1149,12 @@ function LanguageSettings({ query, shared, local }: { query: string; shared: Vau
         : (list.find((l) => l.id === id)?.name ?? id);
   const sharedLang = sharedPref("language");
 
-  const onFile = async (file: File | undefined) => {
-    if (!file) return;
+  /** mergeInto: 이 언어팩의 「업데이트」 로 골랐다 */
+  const onFile = async ([file]: File[], mergeInto?: string) => {
     const text = await file.text().catch(() => "");
     const r = parsePack(text);
     if ("error" in r) setReport({ error: t(`lang.pack.error.${r.error}`) });
-    else setReport({ ...r, merge: !!mergeInto && mergeInto === r.pack.meta.id });
-    if (fileInput.current) fileInput.current.value = "";
+    else setReport({ ...r, merge: mergeInto === r.pack.meta.id });
   };
 
   return (
@@ -1187,17 +1194,12 @@ function LanguageSettings({ query, shared, local }: { query: string; shared: Vau
           </span>
         </Row>
         <Row label="lang.pack.import" hint="lang.pack.importHint" query={query} scope="device">
-          <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
-          <Button
-            color="neutral"
-            startIcon={<Upload size={14} aria-hidden />}
-            onClick={() => {
-              setMergeInto(null);
-              fileInput.current?.click();
-            }}
-          >
-            {t("lang.pack.importRun")}
-          </Button>
+          {/* 형식이 다른 파일도 읽어 보고 까닭을 보인다 */}
+          <FileTrigger acceptedFileTypes={PACK_FILES} onSelect={(f) => void onFile(f)} onReject={(f) => void onFile(f)}>
+            <Button color="neutral" startIcon={<Upload size={14} aria-hidden />}>
+              {t("lang.pack.importRun")}
+            </Button>
+          </FileTrigger>
         </Row>
       </SettingsGroup>
       {report && <PackReportView state={report} onClose={() => setReport(null)} />}
@@ -1235,15 +1237,9 @@ function LanguageSettings({ query, shared, local }: { query: string; shared: Vau
                       {t("lang.pack.downloadMissing")}
                     </Button>
                   )}
-                  <Button
-                    color="neutral"
-                    onClick={() => {
-                      setMergeInto(pack.meta.id);
-                      fileInput.current?.click();
-                    }}
-                  >
-                    {t("lang.pack.update")}
-                  </Button>
+                  <FileTrigger acceptedFileTypes={PACK_FILES} onSelect={(f) => void onFile(f, pack.meta.id)} onReject={(f) => void onFile(f, pack.meta.id)}>
+                    <Button color="neutral">{t("lang.pack.update")}</Button>
+                  </FileTrigger>
                   <Button color="neutral" onClick={() => download(`keyring-${pack.meta.id}.json`, JSON.stringify(pack, null, 1))}>
                     {t("lang.pack.export")}
                   </Button>
@@ -1347,10 +1343,34 @@ function ServerLanguages({ query }: { query: string }) {
   );
 }
 
+function MoveButtons({ name, at, last, move }: { name: string; at: number; last: number; move: (i: number, d: -1 | 1) => void }) {
+  return (
+    <>
+      <IconButton
+        size="sm"
+        label={t("ws.up", { name })}
+        tooltip={t("ws.upShort")}
+        icon={<ArrowUp size={14} aria-hidden />}
+        disabled={at === 0}
+        disabledMode="aria"
+        onClick={() => move(at, -1)}
+      />
+      <IconButton
+        size="sm"
+        label={t("ws.down", { name })}
+        tooltip={t("ws.downShort")}
+        icon={<ArrowDown size={14} aria-hidden />}
+        disabled={at === last}
+        disabledMode="aria"
+        onClick={() => move(at, 1)}
+      />
+    </>
+  );
+}
+
 /** 단축키 목록·바꾸기. 웹에서는 브라우저가 가로채는 키 대신 대체 키를 씁니다 */
 export function KeySettings({ commands, query, readOnly = false }: { commands: Command[]; query: string; readOnly?: boolean }) {
   const prefs = usePrefs();
-  const [capturing, setCapturing] = useState<string | null>(null);
   const [warn, setWarn] = useState<string | null>(null);
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -1364,27 +1384,11 @@ export function KeySettings({ commands, query, readOnly = false }: { commands: C
     });
   }, [commands, query, prefs.keys, readOnly]);
 
-  useEffect(() => {
-    if (!capturing) return;
-    keyCapture.active = true;
-    const onKey = (e: KeyboardEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.key === "Escape") return setCapturing(null);
-      const combo = eventCombo(e);
-      if (!combo) return;
-      const n = normalizeCombo(combo);
-      const clash = commands.find((c) => c.id !== capturing && commandKey(c, prefs.keys) && normalizeCombo(commandKey(c, prefs.keys)!) === n);
-      setWarn(clash ? t("keys.clash", { key: formatCombo(n), name: clash.label }) : null);
-      setPrefs((p) => ({ keys: { ...p.keys, [capturing]: n, ...(clash ? { [clash.id]: "" } : {}) } }));
-      setCapturing(null);
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => {
-      keyCapture.active = false;
-      window.removeEventListener("keydown", onKey, true);
-    };
-  }, [capturing, commands, prefs.keys]);
+  const change = (id: string, combo: string) => {
+    const clash = commands.find((c) => c.id !== id && normalizeCombo(commandKey(c, prefs.keys) ?? "") === combo);
+    setWarn(clash ? t("keys.clash", { key: formatCombo(combo), name: clash.label }) : null);
+    setPrefs((p) => ({ keys: { ...p.keys, [id]: combo, ...(clash ? { [clash.id]: "" } : {}) } }));
+  };
 
   const groups = [...new Set(list.map((c) => c.group))];
   return (
@@ -1426,19 +1430,26 @@ export function KeySettings({ commands, query, readOnly = false }: { commands: C
                     <tr key={c.id}>
                       <td>{c.label}</td>
                       <td className="key-cell">
-                        {capturing === c.id ? (
-                          <span className="meta">{t("keys.pressNew")}</span>
-                        ) : k ? (
-                          <Kbd>{formatCombo(k)}</Kbd>
+                        {!readOnly ? (
+                          <ShortcutInput
+                            size="sm"
+                            aria-label={c.label}
+                            value={k ?? null}
+                            onChange={(combo) => combo && change(c.id, combo)}
+                            read={pressCombo}
+                            keysOf={comboKeys}
+                            isMac={isMac}
+                            isClearable={false}
+                            onRecordingChange={(on) => (keyCapture.active = on)}
+                            emptyLabel={t("common.none")}
+                            recordingLabel={t("keys.pressNew")}
+                          />
                         ) : (
-                          <span className="meta">{t("common.none")}</span>
+                          <Kbd>{formatCombo(k)}</Kbd>
                         )}
                       </td>
                       {!readOnly && (
                         <td className="key-actions">
-                          <Button size="sm" color="neutral" onClick={() => setCapturing(c.id)}>
-                            {t("common.change")}
-                          </Button>
                           {changed && (
                             <Button
                               size="sm"

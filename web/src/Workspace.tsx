@@ -1,4 +1,20 @@
-import { Alert, Button, Code, Heading, Kbd, List, ListItem, ResizeHandle, SearchInput, Text, ToggleButton, Tooltip } from "@develma/ui";
+import {
+  Alert,
+  Button,
+  Code,
+  Heading,
+  Kbd,
+  List,
+  ListItem,
+  ResizeHandle,
+  SearchInput,
+  StatusBar,
+  StatusBarButton,
+  StatusBarItem,
+  Text,
+  ToggleButton,
+  Tooltip,
+} from "@develma/ui";
 import { Glyph } from "./Glyph";
 import {
   useCallback,
@@ -562,7 +578,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   const [keysOpen, setKeysOpen] = useState(false);
   const [fileView, setFileView] = useState<string | null>(null);
   const [printJob, setPrintJob] = useState<PrintJob | null>(null);
-  const [docMenu, setDocMenu] = useState<{ x: number; y: number; held: MenuHeld } | null>(null);
+  const [docMenu, setDocMenu] = useState<{ x: number; y: number; alignEnd?: boolean; held: MenuHeld } | null>(null);
   /** 탭 오른쪽 클릭 메뉴 */
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; pane: string; path: string } | null>(null);
   /** 탭을 끄는 동안: 끌기 시작한 칸과 탭. 칸마다 놓을 자리를 덮는다 */
@@ -3921,7 +3937,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
             shortLabel={t("rail.sync")}
             side={railSide}
             showLabel={rl}
-            className={`sync-button${syncStatus?.running ? " running" : ""}${syncStatus?.lastError ? " has-error" : ""}`}
+            className={syncStatus?.running ? "sync-running" : undefined}
+            failed={!!syncStatus?.lastError}
             onClick={() => openSettings("device")}
           />
         )}
@@ -3966,6 +3983,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       {prefs.leftView === "files" && (
         <span className="panel-tools">
           <IconButton
+            small
             size={16}
             icon={FilePlus}
             label={t("tree.newNote")}
@@ -3975,6 +3993,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
             onClick={() => void createDoc()}
           />
           <IconButton
+            small
             size={16}
             icon={LocateFixed}
             label={t("tree.reveal")}
@@ -3982,7 +4001,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
             why={t("tree.revealWhy")}
             onClick={() => treeRef.current?.reveal()}
           />
-          <IconButton size={16} icon={ChevronsDownUp} label={t("tree.collapseAll")} onClick={() => treeRef.current?.collapseAll()} />
+          <IconButton small size={16} icon={ChevronsDownUp} label={t("tree.collapseAll")} onClick={() => treeRef.current?.collapseAll()} />
           <TreeOptions
             prefs={prefs}
             rootSort={allWs || !wsNode(ws) ? undefined : { sort: wsNode(ws)!.sort, descending: !!treeDecor.descending?.(ws) }}
@@ -4019,7 +4038,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
                         <span className="pins-name">{docLabel(`${n}.md`, { plain: true })}</span>
                         {allWs && <span className="meta pins-where">{parentOf(n)}</span>}
                       </a>
-                      <IconButton size={14} icon={PinOff} label={t("tree.unpin")} className="pins-unpin" onClick={() => togglePin(n)} />
+                      <IconButton small size={14} icon={PinOff} label={t("tree.unpin")} className="pins-unpin" onClick={() => togglePin(n)} />
                     </li>
                   ))}
                 </ul>
@@ -4055,9 +4074,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
               placeholder={t("search.placeholder")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              onClear={() => setQuery("")}
               clearLabel={t("search.clear")}
-              onKeyDown={(e) => e.key === "Escape" && setQuery("")}
               aria-label={t("search.label")}
             />
             {semanticOn && (
@@ -4347,10 +4364,31 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   })();
 
   const statusBar = (
-    <footer className="statusbar" aria-label={t("status.label")}>
+    <StatusBar
+      className="statusbar"
+      label={t("status.label")}
+      end={
+        doc && (
+          <>
+            <StatusBarItem {...tipProps({ label: t("status.words", { count: words.words }), side: "top" })}>
+              {t("status.chars", { count: words.chars })}
+            </StatusBarItem>
+            {mode !== "preview" && !revision && (
+              <StatusBarItem>
+                {cursors[layout.focused]?.line ?? 1}:{cursors[layout.focused]?.col ?? 1}
+              </StatusBarItem>
+            )}
+            <StatusBarButton onClick={() => setPrefs({ live: !live })} {...tipProps({ label: t("status.liveTip"), side: "top" })}>
+              {live ? t("status.liveOn") : t("status.liveOff")}
+            </StatusBarButton>
+          </>
+        )
+      }
+    >
       {saveLabel && (
-        <button
-          className={`status-item save-status ${saveLabel.cls}`}
+        <StatusBarButton
+          icon={<span className={`save-dot ${saveLabel.cls}`} />}
+          color={saveLabel.cls === "warn" ? "warn" : saveLabel.cls === "error" ? "danger" : "default"}
           {...tipProps({
             label:
               saveState.kind === "error"
@@ -4362,18 +4400,18 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           })}
           onClick={() => void save()}
         >
-          <span className="dot" aria-hidden /> {saveLabel.text}
-        </button>
+          {saveLabel.text}
+        </StatusBarButton>
       )}
-      {!local && !online && <span className="status-item warn">{outboxCount ? t("status.offlineOutbox", { count: outboxCount }) : t("status.offline")}</span>}
+      {!local && !online && <StatusBarItem color="warn">{outboxCount ? t("status.offlineOutbox", { count: outboxCount }) : t("status.offline")}</StatusBarItem>}
       {!local && online && outboxCount > 0 && (
-        <button className="status-item warn" onClick={() => void flushOutbox({ manual: true })} {...tipProps({ label: t("status.sendNowTip"), side: "top" })}>
+        <StatusBarButton color="warn" onClick={() => void flushOutbox({ manual: true })} {...tipProps({ label: t("status.sendNowTip"), side: "top" })}>
           {t("status.sendNow", { count: outboxCount })}
-        </button>
+        </StatusBarButton>
       )}
       {local && syncStatus?.settings && (
-        <button
-          className={`status-item${syncStatus.lastError ? " error" : ""}`}
+        <StatusBarButton
+          color={syncStatus.lastError ? "danger" : "default"}
           onClick={() => openSettings("device")}
           {...tipProps({ label: syncStatus.lastError ?? t("sync.with", { server: syncStatus.settings.server }), side: "top" })}
         >
@@ -4384,34 +4422,12 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
               : syncStatus.lastSync
                 ? t("sync.ago", { ago: timeAgo(new Date(syncStatus.lastSync).getTime(), now) })
                 : t("sync.waiting")}
-        </button>
+        </StatusBarButton>
       )}
       {!local && pendingCount > 0 && (
-        <button className="status-item" onClick={() => setReviewOpen(true)}>
-          {t("status.reviewWaiting", { count: pendingCount })}
-        </button>
+        <StatusBarButton onClick={() => setReviewOpen(true)}>{t("status.reviewWaiting", { count: pendingCount })}</StatusBarButton>
       )}
-      <span className="status-spacer" />
-      {doc && (
-        <>
-          <span className="status-item muted" {...tipProps({ label: t("status.words", { count: words.words }), side: "top" })}>
-            {t("status.chars", { count: words.chars })}
-          </span>
-          {mode !== "preview" && !revision && (
-            <span className="status-item muted">
-              {cursors[layout.focused]?.line ?? 1}:{cursors[layout.focused]?.col ?? 1}
-            </span>
-          )}
-          <button
-            className={`status-item${live ? "" : " muted"}`}
-            onClick={() => setPrefs({ live: !live })}
-            {...tipProps({ label: t("status.liveTip"), side: "top" })}
-          >
-            {live ? t("status.liveOn") : t("status.liveOff")}
-          </button>
-        </>
-      )}
-    </footer>
+    </StatusBar>
   );
 
   /** 탭을 끌어 옮길 때 dataTransfer 에 싣는 형식(트리의 끌기와 섞이지 않게 따로) */
@@ -5216,6 +5232,7 @@ function TreeOptions({
   return (
     <>
       <IconButton
+        small
         size={16}
         icon={Ellipsis}
         label={t("tree.options")}

@@ -102,7 +102,7 @@ describe("다이어그램 「크게 보기」", () => {
     const root = createRoot(document.createElement("div"));
     act(() =>
       root.render(
-        <Modal title="" label="팔레트" size="palette" hideHead escapeFromInputs onClose={() => undefined}>
+        <Modal title="" label="팔레트" size="palette" onClose={() => undefined}>
           <input data-autofocus />
         </Modal>,
       ),
@@ -131,7 +131,7 @@ describe("다이어그램 「크게 보기」", () => {
     const root = createRoot(document.createElement("div"));
     act(() =>
       root.render(
-        <Modal title="" label="팔레트" size="palette" hideHead escapeFromInputs onClose={() => undefined}>
+        <Modal title="" label="팔레트" size="palette" onClose={() => undefined}>
           <input autoFocus />
         </Modal>,
       ),

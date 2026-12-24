@@ -1,7 +1,16 @@
 import { Glyph } from "./Glyph";
-import { ContextMenu, MenuItem as UiMenuItem, MenuSection, MenuSeparator, Segment, SegmentedControl, Tooltip } from "@develma/ui";
+import {
+  ContextMenuPopup,
+  IconButton as UiIconButton,
+  MenuItem as UiMenuItem,
+  MenuSection,
+  MenuSeparator,
+  Segment,
+  SegmentedControl,
+  Tooltip,
+} from "@develma/ui";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { flushSync } from "react-dom";
 import type { LucideIcon } from "lucide-react";
 import { t } from "./i18n";
 import { formatCombo } from "./shortcuts";
@@ -9,8 +18,8 @@ import { tipProps } from "./Tooltip";
 import { pushOverlay } from "./backStack";
 
 /**
- * 아이콘 버튼. 이름·단축키·못 쓰는 이유는 앱 공통 툴팁(Tooltip.tsx)으로 보인다(접근성 이름은 aria-label).
- * 비활성이어도 툴팁이 뜨도록 disabled 대신 aria-disabled를 쓰고 누름을 막는다. why: 못 쓰는 이유(툴팁에 덧붙인다)
+ * 아이콘 단추. 눌린 모양·개수·점은 @develma/ui 의 것이고, 툴팁은 앱의 것(Tooltip.tsx)이다 — 터치에서 길게 누르면 이름이 뜨고,
+ * 못 쓰는 까닭(why)을 함께 보인다. 비활성이어도 툴팁이 뜨게 aria 로 막는다.
  */
 export function IconButton({
   icon: Icon,
@@ -22,8 +31,10 @@ export function IconButton({
   why,
   badge,
   dot,
+  failed,
   className,
   size = 18,
+  small,
   side,
   showLabel,
   shortLabel,
@@ -31,43 +42,63 @@ export function IconButton({
   icon: LucideIcon;
   label: string;
   keys?: string;
-  onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  onClick: (e: React.MouseEvent<Element>) => void;
   active?: boolean;
   disabled?: boolean;
   why?: string;
-  badge?: number | string;
-  /** 아이콘 귀퉁이의 알림 점(주황, --notice)(새 버전이 있다 등). 무엇을 알리는지는 label 에 담는다 */
+  badge?: number;
+  /** 아이콘 귀퉁이의 알림 점(새 버전이 있다 등). 무엇을 알리는지는 label 에 담는다 */
   dot?: boolean;
+  /** 이 단추가 여는 일이 실패한 채다(동기화). 까닭은 여는 화면이 보인다 */
+  failed?: boolean;
   className?: string;
+  /** 아이콘의 크기(px) */
   size?: number;
+  /** 촘촘한 줄(사이드바 머리·고정한 노트)의 작은 단추 */
+  small?: boolean;
   /** 툴팁을 띄울 쪽(레일은 오른쪽) */
   side?: "right" | "bottom" | "top" | "left";
-  /** 아이콘 옆에 이름도(레일 "아이콘 + 글자") */
+  /** 아이콘 아래에 이름도(레일 "아이콘 + 글자") */
   showLabel?: boolean;
   /** 보이는 이름이 길 때 레일에 쓸 짧은 이름(툴팁·접근성 이름은 label) */
   shortLabel?: string;
 }) {
+  const icon = <Icon size={size} strokeWidth={1.75} aria-hidden />;
+  const tip = tipProps({ label, keys, why: disabled ? why : undefined, side });
+  // 아이콘 아래에 글이 붙는 단추는 @develma/ui 에 없다(이 앱의 레일뿐이다)
+  if (showLabel)
+    return (
+      <button
+        type="button"
+        className={`rail-btn${active ? " active" : ""}${failed ? " failed" : ""}${className ? ` ${className}` : ""}`}
+        aria-label={label}
+        aria-pressed={active}
+        {...tip}
+        onClick={onClick}
+      >
+        {icon}
+        <span className="rail-btn-label">{shortLabel ?? label}</span>
+        {!!badge && <span className="rail-badge">{badge}</span>}
+        {dot && <span className="update-dot rail-dot" aria-hidden />}
+      </button>
+    );
   return (
-    <button
-      type="button"
-      className={`icon-btn${active ? " active" : ""}${showLabel ? " with-label" : ""}${className ? ` ${className}` : ""}`}
-      aria-label={label}
-      aria-pressed={active === undefined ? undefined : active}
-      aria-disabled={disabled || undefined}
-      {...tipProps({ label, keys, why: disabled ? why : undefined, side })}
-      onClick={(e) => {
-        if (disabled) {
-          e.preventDefault();
-          return;
-        }
-        onClick(e);
-      }}
-    >
-      <Icon size={size} strokeWidth={1.75} aria-hidden />
-      {showLabel && <span className="icon-btn-label">{shortLabel ?? label}</span>}
-      {badge !== undefined && badge !== 0 && badge !== "" && <span className="icon-badge">{badge}</span>}
-      {dot && <span className="update-dot icon-dot" aria-hidden />}
-    </button>
+    <UiIconButton
+      icon={icon}
+      label={label}
+      tooltip={false}
+      size={small ? "sm" : "md"}
+      {...(failed ? { color: "danger", buttonStyle: "plain" } : {})}
+      aria-pressed={active}
+      count={badge}
+      dot={dot}
+      badgeColor={dot ? "primary" : "danger"}
+      disabled={disabled}
+      disabledMode="aria"
+      className={className}
+      onClick={onClick}
+      {...tip}
+    />
   );
 }
 
@@ -108,34 +139,34 @@ function menuGroups(items: MenuEntry[]): ("-" | { kind: "none" | "single" | "mul
   return out;
 }
 
-/**
- * 띄우는 메뉴(⋯ 메뉴·오른쪽 클릭 메뉴). at: 화면 좌표.
- * TODO(develma-ui): 좌표로 여는 메뉴가 생기면 anchor 와 dispatchEvent 를 지운다. 0.8.0 의 ContextMenu 는 감싼 영역의
- * contextmenu 이벤트로만 열려, 보이지 않는 영역을 두고 그 이벤트를 우리가 보낸다.
- */
-export function Menu({ at, items, onClose, label }: { at: { x: number; y: number }; items: MenuEntry[]; onClose: () => void; label?: string }) {
+/** 띄우는 메뉴(⋯ 메뉴·오른쪽 클릭 메뉴). at: 화면 좌표. alignEnd 면 그 좌표가 메뉴의 오른쪽 위다(오른쪽 끝의 ⋯ 단추) */
+export function Menu({
+  at,
+  items,
+  onClose,
+  label,
+}: {
+  at: { x: number; y: number; alignEnd?: boolean };
+  items: MenuEntry[];
+  onClose: () => void;
+  label?: string;
+}) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   // 뒤로가기(터치)로 닫기
   useLayoutEffect(() => pushOverlay(() => closeRef.current()), []);
   useEffect(() => {
-    const blur = () => closeRef.current();
-    // 메뉴가 바깥을 막고 있어 다른 줄의 오른쪽 클릭이 닿지 않는다. 누르는 순간 닫아, 뒤따르는 contextmenu 가 그 줄로 가게 한다
-    const down = (e: MouseEvent) => {
-      const secondary = e.button === 2 || (e.button === 0 && e.ctrlKey);
-      if (secondary && !(e.target as Element).closest?.('[role="menu"]')) flushSync(() => closeRef.current());
-    };
-    window.addEventListener("pointerdown", down, true);
-    window.addEventListener("blur", blur);
-    window.addEventListener("resize", blur);
+    const close = () => closeRef.current();
+    window.addEventListener("blur", close);
+    window.addEventListener("resize", close);
     return () => {
-      window.removeEventListener("pointerdown", down, true);
-      window.removeEventListener("blur", blur);
-      window.removeEventListener("resize", blur);
+      window.removeEventListener("blur", close);
+      window.removeEventListener("resize", close);
     };
   }, []);
 
-  // 닫고 나서 한다. 메뉴가 떠 있는 동안은 바깥이 막혀(inert) 있어 그 일이 포커스를 옮기지 못한다
+  // 닫고 나서 한다. 메뉴가 떠 있는 동안은 바깥이 막혀(inert) 있어 그 일이 포커스를 옮기지 못한다.
+  // onAfterClose 로 미루지 않는다 — 클립보드·파일 고르기·새 창은 누른 그 자리에서만 열린다
   const run = (it: MenuItem) => {
     flushSync(() => closeRef.current());
     it.run();
@@ -157,18 +188,10 @@ export function Menu({ at, items, onClose, label }: { at: { x: number; y: number
     </UiMenuItem>
   );
 
-  const anchor = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    anchor.current?.dispatchEvent(new MouseEvent("contextmenu", { clientX: at.x, clientY: at.y, bubbles: true, cancelable: true }));
-  }, [at.x, at.y]);
-
   const name = label ?? t("common.menu");
-  return createPortal(
-    <ContextMenu
-      label={name}
-      triggerClassName="menu-anchor"
-      onOpenChange={(open) => !open && closeRef.current()}
-      items={menuGroups(items).map((g, i) =>
+  return (
+    <ContextMenuPopup at={at} onClose={() => closeRef.current()} label={name} placement={at.alignEnd ? "bottom end" : "bottom start"}>
+      {menuGroups(items).map((g, i) =>
         g === "-" ? (
           <MenuSeparator key={`sep${i}`} />
         ) : g.kind === "none" ? (
@@ -179,10 +202,7 @@ export function Menu({ at, items, onClose, label }: { at: { x: number; y: number
           </MenuSection>
         ),
       )}
-    >
-      <span ref={anchor} />
-    </ContextMenu>,
-    document.body,
+    </ContextMenuPopup>
   );
 }
 

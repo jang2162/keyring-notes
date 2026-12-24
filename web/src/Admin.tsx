@@ -13,6 +13,7 @@ import {
   DescriptionItem,
   DescriptionList,
   Field,
+  FileTrigger,
   Grid,
   Heading,
   IconButton,
@@ -31,7 +32,7 @@ import {
   Text,
   TextInput,
 } from "@develma/ui";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Activity, Archive, Bot, Download, MonitorSmartphone, Shield, Workflow, X } from "lucide-react";
 import {
   admin,
@@ -333,7 +334,7 @@ function DevicesView() {
         </Text>
       )}
       {devices.length > 0 && (
-        <Table aria-label={t("server.section.devices")}>
+        <Table narrow="stack" aria-label={t("server.section.devices")}>
           <TableHeader>
             <Column isRowHeader>{t("admin.devices.device")}</Column>
             <Column>{t("admin.devices.registered")}</Column>
@@ -611,7 +612,6 @@ function BackupsView() {
   );
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [remote, setRemote] = useState<{ configured: boolean; location?: string; backups: RemoteBackupInfo[]; lastError?: string | null } | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
   const load = useCallback(
     () =>
       Promise.all([
@@ -639,6 +639,8 @@ function BackupsView() {
       setBusy(null);
     }
   };
+
+  const upload = ([file]: File[]) => void run("upload", async () => t("admin.backup.uploaded", { name: (await admin.upload(file)).name }));
 
   const saveSettings = (patch: Partial<BackupSettings>) =>
     run("settings", async () => {
@@ -725,20 +727,11 @@ function BackupsView() {
         <Button disabled={busy !== null} onClick={() => run("create", async () => t("admin.backup.created", { name: (await admin.createBackup()).name }))}>
           {busy === "create" ? t("admin.backup.running") : t("admin.backup.now")}
         </Button>
-        <Button color="neutral" disabled={busy !== null} onClick={() => fileInput.current?.click()}>
-          {t("admin.backup.upload")}
-        </Button>
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".gz,.tgz,application/gzip"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = "";
-            if (f) void run("upload", async () => t("admin.backup.uploaded", { name: (await admin.upload(f)).name }));
-          }}
-        />
+        <FileTrigger acceptedFileTypes={[".gz", ".tgz", "application/gzip"]} onSelect={upload} onReject={upload}>
+          <Button color="neutral" disabled={busy !== null}>
+            {t("admin.backup.upload")}
+          </Button>
+        </FileTrigger>
       </div>
       {busy === "restore" && (
         <Text as="p" color="muted">
@@ -746,7 +739,7 @@ function BackupsView() {
         </Text>
       )}
       {note && <NoteAlert note={note} />}
-      <Table aria-label={t("server.section.backups")}>
+      <Table narrow="stack" aria-label={t("server.section.backups")}>
         <TableHeader>
           <Column isRowHeader>{t("admin.backup.createdAt")}</Column>
           <Column>{t("admin.backup.type")}</Column>
@@ -800,7 +793,7 @@ function BackupsView() {
             {t("admin.backup.s3Hint", { location: remote.location ?? "" })}
           </Text>
           {remote.lastError && <ErrorAlert>{remote.lastError}</ErrorAlert>}
-          <Table aria-label={t("admin.backup.s3Title")}>
+          <Table narrow="stack" aria-label={t("admin.backup.s3Title")}>
             <TableHeader>
               <Column isRowHeader>{t("admin.backup.backup")}</Column>
               <Column>{t("admin.backup.type")}</Column>
@@ -1370,7 +1363,7 @@ function AutomationView() {
       <Heading level={3} size="title">
         {t("admin.auto.deliveries")}
       </Heading>
-      <Table aria-label={t("admin.auto.deliveries")}>
+      <Table narrow="stack" aria-label={t("admin.auto.deliveries")}>
         <TableHeader>
           <Column isRowHeader>{t("admin.auto.time")}</Column>
           <Column>{t("admin.auto.webhook")}</Column>

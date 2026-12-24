@@ -139,7 +139,7 @@ export interface PaneContext {
   rollback: (pane: string) => Promise<void>;
   setMode: (pane: string, m: ViewMode) => void;
   setCursor: (pane: string, c: { line: number; col: number }) => void;
-  setDocMenu: (at: { x: number; y: number }) => void;
+  setDocMenu: (at: { x: number; y: number; alignEnd?: boolean }) => void;
   dailyStep: (dir: -1 | 1) => void;
   /** w: 그 워크스페이스로(없으면 보기에 따라 — 모든 워크스페이스 보기는 고른다) */
   openDaily: (offset?: number, w?: string) => void;
@@ -745,7 +745,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
             label={t("doc.menu")}
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
-              ctx.setDocMenu({ x: r.right - 220, y: r.bottom + 4 });
+              ctx.setDocMenu({ x: r.right, y: r.bottom + 4, alignEnd: true });
             }}
             size={16}
           />

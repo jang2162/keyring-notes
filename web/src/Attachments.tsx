@@ -1,6 +1,6 @@
-import { SearchInput, Text } from "@develma/ui";
+import { contextMenuPoint, SearchInput, Text } from "@develma/ui";
 import { File, FileImage, FileText, FileType, Plus, Upload } from "lucide-react";
-import { useMemo, useRef, useState, type DragEvent } from "react";
+import { useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { choseongWords, foldTitle } from "@keyring-notes/core";
 import { api } from "./api";
 import { t } from "./i18n";
@@ -67,6 +67,11 @@ export function AttachmentList({
   const fileInput = useRef<HTMLInputElement>(null);
   // 목록의 첨부를 끌 때(글자만 실림)는 받지 않는다
   const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files");
+  /** 오른쪽 클릭, 메뉴 키, Shift+F10 */
+  const openMenu = (e: MouseEvent | KeyboardEvent, path: string) => {
+    const at = actions && contextMenuPoint(e);
+    if (at) setMenu({ ...at, path });
+  };
   const shown = useMemo(() => {
     const words = foldTitle(q).split(/\s+/).filter(Boolean);
     const literal = paths.filter((p) => words.every((w) => foldTitle(p).includes(w))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -89,7 +94,6 @@ export function AttachmentList({
         <SearchInput
           size="sm"
           className="attachments-filter"
-          onClear={() => setQ("")}
           clearLabel={t("search.clear")}
           placeholder={t("attach.filter")}
           aria-label={t("attach.filter")}
@@ -116,19 +120,9 @@ export function AttachmentList({
                 onClick={() => onOpen(p)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") onOpen(p);
-                  // 메뉴 키: 트리처럼 항목 아래에 띄운다
-                  else if (e.key === "ContextMenu" && actions) {
-                    e.preventDefault();
-                    const r = e.currentTarget.getBoundingClientRect();
-                    setMenu({ x: r.left + 24, y: r.bottom, path: p });
-                  }
+                  else openMenu(e, p);
                 }}
-                onContextMenu={(e) => {
-                  if (!actions) return;
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setMenu({ x: e.clientX, y: e.clientY, path: p });
-                }}
+                onContextMenu={(e) => openMenu(e, p)}
               >
                 <span className="attachment-thumb">
                   {IMAGE_RE.test(p) ? <img src={api.rawUrl(p)} alt="" loading="lazy" draggable={false} /> : <KindIcon path={p} />}

@@ -86,7 +86,7 @@ export function Palette({
   };
 
   return (
-    <Modal title={placeholder} label={placeholder} size="palette" hideHead escapeFromInputs onClose={onClose} className="palette">
+    <Modal title={placeholder} label={placeholder} size="palette" onClose={onClose} className="palette">
       {numbered ? (
         <p className="palette-title">{placeholder}</p>
       ) : (

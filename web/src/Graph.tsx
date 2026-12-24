@@ -287,7 +287,7 @@ export function GraphView({
       title={t("tool.graph")}
       onClose={onClose}
       maximizable
-      bodyClassName="flush"
+      flush
       head={
         <>
           <NativeSelect value={folder} onChange={(e) => setFolder(e.target.value)} aria-label={t("graph.scope")}>

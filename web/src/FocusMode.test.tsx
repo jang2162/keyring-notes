@@ -161,9 +161,8 @@ describe("집중 모드에서 다른 노트의 저장 문제", () => {
     expect(draw(0).children).toHaveLength(2);
   });
 
-  it("긴 이름은 이름만 줄인다: 상태·개수·나가기 단추는 줄지 않는다", () => {
+  it("긴 이름은 이름만 줄인다: 상태·개수는 줄지 않는다", () => {
     expect(css).toMatch(/\.focus-other-name \{[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;/);
     expect(css).toMatch(/\.focus-other > :not\(\.focus-other-name\) \{[^}]*flex: none;/);
-    expect(css).toMatch(/\.focus-bar > \.icon-btn \{[^}]*flex: none;/);
   });
 });

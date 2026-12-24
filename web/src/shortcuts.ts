@@ -1,3 +1,4 @@
+import type { ShortcutPress } from "@develma/ui";
 import { isTauri } from "@tauri-apps/api/core";
 
 /**
@@ -49,12 +50,18 @@ const CODE_NAMES: Record<string, string> = {
 export function eventCombo(e: KeyboardEvent): string | null {
   if (e.isComposing || e.keyCode === 229) return null;
   if (["Shift", "Control", "Alt", "Meta"].includes(e.key)) return null;
-  let key: string;
-  if (/^Key[A-Z]$/.test(e.code)) key = e.code.slice(3);
-  else if (/^Digit\d$/.test(e.code)) key = e.code.slice(5);
-  else if (/^Numpad\d$/.test(e.code)) key = e.code.slice(6);
-  else if (CODE_NAMES[e.code]) key = CODE_NAMES[e.code];
-  else key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+  return comboOf(codeName(e.code) ?? (e.key.length === 1 ? e.key.toUpperCase() : e.key), e);
+}
+
+/** 글자판의 자리(e.code)로 정하는 이름. 글자가 아닌 키는 null */
+function codeName(code: string): string | null {
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit\d$/.test(code)) return code.slice(5);
+  if (/^Numpad\d$/.test(code)) return code.slice(6);
+  return CODE_NAMES[code] ?? null;
+}
+
+function comboOf(key: string, e: Pick<KeyboardEvent, "metaKey" | "ctrlKey" | "altKey" | "shiftKey">): string {
   const mod = isMac ? e.metaKey : e.ctrlKey;
   const parts: string[] = [];
   if (mod) parts.push("Mod");
@@ -65,6 +72,13 @@ export function eventCombo(e: KeyboardEvent): string | null {
   if (e.shiftKey) parts.push("Shift");
   parts.push(key);
   return parts.join("+");
+}
+
+/** 단축키 입력칸(ShortcutInput)이 받은 자리 → 같은 글. 자리와 e.key 의 이름이 다른 키(숫자판의 + 등)는 쓰지 못한다(undefined) */
+export function pressCombo(p: ShortcutPress): string | undefined {
+  const key =
+    codeName(p.code) ?? (/^(F\d{1,2}|Arrow(Left|Right|Up|Down)|Enter|Backspace|Delete|Insert|Home|End|PageUp|PageDown)$/.test(p.code) ? p.code : null);
+  return key === null ? undefined : normalizeCombo(comboOf(key, p));
 }
 
 /** 같은 조합을 같은 글로: 수식키 순서를 맞춘다. "Ctrl"은 macOS 밖에서 Mod와 같다 */
@@ -87,12 +101,16 @@ const ARROWS: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→", Ar
 
 /** 보여 줄 글: macOS "⌘⇧F", 그 밖 "Ctrl+Shift+F" */
 export function formatCombo(combo: string | undefined): string {
-  if (!combo) return "";
+  return comboKeys(combo).join(isMac ? "" : "+");
+}
+
+/** 보여 줄 글을 키마다 하나씩 */
+export function comboKeys(combo: string | undefined): string[] {
+  if (!combo) return [];
   const parts = combo.split("+");
   const key = parts.pop()!;
   const k = ARROWS[key] ?? (key === "Delete" ? (isMac ? "⌦" : "Del") : key === "Escape" ? "Esc" : key);
-  if (isMac) return parts.map((p) => MAC_SYMBOL[p] ?? p).join("") + k;
-  return [...parts.map((p) => (p === "Mod" ? "Ctrl" : p)), k].join("+");
+  return [...parts.map((p) => (isMac ? (MAC_SYMBOL[p] ?? p) : p === "Mod" ? "Ctrl" : p)), k];
 }
 
 /** 입력칸·편집 영역 안인지 */

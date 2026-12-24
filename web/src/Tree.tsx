@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowRight, Check, ChevronRight, File, FileImage, FileText, FileType, Folder, FolderOpen, Lock, LockOpen, Paperclip, Plus } from "lucide-react";
+import { contextMenuPoint } from "@develma/ui";
 import { tipProps } from "./Tooltip";
 import { stripMd, type ChildSort, type VaultNode } from "@keyring-notes/core";
 import type { Held, MenuHeld } from "./heldNode";
@@ -476,11 +477,11 @@ export const Tree = forwardRef<
         e.preventDefault();
         actions.remove(row.kind === "node" ? row.node.path : row.path, row.kind === "node" ? "node" : "file");
         break;
-      case "ContextMenu": {
+      case "ContextMenu":
+      case "F10": {
         if (!row) return;
-        e.preventDefault();
-        const r = box.current?.querySelector(`[data-key="${CSS.escape(rowKey(row))}"]`)?.getBoundingClientRect();
-        setMenu({ x: (r?.left ?? 0) + 24, y: r?.bottom ?? 0, row });
+        const at = contextMenuPoint(e, box.current?.querySelector(`[data-key="${CSS.escape(rowKey(row))}"]`));
+        if (at) setMenu({ ...at, row });
         break;
       }
     }

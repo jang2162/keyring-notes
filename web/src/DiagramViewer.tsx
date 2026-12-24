@@ -174,7 +174,7 @@ function DiagramViewer({ html, onClose }: { html: string; onClose: () => void })
       onClose={onClose}
       maximizable
       className="diagram-viewer"
-      bodyClassName="flush"
+      flush
       head={
         <>
           <IconButton icon={ZoomOut} label={t("diagram.zoomOut")} keys="-" onClick={() => zoom(1 / STEP)} />
