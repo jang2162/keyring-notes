@@ -10,6 +10,11 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 - Dialogs that ask about something you can't undo, or about installing a package that needs a notice, start on **Cancel**, so pressing `Enter` right away no longer confirms. Clicking outside doesn't close them. Actions that can't be undone have a red button.
 - Error notifications stay until you close them.
 - Password fields have a button that shows what you typed.
+- Change the order of workspaces in Settings by dragging them. On touch screens the up and down buttons stay.
+- To change a shortcut, click its keys in Settings and press the new ones.
+- `Shift+F10` opens the menu of the selected note or file, as the menu key does.
+- Tables in Settings no longer run off the side of narrow screens.
+- With thousands of notes, opening folders, moving with the arrow keys and opening menus in the tree are faster.
 
 ## [0.15.0] - 2026-12-21
 

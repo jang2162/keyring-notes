@@ -77,7 +77,7 @@ Language packs stay on this device. You can also download only the missing keys,
 
 ## Shortcuts
 
-Press `Ctrl/Cmd+/` for the list of shortcuts, and change them in Settings → **Shortcuts**. The defaults are in [Reference](../reference.md#keyboard-shortcuts).
+Press `Ctrl/Cmd+/` for the list of shortcuts, and change them in Settings → **Shortcuts**: click the keys next to a command and press the new ones. `Esc` cancels. The defaults are in [Reference](../reference.md#keyboard-shortcuts).
 
 ## Next steps
 
