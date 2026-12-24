@@ -16,7 +16,6 @@ import {
   List,
   ListItem,
   NativeSelect,
-  ReorderList,
   SearchInput,
   SettingsGroup,
   SettingsRow,
@@ -81,6 +80,7 @@ import { comboKeys, commandKey, formatCombo, inApp, isMac, keyCapture, normalize
 import { isTouch } from "./touch";
 import { Modal, useModalControl, useCompact } from "./Modal";
 import { ErrorAlert } from "./forms";
+import { LazyReorderList, loadReorderList } from "./LazyReorderList";
 import { resetDevice } from "./askFirst";
 import { SERVER_SECTIONS, ServerSettings, type ServerSection } from "./Admin";
 import { SyncSettings } from "./Sync";
@@ -422,6 +422,8 @@ export function SettingsModal({
   onMigrateDaily: (workspace: string) => void;
 }) {
   useLang();
+  // 워크스페이스 묶음으로 옮겨 가기 전에 받아 둔다. 실패는 그 묶음이 다시 불러 보고 다룬다
+  useEffect(() => void loadReorderList().catch(() => {}), []);
   const [query, setQuery] = useState("");
   const mobile = isMobile();
   const sections = SECTIONS.filter((s) => (s.local ? local : s.server ? !local : true) && !(s.mobileHidden && mobile));
@@ -892,14 +894,8 @@ function WorkspaceSettings({
     <>
       {(!q || both("settings.workspaces").includes(q) || both("settings.workspacesKeywords").includes(q)) && (
         <SettingsGroup description={t("ws.hint")}>
-          <ReorderList
-            label={t("settings.workspaces")}
-            items={ops.names}
-            getKey={(name) => name}
-            getText={(name) => name}
-            onReorder={(names) => run(() => ops.reorder(names))}
-          >
-            {(name) => (
+          <LazyReorderList label={t("settings.workspaces")} items={ops.names} onReorder={(names) => run(() => ops.reorder(names))}>
+            {(name, draggable) => (
               <div className="ws-item">
                 <IconButton
                   label={t("icon.of", { name })}
@@ -915,7 +911,7 @@ function WorkspaceSettings({
                 </ToggleButton>
                 <span className="ws-tools">
                   {/* 손가락으로는 손잡이가 끌리지 않는 기기가 있다 */}
-                  {isTouch() && <MoveButtons name={name} at={ops.names.indexOf(name)} last={ops.names.length - 1} move={move} />}
+                  {(isTouch() || !draggable) && <MoveButtons name={name} at={ops.names.indexOf(name)} last={ops.names.length - 1} move={move} />}
                   <Button
                     size="sm"
                     color="neutral"
@@ -933,7 +929,7 @@ function WorkspaceSettings({
                 </span>
               </div>
             )}
-          </ReorderList>
+          </LazyReorderList>
           <div className="ws-item">
             <Button
               color="neutral"
