@@ -243,7 +243,6 @@ button:disabled { color: var(--ui-muted); cursor: default; }
 /* ── 관리 콘솔 ── */
 .admin-body { flex: 1; overflow: auto; padding: 16px; max-width: 960px; width: 100%; margin: 0 auto; font-size: var(--fs-base); }
 .admin-body h4 { margin: 20px 0 8px; }
-.stat { border: 1px solid var(--ui-border); border-radius: var(--radius-md); padding: 10px 12px; }
 /* 오픈 소스 라이선스 고지: 한 줄짜리 긴 문단(BSD 전문 등)이 가로로 넘치지 않게. 묶음마다 따로 그리고 화면 밖 묶음은 레이아웃을 건너뛴다(Licenses.tsx) */
 .licenses-text { background: var(--ui-sunken); border-radius: var(--radius); }
 .licenses-text:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
@@ -1085,12 +1084,8 @@ h1.inline-title.static .doc-icon { font-size: var(--fs-title); width: auto; }
 .device-only { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--ui-muted); white-space: nowrap; }
 .row-inline { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .font-size { display: inline-flex; align-items: center; gap: 8px; }
-.ws-list { display: flex; flex-direction: column; gap: 4px; padding: var(--sp-2) 0 var(--sp-6); border-bottom: 1px solid var(--ui-border); }
 .ws-item { display: flex; align-items: center; gap: 6px; padding: 4px; border-radius: var(--radius); }
-.ws-item.on { background: var(--ui-accent-soft); }
-.ws-icon-btn { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--ui-border); border-radius: var(--radius); background: var(--ui-bg); font-size: var(--fs-lg); }
 .ws-tools { display: inline-flex; align-items: center; gap: 2px; flex-wrap: wrap; justify-content: flex-end; }
-.ws-settings-head { margin: var(--sp-8) 0 0; font-size: var(--fs-base); }
 /* 설정 → 마켓플레이스(MarketSettings.tsx): 넓으면 「글 | 단추」, 좁으면 쌓는다. 새 색은 토큰만 */
 .market { display: flex; flex-direction: column; gap: var(--sp-6); }
 .market-row { display: flex; gap: var(--sp-3); align-items: flex-start; justify-content: space-between; padding: var(--sp-3) 0; border-bottom: 1px solid var(--ui-border); }
