@@ -11,6 +11,7 @@ import { childSortMenu, edgeDrop, shownChildren } from "./childSortUi";
 import { useViewedVersion, viewedSnapshot } from "./viewed";
 import { isTouch } from "./touch";
 import { nodeTap, showOpenButton } from "./treeTap";
+import { shownRows, useTreeWindow } from "./treeWindow";
 import { isMac } from "./shortcuts";
 import { locksOf, type Locks } from "./lockUi";
 
@@ -135,10 +136,11 @@ export interface TreeHandle {
  * 노드 행. custom: 부모가 커스텀 정렬이라 순서를 바꿀 수 있다. prev·next: 보이는 순서의 앞·뒤 형제(없으면 null).
  * canUp·canDown: 「위로」·「아래로」 를 켤지 — 읽기 전용(자동 생성) 노트는 rank 를 못 적어 세지 않는다
  */
-type Row =
-  | { kind: "node"; node: VaultNode; depth: number; custom: boolean; prev: string | null; next: string | null; canUp: boolean; canDown: boolean }
-  | { kind: "attachments"; node: VaultNode; depth: number }
-  | { kind: "file"; path: string; owner: VaultNode; depth: number };
+type Row = { depth: number; /** 같은 단의 몇 번째인지 — 보이는 줄만 그리므로 보조기기에 따로 알린다 */ pos: number; of: number } & (
+  | { kind: "node"; node: VaultNode; custom: boolean; prev: string | null; next: string | null; canUp: boolean; canDown: boolean }
+  | { kind: "attachments"; node: VaultNode }
+  | { kind: "file"; path: string; owner: VaultNode }
+);
 
 /** 이 키 입력·클릭이 Mod(macOS ⌘, 그 밖 Ctrl)를 눌렀는가 */
 const modOf = (e: { metaKey: boolean; ctrlKey: boolean }) => (isMac ? e.metaKey : e.ctrlKey);
@@ -250,8 +252,9 @@ export const Tree = forwardRef<
     const out: Row[] = [];
     // 부모의 정렬은 바로 아래 하위에만 쓴다(물려받지 않는다). 조회 기록은 그릴 때 한 번 읽는다
     const viewedAt = viewedSnapshot();
-    const walk = (ns: VaultNode[], depth: number, parent: string, sort: ChildSort | null) => {
+    const walk = (ns: VaultNode[], depth: number, parent: string, sort: ChildSort | null, tail: number) => {
       const list = shownChildren(ns, sort, !!decor.descending?.(parent), viewedAt);
+      const of = list.length + tail;
       const movable = list.filter((n) => !noteRo(n));
       list.forEach((n, i) => {
         const at = movable.indexOf(n);
@@ -259,6 +262,8 @@ export const Tree = forwardRef<
           kind: "node",
           node: n,
           depth,
+          pos: i + 1,
+          of,
           custom: sort === "custom",
           prev: list[i - 1]?.path ?? null,
           next: list[i + 1]?.path ?? null,
@@ -266,17 +271,22 @@ export const Tree = forwardRef<
           canDown: at >= 0 && at < movable.length - 1,
         });
         if (!open.has(n.path)) return;
-        walk(n.children, depth + 1, n.path, n.sort ?? null);
-        if (prefs.treeAttachments !== "hide" && n.attachments.length) {
-          out.push({ kind: "attachments", node: n, depth: depth + 1 });
-          if (open.has(`${n.path}/\u0000att`)) for (const a of n.attachments) out.push({ kind: "file", path: a, owner: n, depth: depth + 2 });
+        const files = prefs.treeAttachments === "hide" ? [] : n.attachments;
+        walk(n.children, depth + 1, n.path, n.sort ?? null, files.length ? 1 : 0);
+        if (files.length) {
+          const last = n.children.length + 1;
+          out.push({ kind: "attachments", node: n, depth: depth + 1, pos: last, of: last });
+          if (open.has(`${n.path}/\u0000att`))
+            files.forEach((path, k) => out.push({ kind: "file", path, owner: n, depth: depth + 2, pos: k + 1, of: files.length }));
         }
       });
     };
-    walk(nodes, 0, root, root ? rootSort : null);
+    walk(nodes, 0, root, root ? rootSort : null, 0);
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nodes, open, prefs.treeAttachments, decor, root, rootSort, viewedVersion, locks]);
+
+  const view = useTreeWindow(box, rows.length);
 
   const scrollTo = (key: string) => {
     requestAnimationFrame(() => box.current?.querySelector(`[data-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest" }));
@@ -577,6 +587,8 @@ export const Tree = forwardRef<
   };
 
   const inCurrent = (node: string) => !!currentNode && currentNode.startsWith(node + "/");
+  /** 화면 밖이어도 그려 두는 줄: 고른 줄(스크롤해 갈 곳), 이름을 치는 줄(치던 글), 끌고 있는 줄(사라지면 끌기가 끝난다) */
+  const kept = new Set([focused, renaming, dragging.current?.path]);
 
   return (
     <div
@@ -600,8 +612,10 @@ export const Tree = forwardRef<
       }}
       onDrop={(e) => drop(e, root)}
     >
-      {rows.map((r) => {
+      {shownRows(rows, view, (r) => kept.has(rowKey(r))).map((r, i) => {
+        if ("gap" in r) return <div key={`\u0000gap${i}`} className="tree-gap" style={{ height: r.gap }} role="presentation" />;
         const key = rowKey(r);
+        const place = { "aria-level": r.depth + 1, "aria-posinset": r.pos, "aria-setsize": r.of };
         const guides = Array.from({ length: r.depth }, (_, i) => <span key={i} className="tree-guide" style={{ left: 13 + i * 14 }} aria-hidden />);
         if (r.kind === "attachments") {
           const isOpen = open.has(key);
@@ -611,7 +625,7 @@ export const Tree = forwardRef<
               id={`tree-${encodeURIComponent(key)}`}
               data-key={key}
               role="treeitem"
-              aria-level={r.depth + 1}
+              {...place}
               aria-expanded={isOpen}
               className={`tree-row attachments-row${key === focused ? " focused" : ""}`}
               style={{ paddingLeft: 6 + r.depth * 14 }}
@@ -634,7 +648,7 @@ export const Tree = forwardRef<
               id={`tree-${encodeURIComponent(key)}`}
               data-key={key}
               role="treeitem"
-              aria-level={r.depth + 1}
+              {...place}
               className={cls}
               style={{ paddingLeft: 6 + r.depth * 14 }}
               draggable={renaming !== key}
@@ -697,7 +711,7 @@ export const Tree = forwardRef<
             id={`tree-${encodeURIComponent(key)}`}
             data-key={key}
             role="treeitem"
-            aria-level={r.depth + 1}
+            {...place}
             aria-expanded={canExpand ? isOpen : undefined}
             aria-selected={n.path === currentNode}
             className={cls}
