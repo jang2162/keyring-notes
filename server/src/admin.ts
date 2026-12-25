@@ -7,6 +7,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { Hono, type Context } from "hono";
 import { setCookie } from "hono/cookie";
+import { compareSemver } from "@keyring-notes/core";
 import { isLevel, type Level, type Principal } from "./access.js";
 import { list, type ApiContext, type ApiEnv, type ApiRoutes, type RouteTarget } from "./v1.js";
 import { parseCron, type Automation } from "./automation.js";
@@ -74,21 +75,6 @@ async function dirSize(dir: string, skip: (name: string) => boolean): Promise<{ 
   };
   await walk(dir);
   return { bytes, files };
-}
-
-function compareVersions(a: string, b: string): number {
-  const pa = a
-    .replace(/^v/, "")
-    .split(/[.-]/)
-    .map((x) => Number.parseInt(x, 10) || 0);
-  const pb = b
-    .replace(/^v/, "")
-    .split(/[.-]/)
-    .map((x) => Number.parseInt(x, 10) || 0);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0);
-  }
-  return 0;
 }
 
 let updateCache: { at: number; value: unknown } | null = null;
@@ -218,7 +204,8 @@ export function adminRoutes(deps: AdminDeps, routes: ApiRoutes) {
         url: data.html_url ?? null,
         publishedAt: data.published_at ?? null,
         notes: (data.body ?? "").slice(0, 4000),
-        updateAvailable: compareVersions(data.tag_name, APP_VERSION) > 0,
+        // 읽지 못하는 태그는 가장 낮게 쳐서 알리지 않는다
+        updateAvailable: compareSemver(data.tag_name.replace(/^v/, ""), APP_VERSION) > 0,
         checked: true,
         checkedAt: new Date().toISOString(),
       };
