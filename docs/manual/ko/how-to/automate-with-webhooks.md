@@ -23,7 +23,9 @@ const ok =
   "sha256=" + crypto.createHmac("sha256", SECRET).update(rawBody).digest("hex");
 ```
 
-`5xx`·`429` 응답과 연결 실패는 1·5·25초 뒤에 다시 보냅니다.
+`5xx`·`429` 응답과 연결 실패는 1·5·25초 뒤에 다시 보냅니다. 리다이렉트는 따라가지 않고 실패로 남기므로 마지막 주소를 적으세요.
+
+집 안의 에이전트 실행기처럼 사설 주소에도 보낼 수 있습니다. 막으려면 `KEYRING_WEBHOOK_ALLOW_PRIVATE=0` 을 정하세요.
 
 ## 묶어 보내는 변경 이벤트
 

@@ -28,6 +28,7 @@ Set these in the environment of `pnpm start`, or in `.env` when you use Docker C
 | `KEYRING_FETCH_ALLOW_PRIVATE` | `0` or `1` | (none) | `1` lets URL collection reach private and loopback addresses, such as an internal wiki. Blocked by default to prevent server-side request forgery (SSRF) |
 | `KEYRING_MARKET_ALLOW_HTTP` | `0` or `1` | (none) | `1` lets the server download marketplace repositories over plain `http:`. Anyone who can edit the vault's shared settings can then make the server fetch unencrypted addresses |
 | `KEYRING_MARKET_ALLOW_PRIVATE` | `0` or `1` | (none) | `1` lets the server download marketplace repositories from private and loopback addresses, such as a repository on your home network. Anyone who can edit the vault's shared settings can then point the server at your internal network. Separate from `KEYRING_FETCH_ALLOW_PRIVATE` |
+| `KEYRING_WEBHOOK_ALLOW_PRIVATE` | `0` or `1` | `1` | `0` keeps webhooks from being sent to private and loopback addresses. Set it if the owner account should not be able to reach your internal network through the server |
 | `KEYRING_EMBED_URL` | URL | (none) | OpenAI-compatible `/embeddings` URL for semantic search. Needs `KEYRING_EMBED_MODEL` too |
 | `KEYRING_EMBED_MODEL` | text | (none) | Embedding model name |
 | `KEYRING_EMBED_KEY` | secret | (none) | Embedding API key, sent as `Authorization: Bearer` |
@@ -65,7 +66,7 @@ Set these in the environment of `pnpm start`, or in `.env` when you use Docker C
 
 Only keys listed under `environment:` in `docker-compose.yml` reach the container:
 
-- `KEYRING_PUBLIC_URL`, `KEYRING_ALLOWED_HOSTS`, `KEYRING_FETCH_ALLOW_PRIVATE`, `KEYRING_MARKET_ALLOW_HTTP`, `KEYRING_MARKET_ALLOW_PRIVATE`
+- `KEYRING_PUBLIC_URL`, `KEYRING_ALLOWED_HOSTS`, `KEYRING_FETCH_ALLOW_PRIVATE`, `KEYRING_MARKET_ALLOW_HTTP`, `KEYRING_MARKET_ALLOW_PRIVATE`, `KEYRING_WEBHOOK_ALLOW_PRIVATE`
 - every `KEYRING_S3_*` variable in the table above
 - `KEYRING_EMBED_URL`, `KEYRING_EMBED_MODEL`, `KEYRING_EMBED_KEY`
 - `KEYRING_SCHEDULER`, `KEYRING_BACKUP_SCHEDULER`

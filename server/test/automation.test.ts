@@ -12,6 +12,7 @@ import type { NoteIndex } from "../src/noteindex.js";
 import { ReviewQueue } from "../src/review.js";
 import { ScopedVault } from "../src/scoped.js";
 import type { Vault } from "../src/vault.js";
+import { sendWebhook } from "../src/webhookSend.js";
 import type { Wiki } from "../src/wiki.js";
 import { agentPrincipal, openVault, ownerPrincipal, tempDir } from "./helpers.js";
 
@@ -178,6 +179,50 @@ describe("이벤트 웹훅", () => {
     automation.emit("ping", {}, [{ ...config.get().webhooks[0], url: "http://127.0.0.1:1/x" }]);
     await automation.idle();
     expect(automation.deliveries[0]).toMatchObject({ status: "failed", attempts: 4 });
+  });
+});
+
+describe("웹훅을 보내는 주소", () => {
+  const hook = (url: string) => ({ ...config.get().webhooks[0], url });
+  const send = async (a: Automation, url: string) => {
+    a.emit("ping", { n: 1 }, [hook(url)]);
+    await a.idle();
+    return a.deliveries[0];
+  };
+
+  it("리다이렉트를 따라가지 않고 한 번에 실패로 남긴다", async () => {
+    const hops = createServer((_req, res) => res.writeHead(307, { location: `${base}/moved` }).end());
+    await new Promise<void>((r) => hops.listen(0, "127.0.0.1", r));
+    try {
+      const d = await send(automation, `http://127.0.0.1:${(hops.address() as AddressInfo).port}/`);
+      expect(d).toMatchObject({ status: "failed", attempts: 1, error: "HTTP 307" });
+      expect(received).toHaveLength(0);
+    } finally {
+      hops.close();
+    }
+  });
+
+  it("사설 주소는 기본으로 보내고, 막으면 닿지 않는다", async () => {
+    expect(await send(automation, `${base}/ok`)).toMatchObject({ status: "ok" });
+    received = [];
+    const strict = new Automation({ vault, wiki, config, lint: (folder) => owner.lint({ folder }), retryDelays: [1, 1, 1], allowPrivateWebhooks: false });
+    const port = new URL(base).port;
+    for (const host of ["127.0.0.1", "localhost", "[::ffff:127.0.0.1]"]) {
+      expect(await send(strict, `http://${host}:${port}/`), host).toMatchObject({ status: "failed", attempts: 1 });
+    }
+    expect(received).toHaveLength(0);
+  });
+
+  it("막아도 공개 주소에는 보낸다", async () => {
+    const headers = { "content-type": "application/json" };
+    const body = JSON.stringify({ event: "ping", data: { n: 3 } });
+    const opts = { headers, body, allowPrivate: false, timeoutMs: 5000 };
+    const url = `http://hooks.test:${new URL(base).port}/`;
+    const resolve = async () => [{ address: "127.0.0.1", family: 4 as const }];
+    // 시험 서버는 루프백에만 있으므로 판정만 「공개」 로 바꾼다
+    expect(await sendWebhook(url, { ...opts, resolve, isPrivate: () => false })).toBe(200);
+    expect(received.map((r) => r.data)).toEqual([{ n: 3 }]);
+    await expect(sendWebhook(url, { ...opts, resolve })).rejects.toMatchObject({ code: "webhook_private_address" });
   });
 });
 

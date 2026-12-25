@@ -22,6 +22,17 @@ Choose **Restore** on a backup in the list. Restoring the config is optional.
 
 Before it switches the vault, the restore saves the current state as a `pre-restore` backup and keeps the current Git HEAD at `refs/keyring/before-restore-<timestamp>`. A restore can therefore be undone. Settings cannot be closed while a restore or upload is running.
 
+Before anything changes, the restore checks the backup. It is refused, and nothing changes, if the backup contains:
+
+- files in folders the server uses for itself, or attachment paths outside the vault
+- symbolic links or Git submodules
+- settings in a form this server does not write
+
+> [!WARNING]
+> Restore the config only from a backup you made yourself. It replaces the password, passkeys and tokens, so whoever made the backup can log in to this server.
+
+If you put a symbolic link in the vault yourself, backups that contain it are refused too. Replace the link with the real files and make a new backup. To get notes out of an older one, extract the `.tar.gz` file and run `git clone vault.bundle notes` on your computer.
+
 ## Move to another server
 
 1. Download a backup from the old server.

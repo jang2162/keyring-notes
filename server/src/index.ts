@@ -129,6 +129,7 @@ const automation = new Automation({
   wiki,
   config,
   lint: (folder) => new ScopedVault(vault, ownerPrincipal(), index, wiki, review).lint({ folder }),
+  allowPrivateWebhooks: process.env.KEYRING_WEBHOOK_ALLOW_PRIVATE !== "0",
 });
 // 인덱스·위키 갱신 뒤에 이벤트를 보낸다
 vault.onChange(() => automation.onCommit());
