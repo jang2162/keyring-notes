@@ -9,6 +9,7 @@ import { formatCombo } from "./shortcuts";
  * - 마우스를 올리고 약 300ms 뒤, 키보드로 포커스하면 바로 뜬다. 다른 단추로 옮겨 가면 기다리지 않고 바로 바뀐다(훑어보기).
  * - 화면 가장자리에서는 반대쪽으로 뒤집는다.
  * - 메뉴(role="menu")가 열려 있거나 마우스 단추를 누른 채이면 띄우지 않는다.
+ * - 누른 자리에 창이 열려 포인터 아래로 들어온 단추에는 포인터를 움직일 때까지 띄우지 않는다.
  * - 터치: 길게 누르면 뜨고, 손을 떼도 동작은 실행하지 않는다.
  * - 접근성: 이름은 단추의 aria-label, 툴팁은 aria-describedby(보이는 동안)로 잇는다.
  */
@@ -55,6 +56,8 @@ export function TooltipLayer() {
   shownRef.current = shown;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastHidden = useRef(0);
+  /** 마우스로 누른 단추와 자리. 포인터가 움직이면 지운다 */
+  const pressedAt = useRef<{ el: Element | null; x: number; y: number } | null>(null);
   const longPress = useRef<{ el: HTMLElement; timer: ReturnType<typeof setTimeout>; fired: boolean } | null>(null);
 
   useEffect(() => {
@@ -73,10 +76,17 @@ export function TooltipLayer() {
     };
     const target = (e: Event) => (e.target instanceof Element ? (e.target.closest<HTMLElement>("[data-tip]") ?? null) : null);
 
+    const atPress = (e: PointerEvent) => pressedAt.current?.x === e.clientX && pressedAt.current.y === e.clientY;
+    const move = (e: PointerEvent) => {
+      if (!pressedAt.current || e.pointerType === "touch" || e.buttons !== 0 || atPress(e)) return;
+      pressedAt.current = null;
+      // 아래로 들어온 단추 위에서 움직였다. pointerover 는 이미 지나가 다시 오지 않는다
+      over(e);
+    };
     const over = (e: PointerEvent) => {
       if (e.pointerType === "touch") return;
       const el = target(e);
-      if (!el) return;
+      if (!el || (atPress(e) && el !== pressedAt.current?.el)) return;
       // 누른 채로 지나가는 것은 머무는 것이 아니다. 메뉴가 열려 있으면 띄우지 않는다 — 메뉴는 대개 그 단추 바로 아래에 열려
       // 툴팁(z-index 1000)이 첫 줄을 덮는다. 단추를 누르면 숨기지만 단추 안 자식 사이를 움직이면 pointerover 가 다시 와서 곧바로 떴다
       if (e.buttons !== 0 || document.querySelector('[role="menu"]')) return;
@@ -107,6 +117,7 @@ export function TooltipLayer() {
     };
     const down = (e: PointerEvent) => {
       if (e.pointerType !== "touch") {
+        pressedAt.current = { el: target(e), x: e.clientX, y: e.clientY };
         hide();
         return;
       }
@@ -144,6 +155,7 @@ export function TooltipLayer() {
       if (e.key === "Escape" && shownRef.current) hide();
     };
     document.addEventListener("pointerover", over);
+    document.addEventListener("pointermove", move);
     document.addEventListener("pointerout", out);
     document.addEventListener("focusin", focusIn);
     document.addEventListener("focusout", focusOut);
@@ -158,6 +170,7 @@ export function TooltipLayer() {
     return () => {
       clear();
       document.removeEventListener("pointerover", over);
+      document.removeEventListener("pointermove", move);
       document.removeEventListener("pointerout", out);
       document.removeEventListener("focusin", focusIn);
       document.removeEventListener("focusout", focusOut);
