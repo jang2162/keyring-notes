@@ -1878,7 +1878,7 @@ dependencies = [
 
 [[package]]
 name = "keyring-notes"
-version = "0.15.1"
+version = "0.16.0-preview.1"
 dependencies = [
  "objc2",
  "objc2-foundation",
