@@ -29,7 +29,7 @@ Before anything changes, the restore checks the backup. It is refused, and nothi
 - settings in a form this server does not write
 
 > [!WARNING]
-> Restore the config only from a backup you made yourself. It replaces the password, passkeys and tokens, so whoever made the backup can log in to this server.
+> Restore the config only from a backup you made yourself. It replaces the password, passkeys and tokens, so whoever made the backup can log in to this server. Every browser has to log in again.
 
 If you put a symbolic link in the vault yourself, backups that contain it are refused too. Replace the link with the real files and make a new backup. To get notes out of an older one, extract the `.tar.gz` file and run `git clone vault.bundle notes` on your computer.
 

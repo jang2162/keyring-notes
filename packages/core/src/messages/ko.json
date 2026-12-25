@@ -1252,6 +1252,7 @@
   "server.section.update": "업데이트",
   "server.section.updateKeywords": "업데이트 버전 최신 update docker",
   "server.semantic": "의미 검색: {model} ({url})",
+  "server.session_key_rotated": "이전 백업에 들어 있던 로그인 키를 바꿨습니다. 브라우저에서 다시 로그인하세요.",
   "server.setup_code": "처음 설치: 웹 화면에서 이 설정 코드로 비밀번호를 정하세요 → {code}",
   "server.setup_code_cli": "(또는 `pnpm keyring passwd`, 도커는 `docker compose exec keyring keyring passwd`)",
   "server.stopping": "{signal}: 종료하는 중…",

@@ -18,7 +18,7 @@ import { APP_VERSION } from "./version.js";
  *   manifest.json   형식·앱 버전·만든 시각·HEAD·커밋 수
  *   vault.bundle    `git bundle --all`: 볼트의 모든 파일(첨부 포함)과 전체 이력.
  *                   S3 첨부 보관을 켜면 큰 첨부는 번들 대신 S3(blobs/)에 있고, 번들에는 그 목록(.keyring-blobs.json)이 들어 있다.
- *   config.json     (선택) 비밀번호 해시·세션 키·에이전트 토큰 해시·권한 표·백업 설정
+ *   config.json     (선택) 비밀번호 해시·에이전트 토큰 해시·권한 표·백업 설정. 로그인 쿠키의 서명 키는 넣지 않는다
  *
  * 볼트의 원본은 Git에 모두 커밋되어 있으므로(서버 밖 변경도 백업 직전에 커밋) 번들 하나로 충분하다.
  * 검색 인덱스·위키 index/log는 다시 만들 수 있어 넣지 않는다.
@@ -197,7 +197,7 @@ export class BackupService {
       await writeFile(path.join(stage, "manifest.json"), JSON.stringify(manifest, null, 2));
       const entries = ["manifest.json", "vault.bundle"];
       if (includesConfig) {
-        await writeFile(path.join(stage, "config.json"), JSON.stringify(this.config.get(), null, 2), { mode: 0o600 });
+        await writeFile(path.join(stage, "config.json"), JSON.stringify(this.config.forBackup(), null, 2), { mode: 0o600 });
         entries.push("config.json");
       }
       let name = `keyring-${stamp()}-${kind}.tar.gz`;

@@ -45,6 +45,7 @@ function loadEnvOrExit() {
 }
 
 const config = new ConfigStore(configFile);
+if (config.rotateExposedSessionKey()) console.log(serverText("server.session_key_rotated"));
 const vault = new Vault(vaultDir);
 // 볼트 언어를 아직 정하지 않았을 때의 볼트 글(커밋 메시지 등): 서버 언어 설정 → KEYRING_LANG → LANG
 vault.fallbackLang = config.get().language ?? envLang();

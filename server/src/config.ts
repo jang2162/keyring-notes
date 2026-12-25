@@ -142,6 +142,8 @@ export interface KeyringConfig {
   owner: { name: string; passwordHash: string | null };
   /** 로그인 쿠키 서명 키. 비밀번호를 바꾸면 새로 만들어 기존 세션을 모두 끊는다. */
   sessionSecret: string;
+  /** 서명 키가 이 서버 밖으로 나간 적이 없는가. 0.15.1 까지는 백업에 키가 들어갔다(rotateExposedSessionKey) */
+  sessionKeyPrivate: boolean;
   agents: AgentConfig[];
   devices: DeviceConfig[];
   backup: BackupSettings;
@@ -200,10 +202,12 @@ export function validDeviceName(name: unknown): string {
   return n;
 }
 
+const newSessionKey = () => ({ sessionSecret: randomBytes(32).toString("hex"), sessionKeyPrivate: true });
+
 function defaultConfig(): KeyringConfig {
   return {
     owner: { name: "me", passwordHash: null },
-    sessionSecret: randomBytes(32).toString("hex"),
+    ...newSessionKey(),
     agents: [],
     devices: [],
     backup: { ...DEFAULT_BACKUP },
@@ -263,6 +267,7 @@ function validate(raw: unknown): KeyringConfig {
   return {
     owner: { name: c.owner?.name ?? base.owner.name, passwordHash: c.owner?.passwordHash ?? null },
     sessionSecret: typeof c.sessionSecret === "string" && c.sessionSecret.length >= 32 ? c.sessionSecret : base.sessionSecret,
+    sessionKeyPrivate: c.sessionKeyPrivate === true,
     agents: agents.map((a) => ({
       name: a.name,
       tokenHash: a.tokenHash,
@@ -370,8 +375,24 @@ export class ConfigStore {
     if (password.length < 8) throw new PathError("password_short");
     this.update((c) => {
       c.owner.passwordHash = hashPassword(password);
-      c.sessionSecret = randomBytes(32).toString("hex");
+      Object.assign(c, newSessionKey());
     });
+  }
+
+  /**
+   * 옛 백업에 키가 든 서버면 키를 한 번 바꾼다(서버가 뜰 때 부른다). 백업 파일을 얻은 사람이 그 키로 로그인 쿠키를 만들 수 있다.
+   * 로그인한 브라우저는 모두 다시 로그인한다. 기기·에이전트 토큰은 그대로다
+   */
+  rotateExposedSessionKey(): boolean {
+    if (this.get().sessionKeyPrivate) return false;
+    this.update((c) => void Object.assign(c, newSessionKey()));
+    return true;
+  }
+
+  /** 백업에 넣는 설정. 서명 키는 뺀다. 0.15.1 까지의 서버는 키가 없으면 새로 만들고 복원한다 */
+  forBackup(): Omit<KeyringConfig, "sessionSecret" | "sessionKeyPrivate"> {
+    const { sessionSecret: _secret, sessionKeyPrivate: _private, ...rest } = this.get();
+    return rest;
   }
 
   checkPassword(password: string): boolean {
@@ -608,9 +629,9 @@ export class ConfigStore {
     });
   }
 
-  /** 설정 파일 전체를 바꾼다(백업 복원). 형식이 틀리면 바꾸지 않는다. */
+  /** 설정 파일 전체를 바꾼다(백업 복원). 형식이 틀리면 바꾸지 않는다. 서명 키는 백업에 있어도 쓰지 않고 새로 만든다 */
   replaceAll(raw: unknown) {
-    this.save(validateRestored(raw));
+    this.save({ ...validateRestored(raw), ...newSessionKey() });
   }
 
   setRule(name: string, rulePath: string, level: Level | null) {

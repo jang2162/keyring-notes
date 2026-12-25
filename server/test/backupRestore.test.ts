@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { withoutEdited } from "@keyring-notes/core";
@@ -269,5 +270,64 @@ describe("이미 만든 백업", () => {
     expect(await readFile(path.join(server.vault.root, ".obsidian/app.json"), "utf8")).toBe("{}");
     expect(await readFile(path.join(server.vault.root, ".gitignore"), "utf8")).toBe("*.tmp\n");
     expect(await exists(path.join(server.vault.root, "노트/.history/x"))).toBe(true);
+  });
+});
+
+describe("로그인 쿠키의 서명 키", () => {
+  const configIn = async (name: string) => {
+    const dir = await mkdtemp(path.join(root, "key-"));
+    try {
+      await tar.extract({ file: path.join(server.backups.dir, name), cwd: dir });
+      return await readFile(path.join(dir, "config.json"), "utf8");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  };
+
+  it("새 백업에 넣지 않고, 그 백업을 복원하면 비밀번호와 토큰은 돌아오고 키는 새로 만든다", async () => {
+    const { sessionSecret } = server.config.get();
+    const cookie = server.config.issueSession().value;
+    const b = await server.backups.create("manual");
+    const text = await configIn(b.name);
+    expect(text).not.toContain(sessionSecret);
+    expect(Object.keys(JSON.parse(text)).filter((k) => /session/i.test(k))).toEqual([]);
+    await server.backups.restore(b.name, { restoreConfig: true });
+    expect(server.config.checkPassword("correct horse")).toBe(true);
+    expect(server.config.get().sessionSecret).toMatch(/^[0-9a-f]{64}$/);
+    expect(server.config.get().sessionSecret).not.toBe(sessionSecret);
+    expect(server.config.verifySession(cookie)).toBe(false);
+  });
+
+  it("옛 백업에 든 키로 서명한 쿠키는 복원 뒤에도 받지 않는다", async () => {
+    const b = await server.backups.importFile(path.join(import.meta.dirname, "fixtures/backups/v0.15.0.tar.gz"));
+    const { sessionSecret } = JSON.parse(await configIn(b.name));
+    expect(sessionSecret).toMatch(/^[0-9a-f]{64}$/);
+    await server.backups.restore(b.name, { restoreConfig: true });
+    expect(server.config.checkPassword("fixture password")).toBe(true);
+    const payload = `owner.${Date.now() + 60_000}`;
+    const forged = `${payload}.${createHmac("sha256", sessionSecret).update(payload).digest("base64url")}`;
+    expect(server.config.verifySession(forged)).toBe(false);
+  });
+
+  it("옛 버전이 쓰던 설정은 처음 뜰 때 한 번만 키를 바꾸고 나머지는 그대로 둔다", async () => {
+    const file = path.join(server.vault.root, "../old.json");
+    const { sessionKeyPrivate: _, ...old } = server.config.get();
+    await writeFile(file, JSON.stringify(old));
+    const config = new ConfigStore(file);
+    const cookie = config.issueSession().value;
+    expect(config.rotateExposedSessionKey()).toBe(true);
+    expect(config.verifySession(cookie)).toBe(false);
+    const after = config.issueSession().value;
+    const again = new ConfigStore(file);
+    expect(again.rotateExposedSessionKey()).toBe(false);
+    expect(again.verifySession(after)).toBe(true);
+    const { sessionSecret: _a, ...kept } = old;
+    const { sessionSecret: _b, sessionKeyPrivate, ...now } = again.get();
+    expect(sessionKeyPrivate).toBe(true);
+    expect(now).toEqual(kept);
+  });
+
+  it("새로 설치한 서버는 바꾸지 않는다", () => {
+    expect(server.config.rotateExposedSessionKey()).toBe(false);
   });
 });

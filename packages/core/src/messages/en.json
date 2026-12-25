@@ -1286,6 +1286,7 @@
   "server.section.update": "Updates",
   "server.section.updateKeywords": "update version upgrade release docker",
   "server.semantic": "Semantic search: {model} ({url})",
+  "server.session_key_rotated": "Replaced the login key that older backups contained. Browsers have to log in again.",
   "server.setup_code": "First run: set a password in the web app with this setup code → {code}",
   "server.setup_code_cli": "(or `pnpm keyring passwd`; with Docker, `docker compose exec keyring keyring passwd`)",
   "server.stopping": "{signal}: shutting down…",
