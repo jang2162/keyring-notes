@@ -11,6 +11,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 /** 낼 수 있는 꼴은 X.Y.Z 와 X.Y.Z-preview.N 둘뿐이다. 버전이 태그·파일 이름·다운로드 URL 에 그대로 들어가므로 빌드 메타데이터(+…)와 앞자리 0 은 받지 않는다 */
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-preview\.(0|[1-9]\d*))?$/;
 
+export const isReleaseVersion = (v) => SEMVER.test(v);
+
 /** 버전이 적힌 곳: 읽기(get)와 바꿔 쓰기(put). 정규식이 못 찾으면 null — 파일 모양이 바뀐 것이다 */
 const PLACES = [
   {
@@ -52,7 +54,7 @@ function check(tag) {
   const list = versions();
   const want = list[0].version;
   const problems = [];
-  if (!want || !SEMVER.test(want)) problems.push(`package.json 의 version 이 X.Y.Z 나 X.Y.Z-preview.N 꼴이 아니다: ${want}`);
+  if (!want || !isReleaseVersion(want)) problems.push(`package.json 의 version 이 X.Y.Z 나 X.Y.Z-preview.N 꼴이 아니다: ${want}`);
   for (const { file, version } of list.slice(1)) {
     if (version !== want) problems.push(`${file}: ${version ?? "(찾지 못함)"} — package.json 은 ${want}`);
   }
@@ -66,7 +68,7 @@ function check(tag) {
 }
 
 function set(v) {
-  if (!v || !SEMVER.test(v)) {
+  if (!v || !isReleaseVersion(v)) {
     console.error(`X.Y.Z 나 X.Y.Z-preview.N 버전을 준다(앞에 v 없이): ${v ?? ""}`);
     process.exit(1);
   }
