@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   availableUpdate,
+  checkOnChannel,
   DOWNLOAD_TIMEOUT_MS,
   InstallBusyError,
   installAndQuit,
   installAndRestart,
   installBusy,
+  onChannelChange,
   quitAskHandler,
   startupCheck,
   updateErrorKey,
@@ -252,5 +254,67 @@ describe("업데이트 오류의 까닭", () => {
 
   it("모르는 오류는 null — 화면이 원문을 보인다", () => {
     expect(updateErrorKey("failed to create temporary directory")).toBeNull();
+  });
+});
+
+describe("업데이트 채널", () => {
+  const found = (version: string) => ({ version, close: vi.fn(async () => {}) });
+
+  it("확인하는 사이 채널을 바꾸면 앞 채널의 답을 버리고 새 채널에 다시 묻는다", async () => {
+    let channel = "preview";
+    const old = found("0.16.0-preview.1");
+    const ask = vi.fn(async (c: string) => {
+      if (c === "stable") return null;
+      channel = "stable";
+      return old;
+    });
+    expect(await checkOnChannel(() => channel, ask)).toBeNull();
+    expect(ask.mock.calls).toEqual([["preview"], ["stable"]]);
+    expect(old.close).toHaveBeenCalledOnce();
+  });
+
+  it("바꾸기 전 채널의 실패는 알리지 않고, 지금 채널의 실패는 알린다", async () => {
+    let channel = "preview";
+    const ask = async (c: string) => {
+      channel = "stable";
+      if (c === "preview") throw new Error("release list answered 403 Forbidden");
+      return found("0.16.0");
+    };
+    expect((await checkOnChannel(() => channel, ask))?.version).toBe("0.16.0");
+    await expect(
+      checkOnChannel(
+        () => "stable",
+        () => Promise.reject(new Error("offline")),
+      ),
+    ).rejects.toThrow("offline");
+  });
+
+  it("채널을 바꾸면 찾아 둔 업데이트를 버리고 다시 확인한다", async () => {
+    const report = vi.fn();
+    const state = availableUpdate<ReturnType<typeof found>>({ report, inUse: () => false });
+    const old = found("0.16.0-preview.1");
+    state.set(old);
+    const run = (check: () => Promise<ReturnType<typeof found> | null>, busy = false) =>
+      onChannelChange({ busy: () => busy, drop: () => state.set(null), check, onFound: state.set, onFailed: vi.fn() });
+    await run(async () => {
+      expect(state.get()).toBeNull();
+      return null;
+    });
+    expect(state.get()).toBeNull();
+    expect(old.close).toHaveBeenCalledOnce();
+    expect(report.mock.calls).toEqual([[true], [false]]);
+    const next = found("0.16.0");
+    await run(async () => next);
+    expect(state.get()).toBe(next);
+    // 받는 중이면 건드리지 않는다
+    const check = vi.fn(async () => null);
+    await run(check, true);
+    expect([state.get(), check.mock.calls.length]).toEqual([next, 0]);
+  });
+
+  it("릴리스 목록의 실패도 할 일이 보이는 글이 된다", () => {
+    expect(updateErrorKey("release list answered 403 Forbidden")).toBe("update.errorLimit");
+    expect(updateErrorKey("release list answered 429 Too Many Requests")).toBe("update.errorLimit");
+    expect(updateErrorKey("release list answered 502 Bad Gateway")).toBe("update.errorNetwork");
   });
 });

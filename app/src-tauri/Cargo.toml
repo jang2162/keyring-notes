@@ -32,6 +32,8 @@ serde = { version = "1", features = ["derive"] }
 # 데스크톱에서 고른 볼트 폴더 접근 권한을 다시 켤 때도 유지
 tauri-plugin-persisted-scope = "2"
 tauri-plugin-updater = "2"
+# 시험 채널이 릴리스를 고르는 버전 비교(app_update.rs). 업데이터가 이미 끌어오는 판
+semver = "1"
 # 응답하지 않는 창의 OS 대화상자(close_guard). dialog 플러그인이 쓰는 판을 그대로 쓴다 — 플러그인을 거치면 단추 아닌 끝(Escape·창 닫기)이
 # 두 번째 단추로 읽혀 「취소」를 첫 단추(기본)로 둘 수 없다
 rfd = { version = "0.16", default-features = false }

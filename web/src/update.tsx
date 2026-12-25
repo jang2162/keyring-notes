@@ -1,35 +1,58 @@
 import { Accordion, AccordionItem, Button, Text } from "@develma/ui";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import type { Update } from "@tauri-apps/plugin-updater";
 import { ErrorAlert } from "./forms";
 import { Modal } from "./Modal";
 import { t, useLang } from "./i18n";
-import { getPrefs } from "./prefs";
+import { getPrefs, usePrefs } from "./prefs";
 import { errorText, toast } from "./toast";
-import { availableUpdate, installAndQuit, installAndRestart, InstallBusyError, installBusy, quitAskHandler, startupCheck, updateErrorKey } from "./updateCheck";
+import {
+  availableUpdate,
+  checkOnChannel,
+  DOWNLOAD_TIMEOUT_MS,
+  installAndQuit,
+  installAndRestart,
+  InstallBusyError,
+  installBusy,
+  onChannelChange,
+  quitAskHandler,
+  startupCheck,
+  updateErrorKey,
+} from "./updateCheck";
 import { ackQuitAsk, listenQuitAsks, quitAskDone } from "./closeWindow";
 import { SOLO } from "./soloWindow";
 
 /**
- * 데스크톱 앱 업데이트. 새 버전 정보는 GitHub 릴리스의 latest.json(app/src-tauri/tauri.conf.json 의 plugins.updater)에서 읽고,
+ * 데스크톱 앱 업데이트. 새 버전 정보는 GitHub 릴리스의 latest.json 에서 읽고(어느 릴리스인지는 채널에 따라 app/src-tauri/src/app_update.rs 가 정한다),
  * 받기·설치는 사람이 대화상자에서 고른 뒤에만 한다. 실행 때 찾으면 대화상자를 띄우지 않고 「새 버전이 있다」 상태만 둔다 —
  * 레일의 설정 단추와 설정의 「정보」에 주황 점을 찍고, 메뉴의 Quit 이 끄기 전에 묻는다(QuitUpdateDialog). 모바일은 업데이터가 없고(스토어), 웹·서버는 서버 관리 화면이 따로 본다.
  * 릴리스 쪽 절차: docs/guides/release-macos.md
  * 개발 서버로 띄운 앱(pnpm app:dev)에는 업데이트가 없다 — 앱도 디버그 빌드에는 업데이터를 달지 않는다(app/src-tauri/src/lib.rs).
- * 노트 하나만 띄운 새 창(SOLO)은 확인하지 않는다 — 원래 창이 확인하고, 새 창에는 업데이터 권한도 없다(capabilities 의 desktop)
+ * 노트 하나만 띄운 새 창(SOLO)은 확인하지 않는다 — 원래 창이 확인하고, 앱도 원래 창의 요청만 받는다(app_update.rs)
  */
 export const updatesSupported = () => isTauri() && !/Android|iPhone|iPad/.test(navigator.userAgent) && !SOLO && !import.meta.env.DEV;
 
-/** 업데이터는 기본으로 시간 제한이 없다(tauri-plugin-updater) — 응답이 없는 망에서 확인이 끝나지 않게 둔다 */
-const CHECK_TIMEOUT_MS = 15_000;
 /** 실행 직후 볼트 읽기·동기화와 겹치지 않게 조금 뒤에 확인한다 */
 const STARTUP_DELAY_MS = 5_000;
 
-/** 정보 파일만 읽는다. 새 버전이 없으면 null */
-export async function checkForUpdate(): Promise<Update | null> {
-  const { check } = await import("@tauri-apps/plugin-updater");
-  return check({ timeout: CHECK_TIMEOUT_MS });
+/** 고른 채널의 정보 파일만 읽는다. 새 버전이 없으면 null */
+export function checkForUpdate(): Promise<Update | null> {
+  return checkOnChannel(
+    () => getPrefs().updateChannel,
+    async (channel) => {
+      const [{ invoke }, { Update }] = await Promise.all([import("@tauri-apps/api/core"), import("@tauri-apps/plugin-updater")]);
+      const found = await invoke<ConstructorParameters<typeof Update>[0] | null>("update_check", { channel });
+      if (!found) return null;
+      const update = new Update(found);
+      // 웹뷰에는 플러그인의 설치 권한이 없다. 설치도 앱 명령으로 한다(app/src-tauri/src/app_update.rs)
+      update.downloadAndInstall = async (onEvent, options) => {
+        const { Channel } = await import("@tauri-apps/api/core");
+        await invoke("update_install", { rid: update.rid, onEvent: new Channel(onEvent), timeout: options?.timeout ?? DOWNLOAD_TIMEOUT_MS });
+      };
+      return update;
+    },
+  );
 }
 
 /** 업데이트 오류를 할 일이 보이는 글로. 까닭을 모르면 원문을 보인다 */
@@ -83,6 +106,23 @@ export function UpdateChecker() {
     );
     return () => clearTimeout(timer);
   }, []);
+  const { updateChannel } = usePrefs();
+  const checkedChannel = useRef(updateChannel);
+  useEffect(() => {
+    if (checkedChannel.current === updateChannel) return;
+    checkedChannel.current = updateChannel;
+    if (!updatesSupported()) return;
+    void onChannelChange({
+      busy: installBusy,
+      drop: () => {
+        showUpdate(null);
+        available.set(null);
+      },
+      check: checkForUpdate,
+      onFound: available.set,
+      onFailed: (e) => toast(t("update.checkFailed", { message: updateErrorText(e) }), { kind: "error" }),
+    });
+  }, [updateChannel]);
   useEffect(() => {
     if (!updatesSupported()) return;
     let off: (() => void) | undefined;

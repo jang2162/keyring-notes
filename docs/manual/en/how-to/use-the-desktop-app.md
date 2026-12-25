@@ -54,6 +54,13 @@ Quitting from the Dock, logging out, or closing the last window with its close b
 
 To turn the startup check off, go to Settings → **About** → **Check for updates automatically**. With the check off, no request is sent at startup, so no orange dot appears. **Check for updates** in the same place checks on demand and shows a new version right away.
 
+### Try versions before they are released
+
+Go to Settings → **About** → **Update channel** and choose **Preview**. The app then also gets versions that are not released yet, and moves on to the stable version when it comes out. The channel is set per device. When you change it, the app checks for updates again.
+
+- A preview version opens the same notes and settings as before. Make a backup of your vault folder first.
+- After you switch back to **Stable**, the app keeps its current version until a higher stable version is out. To go back right away, download the DMG of the stable version from [GitHub Releases](https://github.com/jang2162/keyring-notes/releases/latest) and replace the app in the Applications folder.
+
 ## Sync with a server
 
 1. Click the sync button at the bottom of the app rail, or open Settings → **This device & sync**.

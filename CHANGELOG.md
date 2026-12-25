@@ -25,6 +25,7 @@ If you set them yourself outside `.env`: `KEYRING_HOST` is now `HOST`, `KEYRING_
 - `/ready` reports whether the server can reach its database, vault and index.
 - `keyring data relocate` moves the data folders to a new layout for organizations, or back. Existing servers don't have to move anything.
 - Secrets can be read from a file by adding `_FILE` to the variable name.
+- Desktop app: **Update channel** in Settings → About. Choose **Preview** to also get versions before they are released.
 
 ### Changed
 

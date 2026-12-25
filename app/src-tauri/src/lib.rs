@@ -1,7 +1,9 @@
 //! Keyring Notes 앱 셸. 화면(web)과 로컬 볼트·동기화(packages/core)는 모두 TypeScript이고,
 //! 여기서는 파일·폴더 선택·HTTP 플러그인과 데스크톱 업데이터, 창 닫기 지킴, macOS 메뉴, 마켓 네이티브 받기(market.rs)만 등록한다.
-//! 권한 범위는 capabilities/default.json(모든 기기)·desktop.json(데스크톱만).
+//! 권한 범위는 capabilities/default.json. 업데이터는 웹뷰에 권한을 주지 않고 앱 명령으로만 연다(app_update.rs).
 
+#[cfg(desktop)]
+mod app_update;
 #[cfg(desktop)]
 mod close_guard;
 #[cfg(target_os = "macos")]
@@ -32,7 +34,7 @@ pub fn run() {
     // persisted-scope 는 fs 플러그인 다음에 등록해야 한다.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_persisted_scope::init());
-    // 업데이터는 확인만 하고 설치는 화면에서 사람이 고른 뒤에 한다(web/src/update.tsx).
+    // 확인과 설치는 app_update.rs 가 하고, 설치는 화면에서 사람이 고른 뒤에만 부른다(web/src/update.tsx).
     // 디버그 빌드에는 달지 않는다: 번들이 아닌 실행에서 설치하면 플러그인이 실행 파일이 든 폴더(target/debug)를 새 앱으로 바꾼다
     #[cfg(all(desktop, not(debug_assertions)))]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());

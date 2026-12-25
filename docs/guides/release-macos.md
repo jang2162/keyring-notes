@@ -130,11 +130,25 @@ git push origin v<버전>
 
 - **태그는 CI 가 통과한 `main` 커밋에만 단다.** 릴리스 워크플로는 시험을 돌리지 않고, 첫 잡이 그 커밋의 `ci` 결과만 본다(`scripts/wait-ci.mjs`). 도는 중이면 기다리고, 실패했거나 실행이 없으면 멈춘다. 이것은 안전망이다 — 실패한 커밋에 단 태그는 지우고 다시 달아야 하므로 기다렸다 다는 편이 빠르다.
 - 태그 커밋이 `origin/main` 위에 없으면 첫 잡에서 멈추므로 `main` 을 먼저 push 한다.
-- 버전 꼴은 `X.Y.Z` 와 `X.Y.Z-preview.N` 둘뿐이다(`scripts/version.mjs`). `-preview.N` 은 prerelease 로 공개되고 「Latest」 가 되지 않으므로 설치된 앱과 서버의 업데이트 확인에 나오지 않는다.
+- 버전 꼴은 `X.Y.Z` 와 `X.Y.Z-preview.N` 둘뿐이다(`scripts/version.mjs`). `-preview.N` 은 prerelease 로 공개되고 「Latest」 가 되지 않으므로, 업데이트 채널을 「시험」 으로 고른 앱에만 나온다(「시험 버전(preview) 내기」).
 
 태그가 올라가면 Actions 의 **release-macos** 가 돈다(20~40분, 공증 대기 포함). 순서와 각 단계에서 멈추는 조건은 워크플로 파일 맨 위 주석에 있다. 성공하면 릴리스가 **바로 공개**되고 파일 다섯이 붙는다: `Keyring-Notes_<버전>_universal.dmg`, `….app.tar.gz`, `….app.tar.gz.sig`, `latest.json`, `SHA256SUMS`.
 
 잡은 셋이다: `plan`(버전·태그·ci 검사) → `build`(빌드·서명·공증·검사) → `publish`(올리고 공개). 저장소 쓰기 권한은 `publish` 에만 있다. `publish` 만 실패했으면 「Re-run failed jobs」 로 그 잡만 다시 돌린다(빌드한 파일은 7일 동안 남는다).
+
+### 시험 버전(preview) 내기
+
+사람이 쓰던 앱에서 확인할 버전이다. 서명, 공증, 파일은 정식과 같고, 앱의 설정 → 정보 → 「업데이트 채널」 이 「시험」 인 사람에게만 간다. 따로 만든 시험용 앱은 식별자가 달라 macOS 권한을 다시 받아야 하므로 사람에게 넘기지 않는다.
+
+1. 버전은 **다음에 낼** 정식 버전에 `-preview.N` 을 붙인다: 0.15.1 다음이 0.16.0 이면 `pnpm version:set 0.16.0-preview.1`. 번역본의 판은 올리지 않고, CHANGELOG 는 `Unreleased` 로 둔다.
+2. 나머지는 위와 같다: 커밋을 `main` 에 push → `ci` 통과 → 시험 실행 → 태그 `v0.16.0-preview.1`. 태그 커밋은 `origin/main` 위에 있어야 하므로 **preview 를 내면 그때까지의 `main` 도 공개된다.** 서버를 `main` 에서 빌드하는 사람에게는 그 변경이 바로 간다.
+3. 릴리스 글 맨 앞에 앱이 저장하는 자료의 꼴이 바뀌는지, 직전 정식 버전이 그 자료를 여는지 적는다.
+4. 공개된 뒤 릴리스에 「Pre-release」 가 붙었고 「Latest」 는 직전 정식 버전에 남아 있는지 본다: `gh release list -L 3`
+5. 고칠 것이 나오면 `preview.2` 로 다시 낸다. 확인이 끝나면 **그 커밋 위에 버전 커밋만 더해** 정식을 낸다. 그 사이 들어간 다른 변경이 있으면 무엇이 더 들어갔는지 먼저 알린다.
+
+- **채널이 없는 버전(0.15.1 까지)은 preview 를 보지 못한다.** 채널이 든 첫 버전을 preview 로 내면 그 DMG 를 「응용 프로그램」 에 한 번 덮어 설치하고 채널을 고른다. 식별자와 서명이 같아 자료와 권한은 그대로다.
+- 앱의 버전은 내려가지 않는다. 바로 돌아가려면 정식 버전의 DMG 로 덮어 설치한다.
+- 앱이 이 기기에 저장한 값의 꼴을 바꾸는 단계는 바꾸기 전에 복사본을 남긴다(`web/src/appDataBackup.ts`). 한 번 나간 preview 가 바꾼 꼴은 배포한 것이다. 고치지 않고 새 단계를 더한다.
 
 ## 6. 결과 확인
 
@@ -145,6 +159,16 @@ git push origin v<버전>
   # … accepted  source=Notarized Developer ID
   ```
 - 옛 버전이 설치된 맥에서 앱을 실행하면 몇 초 뒤 레일의 설정 단추와 설정 「정보」 에 주황 점이 찍힌다. 설정 → 정보 → 「설치…」(또는 「업데이트 확인」) → 「업데이트하고 다시 시작」 → 새 버전으로 다시 뜬다. Cmd+Q 를 누르면 「설치하고 종료」·「그냥 종료」·「취소」 를 묻는다 — 「설치하고 종료」 뒤 다시 열면 새 버전이다.
+
+## 업데이트를 로컬에서 시험하기
+
+업데이트 코드(`app/src-tauri/src/app_update.rs`, `web/src/update.tsx`)나 업데이터의 판을 바꿨으면, 공개하기 전에 낮은 버전 → preview → 정식을 실제로 설치해 본다. 공개한 버전의 업데이트 코드가 틀리면 그 설치본은 스스로 고칠 수 없다.
+
+- 저장소의 사본에서 `node scripts/version.mjs set <버전>` 으로 버전마다 빌드한다.
+- 덮어쓰기 설정(`tauri build --config <파일>`)에 다른 `identifier`, 일회용 키의 `pubkey`(`tauri signer generate --ci`), `http://127.0.0.1:<포트>/…` 인 `endpoints`, `dangerousInsecureTransportProtocol: true`, `bundle.createUpdaterArtifacts: true`, `bundle.macOS.signingIdentity: "-"` 를 넣는다. 이 설정을 저장소에 두지 않는다.
+- 시험 채널이 읽는 릴리스 목록의 주소는 빌드할 때 `KEYRING_APP_RELEASES_API` 로 바꾼다. 실행 중에는 바꿀 수 없다.
+- 식별자를 바꿔도 처음 여는 볼트는 사람의 `문서/Keyring Notes` 다. 시험 앱은 홈을 바꾼 채로만 띄운다(`docs/guides/development.md` 「개발 모드」).
+- 한 바이트를 바꾼 묶음이 거절되고 앱이 그대로인지도 본다.
 
 ## 비밀 없이 흐름만 시험하기
 
@@ -189,7 +213,7 @@ pnpm --filter @keyring-notes/app build:mac
 
 - **앱 식별자 `com.develma.keyringnotes`**(`tauri.conf.json` 의 `identifier`). 바꾸면 업데이트가 다른 앱으로 보이고 앱 데이터 위치가 갈린다.
 - **업데이트 서명 키**(3).
-- **릴리스 파일 이름 모양과 `latest.json` 위치**. 설치된 앱은 `https://github.com/jang2162/keyring-notes/releases/latest/download/latest.json` 을 본다(`tauri.conf.json` 의 `plugins.updater.endpoints`). 저장소 이름·소유자를 바꾸면 이 주소도 함께 바뀌어야 하고, 옛 앱은 옛 주소를 계속 본다.
+- **릴리스 파일 이름 모양과 `latest.json` 위치**. 설치된 앱은 `https://github.com/jang2162/keyring-notes/releases/latest/download/latest.json` 을 본다(`tauri.conf.json` 의 `plugins.updater.endpoints`). 시험 채널은 GitHub API 의 릴리스 목록에서 같은 이름의 파일을 찾는다(`app_update.rs`). 저장소 이름·소유자를 바꾸면 이 주소도 함께 바뀌어야 하고, 옛 앱은 옛 주소를 계속 본다.
 
 ## 참고
 

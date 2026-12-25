@@ -24,6 +24,41 @@ export async function startupCheck<U>(opts: {
 }
 
 /**
+ * 지금 채널에서 확인한다. 채널은 묻기 직전에 읽고, 기다리는 사이 바뀌었으면 그 답(실패도)을 버리고 다시 묻는다 —
+ * 먼저 시작한 확인이 늦게 끝나 앞 채널의 버전을 남기지 않게
+ */
+export async function checkOnChannel<C, U extends { close: () => Promise<void> }>(channel: () => C, ask: (c: C) => Promise<U | null>): Promise<U | null> {
+  for (;;) {
+    const c = channel();
+    try {
+      const u = await ask(c);
+      if (channel() === c) return u;
+      void u?.close().catch(() => undefined);
+    } catch (e) {
+      if (channel() === c) throw e;
+    }
+  }
+}
+
+/** 채널을 바꿨다: 앞 채널에서 찾아 둔 것을 버리고 바로 다시 확인한다. 받거나 설치하는 중이면 그대로 둔다 */
+export async function onChannelChange<U>(o: {
+  busy: () => boolean;
+  drop: () => void;
+  check: () => Promise<U | null>;
+  onFound: (u: U) => void;
+  onFailed: (e: unknown) => void;
+}): Promise<void> {
+  if (o.busy()) return;
+  o.drop();
+  try {
+    const u = await o.check();
+    if (u) o.onFound(u);
+  } catch (e) {
+    o.onFailed(e);
+  }
+}
+
+/**
  * 업데이터 오류의 까닭 → 보일 글의 키. 플러그인은 오류를 종류 없이 영어 글로만 넘기므로(tauri-plugin-updater 2.14 의 error.rs 와
  * 그것이 감싼 minisign-verify·reqwest·std::io) 글로 가른다. 모르는 글이면 null — 판이 올라 글이 바뀌어도 원문이 보일 뿐이다
  */
@@ -32,6 +67,8 @@ export function updateErrorKey(raw: string) {
   if (/signature|signed for version|minisign/i.test(raw)) return "update.errorSignature";
   // DMG 안이나 「다운로드」 에서 격리된 채 연 앱은 읽기 전용 자리에서 돈다
   if (/read-only file system/i.test(raw)) return "update.errorReadOnly";
+  if (/release list answered (403|429)/i.test(raw)) return "update.errorLimit";
+  if (/release list/i.test(raw)) return "update.errorNetwork";
   if (/valid release JSON/i.test(raw)) return "update.errorMissing";
   if (/found in the response `platforms`/i.test(raw)) return "update.errorTarget";
   if (/error sending request|response body|operation timed out|download request failed/i.test(raw)) return "update.errorNetwork";
@@ -39,7 +76,7 @@ export function updateErrorKey(raw: string) {
 }
 
 /**
- * 받기 시간 제한. 확인 때 준 시간 제한(update.tsx 의 CHECK_TIMEOUT_MS)은 받기에 이어지지 않아(tauri-plugin-updater 는 2.7 부터 찾은
+ * 받기 시간 제한. 확인 때 준 시간 제한(app_update.rs 의 CHECK_TIMEOUT)은 받기에 이어지지 않아(tauri-plugin-updater 는 2.7 부터 찾은
  * 업데이트의 timeout 을 비워 돌려준다) 따로 주지 않으면 제한이 없다. 이 값은 본문을 다 받을 때까지의 전체 시간이다. 30분: 앱 번들(수십 MB)을 256 kbps 에서도 받는 시간(50 MB ≈ 26분)이고,
  * 응답이 아예 없는 망에서도 언젠가는 끝나 「그냥 종료」·「취소」를 다시 고르게 한다
  */

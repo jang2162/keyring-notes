@@ -19,6 +19,13 @@ describe("validPref", () => {
   });
 });
 
+describe("업데이트 채널", () => {
+  it("기본은 정식이고 기기마다다. 모르는 값은 버려 정식이 된다", async () => {
+    expect([DEFAULT_PREFS.updateChannel, isSynced("updateChannel"), validPref("updateChannel", "preview")]).toEqual(["stable", false, "preview"]);
+    for (const v of ["beta", "Preview", "", null, 1]) expect(validPref("updateChannel", v), String(v)).toBeUndefined();
+  });
+});
+
 describe("타자기·문단 집중", () => {
   it("기본은 꺼짐이고 공통 설정이다. 참·거짓만 받는다", () => {
     for (const k of ["typewriter", "paragraphFocus"] as const) {

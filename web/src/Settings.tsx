@@ -813,6 +813,17 @@ function AboutSettings({ query }: { query: string }) {
           <Row label="settings.updateCheck" hint="settings.updateCheckHint" query={query} scope="device">
             <Toggle value={prefs.updateCheck} onChange={(v) => setPrefs({ updateCheck: v })} />
           </Row>
+          <Row label="settings.updateChannel" hint="settings.updateChannelHint" query={query} scope="device">
+            <Choice
+              label={t("settings.updateChannel")}
+              value={prefs.updateChannel}
+              onChange={(v) => setPrefs({ updateChannel: v })}
+              options={[
+                { value: "stable", label: t("settings.updateChannelStable") },
+                { value: "preview", label: t("settings.updateChannelPreview") },
+              ]}
+            />
+          </Row>
         </>
       )}
       <LicensesRow query={query} />
