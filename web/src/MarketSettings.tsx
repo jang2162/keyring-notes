@@ -238,7 +238,7 @@ export function MarketSettings() {
           const verified = themePackages().find((x) => x.id === p.id);
           const notes: { text: string; warn?: boolean }[] = [];
           if (p.status === "error" && p.error) notes.push({ text: codeError(p.error.code, p.error.params), warn: true });
-          else notes.push({ text: t(`market.status.${p.status}`), warn: p.status !== "ready" });
+          else if (p.status !== "ready") notes.push({ text: t(`market.status.${p.status}`), warn: true });
           for (const text of contrastNotes(verified?.colors)) notes.push({ text, warn: true });
           const report = marketPackReport(p.id);
           if (report)
@@ -256,7 +256,7 @@ export function MarketSettings() {
               <div className="market-text">
                 <div className="market-name">
                   <strong>{name}</strong> <Code size="sm">{p.id}</Code> <Text color="muted">{p.version}</Text>
-                  {p.type && <Badge variant="outline">{t(MARKET_KINDS[p.type].label)}</Badge>}
+                  {p.type && <Text color="muted">{t(MARKET_KINDS[p.type].label)}</Text>}
                   {row?.update && <Badge color="primary">{t("market.updateAvailable")}</Badge>}
                 </div>
                 <Text as="div" size="sm" color="muted" className="market-repo">
@@ -271,13 +271,13 @@ export function MarketSettings() {
                   <Button
                     color="neutral"
                     disabled={!available || !!busy[p.id]}
-                    aria-label={`${t("market.update", { version: row.update })} — ${name}`}
+                    aria-label={`${t("market.update", { version: row.update })}: ${name}`}
                     onClick={() => void install(row, row.update!)}
                   >
                     {busy[p.id] ?? t("market.update", { version: row.update })}
                   </Button>
                 )}
-                <Button color="danger" disabled={!!busy[p.id]} aria-label={`${t("market.uninstall")} — ${name}`} onClick={() => void uninstall(p)}>
+                <Button color="danger" disabled={!!busy[p.id]} aria-label={`${t("market.uninstall")}: ${name}`} onClick={() => void uninstall(p)}>
                   {t("market.uninstall")}
                 </Button>
               </div>
@@ -327,7 +327,7 @@ export function MarketSettings() {
               <div className="market-text">
                 <div className="market-name">
                   <strong>{name}</strong> <Code size="sm">{r.id}</Code> {r.version && <Text color="muted">{r.version}</Text>}
-                  <Badge variant="outline">{t(kindInfo.label)}</Badge>
+                  <Text color="muted">{t(kindInfo.label)}</Text>
                 </div>
                 {r.info.description && <div className="market-desc">{r.info.description}</div>}
                 <Text as="div" size="sm" color="muted">
@@ -348,7 +348,7 @@ export function MarketSettings() {
                     color="neutral"
                     ref={(el) => void buttons.current.set(`install:${r.id}`, el)}
                     disabled={!available || !kindInfo.installable || !r.version || !!busy[r.id]}
-                    aria-label={`${t("market.install")} — ${name} (${r.repoName})`}
+                    aria-label={`${t("market.install")}: ${name} (${r.repoName})`}
                     onClick={() => void install(r)}
                   >
                     {busy[r.id] ?? t("market.install")}
@@ -380,7 +380,7 @@ export function MarketSettings() {
                   color="neutral"
                   ref={(el) => void buttons.current.set(`repo:${url}:up`, el)}
                   disabled={i === 0}
-                  aria-label={`${t("market.repoUp")} — ${url}`}
+                  aria-label={`${t("market.repoUp")}: ${url}`}
                   onClick={() => move(i, -1)}
                 >
                   {t("market.repoUp")}
@@ -389,7 +389,7 @@ export function MarketSettings() {
                   color="neutral"
                   ref={(el) => void buttons.current.set(`repo:${url}:down`, el)}
                   disabled={i === repos.length - 1}
-                  aria-label={`${t("market.repoDown")} — ${url}`}
+                  aria-label={`${t("market.repoDown")}: ${url}`}
                   onClick={() => move(i, 1)}
                 >
                   {t("market.repoDown")}
@@ -397,7 +397,7 @@ export function MarketSettings() {
                 <Button
                   color="danger"
                   ref={(el) => void buttons.current.set(`repo:${url}:remove`, el)}
-                  aria-label={`${t("market.repoRemove")} — ${url}`}
+                  aria-label={`${t("market.repoRemove")}: ${url}`}
                   onClick={() => remove(i)}
                 >
                   {t("market.repoRemove")}

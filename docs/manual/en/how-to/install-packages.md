@@ -87,8 +87,8 @@ Open Settings → **General** → **Theme**. The list has **System**, **Light**,
 
 If a theme makes the screen hard to read, there are several ways back:
 
-- Click **Back to the default theme** below the theme list.
-- Open the command palette (`Mod+P`) and run **Back to the default theme**. This also works in the desktop app, which has no address bar.
+- Click **Use the default theme** below the theme list.
+- Open the command palette (`Mod+P`) and run **Use the default theme**. This also works in the desktop app, which has no address bar.
 - In a browser, open the app address with `?theme=default` at the end. The downloaded theme is not drawn for that visit. Then change the theme in Settings.
 - On a phone (the installed web app or the mobile app), open the same vault in a browser with `?theme=default` and change the theme there. A shared choice reaches every device. You can also delete `ui.theme` from `keyring-settings.md`.
 

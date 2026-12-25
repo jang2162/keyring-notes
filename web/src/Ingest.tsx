@@ -6,7 +6,8 @@ import { api, type IngestResult, type Topic } from "./api";
 import { errorText } from "./toast";
 import { alertDialog, promptDialog } from "./dialog";
 import { t } from "./i18n";
-import { Paperclip } from "lucide-react";
+import { Check, Paperclip, X } from "lucide-react";
+import { Glyph } from "./Glyph";
 import { tipProps } from "./Tooltip";
 
 /**
@@ -230,7 +231,8 @@ export function IngestDialog({
         <ul className="ingest-log">
           {log.map((l, i) => (
             <li key={i} className={l.ok ? "ok" : "fail"}>
-              {l.ok ? "✓" : "✗"} {l.text}
+              <Glyph of={l.ok ? Check : X} />
+              <span className="sr-only">{t(l.ok ? "ingest.logOk" : "ingest.logFail")}</span> {l.text}
             </li>
           ))}
         </ul>

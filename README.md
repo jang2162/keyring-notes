@@ -66,7 +66,7 @@ The port is published on `127.0.0.1` only, so only this computer can reach it. T
    keyring-1  | First run: set a password in the web app with this setup code → 4248-441D-E87C
    ```
 
-2. Open `http://127.0.0.1:8787`, enter the setup code and a new password, and click **Set password and start**.
+2. Open `http://127.0.0.1:8787`, enter the setup code and a new password, and click **Set password**.
 3. Click **New workspace**, then **+ New workspace**, type `Work` and press Enter. Press Esc, click **New note**, type a title and start writing.
 
 The status bar shows **Saved**, and the note is now a Markdown file in `Work/` with its first commit in the vault's history.

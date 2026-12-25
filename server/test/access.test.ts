@@ -150,7 +150,7 @@ describe("추가 전용", () => {
   });
 
   it("기존 내용을 바꾸거나 지우거나 옮길 수 없다", async () => {
-    await expect(wiki.write(raw, "# 기사\n왜곡된 요약\n", h[raw])).rejects.toThrow(/추가 전용/);
+    await expect(wiki.write(raw, "# 기사\n왜곡된 요약\n", h[raw])).rejects.toThrow(/끝에 추가하는 것만/);
     await expect(wiki.write(raw, "", h[raw])).rejects.toThrow(/권한/);
     await expect(wiki.delete(raw, h[raw])).rejects.toThrow(/권한/);
     await expect(wiki.move(raw, "업무/경제/wiki/기사.md", h[raw])).rejects.toThrow(/권한/);
@@ -167,7 +167,7 @@ describe("추가 전용", () => {
         { op: "write", path: "업무/경제/wiki/요약.md", content: "요약", baseHash: null },
         { op: "write", path: raw, content: "덮어쓰기", baseHash: h[raw] },
       ]),
-    ).rejects.toThrow(/추가 전용/);
+    ).rejects.toThrow(/끝에 추가하는 것만/);
     await expect(owner.read("업무/경제/wiki/요약.md")).rejects.toThrow();
     expect(await vault.git.log()).toEqual(before);
   });

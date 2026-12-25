@@ -84,11 +84,11 @@ describe("트리에서 띄운 것은 그사이 옮겨진 노드를 따라간다"
 
   it.each([
     ["하위 노트", () => acts.newChild, ["W/b"]],
-    ["옮기기", () => acts.moveTo, ["W/b", "node"]],
+    ["이동", () => acts.moveTo, ["W/b", "node"]],
     // 지금 자리를 묻기 전에 지울 것을 쥐어야 하므로 쥔 노드째 넘긴다(Workspace.tsx 의 deleteNode)
     ["삭제", () => acts.remove, ["W/b", "node", expect.objectContaining({ now: expect.anything() })]],
     // 메뉴를 열 때 본 노트에만 적으므로 쥔 노드째 넘긴다(Workspace.tsx 의 setField)
-    ["폴더로 쓰기", () => acts.setFolder, [expect.objectContaining({ now: expect.anything() }), true]],
+    ["폴더로 사용", () => acts.setFolder, [expect.objectContaining({ now: expect.anything() }), true]],
     ["아이콘", () => acts.pickIcon, [expect.objectContaining({ now: expect.anything() }), expect.anything()]],
     ["복제", () => acts.duplicate, [expect.objectContaining({ note: "W/b.md" })]],
     ["경로 복사", () => acts.copyPath, ["W/b.md"]],

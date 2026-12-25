@@ -126,7 +126,6 @@ export interface PaneContext {
   /** 오른쪽 패널 상태(활성 칸의 문서 것) */
   propsShown: boolean;
   rightOpen: boolean;
-  linkCount: number;
   setRevision: (pane: string, r: RevisionView | null) => void;
   saveConflictCopy: (path: string) => Promise<void>;
   /** 이 노트를 잠근 노트(맨 위 것). 안 잠겼으면 null */
@@ -736,7 +735,6 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
             label={t("doc.rightPanel")}
             keys={ctx.keyOf("right")}
             active={ctx.rightOpen}
-            badge={focused && !ctx.rightOpen && ctx.linkCount ? ctx.linkCount : undefined}
             onClick={() => ctx.toggleRight()}
             size={16}
           />

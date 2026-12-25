@@ -3,13 +3,13 @@ import { setLanguage } from "./i18n";
 import { folderMenuItem } from "./Tree";
 import { menuItemRole } from "./ui";
 
-describe("「폴더로 쓰기」 메뉴 항목", () => {
+describe("「폴더로 사용」 메뉴 항목", () => {
   beforeEach(() => setLanguage("ko"));
 
   it("켜져 있으면 checked(보조기기에 aria-checked 로 전해진다), 고르면 끈다", () => {
     let got: boolean | null = null;
     const it = folderMenuItem(true, false, (on) => (got = on));
-    expect(it).toMatchObject({ label: "폴더로 쓰기", checked: true });
+    expect(it).toMatchObject({ label: "폴더로 사용", checked: true });
     expect(it.disabled).toBeUndefined();
     expect(menuItemRole(it)).toBe("menuitemcheckbox");
     it.run();

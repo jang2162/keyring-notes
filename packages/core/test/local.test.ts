@@ -257,7 +257,7 @@ describe("공통 설정·노드 이동", () => {
         .entries()
         .map((e) => e.message)
         .slice(-2),
-    ).toEqual(["기존 내용", "노드 이동: 업무/프로젝트 → 보관/2026 프로젝트"]);
+    ).toEqual(["기존 내용", "이동: 업무/프로젝트 → 보관/2026 프로젝트"]);
     expect(r.moved.map(([, t]) => t).sort()).toEqual([
       "보관/2026 프로젝트.md",
       "보관/2026 프로젝트/계획.md",
@@ -281,7 +281,7 @@ describe("공통 설정·노드 이동", () => {
     const { deleted } = await v.deleteNode("개인/여행");
     expect(deleted.map((d) => d.path)).toEqual(["개인/여행.md", "개인/여행/사진.png", "개인/여행/제주.md", "개인/여행/제주/일정.md"]);
     expect(v.entries().length - before).toBe(2); // 기존 내용 + 노드 삭제
-    expect(v.entries().at(-1)!.message).toBe("노드 삭제: 개인/여행");
+    expect(v.entries().at(-1)!.message).toBe("삭제: 개인/여행");
     expect(v.tree().find((n) => n.name === "개인")).toBeUndefined();
     await v.restoreFiles(deleted);
     expect(unstamped((await v.read("개인/여행/제주/일정.md")).content)).toBe("일정");

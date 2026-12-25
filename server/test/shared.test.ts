@@ -118,7 +118,7 @@ describe("노드 이동·삭제", () => {
     const before = Number(git("rev-list", "--count", "HEAD"));
     const r = await owner.moveNode("업무/프로젝트", "업무/보관/2026 프로젝트");
     expect(Number(git("rev-list", "--count", "HEAD"))).toBe(before + 1);
-    expect(git("log", "-1", "--format=%s")).toBe("노드 이동: 업무/프로젝트 → 업무/보관/2026 프로젝트");
+    expect(git("log", "-1", "--format=%s")).toBe("이동: 업무/프로젝트 → 업무/보관/2026 프로젝트");
     expect(r.moved.map(([, t]) => t).sort()).toEqual([
       "업무/보관/2026 프로젝트.md",
       "업무/보관/2026 프로젝트/계획.md",
@@ -170,12 +170,12 @@ describe("노드 이동·삭제", () => {
     // 하위가 늘어도 거부
     const fresh = await Promise.all(files.map(async (p) => ({ path: p, baseHash: hashContent((await vault.readRaw(p)).data) })));
     await owner.write("업무/프로젝트/새.md", "새", null);
-    await expect(owner.deleteNode("업무/프로젝트", fresh)).rejects.toThrow(/하위가 바뀌었/);
+    await expect(owner.deleteNode("업무/프로젝트", fresh)).rejects.toThrow(/하위 노트를 변경/);
     const before = Number(git("rev-list", "--count", "HEAD"));
     const r = await owner.deleteNode("업무/프로젝트");
     expect(r.deleted).toEqual([...files.slice(0, 3), "업무/프로젝트/새.md", files[3]]);
     expect(Number(git("rev-list", "--count", "HEAD"))).toBe(before + 1);
-    expect(git("log", "-1", "--format=%s")).toBe("노드 삭제: 업무/프로젝트");
+    expect(git("log", "-1", "--format=%s")).toBe("삭제: 업무/프로젝트");
     expect(JSON.stringify(await owner.tree())).not.toContain("프로젝트");
   });
 

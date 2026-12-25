@@ -6,7 +6,7 @@ It is for people who let an agent turn articles, PDFs and notes into a maintaine
 
 ## How a wiki topic is laid out
 
-A topic runs in three layers: raw sources, a wiki maintained by agents, and a schema written by people. A node directly under a workspace (`<workspace>/<topic>`) becomes a wiki topic when it contains `SCHEMA.md`.
+A topic runs in three layers: raw sources, a wiki maintained by agents, and a schema written by people. A folder directly under a workspace (`<workspace>/<topic>`) becomes a wiki topic when it contains `SCHEMA.md`.
 
 ```text
 Work/Economy/

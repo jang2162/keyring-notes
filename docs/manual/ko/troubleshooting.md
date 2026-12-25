@@ -32,16 +32,16 @@ the --mount option requires BuildKit. Refer to https://docs.docker.com/go/buildk
    docker buildx version
    ```
 
-   `github.com/docker/buildx v0.38.0` 같은 판 정보가 나와야 합니다. `unknown command` 가 나오면 Docker CLI 가 찾는 폴더에 플러그인이 없는 것입니다.
+   `github.com/docker/buildx v0.38.0` 같은 버전 정보가 나와야 합니다. `unknown command` 가 나오면 Docker CLI 가 찾는 폴더에 플러그인이 없는 것입니다.
 
 3. `docker compose up -d --build` 를 다시 실행하세요.
 
 ## 미리보기 자리에 "이 노트를 그리지 못했습니다" 가 보입니다
 
-**증상.** **미리보기**나 **나란히**에서 한 노트의 미리보기 자리에 아래 안내와 **다시 시도** 단추, 그리고 노트의 원문이 보입니다.
+**증상.** **미리보기**나 **나란히**에서 한 노트의 미리보기 자리에 아래 안내와 **다시 시도** 버튼, 그리고 노트의 원문이 보입니다.
 
 ```text
-이 노트를 그리지 못했습니다. 아래에 원문을 그대로 보여 줍니다.
+노트를 표시하지 못했습니다. 원문을 대신 표시합니다.
 ```
 
 편집기와 다른 탭, 사이드바는 그대로 동작합니다. **휴지통**에서 지운 노트를 미리 볼 때도 같은 안내가 나올 수 있습니다. Live Preview 를 켠 **편집**에서는 그리지 못한 블록이 원문 글자로 남습니다.

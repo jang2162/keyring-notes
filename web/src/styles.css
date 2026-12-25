@@ -249,6 +249,7 @@ button:disabled { color: var(--ui-muted); cursor: default; }
 .licenses-block { margin: 0; padding: 8px 10px; font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; content-visibility: auto; contain-intrinsic-size: auto 600px; }
 .inline-form { display: flex; gap: 8px; margin: 10px 0; }
 .inline-form input { flex: 1; }
+.inline-form > :first-child { flex: 0 1 360px; }
 .agent-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .agent-head .spacer { flex: 1; }
 /* 하위 토큰: 발급자 카드 아래로 들여 묶는다 */
@@ -352,7 +353,7 @@ button:disabled { color: var(--ui-muted); cursor: default; }
   }
 }
 .markdown-body mark { background: var(--mark-bg); color: var(--mark-fg); padding: 0 2px; border-radius: 3px; }
-.markdown-body .callout { --co: var(--co-blue); --co-bg: var(--co-blue-bg); margin: 12px 0; border-left: 4px solid var(--co); background: var(--co-bg); border-radius: var(--radius); padding: 8px 12px; }
+.markdown-body .callout { --co: var(--co-blue); --co-bg: var(--co-blue-bg); margin: 12px 0; background: var(--co-bg); border-radius: var(--radius); padding: 8px 12px; }
 .markdown-body .callout-title { color: var(--co); font-weight: 600; }
 .markdown-body summary.callout-title { cursor: pointer; }
 .markdown-body .callout-body > :first-child { margin-top: 6px; }
@@ -806,7 +807,7 @@ button.status-item:hover { background: var(--ui-hover); color: var(--ui-fg); bor
 /* 홈 */
 .home { flex: 1; overflow: auto; display: flex; flex-direction: column; }
 .home-inner { width: min(640px, 100%); margin: 10vh auto 0; padding: 0 var(--sp-6) var(--sp-8); }
-.home-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.home-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 /* 휴지통: 묶음 한 줄(머리·되살리기), 그 아래 시각·지운 사람·하위 수, 펼치면 지우기 직전 내용(읽기 전용) */
 .trash-list { list-style: none; margin: 0; padding: 0; }
 .trash-item { border-bottom: 1px solid var(--ui-border); padding: 6px 0; }
@@ -831,7 +832,7 @@ button.status-item:hover { background: var(--ui-hover); color: var(--ui-fg); bor
 .modal-body .admin-body { padding: 0; max-width: none; overflow: visible; flex: none; }
 .settings-section { max-width: 760px; }
 .settings-body { padding: var(--sp-3) var(--sp-4) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-8); }
-.setting-control { flex-shrink: 0; display: flex; gap: 6px; align-items: center; }
+.setting-control { flex-shrink: 0; max-width: 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .key-table { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }
 .key-table td { padding: 5px 4px; border-bottom: 1px solid var(--grid); }
 .key-cell { width: 210px; }

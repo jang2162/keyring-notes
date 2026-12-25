@@ -89,7 +89,7 @@ function kindLabel(k: BackupInfo["kind"]): string {
 }
 
 function when(iso: string | null | undefined): string {
-  if (!iso) return "—";
+  if (!iso) return "-";
   return fmtDateTime(iso);
 }
 
@@ -201,11 +201,11 @@ function StatusView() {
         <StatCard
           label={t("admin.status.history")}
           value={t("admin.status.commits", { count: s.history.commits })}
-          sub={s.history.last ? t("admin.status.lastCommit", { author: s.history.last.author, date: when(s.history.last.date) }) : "—"}
+          sub={s.history.last ? t("admin.status.lastCommit", { author: s.history.last.author, date: when(s.history.last.date) }) : "-"}
         />
         <StatCard
           label={t("admin.status.disk")}
-          value={s.disk ? t("admin.status.free", { size: fmtBytes(s.disk.freeBytes) }) : "—"}
+          value={s.disk ? t("admin.status.free", { size: fmtBytes(s.disk.freeBytes) }) : "-"}
           sub={
             s.disk
               ? t("admin.status.diskSub", { total: fmtBytes(s.disk.totalBytes), history: fmtBytes(s.history.bytes), index: fmtBytes(s.index.bytes) })
@@ -247,7 +247,7 @@ function StatusView() {
         <StatCard
           label={t("admin.status.agents")}
           value={t("admin.status.agentCount", { count: s.agents.length })}
-          sub={s.agents.map((a) => `${a.name}${a.lastUsed ? ` (${when(a.lastUsed)})` : ""}`).join(", ") || "—"}
+          sub={s.agents.map((a) => `${a.name}${a.lastUsed ? ` (${when(a.lastUsed)})` : ""}`).join(", ") || "-"}
         />
       </Grid>
       <DescriptionList size="sm">
@@ -261,7 +261,7 @@ function StatusView() {
             <Code>{s.backups.dir}</Code>
           </DescriptionItem>
         )}
-        <DescriptionItem term={t("admin.status.publicUrl")}>{s.security.publicUrl ?? "—"}</DescriptionItem>
+        <DescriptionItem term={t("admin.status.publicUrl")}>{s.security.publicUrl ?? "-"}</DescriptionItem>
         <DescriptionItem term={t("admin.status.connection")}>{s.security.https ? "HTTPS" : "HTTP"}</DescriptionItem>
       </DescriptionList>
       <Button color="neutral" onClick={() => void load()}>
@@ -494,7 +494,7 @@ function AgentCard({
           {agent.issuedBy && <Text color="muted">{t("admin.agents.issuedBy", { name: agent.issuedBy })}</Text>}
           <Text color="muted">
             {t("admin.agents.meta", {
-              created: agent.createdAt ? fmtDate(agent.createdAt) : "—",
+              created: agent.createdAt ? fmtDate(agent.createdAt) : "-",
               last: agent.lastUsed ? when(agent.lastUsed) : t("admin.agents.noAccess"),
             })}
           </Text>
@@ -767,7 +767,7 @@ function BackupsView() {
               <Cell align="end" nowrap>
                 {fmtNumber(b.commits)} <Text color="muted">{b.head?.slice(0, 7)}</Text>
               </Cell>
-              <Cell nowrap>{b.includesConfig ? t("admin.backup.included") : "—"}</Cell>
+              <Cell nowrap>{b.includesConfig ? t("admin.backup.included") : "-"}</Cell>
               <Cell align="end">
                 <span className="row-actions">
                   <Button size="sm" color="neutral" href={admin.downloadUrl(b.name)} download={b.name}>
@@ -815,7 +815,7 @@ function BackupsView() {
                   <Cell align="end" nowrap>
                     {fmtBytes(b.size)}
                   </Cell>
-                  <Cell nowrap>{b.uploadedAt ? when(b.uploadedAt) : "—"}</Cell>
+                  <Cell nowrap>{b.uploadedAt ? when(b.uploadedAt) : "-"}</Cell>
                   <Cell align="end">
                     {b.local ? (
                       <Text color="muted">{t("admin.backup.alsoLocal")}</Text>
@@ -897,7 +897,7 @@ function UpdateView() {
       <DescriptionList size="sm">
         <DescriptionItem term={t("admin.update.current")}>{info.current}</DescriptionItem>
         <DescriptionItem term={t("admin.update.latest")}>
-          {info.latest ?? "—"}{" "}
+          {info.latest ?? "-"}{" "}
           {info.updateAvailable && (
             <Badge className="name-badge" color="primary">
               {t("admin.update.available")}

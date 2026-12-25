@@ -73,8 +73,8 @@ export function moreEntrySpecs(i: MoreInput): MoreEntrySpec[] {
   const out: MoreEntrySpec[] = [];
   if (i.dailyOn) out.push({ id: "daily", label: t("cmd.daily") });
   out.push({ id: "tags", label: t("rail.tags") }, { id: "attachments", label: t("rail.attachments") }, { id: "graph", label: t("tool.graph") });
-  if (!i.local) out.push({ id: "ingest", label: t("tool.ingestLong") }, { id: "review", label: t("tool.reviewLong"), badge: i.pendingCount });
-  out.push({ id: "lint", label: t("tool.lintLong") });
+  if (!i.local) out.push({ id: "ingest", label: t("tool.ingest") }, { id: "review", label: t("tool.review"), badge: i.pendingCount });
+  out.push({ id: "lint", label: t("tool.lint") });
   if (i.local) out.push({ id: "sync", label: i.syncServer ? t("sync.with", { server: i.syncServer }) : t("tool.device"), dot: i.syncError });
   out.push({ id: "settings", label: t("settings.title"), dot: i.update });
   if (!i.local) out.push({ id: "logout", label: t("rail.logout") });

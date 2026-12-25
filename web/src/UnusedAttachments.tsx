@@ -48,7 +48,7 @@ async function withoutLocalUse(items: UnusedAttachment[], unsaved: () => string[
   return items.filter((i) => !use.has(i.path));
 }
 
-/** 정리 점검의 「안 쓰는 첨부」(docs/guides/ui.md 「안 쓰는 첨부」). 볼트 전체를 읽으므로 누를 때만 찾는다 */
+/** 정리 점검의 「사용하지 않는 첨부」(docs/guides/ui.md 「사용하지 않는 첨부」). 볼트 전체를 읽으므로 누를 때만 찾는다 */
 export function UnusedAttachments({
   folder,
   unsaved,

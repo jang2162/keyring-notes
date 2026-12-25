@@ -11,7 +11,7 @@ Docker Compose 로 서버에 Keyring Notes 를 띄우고 다른 기기에서 접
 
 **업데이트하기 전에 한 번만 하세요.**
 
-1. 설정 → **백업·복원**에서 백업을 만들어 내려받으세요.
+1. 설정 → **백업·복원**에서 백업을 만들어 다운로드하세요.
 2. `.env` 를 고치세요.
 
    | 지금 `.env` | 바꿀 것 |
@@ -159,7 +159,7 @@ docker build --secret id=extra_ca,src=<CA.pem> .
 
 ## 데이터가 있는 곳
 
-볼트·설정·백업은 모두 컨테이너의 `/data` 에 있습니다. 기본은 named volume `<project>_keyring-data` 이고, `KEYRING_DATA_DIR` 를 정하면 그 폴더입니다. 노트를 named volume 에서 호스트 폴더로 옮기려면 백업을 내려받고, `KEYRING_DATA_DIR` 를 정해 다시 띄운 뒤 설정 → **백업·복원**에서 복원하세요.
+볼트·설정·백업은 모두 컨테이너의 `/data` 에 있습니다. 기본은 named volume `<project>_keyring-data` 이고, `KEYRING_DATA_DIR` 를 정하면 그 폴더입니다. 노트를 named volume 에서 호스트 폴더로 옮기려면 백업을 다운로드하고, `KEYRING_DATA_DIR` 를 정해 다시 띄운 뒤 설정 → **백업·복원**에서 복원하세요.
 
 데이터베이스는 따로 named volume `<project>_postgres-data` 나 `KEYRING_PG_DATA_DIR` 폴더에 있습니다. 지금은 서버가 쓰는 기록만 있고 노트는 없으므로 백업에 넣지 않습니다. 잃어버려도 빈 데이터베이스로 다시 띄우면 됩니다.
 

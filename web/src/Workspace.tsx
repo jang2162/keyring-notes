@@ -2604,10 +2604,11 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       const n = findNode(nodeTree, node);
       const counts = n ? countNode(n) : { nodes: 0, attachments: 0 };
       const name = stemOf(node);
-      const message =
-        counts.nodes || counts.attachments
-          ? t("node.deleteAskChildren", { name, nodes: counts.nodes, attachments: counts.attachments })
-          : t("node.deleteAsk", { name });
+      const inside = [
+        counts.nodes > 0 && t("trash.children", { count: counts.nodes }),
+        counts.attachments > 0 && t("trash.attachments", { count: counts.attachments }),
+      ].filter(Boolean);
+      const message = inside.length ? t("node.deleteAskInside", { name, inside: inside.join(", ") }) : t("node.deleteAsk", { name });
       if (await confirmDialog(`${message}\n${node}`, t("common.delete"), { ready: held.ready, danger: true })) await removeNode(node, held, { menu });
     });
   };
@@ -3833,14 +3834,13 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     });
     if (loss) {
       const { names, count, more } = unsavedSummary(loss.unsaved, stemOf);
-      const ask = [
+      const lost = [
         loss.unsaved.length ? t(more ? "rail.logoutUnsavedMore" : "rail.logoutUnsaved", { names, count }) : "",
         loss.queued ? t("rail.logoutQueued", { count: loss.queued }) : "",
-        t("rail.logoutAnyway"),
       ]
         .filter(Boolean)
-        .join(" ");
-      if (!(await confirmDialog(ask, t("rail.logout"), { danger: true }))) return;
+        .join("\n");
+      if (!(await confirmDialog(`${t("rail.logoutAnyway")}\n${lost}`, t("rail.logout"), { danger: true }))) return;
     }
     try {
       await onLogout();
@@ -3900,19 +3900,12 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         )}
         <IconButton icon={Waypoints} label={t("tool.graph")} shortLabel={t("rail.graph")} side={railSide} showLabel={rl} onClick={() => setGraphOpen(true)} />
         {!local && (
-          <IconButton
-            icon={Inbox}
-            label={t("tool.ingestLong")}
-            shortLabel={t("rail.ingest")}
-            side={railSide}
-            showLabel={rl}
-            onClick={() => setIngestOpen(true)}
-          />
+          <IconButton icon={Inbox} label={t("tool.ingest")} shortLabel={t("rail.ingest")} side={railSide} showLabel={rl} onClick={() => setIngestOpen(true)} />
         )}
         {!local && (
           <IconButton
             icon={ListChecks}
-            label={pendingCount ? t("tool.reviewWaiting", { count: pendingCount }) : t("tool.reviewLong")}
+            label={pendingCount ? t("tool.reviewWaiting", { count: pendingCount }) : t("tool.review")}
             shortLabel={t("rail.review")}
             side={railSide}
             showLabel={rl}
@@ -3920,14 +3913,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
             onClick={() => setReviewOpen(true)}
           />
         )}
-        <IconButton
-          icon={BrushCleaning}
-          label={t("tool.lintLong")}
-          shortLabel={t("rail.lint")}
-          side={railSide}
-          showLabel={rl}
-          onClick={() => setLintOpen(true)}
-        />
+        <IconButton icon={BrushCleaning} label={t("tool.lint")} shortLabel={t("rail.lint")} side={railSide} showLabel={rl} onClick={() => setLintOpen(true)} />
       </div>
       <div className="rail-bottom">
         {local && (
@@ -4564,7 +4550,6 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     toggleRight,
     propsShown,
     rightOpen,
-    linkCount,
     setRevision: setPaneRevision,
     saveConflictCopy,
     lockOf,
@@ -4591,9 +4576,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       tabs={allTabs}
       onOpen={(p) => void open(p)}
       onNew={() => void createDoc()}
-      onDaily={dailyOn ? () => void openDaily(0) : null}
       onQuick={() => setPalette("files")}
-      onSearch={() => showLeft("search")}
       onManage={() => openSettings("workspaces")}
       hasWorkspace={wsNames.length > 0}
       pendingCount={pendingCount}
@@ -5333,9 +5316,7 @@ function Home({
   tabs,
   onOpen,
   onNew,
-  onDaily,
   onQuick,
-  onSearch,
   onManage,
   hasWorkspace,
   pendingCount,
@@ -5354,9 +5335,7 @@ function Home({
   tabs: string[];
   onOpen: (p: string) => void;
   onNew: () => void;
-  onDaily: (() => void) | null;
   onQuick: () => void;
-  onSearch: () => void;
   onManage: () => void;
   hasWorkspace: boolean;
   pendingCount: number;
@@ -5402,22 +5381,16 @@ function Home({
             {t("ws.firstHint")}
           </Alert>
         )}
-        <div className="home-actions">
-          <Button color="neutral" startIcon={<Glyph of={FilePlus} />} endIcon={k("new")} onClick={onNew} disabled={!hasWorkspace}>
-            {t("tree.newNote")}
-          </Button>
-          {onDaily && (
-            <Button color="neutral" startIcon={<Glyph of={CalendarDays} />} endIcon={k("daily")} onClick={onDaily}>
-              {t("cmd.daily")}
+        {hasWorkspace && (
+          <div className="home-actions">
+            <Button endIcon={k("new")} onClick={onNew}>
+              {t("tree.newNote")}
             </Button>
-          )}
-          <Button color="neutral" startIcon={<Glyph of={Files} />} endIcon={k("quick-open")} onClick={onQuick}>
-            {t("home.quick")}
-          </Button>
-          <Button color="neutral" startIcon={<Glyph of={Search} />} endIcon={k("search")} onClick={onSearch}>
-            {t("rail.search")}
-          </Button>
-        </div>
+            <Button color="neutral" endIcon={k("quick-open")} onClick={onQuick}>
+              {t("home.quick")}
+            </Button>
+          </div>
+        )}
         {!local && pendingCount > 0 && (
           <Alert
             color="info"

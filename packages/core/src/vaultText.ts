@@ -108,8 +108,8 @@ const EN: VaultText = {
     cleanAttachments: (n) => `Delete unused attachments (${n})`,
     batch: (n) => `Batch change (${n})`,
     linkUpdate: (p) => `Links updated: ${p}`,
-    nodeMove: (a, b) => `Move node: ${a} → ${b}`,
-    nodeDelete: (p) => `Delete node: ${p}`,
+    nodeMove: (a, b) => `Move: ${a} → ${b}`,
+    nodeDelete: (p) => `Delete: ${p}`,
     restore: (p, rev) => `Restore: ${p} @ ${rev}`,
     restoreDeleted: (p) => `Restore from trash: ${p}`,
     outside: "Record changes made outside the server",
@@ -161,18 +161,18 @@ const KO: VaultText = {
   commit: {
     create: (p) => `생성: ${p}`,
     modify: (p) => `수정: ${p}`,
-    append: (p) => `덧붙임: ${p}`,
+    append: (p) => `끝에 추가: ${p}`,
     delete: (p) => `삭제: ${p}`,
     move: (a, b) => `이동: ${a} → ${b}`,
     attach: (p) => `첨부: ${p}`,
     replaceAttachment: (p) => `첨부 교체: ${p}`,
-    cleanAttachments: (n) => `안 쓰는 첨부 ${n}개 삭제`,
+    cleanAttachments: (n) => `사용하지 않는 첨부 ${n}개 삭제`,
     batch: (n) => `일괄 변경 ${n}건`,
     linkUpdate: (p) => `링크 갱신: ${p}`,
-    nodeMove: (a, b) => `노드 이동: ${a} → ${b}`,
-    nodeDelete: (p) => `노드 삭제: ${p}`,
-    restore: (p, rev) => `되돌리기: ${p} @ ${rev}`,
-    restoreDeleted: (p) => `휴지통에서 되살리기: ${p}`,
+    nodeMove: (a, b) => `이동: ${a} → ${b}`,
+    nodeDelete: (p) => `삭제: ${p}`,
+    restore: (p, rev) => `복원: ${p} @ ${rev}`,
+    restoreDeleted: (p) => `휴지통에서 복원: ${p}`,
     outside: "서버 밖에서 생긴 변경 반영",
     excludeGenerated: "자동 생성 문서를 이력에서 제외",
     createTopic: (t) => `위키 토픽 만들기: ${t}`,
@@ -182,13 +182,13 @@ const KO: VaultText = {
     syncPulled: "동기화: 서버에서 받음",
     syncMerged: "동기화: 자동 병합(이 기기와 서버의 변경을 합침)",
     task: (done, p) => `할 일 ${done ? "완료" : "되돌림"}: ${p}`,
-    dailyMigrate: (n) => `데일리 노트 형식 옮기기(${n}개)`,
+    dailyMigrate: (n) => `데일리 노트 형식 변경(${n}개)`,
     proposal: (n) => `변경 ${n}건`,
     approved: (a, id) => `승인: ${a} (제안 ${id})`,
   },
   ingest: {
     webClip: "웹 클립",
-    notConverted: "_이 형식은 마크다운으로 바꾸지 못했다. 원본 파일을 열어 볼 것._",
+    notConverted: "_이 형식은 마크다운으로 변환하지 못했습니다. 원본 파일을 여세요._",
     source: "원문",
     originalFile: "원본 파일",
     page: (n) => `${n}쪽`,
@@ -198,8 +198,8 @@ const KO: VaultText = {
   settingsBody: `
 # Keyring Notes 설정
 
-모든 기기(웹·앱·서버)가 같이 쓰는 설정입니다. 앱의 **설정** 화면에서 고치세요.
-직접 고쳐도 되지만 위 프런트매터의 이름은 바꾸지 마세요. 이 문서는 트리·검색에는 나오지 않습니다.
+모든 기기(웹, 앱, 서버)에 적용되는 설정입니다. 앱의 **설정** 화면에서 변경하세요.
+직접 수정할 때는 위 프런트매터의 이름을 바꾸지 마세요. 이 문서는 트리와 검색에 나오지 않습니다.
 `,
 };
 

@@ -74,7 +74,7 @@ describe("권한: 규칙 X는 노드 노트 X.md도 덮는다", () => {
     expect(leaks(await agent.tree())).toBe(false);
     expect(leaks(await agent.children("업무"))).toBe(false);
     expect((await agent.children("업무")).map((c) => c.name)).toEqual(["경제", "공개"]);
-    await expect(agent.children("업무/비밀")).rejects.toThrow(/노드가 없습니다/);
+    await expect(agent.children("업무/비밀")).rejects.toThrow(/노트나 폴더가 없습니다/);
     expect(await agent.search("기밀단어")).toEqual([]);
     expect(await agent.search("#비밀태그")).toEqual([]);
     expect(await agent.search("기밀단어", { folder: "업무/비밀", lines: 3 })).toEqual([]);
@@ -110,8 +110,8 @@ describe("위키 토픽은 워크스페이스 바로 아래(2단계)", () => {
       { op: "write", path: "업무/a/b/SCHEMA.md", content: "# 깊음", baseHash: null },
     ]);
     expect(wiki.topics.size).toBe(0);
-    await expect(owner.createTopic("경제")).rejects.toThrow(/두 단계/);
-    await expect(owner.createTopic("업무/경제/세부")).rejects.toThrow(/두 단계/);
+    await expect(owner.createTopic("경제")).rejects.toThrow(/워크스페이스\/토픽/);
+    await expect(owner.createTopic("업무/경제/세부")).rejects.toThrow(/워크스페이스\/토픽/);
     await owner.createTopic("업무/경제");
     expect([...wiki.topics]).toEqual(["업무/경제"]);
     expect((await owner.read("업무/경제/wiki/index.md")).content).toContain("# 업무/경제 위키 목차");
@@ -146,7 +146,7 @@ describe("이력 가리기: 커밋의 실제 변경 목록으로", () => {
     // 1) 문서 이동(한국어 메시지)
     const g = await owner.read("비밀/가계부.md");
     await owner.move(g.path, "공개/가계부.md", g.hash);
-    // 2) 볼트 언어를 영어로 바꾼 뒤 노드 이동(영어 메시지 "Move node: …")
+    // 2) 볼트 언어를 영어로 바꾼 뒤 노드 이동(영어 메시지 "Move: …")
     vault.fallbackLang = "en";
     await owner.moveNode("비밀/노드", "공개/노드");
     // 3) 사람이 쓴 메시지의 일괄 쓰기(숨김 경로 이름이 메시지에 들어 있음)

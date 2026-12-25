@@ -102,8 +102,8 @@ describe("위키 토픽", () => {
   it("자동 생성 문서는 소유자도 직접 고칠 수 없다", async () => {
     await owner.createTopic("업무/경제");
     const idx = await owner.read("업무/경제/wiki/index.md");
-    await expect(owner.write("업무/경제/wiki/index.md", "x", idx.hash)).rejects.toThrow(/자동 생성/);
-    await expect(owner.append("업무/경제/wiki/log.md", "x")).rejects.toThrow(/자동 생성/);
+    await expect(owner.write("업무/경제/wiki/index.md", "x", idx.hash)).rejects.toThrow(/자동으로 만들어지는/);
+    await expect(owner.append("업무/경제/wiki/log.md", "x")).rejects.toThrow(/자동으로 만들어지는/);
   });
 
   it("SCHEMA.md는 에이전트 규칙이 delete여도 읽기만 된다", async () => {

@@ -122,7 +122,7 @@ describe("변경 검토 대기열", () => {
     const res = await agent.write("업무/경제/wiki/금리.md", "# 금리\n에이전트\n", cur.hash);
     const human = await owner.write("업무/경제/wiki/금리.md", "# 금리\n사람이 먼저 고침\n", cur.hash);
     expect((await review.list())[0].stale).toBe(true);
-    await expect(review.approve(res.pending!.proposal, "me")).rejects.toThrow(/먼저 수정/);
+    await expect(review.approve(res.pending!.proposal, "me")).rejects.toThrow(/먼저 변경/);
     expect((await review.get(res.pending!.proposal)).status).toBe("pending");
     const rejected = await review.reject(res.pending!.proposal, "me", "사람 수정과 충돌");
     expect(rejected).toMatchObject({ status: "rejected", reason: "사람 수정과 충돌" });
@@ -133,11 +133,11 @@ describe("변경 검토 대기열", () => {
 
   it("권한·충돌은 제안을 만들 때 이미 검사한다", async () => {
     const cur = await owner.read("업무/경제/wiki/금리.md");
-    await expect(agent.write("업무/경제/wiki/금리.md", "x", "0".repeat(64))).rejects.toThrow(/먼저 수정/);
+    await expect(agent.write("업무/경제/wiki/금리.md", "x", "0".repeat(64))).rejects.toThrow(/먼저 변경/);
     await expect(agent.write("업무/경제/SCHEMA.md", "x", (await owner.read("업무/경제/SCHEMA.md")).hash)).rejects.toThrow(/권한/);
     const raw = await ingestor.ingest(owner, { kind: "text", topic: "업무/경제", title: "원본", text: "본문" });
     const rawDoc = await owner.read(raw.path);
-    await expect(agent.write(raw.path, "왜곡", rawDoc.hash)).rejects.toThrow(/추가 전용/);
+    await expect(agent.write(raw.path, "왜곡", rawDoc.hash)).rejects.toThrow(/끝에 추가하는 것만/);
     expect(await review.list()).toEqual([]);
     expect(cur.hash).toBeTruthy();
   });

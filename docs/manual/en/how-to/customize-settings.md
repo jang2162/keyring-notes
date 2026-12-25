@@ -25,9 +25,9 @@ Search settings with the box at the top left, in the current language or in Engl
 
 ## Settings that follow you
 
-Settings marked **All devices** are stored in the vault's shared settings file and used by every device, web and app. They cover appearance: theme, display language, show icons, side bar labels, files in the tree, sorting and daily display. They cover the editor: font and size, line numbers, Live Preview, readable width, typewriter mode, paragraph focus, autosave and shortcuts. They also cover properties above the document and backlinks at the end of the document.
+In **General**, **Language**, **Editor** and **Files & links**, settings without a **This device** label are stored in the vault's shared settings file and used by every device, web and app. So are the settings of each workspace. They cover appearance: theme, display language, show icons, side bar labels, files in the tree, sorting and daily display. They cover the editor: font and size, line numbers, Live Preview, readable width, typewriter mode, paragraph focus, autosave and shortcuts. They also cover properties above the document and backlinks at the end of the document.
 
-- Turn on **Different on this device only** for an item to keep its value on this device only. It then stops following the shared value, which is shown dimmed next to it.
+- Turn on **Different on this device only** for an item to keep its value on this device only. The item then gets a **This device** label and stops following the shared value, which is shown dimmed next to it.
 - The value used is: this device's override, then the shared value, then the default.
 - Changes from other tabs or sync apply right away.
 
@@ -35,7 +35,7 @@ These stay on this device only: panel widths and open state, the left view and r
 
 ## Theme
 
-**Theme** in **General** offers **System**, **Light**, **Dark** and the themes installed from the marketplace. Installed themes, contrast warnings and **Back to the default theme** are described in [Install packages](install-packages.md#pick-a-theme).
+**Theme** in **General** offers **System**, **Light**, **Dark** and the themes installed from the marketplace. Installed themes, contrast warnings and **Use the default theme** are described in [Install packages](install-packages.md#pick-a-theme).
 
 ## Typewriter mode and paragraph focus
 
@@ -73,7 +73,7 @@ The official languages are English (the base) and Korean.
 
 On import you see a check report. It lists unknown keys, the number of missing keys, messages whose `{name}` placeholders differ, non-string values, and values that look like HTML. Problem messages are dropped, and missing keys fall back to the base language. Values are always shown as plain text, and a pack can be up to 1 MB.
 
-Language packs stay on this device. You can also download only the missing keys, import an update (merge), export and delete. If another device chose a language whose pack is not on this device, the base language is shown with a notice.
+Language packs stay on this device. After an app update, keys for text that changed may be missing. You can also download only the missing keys, import an update (merge), export and delete. If another device chose a language whose pack is not on this device, the base language is shown with a notice.
 
 ## Shortcuts
 

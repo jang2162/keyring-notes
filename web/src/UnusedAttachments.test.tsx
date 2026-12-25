@@ -23,7 +23,7 @@ vi.mock("./offline", () => ({ offline: { pending: vi.fn() } }));
 const item = (path: string, restorable = true): UnusedAttachment => ({ path, size: 1024, mtime: 1_700_000_000_000, restorable });
 const items = [item("W/a.png"), item("W/b.pdf"), item("W/c.png", false)];
 
-describe("정리 점검의 「안 쓰는 첨부」", () => {
+describe("정리 점검의 「사용하지 않는 첨부」", () => {
   let host: HTMLElement;
   let root: Root;
   const onOpen = vi.fn();

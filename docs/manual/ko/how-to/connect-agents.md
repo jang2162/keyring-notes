@@ -28,7 +28,7 @@ pnpm keyring agent grant wiki-work 업무/SCHEMA.md read
 pnpm keyring agent list
 ```
 
-단계는 약한 것부터 `hidden`, `read`, `append`, `write`, `delete`, `issue` 입니다. 가장 구체적인 규칙이 이기고, 규칙이 없는 경로는 숨겨집니다. 노드 규칙과 이력 가리기를 포함한 전체 규칙은 [참조](../reference.md#권한)에 있습니다.
+단계는 약한 것부터 `hidden`, `read`, `append`, `write`, `delete`, `issue` 입니다. 가장 구체적인 규칙이 이기고, 규칙이 없는 경로는 숨겨집니다. 노트 규칙과 이력 가리기를 포함한 전체 규칙은 [참조](../reference.md#권한)에 있습니다.
 
 권한을 바꾸면 다음 요청부터 적용됩니다. 재시작할 필요가 없습니다.
 

@@ -27,14 +27,14 @@ Keyring Notes 의 명령, API, 파일 형식을 정확히 모았습니다.
 
 설정 파일이 바뀌면 서버가 다음 요청부터 다시 읽으므로 재시작할 필요가 없습니다.
 
-패키지 검사, `index.json` 만들기, 마켓 내주기는 별도 저장소 keyring-notes-marketplace 의 `keyring-market check|index|serve` 명령으로 합니다. [패키지 검사하고 목록 만들기](https://github.com/jang2162/keyring-notes-marketplace/blob/main/docs/manual/ko/how-to/check-and-index-packages.md)를 보세요. 패키지와 저장소 형식은 [마켓 패키지 올리기](how-to/publish-packages.md)에 있습니다. 앱에서 패키지를 설치하는 법은 [패키지 설치하기](how-to/install-packages.md)에 있습니다.
+패키지 검사, `index.json` 만들기, 마켓플레이스 내주기는 별도 저장소 keyring-notes-marketplace 의 `keyring-market check|index|serve` 명령으로 합니다. [패키지 검사하고 목록 만들기](https://github.com/jang2162/keyring-notes-marketplace/blob/main/docs/manual/ko/how-to/check-and-index-packages.md)를 보세요. 패키지와 저장소 형식은 [마켓플레이스 패키지 올리기](how-to/publish-packages.md)에 있습니다. 앱에서 패키지를 설치하는 법은 [패키지 설치하기](how-to/install-packages.md)에 있습니다.
 
 ## 권한
 
 | 단계 | 할 수 있는 일 |
 | --- | --- |
 | `hidden` | 없음. 목록·검색·링크 해석에서도 빠지고, 읽으면 없는 노트와 같은 오류가 납니다 |
-| `read` | 읽기, 검색, 이력 보기 |
+| `read` | 읽기, 검색, 버전 기록 보기 |
 | `append` | `read` 에 더해 새 노트 만들기, 기존 노트 끝에 덧붙이기. 기존 내용을 고치거나 지우거나 옮길 수는 없습니다 |
 | `write` | `append` 에 더해 기존 내용 고치기, 되돌리기 |
 | `delete` | `write` 에 더해 지우기, 다른 곳으로 옮기기 |
@@ -215,7 +215,7 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | GET | `trash-items` | `?folder=&cursor=` | 휴지통(소유자만): 삭제를 최근 것부터 → `items[{id, date, author, node, notes, attachments, lost}]`, `next`(마지막으로 읽은 커밋. 더 오래된 삭제를 볼 때 `cursor` 로 넘김, 끝이면 `null`). 서버에서 옮긴 노트와 지금 쓰이는 경로는 빠집니다 | `/api/trash` |
 | GET | `trash-items/preview` | `?id=&path=` | 지운 노트의 지우기 직전 내용(소유자만) | `/api/trash/preview` |
 | GET | `trash-items/raw` | `?id=&path=` | 지운 첨부의 지우기 직전 바이트. 머리는 `files/raw` 와 같습니다(소유자만) | `/api/trash/raw` |
-| POST | `trash-items/restore` | `{id, paths?}` | 한 번의 삭제를 한 커밋으로 되살리기. 자리에 파일이 있으면 덮어쓰지 않고 ` 2` 를 붙임 → `restored[[from, to]]`, `lost`(되살리지 못한 첨부 수). 소유자만 | `/api/trash/restore` |
+| POST | `trash-items/restore` | `{id, paths?}` | 한 번의 삭제를 한 커밋으로 복원하기. 자리에 파일이 있으면 덮어쓰지 않고 ` 2` 를 붙임 → `restored[[from, to]]`, `lost`(복원하지 못한 첨부 수). 소유자만 | `/api/trash/restore` |
 | GET | `attachments/unused` | `?folder=` | 어디에서도 쓰지 않는 첨부를 큰 것부터, 잠긴 노트 아래의 것은 빼고(소유자만) → `checkedAt`, `folder`, `items[{path, size, mtime, restorable}]`, `unreadable[{path, reason, code?}]`(읽지 못한 파일. `reason` 은 `permission`·`trash`·`failed`. 하나라도 있으면 `items` 는 비어 있음). `folder` 는 보일 범위만 줄이고, 쓰는지는 볼트 전체에서 봄 | `/api/unused-attachments` |
 | POST | `attachments/unused/delete` | `{files: [{path, size, mtime, restorable}]}` | 받은 항목을 다시 판정해 여전히 안 쓰는 것만 휴지통으로. 한 커밋에 500개까지 → `deleted`, `kept`(그사이 쓰이게 됐거나 잠겼거나 바뀌었거나 지우지 못한 것). 소유자만 | `/api/unused-attachments/delete` |
 | GET · POST | `topics` | `{name}` | 토픽 목록 / 위키 토픽 만들기(소유자) | `/api/topics` |
@@ -228,8 +228,8 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | GET | `events` |  | 변경 알림(Server-Sent Events). 이어지면 `hello`(`{rev}`, 지금 커밋), 커밋 뒤에 `change`(`{revs, paths, all?}`), 25초마다 `ping` 을 보냅니다. `all: true` 면 경로가 너무 많거나 알 수 없어 싣지 않은 것입니다. 이어진 변경은 모아서 보냅니다. 한 세션은 연결을 네 개까지 가집니다. 다섯째가 이어지면 가장 오래된 연결에 `full` 을 보내고 닫으며, 그 연결은 스스로 다시 잇지 않아야 합니다. 세션이 끝나거나 비밀번호를 바꾸거나 기기를 끊어도 연결을 닫습니다. 소유자와 기기. 에이전트는 403 `events_owner_only` | `/api/events` |
 | POST | `files/states` | `{paths}`(500개까지) | 노트나 첨부마다 지금 해시 → `data[{path, hash, movedTo?, locked?}]`. `hash: null` 은 파일이 없다는 뜻입니다. Keyring Notes 에서 옮긴 파일이면 `movedTo` 가 새 경로입니다. `locked` 는 잠근 노트입니다(이 노트나 상위 노트). 소유자와 기기 | `/api/file/state` |
 | GET | `plugins` · `/plugins/<이름>.js` |  | 위젯 플러그인 목록 / 모듈(소유자 로그인) | `/api/plugins` |
-| GET | `packages/index` | `?repo=` | 서버가 받아 검사한 마켓 저장소의 `index.json` → `{repo, index, ignored, error?}`. 5분 동안 캐시하고, 실패는 30초 동안 다시 묻지 않습니다. `&fresh=1` 을 붙이면 그 캐시를 건너뛰되 저장소마다 10초에 한 번까지만 새로 받습니다. 소유자와 기기 | `/api/market/index` |
-| POST | `packages/ensure` | `{id, entry: {version, repo, sha256}, sizes?}` | 패키지 판 하나를 서버 캐시에 받게 하고 파일마다 sha256 을 확인합니다 → `{ok: true}`. 잠금은 바꾸지 않습니다. 소유자와 기기 | `/api/market/ensure` |
+| GET | `packages/index` | `?repo=` | 서버가 받아 검사한 마켓플레이스 저장소의 `index.json` → `{repo, index, ignored, error?}`. 5분 동안 캐시하고, 실패는 30초 동안 다시 묻지 않습니다. `&fresh=1` 을 붙이면 그 캐시를 건너뛰되 저장소마다 10초에 한 번까지만 새로 받습니다. 소유자와 기기 | `/api/market/index` |
+| POST | `packages/ensure` | `{id, entry: {version, repo, sha256}, sizes?}` | 패키지 버전 하나를 서버 캐시에 받게 하고 파일마다 sha256 을 확인합니다 → `{ok: true}`. 잠금은 바꾸지 않습니다. 소유자와 기기 | `/api/market/ensure` |
 | GET | `packages/file` | `?id=&version=&path=&sha256=` | 캐시의 패키지 파일. `sha256` 이 맞을 때만 줍니다. 브라우저가 실행하지 않게 `application/octet-stream`, `content-disposition: attachment`, sandbox CSP 로 보냅니다. 소유자와 기기 | `/api/market/file` |
 | GET | `packages/status` |  | 잠금의 패키지별 캐시 상태 → `{<id>: {state: ready\|fetching\|error, version, error?}}`. 서버가 읽지 못한 항목은 `market_lock_invalid` 인 `error` 로 보입니다. 캐시 파일의 바이트가 맞지 않으면 다시 받을 때까지 그 패키지가 `error` 입니다. 소유자와 기기 | `/api/market/status` |
 | GET · PUT | `vault-settings/language` | `{language, agentLanguage}` | 서버 언어와 에이전트에게 가는 글의 언어 | `/api/admin/language` |
@@ -245,7 +245,7 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | GET · POST | `backups` | `{includeConfig?}` | 백업 목록 / 만들기 | `/api/admin/backups` |
 | GET · PUT | `backups/settings` | 백업 설정 | 자동 백업 설정 | `/api/admin/backups/settings` |
 | POST | `backups/upload` | 파일 바이트, 헤더 `x-keyring-upload: 1` | 백업 파일 올리기 | `/api/admin/backups/upload` |
-| GET · DELETE | `backups/:name` |  | 백업 내려받기 / 삭제 | `/api/admin/backups/:name` |
+| GET · DELETE | `backups/:name` |  | 백업 다운로드 / 삭제 | `/api/admin/backups/:name` |
 | POST | `backups/:name/restore` | `{restoreConfig?}` | 백업 복원 | `/api/admin/backups/:name/restore` |
 | POST | `backups/:name/push` |  | 백업을 S3 에 올리기 | `/api/admin/backups/:name/push` |
 | GET | `backups/remote` |  | S3 에 있는 백업 | `/api/admin/backups/remote` |
@@ -343,14 +343,14 @@ limit: 50
 
 | 키 | 설명 |
 | --- | --- |
-| `widget` | `<id>@<판>`. 예: `keyring/dday@1`. 판은 상태 형식의 판입니다 |
-| `display` | `block`(본문 폭) 또는 `inline`(내용 폭). 없으면 위젯이 정한 값 |
+| `widget` | `<id>@<판>`. 예: `keyring/dday@1`. 버전은 상태 형식의 판입니다 |
+| `display` | `block`(본문 너비) 또는 `inline`(내용 너비). 없으면 위젯이 정한 값 |
 | `editable` | `false` 면 위젯이 블록을 바꾸지 않습니다. 없으면 `true` |
 | `state` | 위젯의 상태. 필드는 위젯마다 다릅니다. 없으면 위젯의 기본 상태로 시작합니다 |
 
 앱이 블록을 다시 쓸 때는 키를 `widget`, `display`, `editable`, `state` 순서로 쓰고, 다른 키는 그 뒤에 둡니다. 블록 전체가 80자 안이면 한 줄로 씁니다. 넘으면 키마다 한 줄씩 두 칸 들여쓰고, `state` 도 펼칩니다. 손으로 쓴 블록은 앱이 다시 쓰기 전까지 모양을 그대로 둡니다.
 
-블록의 판이 위젯보다 새것이면 원문과 「이 위젯의 새 판이 필요합니다」 가 보입니다. 옛 판은 그릴 때 올려 보이고, 파일은 다음에 고친 내용을 적용할 때 바뀝니다.
+블록의 버전이 위젯보다 새것이면 원문과 「이 위젯을 업데이트하세요」 가 보입니다. 옛 버전은 그릴 때 올려 보이고, 파일은 다음에 고친 내용을 적용할 때 바뀝니다.
 
 데이터를 파일에 두는 위젯(Excalidraw 스케치 등)의 상태에는 `state.file` 하나만 있습니다. 볼트 맨 위에서부터의 파일 경로입니다(예: `"업무/_첨부/스케치-3f9a.excalidraw.json"`). 경로는 이미 정규형이어야 하고(`..`, 맨 앞 `/`, 숨긴 폴더, 빈 칸, 백슬래시 없음) 위젯의 확장자로 끝나야 합니다. 아니면 위젯은 「위젯의 데이터 파일 경로가 올바르지 않습니다」 를 보이고 어떤 파일도 읽거나 쓰지 않습니다. 이 경로는 첨부 링크로 칩니다. 파일을 옮기거나 이름을 바꾸면 경로도 고쳐지고, 파일 삭제 확인창에 그 노트가 나옵니다.
 
@@ -364,7 +364,7 @@ limit: 50
 | `doc.changed` | 노트가 마지막 저장 뒤 90초 동안 조용하면 한 번. 그때까지의 커밋을 묶어 보냅니다. 만들고 고친 노트는 `A`, 만들고 지운 노트는 보내지 않습니다. 서버를 끌 때 남은 것은 바로 보냅니다 | `rev, author, message`(마지막 커밋), `commits`(묶인 커밋 수), `files[{status, path}]` |
 | `proposal.created` | 검토 대기열에 새 제안 | `id, agent, message, topic, files` |
 | `schedule` | 정기 작업 실행 | `job, topic, instructions, lint?{counts, issues, total}` |
-| `ping` | 설정 → **자동화**의 시험 단추 | `message` |
+| `ping` | 설정 → **자동화**의 시험 버튼 | `message` |
 
 `5xx`·`429` 응답과 연결 실패는 1·5·25초 뒤에 다시 보냅니다. 정기 작업은 서버 시간대의 cron 문법(`분 시 일 월 요일`)을 씁니다.
 
@@ -422,7 +422,7 @@ Keyring Notes 는 Obsidian 과 같은 문법을 읽습니다.
 | 노트 빠르게 열기 | `Ctrl/Cmd+O` |
 | 명령 팔레트 | `Ctrl/Cmd+P` |
 | 검색 | `Ctrl/Cmd+Shift+F` |
-| 노트 안 찾기 | `Ctrl/Cmd+F`. 다음 / 이전 결과: Enter / Shift+Enter 또는 `Ctrl/Cmd+G` / `Ctrl/Cmd+Shift+G`. 바꾸기: `Ctrl/Cmd+Alt+F` |
+| 노트에서 찾기 | `Ctrl/Cmd+F`. 다음 / 이전 결과: Enter / Shift+Enter 또는 `Ctrl/Cmd+G` / `Ctrl/Cmd+Shift+G`. 바꾸기: `Ctrl/Cmd+Alt+F` |
 | 지금 저장 | `Ctrl/Cmd+S` |
 | 편집 ↔ 미리보기 | `Ctrl/Cmd+E` |
 | 뒤로 / 앞으로 | `Ctrl/Cmd+Alt+←` / `Ctrl/Cmd+Alt+→` |
@@ -431,11 +431,11 @@ Keyring Notes 는 Obsidian 과 같은 문법을 읽습니다.
 | 오늘 노트 | `Ctrl/Cmd+Shift+D` |
 | 설정 | `Ctrl/Cmd+,` |
 | 이름 바꾸기 | F2 |
-| 노트 위로 / 아래로(커스텀 순서) | `Alt+Shift+↑` / `Alt+Shift+↓` |
-| 오른쪽 / 아래로 나누기 | `Ctrl/Cmd+\` / `Ctrl/Cmd+Shift+\` |
+| 노트 위로 / 아래로(직접 정한 순서) | `Alt+Shift+↑` / `Alt+Shift+↓` |
+| 오른쪽 / 아래로 분할 | `Ctrl/Cmd+\` / `Ctrl/Cmd+Shift+\` |
 | 이웃 칸 / 다음 칸으로 포커스 | `Ctrl/Cmd+Alt+Shift+방향키` / `Ctrl/Cmd+Shift+,` |
 | 탭을 이웃 칸 / 다음 칸으로 | `Cmd+Ctrl+방향키`(macOS) / `Ctrl/Cmd+Shift+.` |
-| 지금 위치 접기 / 펴기 | `Ctrl+Shift+[` / `Ctrl+Shift+]`(macOS: `Cmd+Alt+[` / `Cmd+Alt+]`) |
+| 현재 위치 접기 / 펴기 | `Ctrl+Shift+[` / `Ctrl+Shift+]`(macOS: `Cmd+Alt+[` / `Cmd+Alt+]`) |
 | 모두 접기 / 펴기 | `Ctrl+Alt+[` / `Ctrl+Alt+]` |
 | 굵게, 기울임, 링크, 형광펜 | `Ctrl/Cmd+B`, `Ctrl/Cmd+I`, `Ctrl/Cmd+K`, `Ctrl/Cmd+Shift+H` |
 | 할 일 체크 | `Ctrl/Cmd+Enter` |
@@ -474,13 +474,13 @@ marketplace:
 ---
 ```
 
-`marketplace` 에는 마켓 저장소 목록과 잠금이 있습니다.
+`marketplace` 에는 마켓플레이스 저장소 목록과 잠금이 있습니다.
 
 - `repos` 는 순서가 우선순위입니다. 없으면 공식 저장소를 씁니다. 빈 목록이면 저장소가 없는 것입니다.
-- `packages` 는 잠금입니다. 모든 기기와 서버가 이 판·이 파일을 그대로 씁니다. 파일을 손으로 고쳤거나 동기화로 바뀐 것이 와도 서버는 잠금에 적힌 것을 받고, 잠금에서 빠진 것은 24시간 뒤에 지웁니다.
+- `packages` 는 잠금입니다. 모든 기기와 서버가 이 버전·이 파일을 그대로 씁니다. 파일을 손으로 고쳤거나 동기화로 바뀐 것이 와도 서버는 잠금에 적힌 것을 받고, 잠금에서 빠진 것은 24시간 뒤에 지웁니다.
 - 항목은 자기 `repo` 에서만 받습니다. 그 저장소가 `repos` 에 없어도 마찬가지입니다.
-- id·판·주소·파일 이름·체크섬이 잘못된 항목은 건너뜁니다. 그 항목으로는 아무것도 받거나 쓰거나 지우지 않고, `GET /api/market/status` 에 `market_lock_invalid` 로 보입니다. 다른 항목은 그대로 씁니다.
-- 두 기기가 같은 항목을 바꾸면 판이 높은 쪽의 항목이 통째로 남습니다. 한 기기가 지우고 다른 기기가 업데이트했으면 업데이트가 이깁니다.
+- id·버전·주소·파일 이름·체크섬이 잘못된 항목은 건너뜁니다. 그 항목으로는 아무것도 받거나 쓰거나 지우지 않고, `GET /api/market/status` 에 `market_lock_invalid` 로 보입니다. 다른 항목은 그대로 씁니다.
+- 두 기기가 같은 항목을 바꾸면 버전이 높은 쪽의 항목이 통째로 남습니다. 한 기기가 지우고 다른 기기가 업데이트했으면 업데이트가 이깁니다.
 
 ## 백업 파일 형식
 
@@ -503,7 +503,7 @@ marketplace:
 | `vault/.keyring/tmp/` | 쓰는 중인 노트의 새 글. 다 쓴 뒤 원래 파일과 바꿔 끼우므로, 읽는 쪽이 반만 쓴 노트를 받지 않습니다. 서버가 켜질 때 비웁니다. Git 이 추적하지 않습니다. 파일을 바꿔 끼우는 것이라 하드 링크, Finder 태그, ACL, 만든 날짜는 이어지지 않습니다 |
 | `vault/.keyring-app/` | 데스크톱·모바일 앱 메타데이터: 변경 기록(`journal.jsonl`), 내용 스냅샷(`objects/`), 동기화 기준점(`sync.json`) |
 | `config/keyring.json` | 파일 권한 0600. 비밀번호는 scrypt 해시, 토큰은 sha256 해시, 패스키는 공개 키만 |
-| `packages/@<scope>/<name>/<version>/` | 받은 마켓 패키지. 잠금의 sha256 과 대조한 것입니다(`KEYRING_PACKAGES_DIR`). 캐시라서 지우면 서버가 잠금에 있는 패키지를 다시 받습니다 |
+| `packages/@<scope>/<name>/<version>/` | 받은 마켓플레이스 패키지. 잠금의 sha256 과 대조한 것입니다(`KEYRING_PACKAGES_DIR`). 캐시라서 지우면 서버가 잠금에 있는 패키지를 다시 받습니다 |
 
 점으로 시작하는 폴더(`.obsidian`, `.trash`, `.history`)는 트리에서 숨기고 API 로 닿을 수 없습니다.
 

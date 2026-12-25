@@ -28,7 +28,7 @@ Change it in **Security**. Every other device is logged out. You can also set it
 
 A passkey logs you in with a fingerprint, face recognition, the device lock or a security key (WebAuthn), without a password.
 
-1. Open **Security** and click **Register a passkey for this address**.
+1. Open **Security** and click **Register a passkey**.
 2. Follow your browser's prompt.
 
 The login screen then shows **Log in with a passkey**. Password login stays available as your fallback if you lose the passkey.

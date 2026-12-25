@@ -59,13 +59,13 @@ Your code is different. The log is in English unless `KEYRING_LANG` or `LANG` sa
 
 1. Open `http://127.0.0.1:8787` in a browser.
 2. Enter the setup code, then a new password of 8 or more characters twice.
-3. Click **Set password and start**.
+3. Click **Set password**.
 
-You are logged in, and the home screen says **Create a workspace first.**
+You are logged in, and the home screen says **No workspaces yet.**
 
 ## 4. Create a workspace
 
-Notes live inside workspaces, the top-level nodes of the vault (for example `Work` and `Personal`).
+Notes live inside workspaces, the top-level folders of the vault (for example `Work` and `Personal`).
 
 1. Click **New workspace** on the home screen. Settings opens at **Workspaces**.
 2. Click **+ New workspace**, type `Work` and press Enter.
@@ -114,6 +114,6 @@ You can do the same in the browser under Settings → **Agents & permissions**.
 
 ## Next steps
 
-- [Organize notes](how-to/organize-notes.md): nodes, workspaces and the note tree.
+- [Organize notes](how-to/organize-notes.md): notes and child notes, workspaces and the note tree.
 - [Connect agents](how-to/connect-agents.md): permission levels and MCP setup.
 - [Back up and restore](how-to/back-up-and-restore.md): protect your vault before you rely on it.

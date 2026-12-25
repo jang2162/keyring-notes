@@ -129,6 +129,9 @@ const SECTIONS: {
   ...SERVER_SECTIONS.map((s) => ({ ...s, server: true, group: "settings.server" })),
 ];
 
+/** 모든 기기에 걸리는 값과 이 기기의 값이 섞인 묶음 */
+const SHARED_SECTIONS: SettingsSection[] = ["general", "language", "editor", "files"];
+
 export function sectionLabel(id: SettingsSection): string {
   const key = SECTIONS.find((s) => s.id === id)?.label;
   return key ? t(key) : id;
@@ -171,14 +174,7 @@ function Row({
       label={
         <span className="setting-label">
           {t(label)}
-          {synced ? (
-            <ScopeBadge device={local} tip={local ? t("settings.scope.deviceOnlyTip") : t("settings.scope.allTip")} />
-          ) : scope ? (
-            <ScopeBadge
-              device={scope === "device"}
-              tip={scope === "device" ? t("settings.scope.deviceTip") : t("settings.scope.vaultTip", { file: VAULT_SETTINGS_PATH })}
-            />
-          ) : null}
+          {local ? <DeviceBadge tip={t("settings.scope.deviceOnlyTip")} /> : scope === "device" && <DeviceBadge tip={t("settings.scope.deviceTip")} />}
         </span>
       }
       description={
@@ -205,11 +201,11 @@ function Row({
   );
 }
 
-/** 이 값이 모든 기기에 걸리는지 이 기기에만 걸리는지 */
-function ScopeBadge({ device, tip }: { device: boolean; tip?: string }) {
+/** 이 기기에만 걸리는 값에만 붙는다. 표시가 없으면 모든 기기에 걸린다(settings.scope.note) */
+function DeviceBadge({ tip }: { tip?: string }) {
   return (
-    <Badge className="name-badge" color={device ? "primary" : "default"} {...(tip ? tipProps({ label: tip }) : {})}>
-      {device ? t("settings.scope.device") : t("settings.scope.all")}
+    <Badge className="name-badge" color="primary" {...(tip ? tipProps({ label: tip }) : {})}>
+      {t("settings.scope.device")}
     </Badge>
   );
 }
@@ -301,20 +297,16 @@ function ThemeRows({ query }: { query: string }) {
     <>
       <Row
         label="settings.theme"
-        hint="settings.themeHint"
         hintNode={
-          <>
-            {t("settings.themeHint")}
-            {notes.length > 0 && (
-              <span className="theme-notes" role="status">
-                {notes.map((n) => (
-                  <span key={n.text} className={n.warn ? "theme-note warn" : "theme-note"}>
-                    {n.text}
-                  </span>
-                ))}
-              </span>
-            )}
-          </>
+          notes.length > 0 && (
+            <span className="theme-notes" role="status">
+              {notes.map((n) => (
+                <span key={n.text} className={n.warn ? "theme-note warn" : "theme-note"}>
+                  {n.text}
+                </span>
+              ))}
+            </span>
+          )
         }
         query={query}
         synced="theme"
@@ -324,7 +316,7 @@ function ThemeRows({ query }: { query: string }) {
       </Row>
       <Row label="theme.reset" hint="theme.resetHint" query={query}>
         <Button color="neutral" disabled={!isPackage} onClick={() => setPrefs({ theme: "system" })}>
-          {t("theme.reset")}
+          {t("common.change")}
         </Button>
       </Row>
     </>
@@ -454,6 +446,11 @@ export function SettingsModal({
       {shown.map((id) => (
         <section key={id} className={`settings-section${sections.find((s) => s.id === id)?.keywords ? " keep" : ""}`}>
           <Heading level={2}>{sectionLabel(id)}</Heading>
+          {!q && SHARED_SECTIONS.includes(id) && (
+            <Text as="p" color="muted" className="settings-scope-note">
+              {t("settings.scope.note")}
+            </Text>
+          )}
           <SectionBody
             id={id}
             query={query}
@@ -602,10 +599,10 @@ function SectionBody({
       return (
         <SettingsGroup>
           <ThemeRows query={query} />
-          <Row label="settings.showIcons" hint="settings.showIconsHint" query={query} synced="showIcons" sharedText={onOff(sharedPref("showIcons"))}>
+          <Row label="settings.showIcons" query={query} synced="showIcons" sharedText={onOff(sharedPref("showIcons"))}>
             <Toggle value={prefs.showIcons} onChange={set("showIcons")} />
           </Row>
-          <Row label="settings.railLabels" hint="settings.railLabelsHint" query={query} synced="railLabels" sharedText={onOff(sharedPref("railLabels"))}>
+          <Row label="settings.railLabels" query={query} synced="railLabels" sharedText={onOff(sharedPref("railLabels"))}>
             <Toggle value={prefs.railLabels} onChange={set("railLabels")} />
           </Row>
           <Row
@@ -690,7 +687,7 @@ function SectionBody({
           >
             <Toggle value={prefs.paragraphFocus} onChange={set("paragraphFocus")} />
           </Row>
-          <Row label="settings.propsInDoc" hint="settings.propsInDocHint" query={query} synced="propsInDoc" sharedText={onOff(sharedPref("propsInDoc"))}>
+          <Row label="settings.propsInDoc" query={query} synced="propsInDoc" sharedText={onOff(sharedPref("propsInDoc"))}>
             <Toggle value={prefs.propsInDoc} onChange={set("propsInDoc")} />
           </Row>
         </SettingsGroup>
@@ -723,13 +720,7 @@ function SectionBody({
               options={(["show", "hide"] as const).map((v) => ({ value: v, label: t(`settings.attach.${v}`) }))}
             />
           </Row>
-          <Row
-            label="settings.backlinksInDoc"
-            hint="settings.backlinksInDocHint"
-            query={query}
-            synced="backlinksInDoc"
-            sharedText={onOff(sharedPref("backlinksInDoc"))}
-          >
+          <Row label="settings.backlinksInDoc" query={query} synced="backlinksInDoc" sharedText={onOff(sharedPref("backlinksInDoc"))}>
             <Toggle value={prefs.backlinksInDoc} onChange={set("backlinksInDoc")} />
           </Row>
           <Row
@@ -741,13 +732,7 @@ function SectionBody({
           >
             <Toggle value={prefs.dailyFriendly} onChange={set("dailyFriendly")} />
           </Row>
-          <Row
-            label="settings.dailySortDesc"
-            hint="settings.dailySortDescHint"
-            query={query}
-            synced="dailySortDesc"
-            sharedText={onOff(sharedPref("dailySortDesc"))}
-          >
+          <Row label="settings.dailySortDesc" query={query} synced="dailySortDesc" sharedText={onOff(sharedPref("dailySortDesc"))}>
             <Toggle value={prefs.dailySortDesc} onChange={set("dailySortDesc")} />
           </Row>
         </SettingsGroup>
@@ -769,7 +754,7 @@ function SectionBody({
 function LicensesRow({ query }: { query: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <Row label="settings.licenses" hint="settings.licensesHint" query={query}>
+    <Row label="settings.licenses" query={query}>
       <Button color="neutral" onClick={() => setOpen(true)}>
         {t("common.open")}
       </Button>
@@ -816,7 +801,7 @@ function AboutSettings({ query }: { query: string }) {
               </Row>
             </div>
           )}
-          <Row label="settings.updateNow" hint="settings.updateNowHint" query={query}>
+          <Row label="settings.updateNow" query={query}>
             <Button color="neutral" onClick={() => void checkNow()} disabled={busy}>
               {busy ? t("update.checking") : t("settings.updateNow")}
             </Button>
@@ -969,13 +954,7 @@ function WorkspaceSettings({
                   onSave={(v) => updateVaultSetting(path("daily", "folder"), v.replace(/^\/+|\/+$/g, ""))}
                 />
               </Row>
-              <Row
-                label="settings.dailyGrouping"
-                hintNode={isCustom ? t("settings.dailyTokens") : t("settings.dailyGroupingHint")}
-                hint="settings.dailyGroupingHint"
-                query={query}
-                scope="vault"
-              >
+              <Row label="settings.dailyGrouping" hintNode={isCustom && t("settings.dailyTokens")} hint="settings.dailyTokens" query={query} scope="vault">
                 <NativeSelect
                   aria-label={t("settings.dailyGrouping")}
                   value={isCustom ? "custom" : preset}
@@ -1058,7 +1037,14 @@ function WorkspaceSettings({
             />
           </Row>
           <Row label="settings.wsDefaults" hint="settings.wsDefaultsHint" query={query} scope="vault">
-            <Button color="neutral" onClick={() => void saveShared(["workspaces", ws])(null)}>
+            <Button
+              color="neutral"
+              onClick={() =>
+                void confirmDialog(t("settings.wsDefaultsAsk", { name: ws }), t("common.reset"), { danger: true }).then((ok) =>
+                  ok ? saveShared(["workspaces", ws])(null) : undefined,
+                )
+              }
+            >
               {t("settings.wsDefaultsRun")}
             </Button>
           </Row>
@@ -1156,7 +1142,7 @@ function LanguageSettings({ query, shared, local }: { query: string; shared: Vau
   return (
     <>
       <SettingsGroup>
-        <Row label="settings.uiLanguage" hint="settings.uiLanguageHint" query={query} synced="language" sharedText={nameOf(sharedLang)}>
+        <Row label="settings.uiLanguage" query={query} synced="language" sharedText={nameOf(sharedLang)}>
           <NativeSelect aria-label={t("settings.uiLanguage")} value={prefs.language} onChange={(e) => setPrefs({ language: e.target.value })}>
             <option value="">{nameOf("")}</option>
             {list.map((l) => (
@@ -1211,7 +1197,7 @@ function LanguageSettings({ query, shared, local }: { query: string; shared: Vau
                 label={
                   <span className="setting-label">
                     {pack.meta.name} <Code size="sm">{pack.meta.id}</Code>
-                    <ScopeBadge device />
+                    <DeviceBadge />
                   </span>
                 }
                 description={

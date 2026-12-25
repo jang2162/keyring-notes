@@ -1,5 +1,5 @@
 <!-- source: docs/manual/en/how-to/publish-packages.md @ v0.15.1 -->
-# 마켓 패키지 올리기
+# 마켓플레이스 패키지 올리기
 
 Keyring Notes 가 받아 쓸 수 있는 위젯·테마·언어 패키지 저장소를 만드는 방법입니다.
 
@@ -52,13 +52,13 @@ Keyring Notes 가 받아 쓸 수 있는 위젯·테마·언어 패키지 저장�
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `id` | 글자 | 패키지 id. 폴더와 같아야 합니다 |
-| `version` | 글자 | 패키지 판([판과 범위](#판과-범위) 참고). 폴더와 같아야 합니다 |
+| `version` | 글자 | 패키지 판([버전과 범위](#버전과-범위) 참고). 폴더와 같아야 합니다 |
 | `type` | 글자 | `widget`, `theme`, `language` 중 하나 |
 | `name` | 객체 | 언어 태그 → 이름. 하나 이상 |
 | `description` | 객체 | 언어 태그 → 설명. 하나 이상 |
 | `author` | 글자 | 작성자 |
 | `license` | 글자 | 라이선스(예: SPDX id) |
-| `engines.keyring` | 글자 | 이 패키지가 맞는 앱 판의 범위 |
+| `engines.keyring` | 글자 | 이 패키지가 맞는 앱 버전의 범위 |
 | `widget` | 객체 | 위젯만. 아래 참고 |
 | `colors` | 객체 | 테마만. 아래 참고 |
 
@@ -66,7 +66,7 @@ Keyring Notes 가 받아 쓸 수 있는 위젯·테마·언어 패키지 저장�
 
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
-| `stateVersion` | 1 이상의 정수 | 위젯이 노트에 남기는 상태의 판. 패키지 판과 따로입니다 |
+| `stateVersion` | 1 이상의 정수 | 위젯이 노트에 남기는 상태의 버전. 패키지 버전과 따로입니다 |
 | `display` | 글자 | `block` 또는 `inline` |
 | `defaultState` | 아무 JSON 값 | 새 위젯의 상태 |
 | `dataFile` | 객체 | 선택. 위젯이 노트 옆에 두는 데이터 파일: `ext`(소문자·숫자, `md` 는 안 됨), `initial`(비지 않은 글), `name`(선택, 언어 태그 → 이름) |
@@ -95,9 +95,9 @@ Keyring Notes 가 받아 쓸 수 있는 위젯·테마·언어 패키지 저장�
 | `--fg` | 본문 글 | `#1f1f1f` | `#eaebec` |
 | `--muted` | 흐린 글 | `#5a5b5b` | `#aeb0b4` |
 | `--border` | 선·테두리 | `#dcddde` | `#3e4144` |
-| `--accent` | 링크·단추·선택 | `#be4a07` | `#ff9540` |
+| `--accent` | 링크·버튼·선택 | `#be4a07` | `#ff9540` |
 | `--accent-text` | 옅은 강조 바탕 위의 강조색 글(지금 줄·고른 탭) | `#973f14` | `#fda667` |
-| `--on-accent` | `--accent` 바탕 위의 글·아이콘(눌린 단추·로그인 단추) | `#ffffff` | `#241104` |
+| `--on-accent` | `--accent` 바탕 위의 글·아이콘(눌린 버튼·로그인 버튼) | `#ffffff` | `#241104` |
 | `--hover` | 마우스를 올린 줄 | `rgb(31 31 31 / 0.07)` | `rgb(234 235 236 / 0.07)` |
 | `--active` | 선택한 줄 | `#ffe0d4` | `#55341c` |
 | `--focus-ring` | 키보드 초점 고리 | `#973f14` | `#fda667` |
@@ -106,7 +106,7 @@ Keyring Notes 가 받아 쓸 수 있는 위젯·테마·언어 패키지 저장�
 | `--info-bg` | 안내 바탕 | `#e2f3ff` | `#163347` |
 | `--danger` | 오류·지우기 같은 위험한 동작 | `#9d3343` | `#ff9ea5` |
 | `--danger-bg` | 오류 바탕 | `#ffeaeb` | `#462528` |
-| `--notice` | 알림 점(새 판 등) | `#e8590c` | `#ff9f43` |
+| `--notice` | 알림 점(새 버전 등) | `#e8590c` | `#ff9f43` |
 | `--success` | 성공 글 | `#007031` | `#75d78d` |
 | `--success-bg` | 성공 바탕 | `#e3f6e6` | `#1c3723` |
 | `--series` | 차트 계열 | `#e2600e` | `#f07c2e` |
@@ -190,7 +190,7 @@ self.keyringWidgetRegister((el, ctx, api) => {
 | 문맥 필드 | 설명 |
 | --- | --- |
 | `state` | 보일 상태(수정 중이면 초안) |
-| `editing`, `editable`, `readOnly` | 수정 중인지, 고칠 수 있는지, 읽기 전용(예: 이력 보기)으로 보이는지 |
+| `editing`, `editable`, `readOnly` | 수정 중인지, 고칠 수 있는지, 읽기 전용(예: 버전 기록 보기)으로 보이는지 |
 | `display` | `block` 또는 `inline` |
 | `lang` | 화면 언어 |
 | `theme` | 앱의 색 토큰 값 |
@@ -206,17 +206,17 @@ self.keyringWidgetRegister((el, ctx, api) => {
 
 ### 위젯 규칙
 
-- **노트 안의 블록.** 위젯 블록은 패키지 id 와 상태 판을 적습니다: `{"widget": "@me/clock@1", "state": {…}}`. 마지막 `@` 뒤의 수는 패키지 판이 아니라 `stateVersion` 입니다.
-- **저장된 상태 올리기.** 상태의 모양을 바꾸면 `stateVersion` 을 올리고 둘째 인자로 `migrate` 를 넘기세요: `keyringWidgetRegister(render, { migrate })`. 블록의 상태 판이 `stateVersion` 보다 낮으면, 앱은 블록 상태를 위젯에 넘기기 전에 프레임 안에서 `migrate(state, from)` 을 부릅니다. 노트는 위젯이 다음에 상태를 바꿀 때 새 판으로 쓰입니다. 노트를 열기만 해서는 바뀌지 않습니다. `migrate` 가 예외를 던지면 앱은 위젯 대신 오류와 블록 원문을 보입니다. `migrate` 가 없으면 옛 상태를 그대로 넘깁니다.
+- **노트 안의 블록.** 위젯 블록은 패키지 id 와 상태 버전을 적습니다: `{"widget": "@me/clock@1", "state": {…}}`. 마지막 `@` 뒤의 수는 패키지 버전이 아니라 `stateVersion` 입니다.
+- **저장된 상태 올리기.** 상태의 모양을 바꾸면 `stateVersion` 을 올리고 둘째 인자로 `migrate` 를 넘기세요: `keyringWidgetRegister(render, { migrate })`. 블록의 상태 버전이 `stateVersion` 보다 낮으면, 앱은 블록 상태를 위젯에 넘기기 전에 프레임 안에서 `migrate(state, from)` 을 부릅니다. 노트는 위젯이 다음에 상태를 바꿀 때 새 버전으로 쓰입니다. 노트를 열기만 해서는 바뀌지 않습니다. `migrate` 가 예외를 던지면 앱은 위젯 대신 오류와 블록 원문을 보입니다. `migrate` 가 없으면 옛 상태를 그대로 넘깁니다.
 - **`file` 키는 예약돼 있습니다.** `state.file` 은 앱이 관리하는 데이터 파일 경로입니다. 위젯이 `setState` 에 넘기거나 `migrate` 에서 돌려주는 `file` 키는 블록의 지금 값으로 바뀝니다. `dataFile` 이 없는 위젯에서는 그 키가 빠집니다. 위젯 상태의 이름으로 `file` 을 쓰지 마세요.
 - **데이터 파일.** `dataFile.ext` 는 `md` 일 수 없습니다. 그 파일이 노트가 되기 때문입니다. 새 데이터 파일은 노트 옆에 `<이름>-<무작위>.<ext>` 로 만들어집니다. `<이름>` 은 `dataFile.name`, 없으면 패키지 이름입니다.
 - **메시지.** 키는 글자·숫자·`_`·`.`·`-` 로 쓰고, 글자·숫자·`_` 로 시작하며, 100자 이하입니다. 복수형은 `#zero`, `#one`, `#two`, `#few`, `#many`, `#other` 를 붙입니다(예: `count#one`). 파일마다 키 1000개, 값마다 2000자까지입니다. 앱은 이 규칙을 어긴 키를 버리고, `keyring-market check` 는 그 키를 경고(`messages_dropped`)로 보여 줍니다. 앱은 위젯 메시지와 매니페스트 이름을 늘 글자로 보이고, HTML 로 해석하지 않습니다.
 - **`frame.js`** 는 모듈이 아닌 고전 스크립트입니다. `import`·`export` 는 쓸 수 없습니다. 상한은 8 MiB 이고, 1 MiB 를 넘으면 `keyring-market check` 가 경고(`large_frame_js`)합니다. 앱이 프레임마다 코드를 다시 건네기 때문입니다.
 - **`frame.css`** 는 위젯 프레임 안에만 적용됩니다. 앱을 바꿀 수 없습니다. 외부 주소(`@import`, `url(https://…)`)는 막힙니다. 그림과 글꼴은 `data:` URL 로 넣으세요.
-- **올리기 전에 검사하세요.** 위젯의 모든 판에 `keyring-market check` 를 돌리세요. `keyring-market index` 는 `frame.js` 문법을 보지 않습니다. 문법 오류가 있는 위젯도 목록에 오르고, 앱은 20초 뒤 그 자리에 「위젯을 불러오지 못했습니다」 를 보입니다.
-- **사용자가 업데이트할 때.** 열려 있던 위젯은 사용자가 수정을 마친 뒤 새 판으로 바뀝니다. 수정 중이었으면 새 판이 그 초안을 받아 먼저 `migrate` 로 올립니다.
+- **올리기 전에 검사하세요.** 위젯의 모든 버전에 `keyring-market check` 를 돌리세요. `keyring-market index` 는 `frame.js` 문법을 보지 않습니다. 문법 오류가 있는 위젯도 목록에 오르고, 앱은 20초 뒤 그 자리에 「위젯을 불러오지 못했습니다」 를 보입니다.
+- **사용자가 업데이트할 때.** 열려 있던 위젯은 사용자가 수정을 마친 뒤 새 버전으로 바뀝니다. 수정 중이었으면 새 버전이 그 초안을 받아 먼저 `migrate` 로 올립니다.
 
-카운터 2판은 1판의 `{ n }` 대신 `{ count }` 를 저장합니다.
+카운터 2버전은 1버전의 `{ n }` 대신 `{ count }` 를 저장합니다.
 
 ```js
 self.keyringWidgetRegister(
@@ -228,11 +228,11 @@ self.keyringWidgetRegister(
 );
 ```
 
-매니페스트에 `"stateVersion": 2` 를 적으세요. 1판이 쓴 블록(`"@me/counter@1"`)은 위젯이 상태를 바꿀 때까지 옛 상태 그대로이고, 그때 `{ count }` 와 함께 `"@me/counter@2"` 로 쓰입니다.
+매니페스트에 `"stateVersion": 2` 를 적으세요. 1버전이 쓴 블록(`"@me/counter@1"`)은 위젯이 상태를 바꿀 때까지 옛 상태 그대로이고, 그때 `{ count }` 와 함께 `"@me/counter@2"` 로 쓰입니다.
 
 ## 목록 파일
 
-`index.json` 은 저장소의 모든 패키지와 판을 적습니다.
+`index.json` 은 저장소의 모든 패키지와 버전을 적습니다.
 
 ```json
 {
@@ -260,8 +260,8 @@ self.keyringWidgetRegister(
 ```
 
 - `format` 은 `1` 입니다.
-- `files` 에는 `keyring-package.json` 을 포함해 그 판의 파일을 모두 적습니다. `sha256` 은 소문자 16진수 64자리, `size` 는 바이트 수입니다.
-- 이 규칙을 어긴 판은 앱이 건너뛰고, 저장소의 나머지는 그대로 씁니다.
+- `files` 에는 `keyring-package.json` 을 포함해 그 버전의 파일을 모두 적습니다. `sha256` 은 소문자 16진수 64자리, `size` 는 바이트 수입니다.
+- 이 규칙을 어긴 버전은 앱이 건너뛰고, 저장소의 나머지는 그대로 씁니다.
 - `name`, `description`, `author`, `license` 는 매니페스트 필드를 옮겨 둔 선택 필드입니다. 둘러보기 표시용이라, 마켓플레이스가 저장소 하나를 받기 한 번으로 그릴 수 있습니다. 패키지를 설치한 뒤에는 앱이 (체크섬을 확인한) 매니페스트를 보입니다. `keyring-market index` 가 옮겨 씁니다.
 
 | 표시 필드 | 형식 | 상한 |
@@ -271,27 +271,27 @@ self.keyringWidgetRegister(
 | `author` | 문자열 | 100자 |
 | `license` | 문자열 | 100자 |
 
-이 규칙을 어긴 표시 필드는 앱이 그 필드만 버리고 판은 그대로 씁니다. 그러면 패키지는 id 로 보입니다. `keyring-market index` 는 너무 긴 필드를 자르지 않습니다. 그 필드를 `index.json` 에 쓰지 않고 경고(`display_too_long: description.en`)를 보입니다. `keyring-market check` 도 같은 경고를 보입니다.
+이 규칙을 어긴 표시 필드는 앱이 그 필드만 버리고 버전은 그대로 씁니다. 그러면 패키지는 id 로 보입니다. `keyring-market index` 는 너무 긴 필드를 자르지 않습니다. 그 필드를 `index.json` 에 쓰지 않고 경고(`display_too_long: description.en`)를 보입니다. `keyring-market check` 도 같은 경고를 보입니다.
 
 ### 상한
 
 | 상한 | 값 |
 | --- | --- |
 | 파일 하나 | 8 MiB |
-| 패키지 판 하나(파일 전부) | 16 MiB |
+| 패키지 버전 하나(파일 전부) | 16 MiB |
 | `index.json` | 2 MiB |
 | 받기 한 번(리다이렉트 포함) | 30초(`index.json` 은 15초) |
 | 리다이렉트 | 5번 |
 
-## 판과 범위
+## 버전과 범위
 
-판은 `MAJOR.MINOR.PATCH` 이고, 뒤에 `-` 와 프리릴리스(예: `1.2.0-beta.1`)를 붙일 수 있습니다. 수는 0 으로 시작하지 않습니다. `1.2.0-Beta` 와 `1.2.0-beta` 가 macOS·Windows 에서 같은 폴더가 되므로 프리릴리스에는 소문자·숫자·`-` 만 씁니다. 판이 파일 경로에 들어가므로 빌드 메타데이터(`+…`)는 쓸 수 없습니다.
+버전은 `MAJOR.MINOR.PATCH` 이고, 뒤에 `-` 와 프리릴리스(예: `1.2.0-beta.1`)를 붙일 수 있습니다. 수는 0 으로 시작하지 않습니다. `1.2.0-Beta` 와 `1.2.0-beta` 가 macOS·Windows 에서 같은 폴더가 되므로 프리릴리스에는 소문자·숫자·`-` 만 씁니다. 버전이 파일 경로에 들어가므로 빌드 메타데이터(`+…`)는 쓸 수 없습니다.
 
 `engines.keyring` 은 범위입니다.
 
-| 범위 | 맞는 판 |
+| 범위 | 맞는 버전 |
 | --- | --- |
-| `*` | 모든 판 |
+| `*` | 모든 버전 |
 | `1.2.0` 또는 `=1.2.0` | 1.2.0 만 |
 | `>1.2.0`, `>=1.2.0`, `<2.0.0`, `<=2.0.0` | 비교 |
 | `^1.2.0` | `>=1.2.0 <2.0.0` (`^0.2.0` 은 `>=0.2.0 <0.3.0`, `^0.0.3` 은 `>=0.0.3 <0.0.4`) |
@@ -299,7 +299,7 @@ self.keyringWidgetRegister(
 | `>=0.13.0 <1.0.0` | 둘 다(빈칸으로 잇습니다) |
 | `^1.0.0 \|\| ^2.0.0` | 둘 중 하나 |
 
-프리릴리스는 어떤 범위에서나 semver 순서로 비교합니다. npm 과 달리 `>=1.0.0` 은 `2.0.0-beta` 에도 맞습니다. 앱이 가장 새 판을 고를 때는 프리릴리스를 건너뜁니다. 프리릴리스는 판을 지정하면 설치할 수 있습니다.
+프리릴리스는 어떤 범위에서나 semver 순서로 비교합니다. npm 과 달리 `>=1.0.0` 은 `2.0.0-beta` 에도 맞습니다. 앱이 가장 새 버전을 고를 때는 프리릴리스를 건너뜁니다. 프리릴리스는 버전을 지정하면 설치할 수 있습니다.
 
 ## 패키지를 검사하고 목록 만들기
 
@@ -323,7 +323,7 @@ keyring-market index my-repo --name "My widgets"
 - 응답을 압축하지 마세요. 앱은 압축하지 않은 파일을 요청하고, 압축된 응답은 받지 않습니다.
 - 파일을 바이트 그대로 내주세요. 바뀐 파일은 체크섬과 맞지 않습니다.
 
-새 판을 올린 뒤에는 `keyring-market index` 를 다시 실행하고, 새 파일과 함께 `index.json` 도 올리세요. `index.json` 을 스스로 다시 만드는 서버를 띄우려면 [내 마켓플레이스 운영하기](https://github.com/jang2162/keyring-notes-marketplace/blob/main/docs/manual/ko/how-to/run-a-marketplace.md)를 보세요.
+새 버전을 올린 뒤에는 `keyring-market index` 를 다시 실행하고, 새 파일과 함께 `index.json` 도 올리세요. `index.json` 을 스스로 다시 만드는 서버를 띄우려면 [내 마켓플레이스 운영하기](https://github.com/jang2162/keyring-notes-marketplace/blob/main/docs/manual/ko/how-to/run-a-marketplace.md)를 보세요.
 
 ## 다음 단계
 

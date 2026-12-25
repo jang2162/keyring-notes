@@ -8,13 +8,13 @@ It is for everyone who writes in Keyring Notes.
 
 A note `A` is the file `A.md`, and its children live in the sibling folder `A/`. This is the same shape as Obsidian's "folder notes", so other editors show the files as they are.
 
-- The tree shows `A.md` and `A/` as one node.
-- A folder without a note shows as an **Empty node**. Click it to open a blank note. Typing creates `A.md`.
-- Non-Markdown files (images, PDFs and so on) in a node's folder collapse into one "N files" row under the node.
+- The tree shows `A.md` and `A/` as one note.
+- A folder without a note shows in the tree too. Click it to open a blank note with the message **This folder has no note yet.** Typing creates `A.md`.
+- Non-Markdown files (images, PDFs and so on) in that folder collapse into one "N files" row under the note.
 
 ## Workspaces
 
-The top-level nodes of the vault are workspaces, for example `Work` and `Personal`. Notes cannot be created at the top of the vault.
+The top-level folders of the vault are workspaces, for example `Work` and `Personal`. Notes cannot be created at the top of the vault.
 
 - Switch workspaces with the switcher at the top of the left panel. When the left panel is collapsed, the switcher sits at the start of the path above the note. The tree, quick open, search, tags, graph, home and today's note then cover that workspace only. Choose **All workspaces** to widen them again.
 - The path above a note starts below the workspace, because the switcher already shows it. In **All workspaces** the path starts with the workspace.
@@ -27,7 +27,7 @@ Manage workspaces in Settings → **Workspaces**: create, rename, set icons and 
 
 ## Create a note
 
-Press `Alt+N` (`Ctrl/Cmd+N` in the desktop app), click ＋ on the tab bar, or choose **New child note** in the tree menu. An "Untitled" note is created under the current node, with the cursor in the title field.
+Press `Alt+N` (`Ctrl/Cmd+N` in the desktop app), click ＋ on the tab bar, or choose **New child note** in the tree menu. An "Untitled" note is created under the current note, with the cursor in the title field.
 
 If you close a new note without giving it a title, text or properties, it is deleted. This applies to its last open tab, or to switching that tab to another note. A title you typed and then canceled with Esc does not count. Daily notes, notes made from a template and notes that already existed are kept. A deleted new note can be restored from the trash.
 
@@ -36,14 +36,14 @@ The big title field at the top of a note is the file name. Edit it and press Ent
 ## Use the note tree
 
 - Click a note to open it in a new tab, or go to its tab if it is already open. A note used as a folder expands or collapses instead (see [Use a note as a folder](#use-a-note-as-a-folder)).
-- Drag and drop to move. Hovering over a collapsed node expands it.
+- Drag and drop to move. Hovering over a collapsed note expands it.
 - Keyboard: ↑↓ move, ←→ collapse and expand, Enter open (`Ctrl/Cmd+Enter` also opens a note used as a folder), F2 rename, Delete delete.
 - The right-click menu has **New child note**, rename, move to another note, duplicate, pin, **Export as ZIP**, and delete (with children). You can also open in a new tab or the other pane, copy the path or link, and change the icon. For the order and role of sub-notes it has **Sort sub-notes**, **Use as folder**, **Move up** and **Move down**.
 - The toolbar above the tree has **New note**, **Reveal current note**, **Collapse all** and display options (show or hide the "N files" rows, **Sort notes**).
 - The workspace's attachment folder is hidden from the tree.
 - Notes sort by name unless you choose another order (see [Sort child notes](#sort-child-notes)). Inside the daily folder, the newest comes first (configurable) until you choose an order for it. Its sort menu shows this as **Name** and **Descending**.
 
-Renaming, moving or deleting a node handles `A.md` and everything in `A/` in one go. It is one commit on the server and one journal entry in the app.
+Renaming, moving or deleting a note handles `A.md` and everything in `A/` in one go. It is one commit on the server and one journal entry in the app.
 
 ## Use a note as a folder
 
@@ -160,20 +160,20 @@ After a delete, **Undo** on the notice brings the content back at the same path,
 
 Deleted notes stay in history, so you can restore them after the notice is gone. Choose **Trash** in the command palette, or the **Trash** link on the home screen.
 
-Each line is one delete, newest first. It shows the note or node name, where it was, when it was deleted and, on a server, who deleted it. A deleted node is one line with the number of its child notes. Click a line to read the content as it was just before the delete.
+Each line is one delete, newest first. It shows the name of the note, where it was, when it was deleted and, on a server, who deleted it. A note deleted with its child notes is one line with the number of its child notes. Click a line to read the content as it was just before the delete.
 
 **Restore** recreates the note at its original path, with its child notes, in one commit. **Open** on the notice opens it.
 
-- If a file appeared at that path in the meantime, it is not overwritten. The restored note gets ` 2` appended, and a node is renamed as a whole.
+- If a file appeared at that path in the meantime, it is not overwritten. The restored note gets ` 2` appended, and its child notes go under the new name.
 - A note you move or rename is not in the trash where you made the change, because it still exists at its new path. That is the server for the web screen and agents, and the app for the desktop and mobile app. A deleted note is not listed while another note uses its path.
 - A move made somewhere else can arrive as a delete and a new file. Then the old path shows up in the trash. Restoring it only makes a copy, and nothing is lost. This happens in these cases:
   - On a server: moves and renames made in the app and synced.
   - In the app: renames received by sync or made in another program (Finder, another editor). This applies when the content changed at the same time or the note is empty.
   - On a server: renames made in another program, when more than half of the content changed at the same time.
-- On a server, a node deleted in the app shows up after sync as one line per file. Restore each line on its own.
+- On a server, a note deleted in the app with its child notes shows up after sync as one line per file. Restore each line on its own.
 - In the app, a deleted note is not listed if a new file with the same content appeared at the same time. An example is a copy of a template. The same time means the same sync, or the same check for changes made in another program. The content is still in the new file.
 - The trash shows the current workspace, or every workspace when **All workspaces** is on. Load older deletes with **Load more**.
-- On a server, attachments deleted with a node come back too, including attachments kept in S3. An attachment deleted on its own is a line of its own. The desktop and mobile app does not keep attachment content in its history. There, the line says how many attachments can't be restored, and only the notes come back. An attachment deleted on its own in the app is not listed.
+- On a server, attachments deleted with a note come back too, including attachments kept in S3. An attachment deleted on its own is a line of its own. The desktop and mobile app does not keep attachment content in its history. There, the line says how many attachments can't be restored, and only the notes come back. An attachment deleted on its own in the app is not listed.
 - There is no permanent delete. Agents can't use the trash.
 
 ## Give a note an icon
@@ -184,7 +184,7 @@ The picker lists Unicode emoji up to Emoji 14.0. The groups are smileys and emot
 
 Search matches English and Korean names and keywords. Results show without groups, and **Enter** picks the first one. Skin tone variants and newer emoji are not listed. Paste one into the search field and press **Enter** to use it.
 
-The icon is stored as the note's frontmatter `icon: 📘`, so other editors and agents can read it and it moves with the node. A workspace's icon is its note's `icon` too. Icons show in the tree, tabs, note header, quick open, search results and widget lists.
+The icon is stored as the note's frontmatter `icon: 📘`, so other editors and agents can read it and it moves with the note. A workspace's icon is its note's `icon` too. Icons show in the tree, tabs, note header, quick open, search results and widget lists.
 
 ## Add attachments
 
@@ -194,7 +194,7 @@ The Files panel on the rail also has a drop area for adding files.
 
 ## Replace or delete attachments
 
-Right-click an attachment in a node's "N files" row in the tree, or in the Files panel on the rail. The Files panel menu has **Open**, **Replace contents…** and **Delete**. Rename and move an attachment from the tree.
+Right-click an attachment in a note's "N files" row in the tree, or in the Files panel on the rail. The Files panel menu has **Open**, **Replace contents…** and **Delete**. Rename and move an attachment from the tree.
 
 - **Replace contents…** swaps in a new file at the same path, so every link and embed keeps working. Pick a file of the same type: a different extension is refused. On a server, the old content stays in history. **Undo** on the notice puts the old content back. Open previews, Live Preview images and PDF viewers in this window show the new content.
 - **Delete** first lists the notes that link to the attachment (wikilinks, Markdown links and embeds), because those links break. On a server, the deleted attachment goes to the trash. So do attachments kept in S3, while S3 is on. There an image shows as a preview, and **Restore** brings it back byte for byte.
@@ -206,7 +206,7 @@ Right-click an attachment in a node's "N files" row in the tree, or in the Files
 Choose **Export as ZIP** in the tree's right-click menu, in the **Note menu** (⋯) at the top of a note, or in the command palette. You get the note, its child notes and their attachments. To export a whole workspace, use the menu of the workspace in the tree.
 
 - Files keep their paths in the vault, so the ZIP file starts at the workspace folder.
-- Attachments elsewhere in the vault, such as the workspace's attachment folder, are included when one of these notes links to or embeds them. This includes attachments named only in a code example. Linked notes outside the node are not included.
+- Attachments elsewhere in the vault, such as the workspace's attachment folder, are included when one of these notes links to or embeds them. This includes attachments named only in a code example. Linked notes outside the exported note are not included.
 - Notes are saved first, and changes you made offline are sent to the server. If a note can't be saved or sent, nothing is exported and a notice names the note.
 - On a server, exporting needs a connection. The desktop app asks where to save the file.
 

@@ -143,14 +143,10 @@ export function ReviewPanel({ onClose, onChanged, onOpen }: { onClose: () => voi
                         {t("review.stale")}
                       </Badge>
                     )}
-                    {p.status !== "pending" && (
-                      <Badge className="name-badge" color={p.status === "approved" ? "success" : undefined}>
-                        {p.status === "approved" ? t("review.statusApproved") : t("review.statusRejected")}
-                      </Badge>
-                    )}
                   </>
                 }
               >
+                {p.status !== "pending" && `${p.status === "approved" ? t("review.statusApproved") : t("review.statusRejected")} · `}
                 {p.agent} · {fmtDateTime(p.createdAt)} · {p.files.map((f) => `${t(`review.change.${f.change}`)} ${f.path.split("/").pop()}`).join(", ")}
                 {p.reason && ` · ${t("review.reason", { reason: p.reason })}`}
               </ListItem>

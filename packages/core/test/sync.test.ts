@@ -257,7 +257,7 @@ describe("동기화", () => {
     const r = await v.moveNode("노트", "보관/노트");
     expect(r.moved.map(([, t]) => t).sort()).toEqual(["보관/노트/그림.png", "보관/노트/글.md"]);
     // 한 기록(첨부는 기록에 남지 않는다)
-    expect(v.entries().at(-1)!.message).toBe("Move node: 노트 → 보관/노트");
+    expect(v.entries().at(-1)!.message).toBe("Move: 노트 → 보관/노트");
     const s = await sync.run();
     expect(s.deletedRemote.sort()).toEqual(["노트/그림.png", "노트/글.md"]);
     expect([...server.files.keys()].sort()).toEqual(["보관/노트/그림.png", "보관/노트/글.md"]);

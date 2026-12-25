@@ -40,7 +40,7 @@ Live Preview is on by default. Turn it off from the status bar or in Settings �
 - Code is colored by language, with the same colors in the editor and the preview. Short names such as ` ```py `, ` ```sh `, and ` ```yml ` work too.
 - Embeds, callouts, math, Mermaid diagrams, tables of contents, footnotes, images between words (`![text](url)`) and HTML blocks are drawn as in the preview. Comments `%%…%%` and block IDs `^id` are hidden.
 - Move the cursor to a line, or click a drawn block, to see its source. Tables stay drawn and are edited in place. See [Edit tables](#edit-tables).
-- Leading frontmatter folds into one line, "N properties — see the right panel · Show source". It opens only when you click **Show source**, and folds again when the cursor moves back into the body. While it is folded, selecting upward, jumping to the top of the note and going to a line stop at the start of the body. Text you select this way doesn't include it. Find skips matches inside it, and **Replace** and **Replace all** leave it unchanged, including its `---` lines. Undo can still change it, but it stays folded. `Ctrl/Cmd+A` selects the body only, without the frontmatter. It works the same with Live Preview off. In the preview, including the preview side of **Side by side**, it selects the note body without the title or the side panels. This also works right after you open a note from the tree or a tab. To select the frontmatter too, click **Show source** first and press `Ctrl/Cmd+A` there.
+- Leading frontmatter folds into one line, "N properties · Show source". It opens only when you click **Show source**, and folds again when the cursor moves back into the body. While it is folded, selecting upward, jumping to the top of the note and going to a line stop at the start of the body. Text you select this way doesn't include it. Find skips matches inside it, and **Replace** and **Replace all** leave it unchanged, including its `---` lines. Undo can still change it, but it stays folded. `Ctrl/Cmd+A` selects the body only, without the frontmatter. It works the same with Live Preview off. In the preview, including the preview side of **Side by side**, it selects the note body without the title or the side panels. This also works right after you open a note from the tree or a tab. To select the frontmatter too, click **Show source** first and press `Ctrl/Cmd+A` there.
 
 `Ctrl/Cmd+E` switches between editing and preview. The supported syntax is listed in [Reference](../reference.md#markdown-syntax).
 
@@ -145,20 +145,20 @@ The right panel's **Properties** tab shows frontmatter fields as inputs that mat
 ## Templates
 
 - **Insert template** inserts a note from the current workspace's template folder at the cursor.
-- **New note from template** asks for a title and creates a new note under the current node.
+- **New note from template** asks for a title and creates a new note under the current note.
 
 Template variables are listed in [Reference](../reference.md#template-variables).
 
 ## See what changed in a past version
 
-Open the **History** tab in the right panel and pick a version to read it. Then press **Changes** above the note to see which lines were added and removed.
+Open the **Version history** tab in the right panel and pick a version to read it. Then press **Changes** above the note to see which lines were added and removed.
 
 - **Changed in this version** compares it with the version right before it. If the note was renamed in that version, the earlier path is shown. The first version is shown as all added.
 - **Compare with now** compares it with the note as it is now, including text you have not saved yet.
 - If the two versions differ too much to compare in time, the whole old text is shown as removed and the whole new text as added. A message says so.
-- Autosave can merge the version you picked into a newer one. When that happens, pick a version from **History** again.
+- Autosave can merge the version you picked into a newer one. When that happens, pick a version from **Version history** again.
 - The `edited` time that the app writes on each save is left out of the comparison.
-- **Roll back to this version** brings the old content back as a new version.
+- **Restore this version** brings the old content back as a new version.
 
 ## Print or save as PDF
 

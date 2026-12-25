@@ -37,6 +37,12 @@ If you set them yourself outside `.env`: `KEYRING_HOST` is now `HOST`, `KEYRING_
 - Error notifications stay until you close them.
 - Password fields have a button that shows what you typed.
 - Change the order of workspaces in Settings by dragging them. On touch screens the up and down buttons stay.
+- The wording of the whole app is shorter and consistent, in English and Korean. Server error messages changed too, and they also appear in the REST API, MCP and the command line. Error codes and exit codes are the same, so check the code, not the message.
+- The home screen has two buttons, **New note** and **Quick open**. Today's note and search are in the menu.
+- Settings mark only what applies to this device. Everything else applies to all devices.
+- **Restore defaults** for a workspace asks before it changes anything.
+- History entries that the server and the app write for you use the new wording. Existing entries stay as they are.
+- If you made a language pack: 17 messages were removed, 5 are new, and `node.deleteAskChildren` is now `node.deleteAskInside` with one placeholder, `{inside}`. Until you translate the new ones they show in the pack's base language, then in English. Many English and Korean messages changed as well. In Settings → **Language**, use **Download missing keys only**, translate the file and import it into the pack.
 - To change a shortcut, click its keys in Settings and press the new ones.
 - `Shift+F10` opens the menu of the selected note or file, as the menu key does.
 - Tables in Settings no longer run off the side of narrow screens.
