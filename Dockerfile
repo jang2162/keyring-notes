@@ -5,7 +5,7 @@
 #
 # 사내 프록시처럼 TLS를 다시 서명하는 환경에서 빌드할 때는 그 CA를 비밀로 넘긴다(이미지에는 남지 않는다):
 #   docker build --secret id=extra_ca,src=/path/to/ca.pem -t keyring-notes .
-ARG NODE_IMAGE=node:22-bookworm-slim
+ARG NODE_IMAGE=node:24-bookworm-slim
 ARG RUNTIME_IMAGE=${NODE_IMAGE}
 
 # ── 빌드: 공유 코어·웹(Vite)·서버(TypeScript) ──

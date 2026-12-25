@@ -124,7 +124,7 @@ cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked
 ```
 
-`main` 으로의 push 와 pull request 마다 GitHub Actions(`.github/workflows/ci.yml`)가 `pnpm fmt:check` → `pnpm lint` → `pnpm typecheck` → `pnpm test` → `pnpm build` 를 Node 22 와 24 두 벌로 돌리고, 따로 macOS 에서 앱 셸의 rustfmt·clippy·시험을 돌린다. 22 는 Docker 이미지의 런타임이고 24 는 개발 런타임(`mise.toml`)이다. 로컬에서 22 로 돌려 보려면 `MISE_NODE_VERSION=22 mise exec -- pnpm test` 를 쓴다(`mise.toml` 은 바꾸지 않는다). macOS 릴리스 워크플로(`release-macos.yml`)는 시험을 돌리지 않는다 — 태그한 커밋의 `ci` 결과만 보고, 통과하지 않았으면 멈춘다(`docs/guides/release-macos.md` 「5. 버전 올리고 릴리스하기」).
+`main` 으로의 push 와 pull request 마다 GitHub Actions(`.github/workflows/ci.yml`)가 `pnpm fmt:check` → `pnpm lint` → `pnpm typecheck` → `pnpm test` → `pnpm build` 를 돌리고, 따로 macOS 에서 앱 셸의 rustfmt·clippy·시험을 돌린다. Node 의 메이저는 `mise.toml`·`Dockerfile`·`package.json` 의 `engines` 가 같아야 한다. 어긋나면 CI 가 멈춘다. macOS 릴리스 워크플로(`release-macos.yml`)는 시험을 돌리지 않는다 — 태그한 커밋의 `ci` 결과만 보고, 통과하지 않았으면 멈춘다(`docs/guides/release-macos.md` 「5. 버전 올리고 릴리스하기」).
 
 `pnpm audit` 은 패키지 이름으로만 본다. 다른 패키지의 배포 파일 안에 묶여 실린 사본(서버의 `unpdf` 안의 pdf.js 등)은 잡지 못하므로, 취약점 권고가 나온 라이브러리는 `node_modules` 의 다른 패키지 `dist` 에 묶인 판도 찾아본다.
 

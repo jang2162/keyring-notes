@@ -7,7 +7,7 @@ It is for people on a platform without a published app, or who want to run a dev
 ## Requirements
 
 - Rust (`mise.toml` pins the version used for releases).
-- Node.js 22.13 or later (`mise.toml` pins Node 24) and pnpm.
+- Node.js 24 (`mise.toml` pins it) and pnpm.
 - The [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform, for example `libwebkit2gtk-4.1-dev` on Linux.
 - Android: the Android SDK and NDK. iOS: macOS with Xcode.
 

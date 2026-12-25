@@ -7,7 +7,7 @@ Docker 없이 소스 체크아웃에서 바로 서버를 띄웁니다.
 
 ## 요구 사항
 
-- Node.js 22.13 이상. `mise.toml` 은 Node 24 로 고정합니다.
+- Node.js 24 이상(`mise.toml` 은 Node 24 로 고정합니다).
 - `package.json` 의 `packageManager` 에 적힌 판의 pnpm.
 
 [mise](https://mise.jdx.dev)를 쓰면 `mise install` 이 `mise.toml` 대로 두 판을 맞춥니다. mise 가 없으면 `corepack enable` 을 실행하세요.

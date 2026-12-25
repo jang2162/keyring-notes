@@ -6,7 +6,7 @@ It is for people who want to try Keyring Notes on their own computer or open an 
 
 ## Requirements
 
-- Node.js 22.13 or later. `mise.toml` pins Node 24.
+- Node.js 24 or later. `mise.toml` pins Node 24.
 - pnpm, at the version in the `packageManager` field of `package.json`.
 
 With [mise](https://mise.jdx.dev), `mise install` sets up both versions from `mise.toml`. Without mise, run `corepack enable`.
