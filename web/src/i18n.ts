@@ -181,6 +181,12 @@ export function language(): string {
   return current;
 }
 
+/** 사람이 고른 화면 언어의 공식 언어(언어팩이면 그 기준 언어). 시스템 언어를 따르면 null */
+export function chosenOfficialLanguage(): OfficialLang | null {
+  if (!pref) return null;
+  return packFor(current)?.meta.base ?? officialLangOf(locale());
+}
+
 /** Intl에 넘길 언어 태그 */
 export function locale(): string {
   return current === PSEUDO ? "en" : current;

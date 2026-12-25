@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- macOS 가 메뉴에 넣는 항목(받아쓰기, 창 배치)의 언어. 여기 없는 언어면 영어로 나온다. 화면의 공식 언어와 같다(web/src/appMenu.test.ts) -->
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>en</string>
+    <string>ko</string>
+  </array>
+</dict>
+</plist>

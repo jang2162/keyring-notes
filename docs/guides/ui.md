@@ -243,7 +243,7 @@
 
 - 배지는 예외와 할 일에만 단다. 설정은 「이 기기」 만 표시하고, 모든 기기에 적용되는 줄에는 달지 않는다. 빨간 수 배지는 검토 대기처럼 사람이 할 일이 있을 때만 쓴다. 콜아웃에는 왼쪽 띠를 두르지 않는다.
 - 받지 못한 목록과 빈 목록을 가른다. 실패했을 때 「없습니다」 를 함께 보이지 않는다.
-- 맥 앱의 메뉴 막대는 처음에 영어로 뜨고, 화면이 뜨면 화면 언어로 바뀐다(`web/src/appMenu.ts`). 메뉴 줄을 더하면 `appMenu.*` 메시지와 `app/src-tauri/src/lib.rs` 의 `Labels` 를 함께 고친다.
+- 맥 앱의 메뉴 막대는 처음에 영어로 뜨고, 화면이 뜨면 화면 언어로 바뀐다(`web/src/appMenu.ts`). 메뉴 줄을 더하면 `appMenu.*` 메시지와 `app/src-tauri/src/lib.rs` 의 `Labels` 를 함께 고친다. macOS 가 스스로 넣는 항목(받아쓰기, 창 배치)은 앱을 다시 열 때 따른다(`app/src-tauri/src/macos_language.rs`). 공식 언어를 더하면 `app/src-tauri/Info.plist` 에도 적는다.
 단추·입력·목록·창·메뉴·토스트는 `@develma/ui` 의 부품을 쓴다(`docs/guideline/develma-ui/00-screens.md`). 앱이 남겨 둔 것은 부품에 없는 것뿐이다: 아이콘 아래에 글이 붙는 레일 단추(`web/src/ui.tsx`), 툴팁(`Tooltip.tsx`), 트리, 탭 줄, 칸 사이의 손잡이, 하단 바, 팔레트, 편집기 안의 위젯. 이것들도 색은 `--ui-*` 로 쓴다.
 
 - **위에 뜨는 것은 모두 react-aria 의 겹침에 둔다.** `Modal.tsx`(창은 `Dialog`, 팔레트만 앱의 틀), `dialog.tsx`(확인·입력), `ui.tsx` 의 `Menu` 를 쓴다. DOM 으로 직접 만든 창을 섞으면, 아래 창이 바깥을 막고 있어 위에 뜬 창에 포커스도 누름도 닿지 않는다.

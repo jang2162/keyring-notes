@@ -60,7 +60,7 @@ The file format is in [Reference](../reference.md#shared-settings-file).
 
 The official languages are English (the base) and Korean.
 
-- **Display language** follows you across devices. It starts as your system or browser language and switches without a reload.
+- **Display language** follows you across devices. It starts as your system or browser language and switches without a reload. In the macOS app, the menu items that macOS adds itself follow the next time you open the app.
 - **Vault language** decides the text saved into the vault: "Untitled", conflict copies, default folder names, the wiki index, log and `SCHEMA.md`, month and weekday names in daily formats, and commit messages. It is separate from the display language.
 - **Agent language** (server only) decides the language of MCP tool descriptions and errors. English by default.
 - **Server language** (server only) decides server errors, logs and the CLI. `KEYRING_LANG` or `LANG` is used until you set it.

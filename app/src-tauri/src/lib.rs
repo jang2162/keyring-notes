@@ -4,6 +4,8 @@
 
 #[cfg(desktop)]
 mod close_guard;
+#[cfg(target_os = "macos")]
+mod macos_language;
 mod market;
 
 /// 개발 실행(devUrl 을 여는 빌드)의 프로세스 이름. 번들이 아닌 실행은 macOS 가 웹뷰 저장소를 식별자가 아니라 이 이름으로 둔다
@@ -20,6 +22,9 @@ pub fn run() {
         objc2_foundation::NSProcessInfo::processInfo()
             .setProcessName(&objc2_foundation::NSString::from_str(DEV_PROCESS_NAME));
     }
+    // 프로세스 이름을 정한 뒤(설정의 자리가 그 이름이다), 앱을 만들기 전이다
+    #[cfg(target_os = "macos")]
+    macos_language::apply();
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
@@ -122,13 +127,15 @@ mod macos_menu {
     #[derive(Default)]
     pub struct Shown(Mutex<Labels>);
 
-    /// 화면 언어의 글로 메뉴를 다시 만든다. 창마다 알리므로 글이 같으면 그대로 둔다 — 다시 만들면 열어 둔 메뉴가 닫힌다
+    /// 화면 언어의 글로 메뉴를 다시 만든다. language 는 다음에 켤 때 macOS 가 넣는 항목의 언어다(macos_language). 창마다 알리므로 글이 같으면 그대로 둔다 — 다시 만들면 열어 둔 메뉴가 닫힌다
     #[tauri::command]
     pub fn set_menu_labels(
         app: AppHandle,
         shown: State<'_, Shown>,
         labels: Labels,
+        language: Option<String>,
     ) -> Result<(), String> {
+        crate::macos_language::save(language.as_deref());
         let mut now = shown.0.lock().unwrap();
         if *now == labels {
             return Ok(());
