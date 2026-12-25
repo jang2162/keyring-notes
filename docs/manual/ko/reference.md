@@ -62,7 +62,7 @@ Keyring Notes 의 명령, API, 파일 형식을 정확히 모았습니다.
 - 하위 토큰은 `issue` 를 가질 수 없습니다. 그래서 발급은 한 단계뿐입니다.
 - 발급자 한 명은 하위 토큰을 50개까지 가질 수 있습니다.
 - 발급자는 자기가 발급한 하위 토큰만 목록 보기·재발급·삭제할 수 있습니다. 규칙은 고칠 수 없습니다. 자기가 발급하지 않은 이름은 없는 에이전트와 같은 오류가 납니다.
-- 발급자는 토큰과 MCP 설정 예시를 한 번만 받습니다. 그 안의 `mcp.url` 은 서버에 `KEYRING_PUBLIC_URL` 이 있으면 절대 주소이고, 없으면 상대 경로 `/mcp` 입니다.
+- 발급자는 토큰과 MCP 설정 예시를 한 번만 받습니다. 그 안의 `mcp.url` 은 서버에 `PUBLIC_URL` 이 있으면 절대 주소이고, 없으면 상대 경로 `/mcp` 입니다.
 - 토큰 발급은 볼트 변경이 아니어서 검토 대기열을 거치지 않습니다.
 
 하위 토큰은 발급자에 묶여 있습니다.
@@ -153,7 +153,7 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 - 바꾸는 요청은 모두 `Content-Type: application/json` 이어야 합니다. 파일 올리기는 대신 원본 바이트와 헤더 `x-keyring-upload: 1` 을 보냅니다.
 - CORS 응답은 `Authorization` 헤더가 있는 요청, 기기 등록, `/api/health` 에만 보냅니다.
 
-`GET /llms.txt` 는 인증이 필요 없습니다. LLM 에이전트용 짧은 정적 안내를 마크다운으로 줍니다: 연결 방법, 권한 단계, 주요 작업, `baseHash` 충돌 규칙. 볼트나 설정 내용은 담지 않습니다. `KEYRING_PUBLIC_URL` 을 정했으면 링크가 절대 주소, 아니면 상대 경로입니다. 루트 주소(`/`)가 이 안내를 가리키고, 요청이 `text/html` 보다 `text/markdown` 이나 `text/plain` 을 먼저 원하면 안내 본문을 바로 줍니다.
+`GET /llms.txt` 는 인증이 필요 없습니다. LLM 에이전트용 짧은 정적 안내를 마크다운으로 줍니다: 연결 방법, 권한 단계, 주요 작업, `baseHash` 충돌 규칙. 볼트나 설정 내용은 담지 않습니다. `PUBLIC_URL` 을 정했으면 링크가 절대 주소, 아니면 상대 경로입니다. 루트 주소(`/`)가 이 안내를 가리키고, 요청이 `text/html` 보다 `text/markdown` 이나 `text/plain` 을 먼저 원하면 안내 본문을 바로 줍니다.
 
 ### 엔드포인트
 
@@ -243,7 +243,7 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | `403` | 권한 없음 |
 | `404` | 없음(숨김 경로 포함) |
 | `409` | 충돌. 본문에 `currentHash` 가 있습니다 |
-| `421` | 받지 않는 호스트 이름으로 온 요청(`KEYRING_PUBLIC_URL`, `KEYRING_ALLOWED_HOSTS` 참고) |
+| `421` | 받지 않는 호스트 이름으로 온 요청(`PUBLIC_URL`, `KEYRING_ALLOWED_HOSTS` 참고) |
 
 오류 본문은 `{error, code, params, message}` 입니다. `421` 응답은 이 JSON 이 아니라 평문입니다. `code` 는 언어와 상관없는 메시지 키(`error.<code>`), `params` 는 끼워 넣을 값, `message` 는 서버 언어의 글입니다.
 

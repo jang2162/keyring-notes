@@ -1250,7 +1250,7 @@ export class ScopedVault {
 
   /**
    * 하위 토큰 `<발급자>-<suffix>` 를 만든다. 토큰 원문과 MCP 설정 예시는 이때 한 번만 준다.
-   * baseUrl 은 /llms.txt 와 같은 KEYRING_PUBLIC_URL(끝 슬래시 없음)이고, 없으면 상대 경로(/mcp)가 된다
+   * baseUrl 은 /llms.txt 와 같은 PUBLIC_URL(끝 슬래시 없음)이고, 없으면 상대 경로(/mcp)가 된다
    */
   issueToken(suffix: string, rules: Record<string, Level>, baseUrl: string) {
     const { name: issuer, tokens } = this.issuer();

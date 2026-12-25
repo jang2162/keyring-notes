@@ -108,7 +108,7 @@ describe("GET /llms.txt", () => {
     expect(body).not.toMatch(/[0-9a-f]{64}/);
   });
 
-  it("KEYRING_PUBLIC_URL 이 있으면 절대 주소로, 없으면 상대 경로로 적는다", async () => {
+  it("PUBLIC_URL 이 있으면 절대 주소로, 없으면 상대 경로로 적는다", async () => {
     expect(await (await make().request("/llms.txt")).text()).toContain("[MCP endpoint](/mcp)");
     const body = await (await make({ publicUrl: "https://notes.example.com" }).request("/llms.txt")).text();
     expect(body).toContain("[MCP endpoint](https://notes.example.com/mcp)");

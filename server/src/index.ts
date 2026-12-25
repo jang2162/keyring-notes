@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import { serverText, setServerLanguage } from "./lang.js";
+import { envLang, serverText, setServerLanguage } from "./lang.js";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +7,7 @@ import { randomBytes } from "node:crypto";
 import { createApp } from "./app.js";
 import { BackupService } from "./backup.js";
 import { ConfigStore } from "./config.js";
+import { EnvError, loadEnv } from "./env.js";
 import { ChangeFeed } from "./events.js";
 import { Ingestor } from "./ingest.js";
 import { attachMarketReconcile, MarketCache } from "./marketCache.js";
@@ -17,54 +18,48 @@ import { ScopedVault } from "./scoped.js";
 import { SemanticIndex } from "./embeddings.js";
 import { Wiki } from "./wiki.js";
 import { BlobStore } from "./blobs.js";
-import { S3Client, s3ConfigFromEnv } from "./s3.js";
-import { encryptionSecretFromEnv, S3Crypto } from "./s3crypto.js";
+import { S3Client } from "./s3.js";
+import { S3Crypto } from "./s3crypto.js";
 import { Vault } from "./vault.js";
 import { mountWebApp } from "./webApp.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-/** 빈 값(docker compose가 설정 안 된 변수를 ""로 넘김)은 설정하지 않은 것으로 본다. */
-const env = (name: string): string | undefined => process.env[name] || undefined;
+const env = loadEnvOrExit();
 // KEYRING_DATA 하나만 주면(도커의 /data) 볼트·설정·백업이 모두 그 아래에 놓인다.
-const dataDir = env("KEYRING_DATA") ? path.resolve(env("KEYRING_DATA")!) : null;
-const vaultDir = path.resolve(env("KEYRING_VAULT") ?? (dataDir ? path.join(dataDir, "vault") : path.join(here, "../../vault")));
-const configFile = path.resolve(
-  env("KEYRING_CONFIG") ?? (dataDir ? path.join(dataDir, "config", "keyring.json") : path.join(here, "../../config/keyring.json")),
-);
-const backupDir = path.resolve(env("KEYRING_BACKUP_DIR") ?? (dataDir ? path.join(dataDir, "backups") : path.join(here, "../../backups")));
-const publicUrl = process.env.KEYRING_PUBLIC_URL?.replace(/\/+$/, "") || undefined;
-const allowedHosts = (env("KEYRING_ALLOWED_HOSTS") ?? (publicUrl ? new URL(publicUrl).hostname : ""))
-  .split(",")
-  .map((h) => h.trim())
-  .filter(Boolean);
-// KEYRING_UPDATE_URL="" 이면 업데이트 확인을 끈다(그래서 이것만 빈 값을 그대로 쓴다)
-const updateUrl = process.env.KEYRING_UPDATE_URL ?? "https://api.github.com/repos/jang2162/keyring-notes/releases/latest";
-const pluginsDir = path.resolve(env("KEYRING_PLUGINS_DIR") ?? (dataDir ? path.join(dataDir, "plugins") : path.join(here, "../../plugins")));
+const { data: dataDir } = env.paths;
+const vaultDir = env.paths.vault ?? path.join(dataDir ?? path.join(here, "../.."), "vault");
+const configFile = env.paths.config ?? path.join(dataDir ?? path.join(here, "../.."), "config", "keyring.json");
+const backupDir = env.paths.backups ?? path.join(dataDir ?? path.join(here, "../.."), "backups");
 // 마켓 패키지 캐시. 개발 기본값은 저장소 맨 위 market-cache — `../../packages` 는 모노레포의 packages/(core) 폴더다
-const packagesDir = path.resolve(env("KEYRING_PACKAGES_DIR") ?? (dataDir ? path.join(dataDir, "packages") : path.join(here, "../../market-cache")));
-const webDist = path.resolve(env("KEYRING_WEB_DIST") ?? path.join(here, "../../web/dist"));
-const host = env("KEYRING_HOST") ?? "127.0.0.1";
-const port = Number(env("KEYRING_PORT") ?? 8787);
+const packagesDir = env.paths.packages ?? (dataDir ? path.join(dataDir, "packages") : path.join(here, "../../market-cache"));
+const { publicUrl, allowedHosts, updateUrl, pluginsDir, webDist, host, port } = env;
+
+function loadEnvOrExit() {
+  try {
+    return loadEnv(process.env, (message) => console.warn(serverText("server.config.warning", { message })));
+  } catch (e) {
+    if (!(e instanceof EnvError)) throw e;
+    console.error(e.message);
+    process.exit(1);
+  }
+}
 
 const config = new ConfigStore(configFile);
 const vault = new Vault(vaultDir);
 // 볼트 언어를 아직 정하지 않았을 때의 볼트 글(커밋 메시지 등): 서버 언어 설정 → KEYRING_LANG → LANG
-vault.fallbackLang = config.get().language ?? process.env.KEYRING_LANG ?? process.env.LANG;
+vault.fallbackLang = config.get().language ?? envLang();
 setServerLanguage(config.get().language);
 await mkdir(vaultDir, { recursive: true });
 
 // 인덱스는 지워도 되는 캐시다. 볼트 안 숨김 폴더에 두고 Git 추적에서는 뺀다.
-const index = new NoteIndex(path.resolve(env("KEYRING_INDEX") ?? path.join(vaultDir, ".keyring", "index.db")));
+const index = new NoteIndex(env.paths.index ?? path.join(vaultDir, ".keyring", "index.db"));
 const wiki = new Wiki(vault, index);
 const started = Date.now();
 // S3(선택): 원격 백업과 큰 첨부 보관
-const s3Config = s3ConfigFromEnv();
-const s3 = s3Config ? new S3Client(s3Config) : null;
-const blobs = s3 && process.env.KEYRING_S3_BLOBS === "1" ? new BlobStore(vault, s3, Math.max(0, Number(env("KEYRING_S3_BLOB_MIN_KB") ?? 256)) * 1024) : null;
+const s3 = env.s3 ? new S3Client(env.s3) : null;
+const blobs = s3 && env.blobMinBytes !== null ? new BlobStore(vault, s3, env.blobMinBytes) : null;
 // S3에 올리기 전 암호화(선택). 키를 주면 백업·첨부 모두 암호화해 올린다.
-const s3Secret = await encryptionSecretFromEnv();
-if (s3Secret && !s3) throw new Error(serverText("server.s3_key_without_s3"));
-const s3Crypto = s3 && s3Secret ? S3Crypto.lazy(s3, s3Secret) : null;
+const s3Crypto = s3 && env.s3Secret ? S3Crypto.lazy(s3, env.s3Secret) : null;
 if (blobs) blobs.crypto = s3Crypto;
 
 // 순서: 위키 토픽을 먼저 찾아 자동 생성 문서를 Git·인덱스 제외 목록에 올린 뒤 볼트를 연다.
@@ -80,7 +75,7 @@ console.log(serverText("server.index_synced", { updated: synced.updated, removed
 vault.onChange((paths) => index.refresh(vault.root, paths));
 vault.onChange((paths) => wiki.onChange(paths));
 
-const ingestor = new Ingestor(vault, wiki, { allowPrivate: process.env.KEYRING_FETCH_ALLOW_PRIVATE === "1" });
+const ingestor = new Ingestor(vault, wiki, { allowPrivate: env.fetchAllowPrivate });
 const feed = new ChangeFeed();
 vault.onAnnounce((change) => feed.publish(change));
 config.onSave = () => feed.recheck();
@@ -93,7 +88,7 @@ backups.blobs = blobs;
 backups.crypto = s3Crypto;
 // 키가 맞는지 시작할 때 한 번 확인한다(S3가 안 되면 처음 올릴 때 다시)
 if (s3Crypto) void s3Crypto().catch((e) => console.error(serverText("server.s3_encryption_error", { message: e instanceof Error ? e.message : String(e) })));
-if (process.env.KEYRING_BACKUP_SCHEDULER !== "0") backups.start();
+if (env.backupScheduler) backups.start();
 if (blobs) blobs.start();
 if (s3) {
   const features = [serverText("server.s3_remote_backup")];
@@ -114,10 +109,7 @@ if (config.get().owner.passwordHash === null) {
 const review = new ReviewQueue(vault, config);
 
 // 의미 검색: OpenAI 호환 임베딩 엔드포인트를 설정했을 때만
-const semantic =
-  env("KEYRING_EMBED_URL") && env("KEYRING_EMBED_MODEL")
-    ? new SemanticIndex(index, vault, { url: env("KEYRING_EMBED_URL")!, model: env("KEYRING_EMBED_MODEL")!, key: env("KEYRING_EMBED_KEY") })
-    : undefined;
+const semantic = env.embed ? new SemanticIndex(index, vault, env.embed) : undefined;
 if (semantic) {
   vault.onChange(() => semantic.schedule());
   void semantic.sync();
@@ -129,15 +121,15 @@ const automation = new Automation({
   wiki,
   config,
   lint: (folder) => new ScopedVault(vault, ownerPrincipal(), index, wiki, review).lint({ folder }),
-  allowPrivateWebhooks: process.env.KEYRING_WEBHOOK_ALLOW_PRIVATE !== "0",
+  allowPrivateWebhooks: env.webhookAllowPrivate,
 });
 // 인덱스·위키 갱신 뒤에 이벤트를 보낸다
 vault.onChange(() => automation.onCommit());
 // http:·사설 주소는 운영자 환경 변수로만 — 볼트의 공통 설정에 두면 볼트를 고칠 수 있는 기기·사람이 서버를 내부망으로 보낼 수 있다
 const market = new MarketCache({
   root: packagesDir,
-  allowHttp: process.env.KEYRING_MARKET_ALLOW_HTTP === "1",
-  allowPrivate: process.env.KEYRING_MARKET_ALLOW_PRIVATE === "1",
+  allowHttp: env.marketAllowHttp,
+  allowPrivate: env.marketAllowPrivate,
 });
 void attachMarketReconcile(vault, market);
 review.onCreate((p) =>
@@ -149,7 +141,7 @@ review.onCreate((p) =>
     files: p.preview.map((f) => ({ path: f.path })),
   }),
 );
-if (process.env.KEYRING_SCHEDULER !== "0") automation.start();
+if (env.scheduler) automation.start();
 
 const app = createApp({
   pluginsDir,

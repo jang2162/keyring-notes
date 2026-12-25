@@ -67,6 +67,9 @@ importers:
       '@mozilla/readability':
         specifier: ^0.6.0
         version: 0.6.0
+      '@sillplate/config':
+        specifier: 0.2.0
+        version: 0.2.0
       '@simplewebauthn/server':
         specifier: ^13.3.3
         version: 13.3.3
@@ -1506,6 +1509,10 @@ packages:
 
   '@rolldown/pluginutils@1.1.0':
     resolution: {integrity: sha512-K+NU2HDCEem4sClgHH4ZZXwdJeNFkJo+hRk479DIwdIviAPN2hFJH1KHHwg8CxHQXvi0M5XY4deTXINfIiSG6w==}
+
+  '@sillplate/config@0.2.0':
+    resolution: {integrity: sha512-yYsY4fKuIffY3mCFZfz/i2HT2Yb24fkuPkyGxLhohgFVI15tFzgcWumeM6V6X2P3Wyc+oW/0fPGfOn9EBXAUNQ==}
+    engines: {node: '>=24'}
 
   '@simplewebauthn/browser@13.3.0':
     resolution: {integrity: sha512-BE/UWv6FOToAdVk0EokzkqQQDOWtNydYlY6+OrmiZ5SCNmb41VehttboTetUM3T/fr6EAFYVXjz4My2wg230rQ==}
@@ -4825,6 +4832,10 @@ snapshots:
   '@rolldown/pluginutils@1.0.1': {}
 
   '@rolldown/pluginutils@1.1.0': {}
+
+  '@sillplate/config@0.2.0':
+    dependencies:
+      zod: 4.6.7
 
   '@simplewebauthn/browser@13.3.0': {}
 

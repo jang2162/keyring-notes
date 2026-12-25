@@ -32,10 +32,10 @@ export class S3Error extends Error {
   }
 }
 
-const env = (e: NodeJS.ProcessEnv, name: string) => e[name] || undefined;
+const env = (e: Record<string, string | undefined>, name: string) => e[name] || undefined;
 
 /** KEYRING_S3_* 환경 변수에서 설정을 읽는다. 버킷이 없으면 null(S3 기능 꺼짐). */
-export function s3ConfigFromEnv(e: NodeJS.ProcessEnv = process.env): S3Config | null {
+export function s3ConfigFromEnv(e: Record<string, string | undefined>): S3Config | null {
   const bucket = env(e, "KEYRING_S3_BUCKET");
   if (!bucket) return null;
   const accessKeyId = env(e, "KEYRING_S3_ACCESS_KEY_ID") ?? env(e, "AWS_ACCESS_KEY_ID");

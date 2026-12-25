@@ -18,10 +18,10 @@
 | `KEYRING_INDEX` | 경로 | `<볼트>/.keyring/index.db` | 검색 인덱스. 캐시라서 지우면 다음 시작 때 다시 만듭니다 |
 | `KEYRING_PLUGINS_DIR` | 경로 | `./plugins`(`KEYRING_DATA` 가 있으면 `<DATA>/plugins`) | 위젯 플러그인 폴더 |
 | `KEYRING_PACKAGES_DIR` | 경로 | `./market-cache`(`KEYRING_DATA` 가 있으면 `<DATA>/packages`) | 받은 마켓 패키지. 캐시라서 없으면 서버가 잠금에 있는 패키지를 다시 받습니다 |
-| `KEYRING_HOST` | 주소 | `127.0.0.1` | 바인드 주소 |
-| `KEYRING_PORT` | 숫자 | `8787` | 포트 |
-| `KEYRING_PUBLIC_URL` | URL | (없음) | 접속하는 https 주소. 이 호스트 이름으로 온 요청만 받고, 로그인 쿠키에 `Secure` 가 붙습니다 |
-| `KEYRING_ALLOWED_HOSTS` | 목록 | `KEYRING_PUBLIC_URL` 의 호스트 | 받을 호스트 이름(쉼표로 여럿). 정하면 이 목록만 받으므로 `KEYRING_PUBLIC_URL` 의 호스트도 함께 적으세요. `localhost`·`127.0.0.1`·`::1` 은 늘 받습니다 |
+| `HOST` | 주소 | `127.0.0.1` | 바인드 주소 |
+| `PORT` | 숫자 | `8787` | 포트 |
+| `PUBLIC_URL` | URL | (없음) | 접속하는 https 주소. 이 호스트 이름으로 온 요청만 받고, 로그인 쿠키에 `Secure` 가 붙습니다 |
+| `KEYRING_ALLOWED_HOSTS` | 목록 | `PUBLIC_URL` 의 호스트 | 받을 호스트 이름(쉼표로 여럿). 정하면 이 목록만 받으므로 `PUBLIC_URL` 의 호스트도 함께 적으세요. `localhost`·`127.0.0.1`·`::1` 은 늘 받습니다 |
 | `KEYRING_LANG` | `en`·`ko` | `LANG` 을 따름 | 서버 언어: 서버 오류 글, 로그, CLI, 볼트 언어를 정하기 전의 볼트 글. 설정 → **언어** → **서버 언어**에서 정한 값이 먼저입니다 |
 | `KEYRING_UPDATE_URL` | URL | GitHub `releases/latest` | 업데이트 확인 주소. 빈 값이면 확인하지 않습니다 |
 | `KEYRING_BACKUP_SCHEDULER` | `0`·`1` | `1` | `0` 이면 자동 백업을 끕니다 |
@@ -45,6 +45,10 @@
 | `KEYRING_S3_ENCRYPTION_KEY` | 비밀 | (없음) | 정하면 올리기 전에 백업과 첨부를 암호화합니다. 잃으면 암호화한 것은 열 수 없습니다 |
 | `KEYRING_S3_ENCRYPTION_KEY_FILE` | 경로 | (없음) | 암호화 키를 이 파일에서 읽습니다. Docker 에서는 컨테이너 안 경로라서 `/data` 아래에 두세요. 컨테이너 사용자(uid 1000)가 읽을 수 있어야 합니다 |
 
+`0`·`1` 자리에는 `false`·`true` 도 됩니다. 비밀은 이름 뒤에 `_FILE` 을 붙여 파일 경로로 줄 수도 있습니다(예: `KEYRING_EMBED_KEY_FILE`). 값이 틀리면 서버가 시작하지 않고 고칠 것을 로그에 적습니다.
+
+`PUBLIC_URL`, `HOST`, `PORT` 의 옛 이름 `KEYRING_PUBLIC_URL`, `KEYRING_HOST`, `KEYRING_PORT` 는 1.0.0 전까지 쓸 수 있습니다.
+
 `KEYRING_PASSWORD` 는 CLI 만 읽습니다.
 
 ## Docker Compose `.env` 키
@@ -67,14 +71,14 @@
 
 `docker-compose.yml` 의 `environment:` 에 적힌 키만 컨테이너에 들어갑니다.
 
-- `KEYRING_PUBLIC_URL`, `KEYRING_ALLOWED_HOSTS`, `KEYRING_FETCH_ALLOW_PRIVATE`, `KEYRING_MARKET_ALLOW_HTTP`, `KEYRING_MARKET_ALLOW_PRIVATE`, `KEYRING_WEBHOOK_ALLOW_PRIVATE`
+- `PUBLIC_URL`, `KEYRING_ALLOWED_HOSTS`, `KEYRING_FETCH_ALLOW_PRIVATE`, `KEYRING_MARKET_ALLOW_HTTP`, `KEYRING_MARKET_ALLOW_PRIVATE`, `KEYRING_WEBHOOK_ALLOW_PRIVATE`
 - 위 표의 모든 `KEYRING_S3_*` 변수
 - `KEYRING_EMBED_URL`, `KEYRING_EMBED_MODEL`, `KEYRING_EMBED_KEY`
 - `KEYRING_SCHEDULER`, `KEYRING_BACKUP_SCHEDULER`
 - `KEYRING_UPDATE_URL`, `KEYRING_LANG`(빈 값과 없는 값의 뜻이 달라서 `.env` 에 있을 때만 넘깁니다)
 - `TZ`
 
-`KEYRING_DATA`, `KEYRING_HOST`, `KEYRING_PORT` 는 이미지가 정하고, 볼트·설정·백업·플러그인·패키지·인덱스 경로는 모두 `/data` 아래입니다.
+`KEYRING_DATA`, `HOST` 는 이미지가 정하고, 볼트·설정·백업·플러그인·패키지·인덱스 경로는 모두 `/data` 아래입니다.
 
 > [!NOTE]
 > 컨테이너 안의 `localhost` 는 컨테이너 자신입니다. 호스트에서 도는 모델을 `KEYRING_EMBED_URL` 로 가리키려면 호스트의 주소를 쓰세요.

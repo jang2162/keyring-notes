@@ -1,5 +1,5 @@
 import { createWriteStream } from "node:fs";
-import { serverText, setServerLanguage } from "./lang.js";
+import { envLang, serverText, setServerLanguage } from "./lang.js";
 import { mkdtemp, readdir, rm, stat, statfs } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -167,7 +167,7 @@ export function adminRoutes(deps: AdminDeps) {
       if (body.language === null || body.language === "en" || body.language === "ko") cfg.language = body.language;
       if (body.agentLanguage === "en" || body.agentLanguage === "ko") cfg.agentLanguage = body.agentLanguage;
     });
-    deps.vault.fallbackLang = config.get().language ?? process.env.KEYRING_LANG ?? process.env.LANG;
+    deps.vault.fallbackLang = config.get().language ?? envLang();
     setServerLanguage(config.get().language);
     return c.json({ language: config.get().language, agentLanguage: config.get().agentLanguage });
   });

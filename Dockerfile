@@ -45,8 +45,7 @@ RUN command -v git >/dev/null 2>&1 || \
     (apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*)
 ENV NODE_ENV=production \
     KEYRING_DATA=/data \
-    KEYRING_HOST=0.0.0.0 \
-    KEYRING_PORT=8787 \
+    HOST=0.0.0.0 \
     KEYRING_WEB_DIST=/app/web/dist
 WORKDIR /app
 # pnpm 은 패키지마다 node_modules 를 두고 루트의 .pnpm 으로 링크한다 — 셋 다 옮긴다

@@ -16,6 +16,7 @@
     "@keyring-notes/core": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@mozilla/readability": "^0.6.0",
+    "@sillplate/config": "0.2.0",
     "@simplewebauthn/server": "^13.3.3",
     "hono": "^4.13.18",
     "linkedom": "^0.18.13",

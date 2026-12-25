@@ -23,7 +23,7 @@ Komodo 는 Environment 를 `.env` 로 써서 Compose 파일의 `${VAR}` 를 채�
 
 | 키 | 필수 | 비고 |
 | --- | --- | --- |
-| `KEYRING_PUBLIC_URL` | 필수 | 사람들이 접속하는 https 주소 |
+| `PUBLIC_URL` | 필수 | 사람들이 접속하는 https 주소 |
 | `PROXY_NETWORK` | 필수 | `compose.override.yaml` 이 읽습니다. 프록시와 함께 쓰는 외부 네트워크 |
 | `KEYRING_DATA_DIR` | 권장 | 볼트·설정·백업의 호스트 폴더. 먼저 만드세요: `sudo install -d -o 1000 -g 1000 <경로>`. 비우면 named volume |
 | `KEYRING_ALLOWED_HOSTS`, `KEYRING_FETCH_ALLOW_PRIVATE`, `TZ` | 선택 | |

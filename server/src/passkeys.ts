@@ -20,7 +20,7 @@ import { PathError } from "./paths.js";
  *
  * rpID는 접속한 주소의 호스트 이름이다. 패스키는 등록한 주소에 묶이므로, 다른 주소(예: IP로 접속)에서는
  * 그 주소용으로 따로 등록해야 한다. 브라우저는 https(또는 localhost)에서만 패스키를 쓴다.
- * 요청의 Origin이 그 요청을 받은 호스트(또는 KEYRING_PUBLIC_URL)와 같을 때만 받는다.
+ * 요청의 Origin이 그 요청을 받은 호스트(또는 PUBLIC_URL)와 같을 때만 받는다.
  */
 const CHALLENGE_TTL = 5 * 60_000;
 

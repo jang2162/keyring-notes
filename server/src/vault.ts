@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { serverText } from "./lang.js";
+import { envLang, serverText } from "./lang.js";
 import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
 import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir } from "node:fs/promises";
 import path from "node:path";
@@ -252,7 +252,7 @@ export class Vault {
   }
 
   /** 볼트 언어를 정하지 않았을 때 쓸 언어(서버 언어 설정 또는 LANG) */
-  fallbackLang: string | undefined = process.env.KEYRING_LANG || process.env.LANG;
+  fallbackLang: string | undefined = envLang() || undefined;
 
   /** 볼트 언어(볼트에 남는 글: 커밋 메시지·위키 목차·SCHEMA 템플릿) */
   language(): VaultLang {

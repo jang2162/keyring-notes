@@ -20,7 +20,7 @@ Docker Compose 로 서버에 Keyring Notes 를 띄우고 다른 기기에서 접
 
 | 구성 | Compose 파일(이 순서) | 필수 키 |
 | --- | --- | --- |
-| **A. HTTPS 리버스 프록시 뒤** | `docker-compose.yml`, `compose.override.yaml` | `KEYRING_PUBLIC_URL` |
+| **A. HTTPS 리버스 프록시 뒤** | `docker-compose.yml`, `compose.override.yaml` | `PUBLIC_URL` |
 | **B. 이 컴퓨터나 VPN 에서만** | `docker-compose.yml` | 없음(VPN 이면 `KEYRING_BIND`, `KEYRING_ALLOWED_HOSTS`) |
 
 ### 구성 A: 리버스 프록시 뒤
@@ -75,7 +75,7 @@ cp .env.example .env
 
 `.env` 를 고치고 커밋하지 마세요. 모든 키는 [설정값](../configuration.md)에 있습니다. 대부분의 서버가 정하는 것:
 
-- `KEYRING_PUBLIC_URL`: 사람들이 접속하는 https 주소. 이 호스트 이름만 받고(DNS 리바인딩 방지), 로그인 쿠키에 `Secure` 가 붙습니다.
+- `PUBLIC_URL`: 사람들이 접속하는 https 주소. 이 호스트 이름만 받고(DNS 리바인딩 방지), 로그인 쿠키에 `Secure` 가 붙습니다.
 - `KEYRING_DATA_DIR`: 볼트·설정·백업을 둘 호스트 폴더. 없으면 named volume 을 씁니다. 폴더를 먼저 만드세요. 그러지 않으면 Docker 가 root 소유로 만들어 앱이 쓰지 못합니다.
 
   ```bash

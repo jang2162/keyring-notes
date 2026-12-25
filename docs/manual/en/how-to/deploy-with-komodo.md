@@ -22,7 +22,7 @@ Komodo writes Environment to `.env`, which fills the `${VAR}` values in the Comp
 
 | Key | Required | Notes |
 | --- | --- | --- |
-| `KEYRING_PUBLIC_URL` | yes | The https address people use |
+| `PUBLIC_URL` | yes | The https address people use |
 | `PROXY_NETWORK` | yes | Read by `compose.override.yaml`. The external network shared with your proxy |
 | `KEYRING_DATA_DIR` | recommended | Host folder for the vault, config and backups. Create it first: `sudo install -d -o 1000 -g 1000 <path>`. Empty means a named volume |
 | `KEYRING_ALLOWED_HOSTS`, `KEYRING_FETCH_ALLOW_PRIVATE`, `TZ` | no | |

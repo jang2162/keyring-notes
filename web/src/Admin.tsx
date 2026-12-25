@@ -1066,7 +1066,7 @@ function SecurityView() {
       </Heading>
       <ul className="meta">
         <li>{t("admin.security.tipProxy")}</li>
-        <li>{withCode(t("admin.security.tipPublicUrl"), { code: "KEYRING_PUBLIC_URL" })}</li>
+        <li>{withCode(t("admin.security.tipPublicUrl"), { code: "PUBLIC_URL" })}</li>
         <li>{t("admin.security.tipToken")}</li>
       </ul>
     </div>

@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { open, readFile, rename, rm, stat } from "node:fs/promises";
+import { open, rename, rm, stat } from "node:fs/promises";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { KeyedError } from "@keyring-notes/core";
@@ -40,15 +40,6 @@ interface Meta {
 export class EncryptionError extends KeyedError {}
 
 export type CryptoProvider = () => Promise<S3Crypto>;
-
-/** 환경 변수에서 키(암호문)를 읽는다. 없으면 null(암호화 꺼짐). */
-export async function encryptionSecretFromEnv(e: NodeJS.ProcessEnv = process.env): Promise<string | null> {
-  const file = e.KEYRING_S3_ENCRYPTION_KEY_FILE;
-  const raw = file ? (await readFile(file, "utf8")).trim() : e.KEYRING_S3_ENCRYPTION_KEY?.trim();
-  if (!raw) return null;
-  if (raw.length < 12) throw new EncryptionError("s3_key_short", { min: 12 });
-  return raw;
-}
 
 const derive = (secret: string, salt: Buffer, m: { N: number; r: number; p: number }) =>
   new Promise<Buffer>((resolve, reject) =>

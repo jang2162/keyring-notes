@@ -75,7 +75,7 @@ async function runIn(fn: () => Promise<unknown>, lang: AgentLang): Promise<ToolR
 
 /**
  * 에이전트 언어(서버 설정, 기본 영어)로 안내·도구 설명을 쓴다.
- * baseUrl: KEYRING_PUBLIC_URL(끝 슬래시 없음) — 발급한 토큰의 MCP 설정 예시 주소. 없으면 상대 경로
+ * baseUrl: PUBLIC_URL(끝 슬래시 없음) — 발급한 토큰의 MCP 설정 예시 주소. 없으면 상대 경로
  */
 export function createMcpServer(scoped: ScopedVault, ingestor: Ingestor, lang: AgentLang = "en", baseUrl = ""): McpServer {
   const T = agentText(lang);

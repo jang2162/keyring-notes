@@ -36,7 +36,7 @@ export function prefersText(accept: string | undefined): boolean {
   return best?.text ?? false;
 }
 
-/** base: KEYRING_PUBLIC_URL(끝 슬래시 없음). 없으면 상대 경로로 적는다. */
+/** base: PUBLIC_URL(끝 슬래시 없음). 없으면 상대 경로로 적는다. */
 export function llmsTxt(base = ""): string {
   return `# Keyring Notes
 

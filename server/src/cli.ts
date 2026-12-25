@@ -4,13 +4,12 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { isLevel, LEVELS } from "./access.js";
 import { ConfigStore } from "./config.js";
+import { loadPaths } from "./env.js";
 import { serverLanguage, serverText, setServerLanguage } from "./lang.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const configFile = path.resolve(
-  (process.env.KEYRING_CONFIG || undefined) ??
-    (process.env.KEYRING_DATA ? path.join(process.env.KEYRING_DATA, "config", "keyring.json") : path.join(here, "../../config/keyring.json")),
-);
+const paths = loadPaths(process.env);
+const configFile = paths.config ?? path.join(paths.data ?? path.join(here, "../.."), "config", "keyring.json");
 const config = new ConfigStore(configFile);
 
 // 서버 언어: 설정 파일을 읽을 수 있으면 그 언어, 아니면 KEYRING_LANG → LANG

@@ -61,7 +61,7 @@ An agent with `issue` on a path (the issuer) can create tokens for other agents 
 - An issued token cannot have `issue`, so issuing goes only one level deep.
 - One issuer can have at most 50 issued tokens.
 - The issuer can list, reissue and delete only its own issued tokens. It cannot change their rules. A name it did not issue gets the same error as a missing agent.
-- The issuer gets the token and an MCP config once. The `mcp.url` in it is absolute when the server has `KEYRING_PUBLIC_URL`, and the relative path `/mcp` otherwise.
+- The issuer gets the token and an MCP config once. The `mcp.url` in it is absolute when the server has `PUBLIC_URL`, and the relative path `/mcp` otherwise.
 - Issuing a token is not a vault change, so it does not go through the review queue.
 
 An issued token stays tied to its issuer:
@@ -152,7 +152,7 @@ The result has the new `hash` and `changed`, the line ranges that changed (`[{st
 - Every mutating request must be `Content-Type: application/json`. File uploads send raw bytes with the header `x-keyring-upload: 1` instead.
 - CORS responses are sent only for requests with an `Authorization` header, device registration and `/api/health`.
 
-`GET /llms.txt` needs no authentication. It returns a short static guide for LLM agents in Markdown: how to connect, the permission levels, the main tasks and the `baseHash` conflict rule. It contains nothing from your vault or config. Links are absolute when `KEYRING_PUBLIC_URL` is set, relative otherwise. The root address (`/`) points to it, and returns the guide itself when a request prefers `text/markdown` or `text/plain` over `text/html`.
+`GET /llms.txt` needs no authentication. It returns a short static guide for LLM agents in Markdown: how to connect, the permission levels, the main tasks and the `baseHash` conflict rule. It contains nothing from your vault or config. Links are absolute when `PUBLIC_URL` is set, relative otherwise. The root address (`/`) points to it, and returns the guide itself when a request prefers `text/markdown` or `text/plain` over `text/html`.
 
 ### Endpoints
 
@@ -242,7 +242,7 @@ Some links are not updated and not listed: `[[note\|alias]]` in a table, wikilin
 | `403` | Forbidden |
 | `404` | Not found, hidden paths included |
 | `409` | Conflict. The body includes `currentHash` |
-| `421` | The request's host name is not accepted (see `KEYRING_PUBLIC_URL` and `KEYRING_ALLOWED_HOSTS`) |
+| `421` | The request's host name is not accepted (see `PUBLIC_URL` and `KEYRING_ALLOWED_HOSTS`) |
 
 The error body is `{error, code, params, message}`. A `421` response is plain text, not this JSON body. `code` is a language-independent message key (`error.<code>`), `params` are the values to interpolate, and `message` is the text in the server language.
 

@@ -17,10 +17,10 @@ Set these in the environment of `pnpm start`, or in `.env` when you use Docker C
 | `KEYRING_INDEX` | path | `<vault>/.keyring/index.db` | Search index. It is a cache: delete it and it is rebuilt on the next start |
 | `KEYRING_PLUGINS_DIR` | path | `./plugins` (`<DATA>/plugins` when `KEYRING_DATA` is set) | Widget plugin folder |
 | `KEYRING_PACKAGES_DIR` | path | `./market-cache` (`<DATA>/packages` when `KEYRING_DATA` is set) | Downloaded marketplace packages. It is a cache: the server downloads the locked packages again when they are missing |
-| `KEYRING_HOST` | address | `127.0.0.1` | Bind address |
-| `KEYRING_PORT` | number | `8787` | Port |
-| `KEYRING_PUBLIC_URL` | URL | (none) | The https address you reach the server at. Only requests for this host name are accepted, and the login cookie gets `Secure` |
-| `KEYRING_ALLOWED_HOSTS` | list | host of `KEYRING_PUBLIC_URL` | Host names to accept, comma-separated. When set, only this list is accepted, so include the host of `KEYRING_PUBLIC_URL` too. `localhost`, `127.0.0.1` and `::1` are always accepted |
+| `HOST` | address | `127.0.0.1` | Bind address |
+| `PORT` | number | `8787` | Port |
+| `PUBLIC_URL` | URL | (none) | The https address you reach the server at. Only requests for this host name are accepted, and the login cookie gets `Secure` |
+| `KEYRING_ALLOWED_HOSTS` | list | host of `PUBLIC_URL` | Host names to accept, comma-separated. When set, only this list is accepted, so include the host of `PUBLIC_URL` too. `localhost`, `127.0.0.1` and `::1` are always accepted |
 | `KEYRING_LANG` | `en` or `ko` | follows `LANG` | Server language: server error text, logs, the CLI, and vault text before a vault language is chosen. A value set in Settings → **Language** → **Server language** takes precedence |
 | `KEYRING_UPDATE_URL` | URL | GitHub `releases/latest` | Update check URL. An empty value turns the check off |
 | `KEYRING_BACKUP_SCHEDULER` | `0` or `1` | `1` | `0` turns off automatic backups |
@@ -44,6 +44,10 @@ Set these in the environment of `pnpm start`, or in `.env` when you use Docker C
 | `KEYRING_S3_ENCRYPTION_KEY` | secret | (none) | If set, backups and attachments are encrypted before upload. Lose it and the encrypted data cannot be opened |
 | `KEYRING_S3_ENCRYPTION_KEY_FILE` | path | (none) | Read the encryption key from this file instead. With Docker this is a path inside the container, so put the file under `/data`. It must be readable by the container user (uid 1000) |
 
+Where the table says `0` or `1`, `false` and `true` work too. A secret can also come from a file: add `_FILE` to its name and give the path, for example `KEYRING_EMBED_KEY_FILE`. If a value is wrong, the server does not start and the log says what to fix.
+
+`PUBLIC_URL`, `HOST` and `PORT` were called `KEYRING_PUBLIC_URL`, `KEYRING_HOST` and `KEYRING_PORT`. The old names work until 1.0.0.
+
 `KEYRING_PASSWORD` is read by the CLI only.
 
 ## Docker Compose `.env` keys
@@ -66,14 +70,14 @@ Set these in the environment of `pnpm start`, or in `.env` when you use Docker C
 
 Only keys listed under `environment:` in `docker-compose.yml` reach the container:
 
-- `KEYRING_PUBLIC_URL`, `KEYRING_ALLOWED_HOSTS`, `KEYRING_FETCH_ALLOW_PRIVATE`, `KEYRING_MARKET_ALLOW_HTTP`, `KEYRING_MARKET_ALLOW_PRIVATE`, `KEYRING_WEBHOOK_ALLOW_PRIVATE`
+- `PUBLIC_URL`, `KEYRING_ALLOWED_HOSTS`, `KEYRING_FETCH_ALLOW_PRIVATE`, `KEYRING_MARKET_ALLOW_HTTP`, `KEYRING_MARKET_ALLOW_PRIVATE`, `KEYRING_WEBHOOK_ALLOW_PRIVATE`
 - every `KEYRING_S3_*` variable in the table above
 - `KEYRING_EMBED_URL`, `KEYRING_EMBED_MODEL`, `KEYRING_EMBED_KEY`
 - `KEYRING_SCHEDULER`, `KEYRING_BACKUP_SCHEDULER`
 - `KEYRING_UPDATE_URL`, `KEYRING_LANG` (passed only when they appear in `.env`, because an empty value means something different from no value)
 - `TZ`
 
-The image fixes `KEYRING_DATA`, `KEYRING_HOST` and `KEYRING_PORT`, and the vault, config, backup, plugin, package and index paths all sit under `/data`.
+The image fixes `KEYRING_DATA` and `HOST`, and the vault, config, backup, plugin, package and index paths all sit under `/data`.
 
 > [!NOTE]
 > Inside the container, `localhost` is the container itself. A `KEYRING_EMBED_URL` that points to a model running on the host needs the host's address instead.

@@ -62,7 +62,7 @@ pnpm dev:web         # 웹: http://localhost:5173 (API 는 프록시)
 화면을 확인할 때는 사람의 데이터와 서버를 건드리지 않게 임시 `KEYRING_DATA` 와 다른 포트로 띄운다. 로그인 비밀번호는 띄우기 전에 `KEYRING_DATA=<임시 폴더> KEYRING_PASSWORD=<비밀번호> pnpm --filter @keyring-notes/server keyring passwd` 로 넣는다.
 
 ```bash
-KEYRING_DATA=<임시 폴더> KEYRING_PORT=<빈 포트> pnpm start
+KEYRING_DATA=<임시 폴더> PORT=<빈 포트> pnpm start
 ```
 
 - `pnpm dev:web` 은 8787 의 API 에만 붙는다(`web/vite.config.ts` 의 프록시가 고정). 다른 포트로 띄운 시험 서버로 화면을 볼 때는 `pnpm --filter @keyring-notes/web build` 뒤 서버가 내주는 화면을 쓴다(웹을 다시 빌드하면 서버도 다시 띄운다. 서버가 시작할 때 `index.html` 을 읽어 둔다).

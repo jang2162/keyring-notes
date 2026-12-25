@@ -19,7 +19,7 @@ By default the port is published on `127.0.0.1` only. Pick one setup.
 
 | Setup | Compose files, in this order | Required keys |
 | --- | --- | --- |
-| **A. Behind an HTTPS reverse proxy** | `docker-compose.yml`, `compose.override.yaml` | `KEYRING_PUBLIC_URL` |
+| **A. Behind an HTTPS reverse proxy** | `docker-compose.yml`, `compose.override.yaml` | `PUBLIC_URL` |
 | **B. This machine or a VPN only** | `docker-compose.yml` | none (on a VPN: `KEYRING_BIND`, `KEYRING_ALLOWED_HOSTS`) |
 
 ### Setup A: behind a reverse proxy
@@ -74,7 +74,7 @@ cp .env.example .env
 
 Edit `.env`. Do not commit it. Every key is listed in [Configuration](../configuration.md). The ones most servers set:
 
-- `KEYRING_PUBLIC_URL`: the https address people use. Only this host name is accepted (DNS rebinding protection), and the login cookie gets `Secure`.
+- `PUBLIC_URL`: the https address people use. Only this host name is accepted (DNS rebinding protection), and the login cookie gets `Secure`.
 - `KEYRING_DATA_DIR`: a host folder for the vault, config and backups. Without it, a named volume is used. Create the folder first, or Docker creates it owned by root and the app cannot write to it:
 
   ```bash
