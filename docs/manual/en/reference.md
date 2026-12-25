@@ -162,7 +162,99 @@ The result has the new `hash` and `changed`, the line ranges that changed (`[{st
 
 ### Endpoints
 
-| Method | Path | Body / query | Description |
+The addresses in this table are under `/api/v1/orgs/default/`. For example, `files/content` is `/api/v1/orgs/default/files/content`. Only the organization `default` exists for now, and any other name returns 404.
+
+- A list comes as `{data: [...], nextCursor}`. `nextCursor` is `null` when there is nothing more.
+- Errors are described in [Errors](#errors).
+- The addresses in the last column still work and answer as before, with a `Deprecation` header. They will be removed in 1.0.0, so use the new ones in new scripts.
+- Until 1.0.0 this API is a preview: addresses and responses can still change.
+
+#### Notes and everything in an organization
+
+| Method | Address | Body / query | Description | Up to 0.15.1 |
+| --- | --- | --- | --- | --- |
+| GET | `principals/current` |  | Name and permission table. An issued token also gets `issuedBy` | `/api/whoami` |
+| GET | `agent-tokens` |  | Your issued tokens → `data[{name, rules, createdAt, lastUsed}]`. Agent tokens only | `/api/tokens` |
+| POST | `agent-tokens` | `{name, rules}` | Issue a token `<your name>-<name>` (needs `issue`) → `{name, token, mcp: {url, headers}}`, shown once. Agent tokens only: the owner gets 403 `issue_agent_only`. See [Issued tokens](#issued-tokens) | `/api/tokens` |
+| POST | `agent-tokens/:name/rotate` |  | Reissue one of your issued tokens → `{name, token, mcp}`. The old token stops working immediately. 404 for a name you did not issue | `/api/tokens/:name/rotate` |
+| DELETE | `agent-tokens/:name` |  | Delete one of your issued tokens. 404 for a name you did not issue | `/api/tokens/:name` |
+| GET | `nodes/tree` · `documents` | `?folder=` | Tree / flat list | `/api/tree` · `/api/documents` |
+| GET | `nodes` | `?path=` | A node's children. Empty path lists the workspaces | `/api/children` |
+| GET | `files/content` | `?path=` | Note content and `hash` (sha256) | `/api/file` |
+| GET | `files/outline` | `?path=` | Note outline | `/api/outline` |
+| GET | `files/section` | `?path=&heading=` or `&start=&end=` | Read a section | `/api/section` |
+| GET | `documents/frontmatter` | `?folder=&fields=a,b` | Frontmatter list | `/api/frontmatter` |
+| GET | `documents/properties` |  | Property names, types, note counts and frequent values across visible notes | `/api/properties` |
+| GET | `documents/search` | `?q=&folder=&tag=&lines=&limit=` | Search. Repeat `tag` to require several tags. `lines` adds up to that many matching lines per note (a whole number, at most 50) | `/api/search` |
+| GET | `documents/semantic-search` · `documents/semantic-search/status` | `?q=&folder=&limit=` | Semantic search / status | `/api/semantic` · `/api/semantic/status` |
+| GET | `documents/tags` | `?folder=` | Tags and note counts, within a folder or node | `/api/tags` |
+| GET | `documents/backlinks` | `?path=` | Backlinks. For an attachment, the notes that link to or embed it: wikilinks, embeds, relative Markdown links and images, and `sources` | `/api/backlinks` |
+| GET | `documents/mentions` | `?path=` | Unlinked mentions, visible notes only | `/api/mentions` |
+| GET | `documents/sources` | `?path=` | Sources, citations, backlinks | `/api/sources` |
+| GET | `documents/graph` | `?folder=` | Graph (nodes and links) | `/api/graph` |
+| GET | `documents/lint` | `?folder=&staleDays=` | Structure check | `/api/lint` |
+| POST | `widget-queries` | `{source}` | Run widget YAML | `/api/widget` |
+| POST | `tasks` | `{path, line, done, baseHash}` | Toggle a task | `/api/task` |
+| PUT | `files/content` | `{path, content, baseHash, coalesce?}` | Write. `baseHash: null` for a new note. With `coalesce: true` (web autosave, owner only), consecutive saves of the same note are grouped into one commit for 10 minutes | `/api/file` |
+| POST | `files/append` | `{path, content, baseHash?}` | Append to the end | `/api/append` |
+| POST | `files/edit` | `{path, baseHash, edits: [...]}` | Edit part of a note, as in [Edit part of a note](#edit-part-of-a-note). An edit is `{oldText, newText}` or `{heading, action, content?}`. Needs `write`. 404 if the note is missing → the note, `changed[{startLine, endLine}]` | `/api/edit` |
+| DELETE | `files/content` | `{path, baseHash}` | Delete, attachments included. For attachments `baseHash` is the sha256 of the bytes | `/api/file` |
+| POST | `files/move` | `{from, to, baseHash, updateLinks?}` | Move or rename a note or attachment. Links update by default → `linksUpdated` (updated notes), `linkCount`, `linksLeft` (see [Links left behind](#links-left-behind)) | `/api/move` |
+| POST | `files/move` | `{from, to, node: true, updateLinks?}` | Move or rename a node: `A.md` and everything in `A/` in one commit → `moved[[from, to]]`, `linksUpdated`, `linkCount`, `linksLeft` | `/api/move` |
+| POST | `nodes/delete` | `{path, files[{path, baseHash}]}` | Delete a node with its children in one commit. 409 if the files differ from the list and hashes the client saw | `/api/node/delete` |
+| GET | `nodes/zip` | `?path=` | Download a node as a ZIP file: the note, everything under it, and the attachments its notes link to or embed elsewhere in the vault. Entry names are vault paths. Only what you can read is included. 404 for a node you can't see | `/api/node/zip` |
+| POST | `files/batch` | `{message?, operations: [{op, ...}], updateLinks?}` | Batch write. `op` is `write`, `edit` (`edits` as in `files/edit`), `append`, `delete`, `move` or `put` (`data` in base64; with `baseHash` it replaces an existing attachment). Chained moves (A→B→C) in one batch are combined for link updates. `files` lists only files that changed | `/api/batch` |
+| POST | `attachments` | `?path=` file bytes, header `x-keyring-upload: 1` | Create a new attachment, up to 50 MB. 409 if it exists | `/api/attachment` |
+| PUT | `attachments` | `?path=&baseHash=` file bytes, header `x-keyring-upload: 1` | Replace an attachment's bytes at the same path, so links keep working. `baseHash` is the sha256 of the current bytes: 409 with `currentHash` if it changed, 404 if the file is missing. Needs `write`. The old bytes stay in history → `path`, `hash` | `/api/attachment` |
+| GET | `files/raw` | `?path=` | Raw attachment file | `/api/raw` |
+| GET | `revisions` | `?path=` | A note's commits, with authors. `path` is one literal path, not a pattern | `/api/history` |
+| GET | `revisions/content` | `?path=&rev=` | Content at a revision. `content` is `null` when the path is not a file at that revision, or when `rev` is not a commit in the current history | `/api/revision` |
+| GET | `revisions/previous` | `?path=&rev=` | Content right before `rev` changed the note → `path`, `content`. `path` is the earlier path when `rev` renamed the note. `content` is `null` for the first version, or when the earlier path is hidden from you. A `rev` that is not in the note's history returns 404 `rev_missing`. Autosave can merge a version into a newer one | `/api/revision/previous` |
+| POST | `revisions/rollback` | `{path, rev, baseHash}` | Roll back to a past revision, as a new commit | `/api/rollback` |
+| GET | `trash-items` | `?folder=&cursor=` | Trash, owner only: deletes newest first → `items[{id, date, author, node, notes, attachments, lost}]`, `next` (the last commit read; pass it as `cursor` for older deletes, `null` when done). Moves made on the server and paths in use are left out | `/api/trash` |
+| GET | `trash-items/preview` | `?id=&path=` | A deleted note's content just before the delete. Owner only | `/api/trash/preview` |
+| GET | `trash-items/raw` | `?id=&path=` | A deleted attachment's bytes just before the delete, with the same headers as `files/raw`. Owner only | `/api/trash/raw` |
+| POST | `trash-items/restore` | `{id, paths?}` | Restore one delete in one commit. A taken path gets ` 2` instead of being overwritten → `restored[[from, to]]`, `lost` (attachments that could not be restored). Owner only | `/api/trash/restore` |
+| GET | `attachments/unused` | `?folder=` | Attachments nothing uses, largest first, without those under a locked note, owner only → `checkedAt`, `folder`, `items[{path, size, mtime, restorable}]`, `unreadable[{path, reason, code?}]` (files that could not be read, `reason` is `permission`, `trash` or `failed`; if there are any, `items` is empty). `folder` limits what is listed, not where uses are looked for | `/api/unused-attachments` |
+| POST | `attachments/unused/delete` | `{files: [{path, size, mtime, restorable}]}` | Check the listed items again and move the ones still unused to the trash, up to 500 per commit → `deleted`, `kept` (now in use, locked, changed or could not be deleted). Owner only | `/api/unused-attachments/delete` |
+| GET · POST | `topics` | `{name}` | List topics / create a wiki topic (owner) | `/api/topics` |
+| POST | `ingestions` | `{kind: url\|html\|text, topic, ...}` | Collect a source | `/api/ingest` |
+| POST | `ingestions/file` | `?topic=&name=` file bytes, header `x-keyring-upload: 1` | Collect an uploaded file | `/api/ingest/file` |
+| GET · PUT | `proposals/settings` | `{reviewPaths}` | Review target folders (owner) | `/api/review/settings` |
+| GET | `proposals` · `proposals/:id` | `?status=pending` | Proposal list / details with diff (owner) | `/api/review` · `/api/review/:id` |
+| POST | `proposals/:id/approve` · `proposals/:id/reject` | `{reason?}` | Approve / reject (owner). Approval checks the agent's current permission again | `/api/review/:id/approve` · `/api/review/:id/reject` |
+| GET | `sync-manifests/current` |  | File list for sync, `{files: [{path, hash, size}]}`. Owner and devices. Leaves out the server-generated wiki index and log | `/api/sync/manifest` |
+| GET | `events` |  | Change feed as Server-Sent Events. `hello` (`{rev}`, the current commit) when connected, `change` (`{revs, paths, all?}`) after commits, `ping` every 25 seconds. With `all: true` the paths are left out, because there were too many or they are not known. Changes that follow each other are sent together. A session can hold four connections. When a fifth opens, the oldest receives `full` and is closed, and it should not reconnect by itself. The connection also closes when the session ends, the password changes or the device is removed. Owner and devices. Agents get 403 `events_owner_only` | `/api/events` |
+| POST | `files/states` | `{paths}` (up to 500) | The current hash of each note or attachment → `data[{path, hash, movedTo?, locked?}]`. `hash: null` means the file is gone. `movedTo` is its new path if it was moved through Keyring Notes. `locked` is the note that holds the lock: this one or one above it. Owner and devices | `/api/file/state` |
+| GET | `plugins` · `/plugins/<name>.js` |  | Widget plugin list / module (owner login) | `/api/plugins` |
+| GET | `packages/index` | `?repo=` | A marketplace repository's `index.json`, downloaded and checked by the server → `{repo, index, ignored, error?}`. Cached for 5 minutes, failures for 30 seconds. With `&fresh=1` the server skips that cache, but downloads each repository at most once per 10 seconds. Owner and devices | `/api/market/index` |
+| POST | `packages/ensure` | `{id, entry: {version, repo, sha256}, sizes?}` | Make the server download one package version into its cache and check every file's sha256 → `{ok: true}`. It does not change the lock. Owner and devices | `/api/market/ensure` |
+| GET | `packages/file` | `?id=&version=&path=&sha256=` | A cached package file, only when `sha256` matches. Sent as `application/octet-stream` with `content-disposition: attachment` and a sandbox CSP, so the browser never runs it. Owner and devices | `/api/market/file` |
+| GET | `packages/status` |  | Cache state per locked package → `{<id>: {state: ready\|fetching\|error, version, error?}}`. Entries the server cannot read show as `error` with `market_lock_invalid`. A cached file whose bytes no longer match turns its package to `error` until the server downloads it again. Owner and devices | `/api/market/status` |
+| GET · PUT | `vault-settings/language` | `{language, agentLanguage}` | Server language and the language of text sent to agents | `/api/admin/language` |
+| GET · POST | `agents` | `{name}` | List agents / create one and issue its token | `/api/admin/agents` |
+| POST | `agents/:name/rotate` |  | Reissue an agent token | `/api/admin/agents/:name/rotate` |
+| PUT | `agents/:name/rules` | `{rules}` | Replace an agent's permission table | `/api/admin/agents/:name/rules` |
+| DELETE | `agents/:name` |  | Delete an agent and the tokens it issued → `removed` | `/api/admin/agents/:name` |
+| GET | `automations` |  | Webhooks, scheduled jobs and recent deliveries | `/api/admin/automation` |
+| PUT | `automations/webhooks` | `{webhooks}` | Replace the webhooks. New secrets are returned once in `newSecrets` | `/api/admin/automation/webhooks` |
+| PUT | `automations/jobs` | `{jobs}` | Replace the scheduled jobs | `/api/admin/automation/jobs` |
+| POST | `automations/webhooks/:id/test` |  | Send a test event | `/api/admin/automation/webhooks/:id/test` |
+| POST | `automations/jobs/:id/run` |  | Run a job now | `/api/admin/automation/jobs/:id/run` |
+| GET · POST | `backups` | `{includeConfig?}` | List backups / make one | `/api/admin/backups` |
+| GET · PUT | `backups/settings` | backup settings | Automatic backup settings | `/api/admin/backups/settings` |
+| POST | `backups/upload` | file bytes, header `x-keyring-upload: 1` | Upload a backup file | `/api/admin/backups/upload` |
+| GET · DELETE | `backups/:name` |  | Download / delete a backup | `/api/admin/backups/:name` |
+| POST | `backups/:name/restore` | `{restoreConfig?}` | Restore a backup | `/api/admin/backups/:name/restore` |
+| POST | `backups/:name/push` |  | Upload a backup to S3 | `/api/admin/backups/:name/push` |
+| GET | `backups/remote` |  | Backups in S3 | `/api/admin/backups/remote` |
+| POST | `backups/remote/:name/fetch` |  | Download a backup from S3 | `/api/admin/backups/remote/:name/fetch` |
+
+#### Login and server
+
+These are not part of an organization. Their addresses stay as they are.
+
+| Method | Address | Body / query | Description |
 | --- | --- | --- | --- |
 | GET | `/api/health` | | Health check (no authentication). `/health` answers the same question, and `/ready` also checks the database, the vault and the index (503 if one fails) |
 | GET | `/api/auth/status` | | Login status |
@@ -171,65 +263,7 @@ The result has the new `hash` and `changed`, the line ranges that changed (`[{st
 | POST | `/api/auth/passkey/options` · `/api/auth/passkey/login` | `{}` · `{id, response}` | Passkey login: get a challenge, then send the signature. Success sets the login cookie |
 | POST | `/api/auth/device` | `{password, name}` | Register an app device → `{id, name, token}`. The token is shown once |
 | GET·POST·DELETE | `/api/admin/passkeys` · `/api/admin/passkeys/options` · `/api/admin/passkeys/:id` | | List, register (`{id, response, name}`) and delete passkeys. Owner web login only |
-| * | `/api/admin/…` | | Admin console API, owner only: `status`, `update`, `language`, `devices` (and `DELETE devices/:id`), `agents` (and `DELETE agents/:name`, which also deletes the agent's issued tokens and returns their names in `removed`), `agents/:name/rules`, `agents/:name/rotate`, `password`, `backups` (and `GET`/`DELETE backups/:name`), `backups/settings`, `backups/upload`, `backups/:name/restore`, `backups/:name/push`, `backups/remote`, `backups/remote/:name/fetch`, `automation`, `automation/webhooks`, `automation/jobs`, `automation/webhooks/:id/test`, `automation/jobs/:id/run` |
-| GET | `/api/whoami` | | Name and permission table. An issued token also gets `issuedBy` |
-| GET | `/api/tokens` | | Your issued tokens → `{tokens: [{name, rules, createdAt, lastUsed}]}`. Agent tokens only |
-| POST | `/api/tokens` | `{name, rules}` | Issue a token `<your name>-<name>` (needs `issue`) → `{name, token, mcp: {url, headers}}`, shown once. Agent tokens only: the owner gets 403 `issue_agent_only`. See [Issued tokens](#issued-tokens) |
-| POST | `/api/tokens/:name/rotate` | | Reissue one of your issued tokens → `{name, token, mcp}`. The old token stops working immediately. 404 for a name you did not issue |
-| DELETE | `/api/tokens/:name` | | Delete one of your issued tokens. 404 for a name you did not issue |
-| GET | `/api/tree` · `/api/documents` | `?folder=` | Tree / flat list |
-| GET | `/api/children` | `?path=` | A node's children. Empty path lists the workspaces |
-| GET | `/api/file?path=` | | Note content and `hash` (sha256) |
-| GET | `/api/outline?path=` | | Note outline |
-| GET | `/api/section?path=` | `&heading=` or `&start=&end=` | Read a section |
-| GET | `/api/frontmatter` | `?folder=&fields=a,b` | Frontmatter list |
-| GET | `/api/properties` | | Property names, types, note counts and frequent values across visible notes |
-| GET | `/api/search?q=` | `&folder=&tag=&lines=&limit=` | Search. Repeat `tag` to require several tags. `lines` adds up to that many matching lines per note (a whole number, at most 50) |
-| GET | `/api/semantic` · `/api/semantic/status` | `?q=&folder=&limit=` | Semantic search / status |
-| GET | `/api/tags` | `?folder=` | Tags and note counts, within a folder or node |
-| GET | `/api/backlinks?path=` | | Backlinks. For an attachment, the notes that link to or embed it: wikilinks, embeds, relative Markdown links and images, and `sources` |
-| GET | `/api/mentions?path=` | | Unlinked mentions, visible notes only |
-| GET | `/api/sources?path=` | | Sources, citations, backlinks |
-| GET | `/api/graph` | `?folder=` | Graph (nodes and links) |
-| GET | `/api/lint` | `?folder=&staleDays=` | Structure check |
-| POST | `/api/widget` | `{source}` | Run widget YAML |
-| POST | `/api/task` | `{path, line, done, baseHash}` | Toggle a task |
-| PUT | `/api/file` | `{path, content, baseHash, coalesce?}` | Write. `baseHash: null` for a new note. With `coalesce: true` (web autosave, owner only), consecutive saves of the same note are grouped into one commit for 10 minutes |
-| POST | `/api/append` | `{path, content, baseHash?}` | Append to the end |
-| POST | `/api/edit` | `{path, baseHash, edits: [...]}` | Edit part of a note, as in [Edit part of a note](#edit-part-of-a-note). An edit is `{oldText, newText}` or `{heading, action, content?}`. Needs `write`. 404 if the note is missing → the note, `changed[{startLine, endLine}]` |
-| DELETE | `/api/file` | `{path, baseHash}` | Delete, attachments included. For attachments `baseHash` is the sha256 of the bytes |
-| POST | `/api/move` | `{from, to, baseHash, updateLinks?}` | Move or rename a note or attachment. Links update by default → `linksUpdated` (updated notes), `linkCount`, `linksLeft` (see [Links left behind](#links-left-behind)) |
-| POST | `/api/move` | `{from, to, node: true, updateLinks?}` | Move or rename a node: `A.md` and everything in `A/` in one commit → `moved[[from, to]]`, `linksUpdated`, `linkCount`, `linksLeft` |
-| POST | `/api/node/delete` | `{path, files[{path, baseHash}]}` | Delete a node with its children in one commit. 409 if the files differ from the list and hashes the client saw |
-| GET | `/api/node/zip?path=` | | Download a node as a ZIP file: the note, everything under it, and the attachments its notes link to or embed elsewhere in the vault. Entry names are vault paths. Only what you can read is included. 404 for a node you can't see |
-| POST | `/api/batch` | `{message?, operations: [{op, ...}], updateLinks?}` | Batch write. `op` is `write`, `edit` (`edits` as in `/api/edit`), `append`, `delete`, `move` or `put` (`data` in base64; with `baseHash` it replaces an existing attachment). Chained moves (A→B→C) in one batch are combined for link updates. `files` lists only files that changed |
-| POST | `/api/attachment?path=` | file bytes, header `x-keyring-upload: 1` | Create a new attachment, up to 50 MB. 409 if it exists |
-| PUT | `/api/attachment?path=&baseHash=` | file bytes, header `x-keyring-upload: 1` | Replace an attachment's bytes at the same path, so links keep working. `baseHash` is the sha256 of the current bytes: 409 with `currentHash` if it changed, 404 if the file is missing. Needs `write`. The old bytes stay in history → `path`, `hash` |
-| GET | `/api/raw?path=` | | Raw attachment file |
-| GET | `/api/history?path=` | | A note's commits, with authors. `path` is one literal path, not a pattern |
-| GET | `/api/revision?path=&rev=` | | Content at a revision. `content` is `null` when the path is not a file at that revision, or when `rev` is not a commit in the current history |
-| GET | `/api/revision/previous?path=&rev=` | | Content right before `rev` changed the note → `path`, `content`. `path` is the earlier path when `rev` renamed the note. `content` is `null` for the first version, or when the earlier path is hidden from you. A `rev` that is not in the note's history returns 404 `rev_missing`. Autosave can merge a version into a newer one |
-| POST | `/api/rollback` | `{path, rev, baseHash}` | Roll back to a past revision, as a new commit |
-| GET | `/api/trash` | `?folder=&cursor=` | Trash, owner only: deletes newest first → `items[{id, date, author, node, notes, attachments, lost}]`, `next` (the last commit read; pass it as `cursor` for older deletes, `null` when done). Moves made on the server and paths in use are left out |
-| GET | `/api/trash/preview?id=&path=` | | A deleted note's content just before the delete. Owner only |
-| GET | `/api/trash/raw?id=&path=` | | A deleted attachment's bytes just before the delete, with the same headers as `/api/raw`. Owner only |
-| POST | `/api/trash/restore` | `{id, paths?}` | Restore one delete in one commit. A taken path gets ` 2` instead of being overwritten → `restored[[from, to]]`, `lost` (attachments that could not be restored). Owner only |
-| GET | `/api/unused-attachments` | `?folder=` | Attachments nothing uses, largest first, without those under a locked note, owner only → `checkedAt`, `folder`, `items[{path, size, mtime, restorable}]`, `unreadable[{path, reason, code?}]` (files that could not be read, `reason` is `permission`, `trash` or `failed`; if there are any, `items` is empty). `folder` limits what is listed, not where uses are looked for |
-| POST | `/api/unused-attachments/delete` | `{files: [{path, size, mtime, restorable}]}` | Check the listed items again and move the ones still unused to the trash, up to 500 per commit → `deleted`, `kept` (now in use, locked, changed or could not be deleted). Owner only |
-| GET · POST | `/api/topics` | `{name}` | List topics / create a wiki topic (owner) |
-| POST | `/api/ingest` | `{kind: url\|html\|text, topic, ...}` | Collect a source |
-| POST | `/api/ingest/file?topic=&name=` | file bytes, header `x-keyring-upload: 1` | Collect an uploaded file |
-| GET · PUT | `/api/review/settings` | `{reviewPaths}` | Review target folders (owner) |
-| GET | `/api/review` · `/api/review/:id` | `?status=pending` | Proposal list / details with diff (owner) |
-| POST | `/api/review/:id/approve` · `/api/review/:id/reject` | `{reason?}` | Approve / reject (owner). Approval checks the agent's current permission again |
-| GET | `/api/sync/manifest` | | File list for sync, `{files: [{path, hash, size}]}`. Owner and devices. Leaves out the server-generated wiki index and log |
-| GET | `/api/events` | | Change feed as Server-Sent Events. `hello` (`{rev}`, the current commit) when connected, `change` (`{revs, paths, all?}`) after commits, `ping` every 25 seconds. With `all: true` the paths are left out, because there were too many or they are not known. Changes that follow each other are sent together. A session can hold four connections. When a fifth opens, the oldest receives `full` and is closed, and it should not reconnect by itself. The connection also closes when the session ends, the password changes or the device is removed. Owner and devices. Agents get 403 `events_owner_only` |
-| POST | `/api/file/state` | `{paths}` (up to 500) | The current hash of each note or attachment → `{files: [{path, hash, movedTo?, locked?}]}`. `hash: null` means the file is gone. `movedTo` is its new path if it was moved through Keyring Notes. `locked` is the note that holds the lock: this one or one above it. Owner and devices |
-| GET | `/api/plugins` · `/plugins/<name>.js` | | Widget plugin list / module (owner login) |
-| GET | `/api/market/index?repo=` | | A marketplace repository's `index.json`, downloaded and checked by the server → `{repo, index, ignored, error?}`. Cached for 5 minutes, failures for 30 seconds. With `&fresh=1` the server skips that cache, but downloads each repository at most once per 10 seconds. Owner and devices |
-| POST | `/api/market/ensure` | `{id, entry: {version, repo, sha256}, sizes?}` | Make the server download one package version into its cache and check every file's sha256 → `{ok: true}`. It does not change the lock. Owner and devices |
-| GET | `/api/market/file?id=&version=&path=&sha256=` | | A cached package file, only when `sha256` matches. Sent as `application/octet-stream` with `content-disposition: attachment` and a sandbox CSP, so the browser never runs it. Owner and devices |
-| GET | `/api/market/status` | | Cache state per locked package → `{<id>: {state: ready\|fetching\|error, version, error?}}`. Entries the server cannot read show as `error` with `market_lock_invalid`. A cached file whose bytes no longer match turns its package to `error` until the server downloads it again. Owner and devices |
+| * | `/api/admin/…` | | Server and login settings, owner web login only: `status`, `update`, `devices` (and `DELETE devices/:id`), `password` |
 
 ### Links left behind
 
@@ -238,7 +272,7 @@ The result has the new `hash` and `changed`, the line ranges that changed (`[{st
 - The new name can't be written there safely, for example a name with `|` or `%%`, or special characters in a locked note.
 - You can't write the note.
 
-Some links are not updated and not listed: `[[note\|alias]]` in a table, wikilinks to names with brackets such as `[[[Done] Plan]]`, reference definitions (`[ref]: note.md`), Markdown links with a title in parentheses or with brackets in their text, and wikilinks in properties other than `sources`. The structure check (`/api/lint`) doesn't report these reliably either, so check them yourself after a move.
+Some links are not updated and not listed: `[[note\|alias]]` in a table, wikilinks to names with brackets such as `[[[Done] Plan]]`, reference definitions (`[ref]: note.md`), Markdown links with a title in parentheses or with brackets in their text, and wikilinks in properties other than `sources`. The structure check (`documents/lint`) doesn't report these reliably either, so check them yourself after a move.
 
 ### Errors
 
@@ -250,11 +284,18 @@ Some links are not updated and not listed: `[[note\|alias]]` in a table, wikilin
 | `409` | Conflict. The body includes `currentHash` |
 | `421` | The request's host name is not accepted (see `PUBLIC_URL` and `KEYRING_ALLOWED_HOSTS`) |
 
-The error body is `{error, code, params, message}`. A `421` response is plain text, not this JSON body. `code` is a language-independent message key (`error.<code>`), `params` are the values to interpolate, and `message` is the text in the server language.
+The body is `application/problem+json` ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)): `{type, title, status, code, reason, params, userMessage, requestId}`.
 
-A write to a [locked note](how-to/organize-notes.md#lock-a-note) returns `403` with one of these codes. The error names only the path you asked for, not the note that holds the lock.
+- `code` is the kind of error: `bad_request`, `unauthenticated`, `permission_denied`, `not_found`, `conflict` or `internal_error`.
+- `reason` is the exact cause, the same in every language, with its values in `params`.
+- `userMessage` is the text in the server language.
+- `requestId` is also in the server log for a `500`.
 
-| `code` | Meaning |
+Login addresses and the addresses up to 0.15.1 answer `{error, code, params, message}` instead, where `code` is what `reason` is here. A `421` response is plain text.
+
+A write to a [locked note](how-to/organize-notes.md#lock-a-note) returns `403` with one of these reasons. The error names only the path you asked for, not the note that holds the lock.
+
+| `reason` | Meaning |
 | --- | --- |
 | `locked` | The note or file is locked, or the node you move or delete contains a locked note. This also applies to the owner, except for a write that only changes `locked` |
 | `lock_person_only` | An agent's write would add, change or remove the `locked` field |

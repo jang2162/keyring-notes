@@ -163,7 +163,99 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 
 ### 엔드포인트
 
-| 메서드 | 경로 | 본문 / 쿼리 | 설명 |
+이 표의 주소는 `/api/v1/orgs/default/` 아래입니다. 예를 들어 `files/content` 는 `/api/v1/orgs/default/files/content` 입니다. 지금은 조직이 `default` 하나뿐이고, 다른 이름은 404 입니다.
+
+- 목록은 `{data: [...], nextCursor}` 로 옵니다. 더 없으면 `nextCursor` 가 `null` 입니다.
+- 오류의 모양은 [오류](#오류)에 있습니다.
+- 마지막 칸의 주소도 계속 쓸 수 있고 응답도 예전 그대로이며, `Deprecation` 헤더가 붙습니다. 1.0.0 에서 없어지므로 새로 만드는 스크립트에는 새 주소를 쓰세요.
+- 1.0.0 까지 이 API 는 미리 보기입니다. 주소와 응답이 바뀔 수 있습니다.
+
+#### 노트와 조직의 것
+
+| 메서드 | 주소 | 본문·쿼리 | 설명 | 0.15.1 까지 |
+| --- | --- | --- | --- | --- |
+| GET | `principals/current` |  | 이름과 권한 표. 하위 토큰이면 `issuedBy` 도 붙습니다 | `/api/whoami` |
+| GET | `agent-tokens` |  | 내가 발급한 하위 토큰 → `data[{name, rules, createdAt, lastUsed}]`. 에이전트 토큰만 | `/api/tokens` |
+| POST | `agent-tokens` | `{name, rules}` | 토큰 `<내 이름>-<name>` 발급(`issue` 필요) → `{name, token, mcp: {url, headers}}`, 한 번만 보입니다. 에이전트 토큰만 되고 소유자는 403 `issue_agent_only` 입니다. [하위 토큰](#하위-토큰)을 보세요 | `/api/tokens` |
+| POST | `agent-tokens/:name/rotate` |  | 내가 발급한 하위 토큰 재발급 → `{name, token, mcp}`. 이전 토큰은 바로 쓸 수 없게 됩니다. 내가 발급하지 않은 이름은 404 | `/api/tokens/:name/rotate` |
+| DELETE | `agent-tokens/:name` |  | 내가 발급한 하위 토큰 지우기. 내가 발급하지 않은 이름은 404 | `/api/tokens/:name` |
+| GET | `nodes/tree` · `documents` | `?folder=` | 트리 / 평면 목록 | `/api/tree` · `/api/documents` |
+| GET | `nodes` | `?path=` | 노드의 하위. 경로를 비우면 워크스페이스 목록 | `/api/children` |
+| GET | `files/content` | `?path=` | 노트 내용과 `hash`(sha256) | `/api/file` |
+| GET | `files/outline` | `?path=` | 노트 개요 | `/api/outline` |
+| GET | `files/section` | `?path=&heading=` 또는 `&start=&end=` | 섹션 읽기 | `/api/section` |
+| GET | `documents/frontmatter` | `?folder=&fields=a,b` | 프런트매터 목록 | `/api/frontmatter` |
+| GET | `documents/properties` |  | 볼 수 있는 노트의 속성 이름·종류·노트 수·자주 쓴 값 | `/api/properties` |
+| GET | `documents/search` | `?q=&folder=&tag=&lines=&limit=` | 검색. `tag` 를 여러 번 주면 그 태그를 모두 가진 노트만 찾습니다. `lines` 를 주면 노트마다 일치 줄을 그만큼(0 이상의 정수, 최대 50) 붙입니다 | `/api/search` |
+| GET | `documents/semantic-search` · `documents/semantic-search/status` | `?q=&folder=&limit=` | 의미 검색 / 상태 | `/api/semantic` · `/api/semantic/status` |
+| GET | `documents/tags` | `?folder=` | 태그와 노트 수(폴더·노드 범위) | `/api/tags` |
+| GET | `documents/backlinks` | `?path=` | 백링크. 첨부면 그 첨부를 가리키거나 임베드한 노트: 위키링크, 임베드, 상대 경로 마크다운 링크·이미지, `sources` | `/api/backlinks` |
+| GET | `documents/mentions` | `?path=` | 연결되지 않은 언급(볼 수 있는 노트만) | `/api/mentions` |
+| GET | `documents/sources` | `?path=` | 출처, 인용, 백링크 | `/api/sources` |
+| GET | `documents/graph` | `?folder=` | 그래프(노드·링크) | `/api/graph` |
+| GET | `documents/lint` | `?folder=&staleDays=` | 정리 점검 | `/api/lint` |
+| POST | `widget-queries` | `{source}` | 위젯 YAML 실행 | `/api/widget` |
+| POST | `tasks` | `{path, line, done, baseHash}` | 할 일 체크 | `/api/task` |
+| PUT | `files/content` | `{path, content, baseHash, coalesce?}` | 쓰기. 새 노트는 `baseHash: null`. `coalesce: true`(웹 자동 저장, 소유자만)면 같은 노트의 잇단 저장을 10분 동안 한 커밋으로 묶습니다 | `/api/file` |
+| POST | `files/append` | `{path, content, baseHash?}` | 끝에 덧붙이기 | `/api/append` |
+| POST | `files/edit` | `{path, baseHash, edits: [...]}` | 노트 일부만 고치기([노트 일부만 고치기](#노트-일부만-고치기)). 편집은 `{oldText, newText}` 또는 `{heading, action, content?}`. `write` 권한이 필요합니다. 노트가 없으면 404 → 노트, `changed[{startLine, endLine}]` | `/api/edit` |
+| DELETE | `files/content` | `{path, baseHash}` | 지우기(첨부 포함). 첨부의 `baseHash` 는 바이트의 sha256 | `/api/file` |
+| POST | `files/move` | `{from, to, baseHash, updateLinks?}` | 노트·첨부 옮기기·이름 바꾸기. 링크는 기본으로 고칩니다 → `linksUpdated`(고친 노트), `linkCount`, `linksLeft`([남은 링크](#남은-링크) 참고) | `/api/move` |
+| POST | `files/move` | `{from, to, node: true, updateLinks?}` | 노드 옮기기·이름 바꾸기: `A.md` 와 `A/` 안 전체를 한 커밋으로 → `moved[[from, to]]`, `linksUpdated`, `linkCount`, `linksLeft` | `/api/move` |
+| POST | `nodes/delete` | `{path, files[{path, baseHash}]}` | 노드를 하위째 한 커밋으로 지우기. 클라이언트가 본 파일 목록·해시와 다르면 409 | `/api/node/delete` |
+| GET | `nodes/zip` | `?path=` | 노드를 ZIP 파일로 받기: 노트와 그 아래 전체, 그리고 그 노트들이 링크하거나 임베드한 볼트 다른 곳의 첨부. 파일 이름은 볼트 경로입니다. 읽을 수 있는 것만 들어갑니다. 볼 수 없는 노드면 404 | `/api/node/zip` |
+| POST | `files/batch` | `{message?, operations: [{op, ...}], updateLinks?}` | 일괄 쓰기. `op` 는 `write`, `edit`(`edits` 는 `files/edit` 와 같음), `append`, `delete`, `move`, `put`(`data` 는 base64, `baseHash` 를 주면 있는 첨부의 내용 교체). 같은 일괄 쓰기의 연쇄 이동(A→B→C)은 합쳐서 링크를 고칩니다. `files` 에는 실제로 바뀐 파일만 | `/api/batch` |
+| POST | `attachments` | `?path=` 파일 바이트, 헤더 `x-keyring-upload: 1` | 첨부 새로 만들기(50MB 까지). 이미 있으면 409 | `/api/attachment` |
+| PUT | `attachments` | `?path=&baseHash=` 파일 바이트, 헤더 `x-keyring-upload: 1` | 같은 경로에 첨부 내용만 바꾸기(링크가 그대로 이어집니다). `baseHash` 는 지금 바이트의 sha256: 바뀌었으면 `currentHash` 와 함께 409, 파일이 없으면 404. `write` 권한이 필요합니다. 옛 바이트는 이력에 남습니다 → `path`, `hash` | `/api/attachment` |
+| GET | `files/raw` | `?path=` | 첨부 원본 파일 | `/api/raw` |
+| GET | `revisions` | `?path=` | 노트의 커밋 목록(작성자 포함). `path` 는 패턴이 아니라 글자 그대로의 경로 하나입니다 | `/api/history` |
+| GET | `revisions/content` | `?path=&rev=` | 특정 리비전의 내용. 그 리비전에 그 경로의 파일이 없거나 `rev` 가 지금 이력의 커밋이 아니면 `content` 는 `null` 입니다 | `/api/revision` |
+| GET | `revisions/previous` | `?path=&rev=` | `rev` 가 노트를 바꾸기 바로 앞의 내용 → `path`, `content`. `rev` 에서 이름이 바뀌었으면 `path` 는 옛 경로입니다. 첫 버전이거나 옛 경로가 숨김이면 `content` 는 `null` 입니다. 노트의 이력에 없는 `rev` 는 404 `rev_missing` 입니다. 자동 저장이 버전을 다음 버전에 합치면 이렇게 됩니다 | `/api/revision/previous` |
+| POST | `revisions/rollback` | `{path, rev, baseHash}` | 과거 리비전으로 되돌리기(새 커밋) | `/api/rollback` |
+| GET | `trash-items` | `?folder=&cursor=` | 휴지통(소유자만): 삭제를 최근 것부터 → `items[{id, date, author, node, notes, attachments, lost}]`, `next`(마지막으로 읽은 커밋. 더 오래된 삭제를 볼 때 `cursor` 로 넘김, 끝이면 `null`). 서버에서 옮긴 노트와 지금 쓰이는 경로는 빠집니다 | `/api/trash` |
+| GET | `trash-items/preview` | `?id=&path=` | 지운 노트의 지우기 직전 내용(소유자만) | `/api/trash/preview` |
+| GET | `trash-items/raw` | `?id=&path=` | 지운 첨부의 지우기 직전 바이트. 머리는 `files/raw` 와 같습니다(소유자만) | `/api/trash/raw` |
+| POST | `trash-items/restore` | `{id, paths?}` | 한 번의 삭제를 한 커밋으로 되살리기. 자리에 파일이 있으면 덮어쓰지 않고 ` 2` 를 붙임 → `restored[[from, to]]`, `lost`(되살리지 못한 첨부 수). 소유자만 | `/api/trash/restore` |
+| GET | `attachments/unused` | `?folder=` | 어디에서도 쓰지 않는 첨부를 큰 것부터, 잠긴 노트 아래의 것은 빼고(소유자만) → `checkedAt`, `folder`, `items[{path, size, mtime, restorable}]`, `unreadable[{path, reason, code?}]`(읽지 못한 파일. `reason` 은 `permission`·`trash`·`failed`. 하나라도 있으면 `items` 는 비어 있음). `folder` 는 보일 범위만 줄이고, 쓰는지는 볼트 전체에서 봄 | `/api/unused-attachments` |
+| POST | `attachments/unused/delete` | `{files: [{path, size, mtime, restorable}]}` | 받은 항목을 다시 판정해 여전히 안 쓰는 것만 휴지통으로. 한 커밋에 500개까지 → `deleted`, `kept`(그사이 쓰이게 됐거나 잠겼거나 바뀌었거나 지우지 못한 것). 소유자만 | `/api/unused-attachments/delete` |
+| GET · POST | `topics` | `{name}` | 토픽 목록 / 위키 토픽 만들기(소유자) | `/api/topics` |
+| POST | `ingestions` | `{kind: url\|html\|text, topic, ...}` | 원본 수집 | `/api/ingest` |
+| POST | `ingestions/file` | `?topic=&name=` 파일 바이트, 헤더 `x-keyring-upload: 1` | 올린 파일 수집 | `/api/ingest/file` |
+| GET · PUT | `proposals/settings` | `{reviewPaths}` | 검토 대상 폴더(소유자) | `/api/review/settings` |
+| GET | `proposals` · `proposals/:id` | `?status=pending` | 제안 목록 / diff 포함 상세(소유자) | `/api/review` · `/api/review/:id` |
+| POST | `proposals/:id/approve` · `proposals/:id/reject` | `{reason?}` | 승인 / 거절(소유자). 승인할 때 에이전트의 지금 권한으로 다시 확인합니다 | `/api/review/:id/approve` · `/api/review/:id/reject` |
+| GET | `sync-manifests/current` |  | 동기화용 파일 목록 `{files: [{path, hash, size}]}`. 소유자와 기기. 서버가 만드는 위키 index·log 는 뺍니다 | `/api/sync/manifest` |
+| GET | `events` |  | 변경 알림(Server-Sent Events). 이어지면 `hello`(`{rev}`, 지금 커밋), 커밋 뒤에 `change`(`{revs, paths, all?}`), 25초마다 `ping` 을 보냅니다. `all: true` 면 경로가 너무 많거나 알 수 없어 싣지 않은 것입니다. 이어진 변경은 모아서 보냅니다. 한 세션은 연결을 네 개까지 가집니다. 다섯째가 이어지면 가장 오래된 연결에 `full` 을 보내고 닫으며, 그 연결은 스스로 다시 잇지 않아야 합니다. 세션이 끝나거나 비밀번호를 바꾸거나 기기를 끊어도 연결을 닫습니다. 소유자와 기기. 에이전트는 403 `events_owner_only` | `/api/events` |
+| POST | `files/states` | `{paths}`(500개까지) | 노트나 첨부마다 지금 해시 → `data[{path, hash, movedTo?, locked?}]`. `hash: null` 은 파일이 없다는 뜻입니다. Keyring Notes 에서 옮긴 파일이면 `movedTo` 가 새 경로입니다. `locked` 는 잠근 노트입니다(이 노트나 상위 노트). 소유자와 기기 | `/api/file/state` |
+| GET | `plugins` · `/plugins/<이름>.js` |  | 위젯 플러그인 목록 / 모듈(소유자 로그인) | `/api/plugins` |
+| GET | `packages/index` | `?repo=` | 서버가 받아 검사한 마켓 저장소의 `index.json` → `{repo, index, ignored, error?}`. 5분 동안 캐시하고, 실패는 30초 동안 다시 묻지 않습니다. `&fresh=1` 을 붙이면 그 캐시를 건너뛰되 저장소마다 10초에 한 번까지만 새로 받습니다. 소유자와 기기 | `/api/market/index` |
+| POST | `packages/ensure` | `{id, entry: {version, repo, sha256}, sizes?}` | 패키지 판 하나를 서버 캐시에 받게 하고 파일마다 sha256 을 확인합니다 → `{ok: true}`. 잠금은 바꾸지 않습니다. 소유자와 기기 | `/api/market/ensure` |
+| GET | `packages/file` | `?id=&version=&path=&sha256=` | 캐시의 패키지 파일. `sha256` 이 맞을 때만 줍니다. 브라우저가 실행하지 않게 `application/octet-stream`, `content-disposition: attachment`, sandbox CSP 로 보냅니다. 소유자와 기기 | `/api/market/file` |
+| GET | `packages/status` |  | 잠금의 패키지별 캐시 상태 → `{<id>: {state: ready\|fetching\|error, version, error?}}`. 서버가 읽지 못한 항목은 `market_lock_invalid` 인 `error` 로 보입니다. 캐시 파일의 바이트가 맞지 않으면 다시 받을 때까지 그 패키지가 `error` 입니다. 소유자와 기기 | `/api/market/status` |
+| GET · PUT | `vault-settings/language` | `{language, agentLanguage}` | 서버 언어와 에이전트에게 가는 글의 언어 | `/api/admin/language` |
+| GET · POST | `agents` | `{name}` | 에이전트 목록 / 만들고 토큰 발급 | `/api/admin/agents` |
+| POST | `agents/:name/rotate` |  | 에이전트 토큰 재발급 | `/api/admin/agents/:name/rotate` |
+| PUT | `agents/:name/rules` | `{rules}` | 에이전트의 권한 표를 통째로 바꾸기 | `/api/admin/agents/:name/rules` |
+| DELETE | `agents/:name` |  | 에이전트와 그것이 발급한 토큰 삭제 → `removed` | `/api/admin/agents/:name` |
+| GET | `automations` |  | 웹훅, 정기 작업, 최근 전송 | `/api/admin/automation` |
+| PUT | `automations/webhooks` | `{webhooks}` | 웹훅을 통째로 바꾸기. 새 서명 키는 `newSecrets` 에 한 번만 나옵니다 | `/api/admin/automation/webhooks` |
+| PUT | `automations/jobs` | `{jobs}` | 정기 작업을 통째로 바꾸기 | `/api/admin/automation/jobs` |
+| POST | `automations/webhooks/:id/test` |  | 시험 이벤트 보내기 | `/api/admin/automation/webhooks/:id/test` |
+| POST | `automations/jobs/:id/run` |  | 정기 작업을 지금 실행 | `/api/admin/automation/jobs/:id/run` |
+| GET · POST | `backups` | `{includeConfig?}` | 백업 목록 / 만들기 | `/api/admin/backups` |
+| GET · PUT | `backups/settings` | 백업 설정 | 자동 백업 설정 | `/api/admin/backups/settings` |
+| POST | `backups/upload` | 파일 바이트, 헤더 `x-keyring-upload: 1` | 백업 파일 올리기 | `/api/admin/backups/upload` |
+| GET · DELETE | `backups/:name` |  | 백업 내려받기 / 삭제 | `/api/admin/backups/:name` |
+| POST | `backups/:name/restore` | `{restoreConfig?}` | 백업 복원 | `/api/admin/backups/:name/restore` |
+| POST | `backups/:name/push` |  | 백업을 S3 에 올리기 | `/api/admin/backups/:name/push` |
+| GET | `backups/remote` |  | S3 에 있는 백업 | `/api/admin/backups/remote` |
+| POST | `backups/remote/:name/fetch` |  | S3 의 백업을 서버로 받기 | `/api/admin/backups/remote/:name/fetch` |
+
+#### 로그인과 서버
+
+조직에 속하지 않는 것입니다. 주소가 그대로입니다.
+
+| 메서드 | 주소 | 본문·쿼리 | 설명 |
 | --- | --- | --- | --- |
 | GET | `/api/health` | | 헬스 체크(인증 없음). `/health` 도 같고, `/ready` 는 데이터베이스·볼트·인덱스까지 봅니다(하나라도 안 되면 503) |
 | GET | `/api/auth/status` | | 로그인 상태 |
@@ -172,65 +264,7 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | POST | `/api/auth/passkey/options` · `/api/auth/passkey/login` | `{}` · `{id, response}` | 패스키 로그인: 도전값을 받고 서명을 보냅니다. 맞으면 로그인 쿠키 |
 | POST | `/api/auth/device` | `{password, name}` | 앱 기기 등록 → `{id, name, token}`. 토큰은 한 번만 보입니다 |
 | GET·POST·DELETE | `/api/admin/passkeys` · `/api/admin/passkeys/options` · `/api/admin/passkeys/:id` | | 패스키 목록·등록(`{id, response, name}`)·삭제. 소유자 웹 로그인만 |
-| * | `/api/admin/…` | | 관리 콘솔 API, 소유자만: `status`, `update`, `language`, `devices`(·`DELETE devices/:id`), `agents`(·`DELETE agents/:name` — 그 에이전트의 하위 토큰도 함께 지우고 이름을 `removed` 로 돌려줍니다), `agents/:name/rules`, `agents/:name/rotate`, `password`, `backups`(·`GET`·`DELETE backups/:name`), `backups/settings`, `backups/upload`, `backups/:name/restore`, `backups/:name/push`, `backups/remote`, `backups/remote/:name/fetch`, `automation`, `automation/webhooks`, `automation/jobs`, `automation/webhooks/:id/test`, `automation/jobs/:id/run` |
-| GET | `/api/whoami` | | 이름과 권한 표. 하위 토큰이면 `issuedBy` 도 붙습니다 |
-| GET | `/api/tokens` | | 내가 발급한 하위 토큰 → `{tokens: [{name, rules, createdAt, lastUsed}]}`. 에이전트 토큰만 |
-| POST | `/api/tokens` | `{name, rules}` | 토큰 `<내 이름>-<name>` 발급(`issue` 필요) → `{name, token, mcp: {url, headers}}`, 한 번만 보입니다. 에이전트 토큰만 되고 소유자는 403 `issue_agent_only` 입니다. [하위 토큰](#하위-토큰)을 보세요 |
-| POST | `/api/tokens/:name/rotate` | | 내가 발급한 하위 토큰 재발급 → `{name, token, mcp}`. 이전 토큰은 바로 쓸 수 없게 됩니다. 내가 발급하지 않은 이름은 404 |
-| DELETE | `/api/tokens/:name` | | 내가 발급한 하위 토큰 지우기. 내가 발급하지 않은 이름은 404 |
-| GET | `/api/tree` · `/api/documents` | `?folder=` | 트리 / 평면 목록 |
-| GET | `/api/children` | `?path=` | 노드의 하위. 경로를 비우면 워크스페이스 목록 |
-| GET | `/api/file?path=` | | 노트 내용과 `hash`(sha256) |
-| GET | `/api/outline?path=` | | 노트 개요 |
-| GET | `/api/section?path=` | `&heading=` 또는 `&start=&end=` | 섹션 읽기 |
-| GET | `/api/frontmatter` | `?folder=&fields=a,b` | 프런트매터 목록 |
-| GET | `/api/properties` | | 볼 수 있는 노트의 속성 이름·종류·노트 수·자주 쓴 값 |
-| GET | `/api/search?q=` | `&folder=&tag=&lines=&limit=` | 검색. `tag` 를 여러 번 주면 그 태그를 모두 가진 노트만 찾습니다. `lines` 를 주면 노트마다 일치 줄을 그만큼(0 이상의 정수, 최대 50) 붙입니다 |
-| GET | `/api/semantic` · `/api/semantic/status` | `?q=&folder=&limit=` | 의미 검색 / 상태 |
-| GET | `/api/tags` | `?folder=` | 태그와 노트 수(폴더·노드 범위) |
-| GET | `/api/backlinks?path=` | | 백링크. 첨부면 그 첨부를 가리키거나 임베드한 노트: 위키링크, 임베드, 상대 경로 마크다운 링크·이미지, `sources` |
-| GET | `/api/mentions?path=` | | 연결되지 않은 언급(볼 수 있는 노트만) |
-| GET | `/api/sources?path=` | | 출처, 인용, 백링크 |
-| GET | `/api/graph` | `?folder=` | 그래프(노드·링크) |
-| GET | `/api/lint` | `?folder=&staleDays=` | 정리 점검 |
-| POST | `/api/widget` | `{source}` | 위젯 YAML 실행 |
-| POST | `/api/task` | `{path, line, done, baseHash}` | 할 일 체크 |
-| PUT | `/api/file` | `{path, content, baseHash, coalesce?}` | 쓰기. 새 노트는 `baseHash: null`. `coalesce: true`(웹 자동 저장, 소유자만)면 같은 노트의 잇단 저장을 10분 동안 한 커밋으로 묶습니다 |
-| POST | `/api/append` | `{path, content, baseHash?}` | 끝에 덧붙이기 |
-| POST | `/api/edit` | `{path, baseHash, edits: [...]}` | 노트 일부만 고치기([노트 일부만 고치기](#노트-일부만-고치기)). 편집은 `{oldText, newText}` 또는 `{heading, action, content?}`. `write` 권한이 필요합니다. 노트가 없으면 404 → 노트, `changed[{startLine, endLine}]` |
-| DELETE | `/api/file` | `{path, baseHash}` | 지우기(첨부 포함). 첨부의 `baseHash` 는 바이트의 sha256 |
-| POST | `/api/move` | `{from, to, baseHash, updateLinks?}` | 노트·첨부 옮기기·이름 바꾸기. 링크는 기본으로 고칩니다 → `linksUpdated`(고친 노트), `linkCount`, `linksLeft`([남은 링크](#남은-링크) 참고) |
-| POST | `/api/move` | `{from, to, node: true, updateLinks?}` | 노드 옮기기·이름 바꾸기: `A.md` 와 `A/` 안 전체를 한 커밋으로 → `moved[[from, to]]`, `linksUpdated`, `linkCount`, `linksLeft` |
-| POST | `/api/node/delete` | `{path, files[{path, baseHash}]}` | 노드를 하위째 한 커밋으로 지우기. 클라이언트가 본 파일 목록·해시와 다르면 409 |
-| GET | `/api/node/zip?path=` | | 노드를 ZIP 파일로 받기: 노트와 그 아래 전체, 그리고 그 노트들이 링크하거나 임베드한 볼트 다른 곳의 첨부. 파일 이름은 볼트 경로입니다. 읽을 수 있는 것만 들어갑니다. 볼 수 없는 노드면 404 |
-| POST | `/api/batch` | `{message?, operations: [{op, ...}], updateLinks?}` | 일괄 쓰기. `op` 는 `write`, `edit`(`edits` 는 `/api/edit` 와 같음), `append`, `delete`, `move`, `put`(`data` 는 base64, `baseHash` 를 주면 있는 첨부의 내용 교체). 같은 일괄 쓰기의 연쇄 이동(A→B→C)은 합쳐서 링크를 고칩니다. `files` 에는 실제로 바뀐 파일만 |
-| POST | `/api/attachment?path=` | 파일 바이트, 헤더 `x-keyring-upload: 1` | 첨부 새로 만들기(50MB 까지). 이미 있으면 409 |
-| PUT | `/api/attachment?path=&baseHash=` | 파일 바이트, 헤더 `x-keyring-upload: 1` | 같은 경로에 첨부 내용만 바꾸기(링크가 그대로 이어집니다). `baseHash` 는 지금 바이트의 sha256: 바뀌었으면 `currentHash` 와 함께 409, 파일이 없으면 404. `write` 권한이 필요합니다. 옛 바이트는 이력에 남습니다 → `path`, `hash` |
-| GET | `/api/raw?path=` | | 첨부 원본 파일 |
-| GET | `/api/history?path=` | | 노트의 커밋 목록(작성자 포함). `path` 는 패턴이 아니라 글자 그대로의 경로 하나입니다 |
-| GET | `/api/revision?path=&rev=` | | 특정 리비전의 내용. 그 리비전에 그 경로의 파일이 없거나 `rev` 가 지금 이력의 커밋이 아니면 `content` 는 `null` 입니다 |
-| GET | `/api/revision/previous?path=&rev=` | | `rev` 가 노트를 바꾸기 바로 앞의 내용 → `path`, `content`. `rev` 에서 이름이 바뀌었으면 `path` 는 옛 경로입니다. 첫 버전이거나 옛 경로가 숨김이면 `content` 는 `null` 입니다. 노트의 이력에 없는 `rev` 는 404 `rev_missing` 입니다. 자동 저장이 버전을 다음 버전에 합치면 이렇게 됩니다 |
-| POST | `/api/rollback` | `{path, rev, baseHash}` | 과거 리비전으로 되돌리기(새 커밋) |
-| GET | `/api/trash` | `?folder=&cursor=` | 휴지통(소유자만): 삭제를 최근 것부터 → `items[{id, date, author, node, notes, attachments, lost}]`, `next`(마지막으로 읽은 커밋. 더 오래된 삭제를 볼 때 `cursor` 로 넘김, 끝이면 `null`). 서버에서 옮긴 노트와 지금 쓰이는 경로는 빠집니다 |
-| GET | `/api/trash/preview?id=&path=` | | 지운 노트의 지우기 직전 내용(소유자만) |
-| GET | `/api/trash/raw?id=&path=` | | 지운 첨부의 지우기 직전 바이트. 머리는 `/api/raw` 와 같습니다(소유자만) |
-| POST | `/api/trash/restore` | `{id, paths?}` | 한 번의 삭제를 한 커밋으로 되살리기. 자리에 파일이 있으면 덮어쓰지 않고 ` 2` 를 붙임 → `restored[[from, to]]`, `lost`(되살리지 못한 첨부 수). 소유자만 |
-| GET | `/api/unused-attachments` | `?folder=` | 어디에서도 쓰지 않는 첨부를 큰 것부터, 잠긴 노트 아래의 것은 빼고(소유자만) → `checkedAt`, `folder`, `items[{path, size, mtime, restorable}]`, `unreadable[{path, reason, code?}]`(읽지 못한 파일. `reason` 은 `permission`·`trash`·`failed`. 하나라도 있으면 `items` 는 비어 있음). `folder` 는 보일 범위만 줄이고, 쓰는지는 볼트 전체에서 봄 |
-| POST | `/api/unused-attachments/delete` | `{files: [{path, size, mtime, restorable}]}` | 받은 항목을 다시 판정해 여전히 안 쓰는 것만 휴지통으로. 한 커밋에 500개까지 → `deleted`, `kept`(그사이 쓰이게 됐거나 잠겼거나 바뀌었거나 지우지 못한 것). 소유자만 |
-| GET · POST | `/api/topics` | `{name}` | 토픽 목록 / 위키 토픽 만들기(소유자) |
-| POST | `/api/ingest` | `{kind: url\|html\|text, topic, ...}` | 원본 수집 |
-| POST | `/api/ingest/file?topic=&name=` | 파일 바이트, 헤더 `x-keyring-upload: 1` | 올린 파일 수집 |
-| GET · PUT | `/api/review/settings` | `{reviewPaths}` | 검토 대상 폴더(소유자) |
-| GET | `/api/review` · `/api/review/:id` | `?status=pending` | 제안 목록 / diff 포함 상세(소유자) |
-| POST | `/api/review/:id/approve` · `/api/review/:id/reject` | `{reason?}` | 승인 / 거절(소유자). 승인할 때 에이전트의 지금 권한으로 다시 확인합니다 |
-| GET | `/api/sync/manifest` | | 동기화용 파일 목록 `{files: [{path, hash, size}]}`. 소유자와 기기. 서버가 만드는 위키 index·log 는 뺍니다 |
-| GET | `/api/events` | | 변경 알림(Server-Sent Events). 이어지면 `hello`(`{rev}`, 지금 커밋), 커밋 뒤에 `change`(`{revs, paths, all?}`), 25초마다 `ping` 을 보냅니다. `all: true` 면 경로가 너무 많거나 알 수 없어 싣지 않은 것입니다. 이어진 변경은 모아서 보냅니다. 한 세션은 연결을 네 개까지 가집니다. 다섯째가 이어지면 가장 오래된 연결에 `full` 을 보내고 닫으며, 그 연결은 스스로 다시 잇지 않아야 합니다. 세션이 끝나거나 비밀번호를 바꾸거나 기기를 끊어도 연결을 닫습니다. 소유자와 기기. 에이전트는 403 `events_owner_only` |
-| POST | `/api/file/state` | `{paths}`(500개까지) | 노트나 첨부마다 지금 해시 → `{files: [{path, hash, movedTo?, locked?}]}`. `hash: null` 은 파일이 없다는 뜻입니다. Keyring Notes 에서 옮긴 파일이면 `movedTo` 가 새 경로입니다. `locked` 는 잠근 노트입니다(이 노트나 상위 노트). 소유자와 기기 |
-| GET | `/api/plugins` · `/plugins/<이름>.js` | | 위젯 플러그인 목록 / 모듈(소유자 로그인) |
-| GET | `/api/market/index?repo=` | | 서버가 받아 검사한 마켓 저장소의 `index.json` → `{repo, index, ignored, error?}`. 5분 동안 캐시하고, 실패는 30초 동안 다시 묻지 않습니다. `&fresh=1` 을 붙이면 그 캐시를 건너뛰되 저장소마다 10초에 한 번까지만 새로 받습니다. 소유자와 기기 |
-| POST | `/api/market/ensure` | `{id, entry: {version, repo, sha256}, sizes?}` | 패키지 판 하나를 서버 캐시에 받게 하고 파일마다 sha256 을 확인합니다 → `{ok: true}`. 잠금은 바꾸지 않습니다. 소유자와 기기 |
-| GET | `/api/market/file?id=&version=&path=&sha256=` | | 캐시의 패키지 파일. `sha256` 이 맞을 때만 줍니다. 브라우저가 실행하지 않게 `application/octet-stream`, `content-disposition: attachment`, sandbox CSP 로 보냅니다. 소유자와 기기 |
-| GET | `/api/market/status` | | 잠금의 패키지별 캐시 상태 → `{<id>: {state: ready\|fetching\|error, version, error?}}`. 서버가 읽지 못한 항목은 `market_lock_invalid` 인 `error` 로 보입니다. 캐시 파일의 바이트가 맞지 않으면 다시 받을 때까지 그 패키지가 `error` 입니다. 소유자와 기기 |
+| * | `/api/admin/…` | | 서버와 로그인 설정, 소유자 웹 로그인 전용: `status`, `update`, `devices`(와 `DELETE devices/:id`), `password` |
 
 ### 남은 링크
 
@@ -239,7 +273,7 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 - 새 이름을 그 자리에 안전하게 적을 수 없을 때. 이름에 `|` 나 `%%` 가 있거나, 잠긴 노트인데 이름에 특수 글자가 있을 때가 그렇습니다.
 - 그 노트에 쓸 권한이 없을 때.
 
-고치지도 않고 여기에 나오지도 않는 링크가 있습니다. 표 안의 `[[노트\|별칭]]`, `[[[완료] 계획]]` 처럼 이름에 대괄호가 든 위키링크, 참조 정의(`[ref]: 노트.md`), 제목을 괄호로 적었거나 글에 대괄호가 든 마크다운 링크, `sources` 말고 다른 속성에 적은 위키링크입니다. 정리 점검(`/api/lint`)도 이런 링크는 제대로 찾지 못하니, 옮긴 뒤에 직접 확인하세요.
+고치지도 않고 여기에 나오지도 않는 링크가 있습니다. 표 안의 `[[노트\|별칭]]`, `[[[완료] 계획]]` 처럼 이름에 대괄호가 든 위키링크, 참조 정의(`[ref]: 노트.md`), 제목을 괄호로 적었거나 글에 대괄호가 든 마크다운 링크, `sources` 말고 다른 속성에 적은 위키링크입니다. 정리 점검(`documents/lint`)도 이런 링크는 제대로 찾지 못하니, 옮긴 뒤에 직접 확인하세요.
 
 ### 오류
 
@@ -251,11 +285,18 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | `409` | 충돌. 본문에 `currentHash` 가 있습니다 |
 | `421` | 받지 않는 호스트 이름으로 온 요청(`PUBLIC_URL`, `KEYRING_ALLOWED_HOSTS` 참고) |
 
-오류 본문은 `{error, code, params, message}` 입니다. `421` 응답은 이 JSON 이 아니라 평문입니다. `code` 는 언어와 상관없는 메시지 키(`error.<code>`), `params` 는 끼워 넣을 값, `message` 는 서버 언어의 글입니다.
+본문은 `application/problem+json`([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457))입니다: `{type, title, status, code, reason, params, userMessage, requestId}`.
 
-[잠긴 노트](how-to/organize-notes.md#노트-잠그기)에 쓰면 `403` 과 다음 코드 중 하나를 돌려줍니다. 오류에는 요청한 경로만 있고, 잠근 노트의 이름은 없습니다.
+- `code` 는 오류의 종류입니다: `bad_request`, `unauthenticated`, `permission_denied`, `not_found`, `conflict`, `internal_error`.
+- `reason` 은 정확한 원인입니다. 언어와 상관없이 같고, 끼워 넣을 값은 `params` 에 있습니다.
+- `userMessage` 는 서버 언어의 글입니다.
+- `500` 이면 서버 로그에도 `requestId` 가 남습니다.
 
-| `code` | 뜻 |
+로그인 주소와 0.15.1 까지의 주소는 `{error, code, params, message}` 로 답합니다. 그 `code` 가 여기의 `reason` 입니다. `421` 응답은 평문입니다.
+
+[잠긴 노트](how-to/organize-notes.md#노트-잠그기)에 쓰면 `403` 과 다음 `reason` 중 하나를 돌려줍니다. 오류에는 요청한 경로만 있고, 잠근 노트의 이름은 없습니다.
+
+| `reason` | 뜻 |
 | --- | --- |
 | `locked` | 노트나 파일이 잠겼거나, 옮기거나 지우려는 노드 아래에 잠긴 노트가 있습니다. 소유자도 같습니다. `locked` 만 바꾸는 쓰기는 됩니다 |
 | `lock_person_only` | 에이전트의 쓰기가 `locked` 필드를 더하거나 바꾸거나 지웁니다 |

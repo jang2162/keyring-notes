@@ -7,7 +7,8 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { Hono, type Context } from "hono";
 import { setCookie } from "hono/cookie";
-import { isLevel, type Level } from "./access.js";
+import { isLevel, type Level, type Principal } from "./access.js";
+import { list, type ApiContext, type ApiEnv, type ApiRoutes, type RouteTarget } from "./v1.js";
 import { parseCron, type Automation } from "./automation.js";
 import type { BackupService } from "./backup.js";
 import { randomBytes } from "node:crypto";
@@ -23,7 +24,6 @@ import {
 } from "./config.js";
 import type { NoteIndex } from "./noteindex.js";
 import { PathError } from "./paths.js";
-import type { ScopedVault } from "./scoped.js";
 import { ForbiddenError, KeyedError, NotFoundError, type Vault } from "./vault.js";
 import { APP_VERSION } from "./version.js";
 import type { Wiki } from "./wiki.js";
@@ -94,18 +94,27 @@ function compareVersions(a: string, b: string): number {
 let updateCache: { at: number; value: unknown } | null = null;
 
 /** /api/admin/* — 소유자만. 인증 미들웨어 뒤에 붙는다. */
-export function adminRoutes(deps: AdminDeps) {
+export function adminRoutes(deps: AdminDeps, routes: ApiRoutes) {
   const { vault, index, wiki, config, backups, cloud = false } = deps;
   /** 오류 글에는 서버의 경로나 S3 주소가 든다 */
   const errorText = (e: string | null) => (cloud && e ? serverText("server.hidden_error") : e);
-  const admin = new Hono<{ Variables: { scoped: ScopedVault } }>();
+  const admin = new Hono<ApiEnv>();
 
-  admin.use("*", async (c, next) => {
-    const p = c.var.scoped.principal;
+  const guard = (p: Principal) => {
     if (p.kind !== "owner") throw new ForbiddenError("admin_owner_only");
     if (p.device) throw new ForbiddenError("admin_device");
+  };
+  admin.use("*", async (c, next) => {
+    guard(c.var.scoped.principal);
     await next();
   });
+  /** 조직의 것은 새 주소에도 낸다. 로그인·기기와 서버의 상태는 core 의 인증과 인스턴스 관리가 맡을 것이라 옛 주소에만 둔다 */
+  const add = (
+    method: "get" | "post" | "put" | "delete",
+    path: string,
+    target: string | RouteTarget,
+    handler: (c: ApiContext) => Response | Promise<Response>,
+  ) => routes.add(method, `/admin${path}`, { ...(typeof target === "string" ? { to: target } : target), guard }, handler);
 
   // ── 서버 상태 ──
   admin.get("/status", async (c) => {
@@ -171,8 +180,8 @@ export function adminRoutes(deps: AdminDeps) {
 
   // ── 업데이트 확인 ──
   // 언어: 서버·CLI 언어(null이면 LANG)와 에이전트에게 가는 글의 언어(기본 영어)
-  admin.get("/language", (c) => c.json({ language: config.get().language, agentLanguage: config.get().agentLanguage }));
-  admin.put("/language", async (c) => {
+  add("get", "/language", "vault-settings/language", (c) => c.json({ language: config.get().language, agentLanguage: config.get().agentLanguage }));
+  add("put", "/language", "vault-settings/language", async (c) => {
     const body = await c.req.json();
     config.update((cfg) => {
       if (body.language === null || body.language === "en" || body.language === "ko") cfg.language = body.language;
@@ -233,26 +242,28 @@ export function adminRoutes(deps: AdminDeps) {
     }),
   );
   admin.delete("/devices/:id", (c) => {
-    const id = c.req.param("id");
+    const id = c.req.param("id")!;
     if (!config.get().devices.some((d) => d.id === id)) throw new NotFoundError("device_missing", { id });
     config.removeDevice(id);
     return c.json({ ok: true });
   });
 
-  admin.get("/agents", (c) => {
+  add("get", "/agents", "agents", (c) => {
     const cfg = config.get();
-    return c.json({
-      agents: cfg.agents.map((a) => ({
+    return list(
+      c,
+      "agents",
+      cfg.agents.map((a) => ({
         name: a.name,
         createdAt: a.createdAt,
         rules: a.rules,
         issuedBy: a.issuedBy ?? null,
         lastUsed: config.lastUsed.get(a.name)?.toISOString() ?? null,
       })),
-    });
+    );
   });
 
-  admin.post("/agents", async (c) => {
+  add("post", "/agents", "agents", async (c) => {
     const { name } = await c.req.json();
     if (typeof name !== "string" || !AGENT_NAME_RE.test(name)) throw new PathError("agent_name");
     if (config.get().agents.some((a) => a.name === name)) throw new PathError("agent_exists", { name });
@@ -264,13 +275,13 @@ export function adminRoutes(deps: AdminDeps) {
     return n;
   };
 
-  admin.post("/agents/:name/rotate", (c) => {
-    const name = agentName(c.req.param("name"));
+  add("post", "/agents/:name/rotate", "agents/:name/rotate", (c) => {
+    const name = agentName(c.req.param("name")!);
     return c.json({ name, token: config.issueToken(name) });
   });
 
-  admin.put("/agents/:name/rules", async (c) => {
-    const name = agentName(c.req.param("name"));
+  add("put", "/agents/:name/rules", "agents/:name/rules", async (c) => {
+    const name = agentName(c.req.param("name")!);
     const { rules } = await c.req.json();
     if (!rules || typeof rules !== "object" || Array.isArray(rules)) throw new PathError("rules_invalid");
     for (const v of Object.values(rules)) if (!isLevel(v)) throw new PathError("level_invalid", { level: String(v) });
@@ -282,8 +293,8 @@ export function adminRoutes(deps: AdminDeps) {
     return c.json({ name, rules: config.get().agents.find((a) => a.name === name)!.rules });
   });
 
-  admin.delete("/agents/:name", (c) => {
-    const name = agentName(c.req.param("name"));
+  add("delete", "/agents/:name", "agents/:name", (c) => {
+    const name = agentName(c.req.param("name")!);
     // 발급자면 그 하위 토큰도 함께 지워진다(마지막 사용 시각도 removeAgent 가 지운다)
     const removed = config.removeAgent(name);
     return c.json({ ok: true, removed });
@@ -330,7 +341,7 @@ export function adminRoutes(deps: AdminDeps) {
   });
   admin.delete("/passkeys/:id", (c) => {
     try {
-      config.removePasskey(c.req.param("id"));
+      config.removePasskey(c.req.param("id")!);
     } catch (e) {
       throw new NotFoundError(e instanceof Error ? e.message : String(e));
     }
@@ -344,7 +355,7 @@ export function adminRoutes(deps: AdminDeps) {
   };
   const maskSecret = (w: WebhookConfig) => ({ ...w, secret: `${w.secret.slice(0, 4)}…` });
 
-  admin.get("/automation", (c) => {
+  add("get", "/automation", "automations", (c) => {
     const a = automation();
     const cfg = config.get();
     return c.json({
@@ -356,7 +367,7 @@ export function adminRoutes(deps: AdminDeps) {
   });
 
   // 웹훅 목록 통째로 저장. secret을 비워 보내면 같은 id의 기존 값을 쓰고, 새 웹훅이면 만들어 준다(응답에 한 번만 원문).
-  admin.put("/automation/webhooks", async (c) => {
+  add("put", "/automation/webhooks", "automations/webhooks", async (c) => {
     const { webhooks } = await c.req.json();
     if (!Array.isArray(webhooks)) throw new PathError("array_required", { field: "webhooks" });
     const prev = new Map(config.get().webhooks.map((w) => [w.id, w]));
@@ -381,7 +392,7 @@ export function adminRoutes(deps: AdminDeps) {
     return c.json({ webhooks: valid.map(maskSecret), newSecrets: created });
   });
 
-  admin.put("/automation/jobs", async (c) => {
+  add("put", "/automation/jobs", "automations/jobs", async (c) => {
     const { jobs } = await c.req.json();
     let valid;
     try {
@@ -397,8 +408,8 @@ export function adminRoutes(deps: AdminDeps) {
     return c.json({ jobs: valid.map((j) => automation().jobStatus(j)) });
   });
 
-  admin.post("/automation/webhooks/:id/test", async (c) => {
-    const w = config.get().webhooks.find((x) => x.id === c.req.param("id"));
+  add("post", "/automation/webhooks/:id/test", "automations/webhooks/:id/test", async (c) => {
+    const w = config.get().webhooks.find((x) => x.id === c.req.param("id")!);
     if (!w) throw new NotFoundError("webhook_missing");
     const a = automation();
     a.emit("ping", { message: serverText("server.webhook_test") }, [w]);
@@ -406,23 +417,26 @@ export function adminRoutes(deps: AdminDeps) {
     return c.json(a.deliveries.find((d) => d.webhook === w.id && d.event === "ping"));
   });
 
-  admin.post("/automation/jobs/:id/run", async (c) => {
-    const job = config.get().jobs.find((x) => x.id === c.req.param("id"));
+  add("post", "/automation/jobs/:id/run", "automations/jobs/:id/run", async (c) => {
+    const job = config.get().jobs.find((x) => x.id === c.req.param("id")!);
     if (!job) throw new NotFoundError("job_missing");
     const d = await automation().runJob(job);
     return c.json({ delivery: d, job: automation().jobStatus(job) });
   });
 
   // ── 백업·복원 ──
-  admin.get("/backups", async (c) => c.json({ backups: await backups.list(), settings: config.get().backup }));
+  add("get", "/backups", "backups", async (c) =>
+    c.var.v1 ? list(c, "backups", await backups.list()) : c.json({ backups: await backups.list(), settings: config.get().backup }),
+  );
+  add("get", "/backups/settings", "backups/settings", (c) => c.json({ settings: config.get().backup }));
 
-  admin.post("/backups", async (c) => {
+  add("post", "/backups", "backups", async (c) => {
     const body = await c.req.json().catch(() => ({}));
     const includeConfig = typeof body.includeConfig === "boolean" ? body.includeConfig : undefined;
     return c.json(await backups.create("manual", { includeConfig }));
   });
 
-  admin.put("/backups/settings", async (c) => {
+  add("put", "/backups/settings", "backups/settings", async (c) => {
     const body = await c.req.json();
     let settings;
     try {
@@ -438,7 +452,7 @@ export function adminRoutes(deps: AdminDeps) {
   });
 
   // ── S3 원격 백업 ──
-  admin.get("/backups/remote", async (c) => {
+  add("get", "/backups/remote", "backups/remote", async (c) => {
     if (!deps.s3) return c.json({ configured: false, backups: [] });
     const location = cloud ? null : deps.s3.describe();
     try {
@@ -447,14 +461,14 @@ export function adminRoutes(deps: AdminDeps) {
       return c.json({ configured: true, location, backups: [], lastError: errorText(e instanceof Error ? e.message : String(e)) });
     }
   });
-  admin.post("/backups/remote/:name/fetch", async (c) => c.json(await backups.fetchRemote(c.req.param("name"))));
-  admin.post("/backups/:name/push", async (c) => {
-    await backups.pushRemote(c.req.param("name"));
+  add("post", "/backups/remote/:name/fetch", "backups/remote/:name/fetch", async (c) => c.json(await backups.fetchRemote(c.req.param("name")!)));
+  add("post", "/backups/:name/push", "backups/:name/push", async (c) => {
+    await backups.pushRemote(c.req.param("name")!);
     return c.json({ ok: true });
   });
 
-  admin.get("/backups/:name", async (c) => {
-    const name = c.req.param("name");
+  add("get", "/backups/:name", "backups/:name", async (c) => {
+    const name = c.req.param("name")!;
     const file = await backups.file(name);
     const size = (await stat(file)).size;
     return new Response(Readable.toWeb(backups.stream(file)) as ReadableStream, {
@@ -467,13 +481,13 @@ export function adminRoutes(deps: AdminDeps) {
     });
   });
 
-  admin.delete("/backups/:name", async (c) => {
-    await backups.remove(c.req.param("name"));
+  add("delete", "/backups/:name", "backups/:name", async (c) => {
+    await backups.remove(c.req.param("name")!);
     return c.json({ ok: true });
   });
 
   // 다른 서버에서 받은 백업 파일 올리기(원본 바이트, x-keyring-upload 헤더 필요). 디스크로 바로 흘려 쓴다.
-  admin.post("/backups/upload", async (c) => {
+  add("post", "/backups/upload", { to: "backups/upload", upload: true, maxMb: null }, async (c) => {
     const max = deps.maxBackupUpload ?? 4 * 1024 ** 3;
     const declared = Number(c.req.header("content-length") ?? 0);
     if (declared > max) throw new PathError("backup_too_large");
@@ -494,9 +508,9 @@ export function adminRoutes(deps: AdminDeps) {
     }
   });
 
-  admin.post("/backups/:name/restore", async (c) => {
+  add("post", "/backups/:name/restore", "backups/:name/restore", async (c) => {
     const body = await c.req.json().catch(() => ({}));
-    const result = await backups.restore(c.req.param("name"), { restoreConfig: body.restoreConfig === true });
+    const result = await backups.restore(c.req.param("name")!, { restoreConfig: body.restoreConfig === true });
     return c.json(result);
   });
 

@@ -42,7 +42,7 @@ pnpm keyring agent grant lead 업무 issue
 
 관리 화면에서는 규칙의 단계로 **쓰기·삭제·발급**을 고르세요.
 
-그러면 에이전트가 MCP `issue_token`(또는 REST `POST /api/tokens`)을 이름과 규칙으로 부릅니다.
+그러면 에이전트가 MCP `issue_token`(또는 REST `POST /api/v1/orgs/default/agent-tokens`)을 이름과 규칙으로 부릅니다.
 
 ```json
 { "name": "drafts", "rules": { "업무/초안": "write" } }

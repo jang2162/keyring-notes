@@ -23,6 +23,7 @@ import { SyncManifest } from "./sync.js";
 import { ConflictError, ForbiddenError, KeyedError, NotFoundError, type Op, type Vault } from "./vault.js";
 import { serverText } from "./lang.js";
 import { llmsTxt } from "./llmsTxt.js";
+import { ApiRoutes, list, type ApiContext, type ApiEnv } from "./v1.js";
 
 const MIME: Record<string, string> = {
   png: "image/png",
@@ -78,7 +79,7 @@ const APP_CSP = [
   "frame-ancestors 'none'",
 ].join("; ");
 
-type Env = { Variables: { scoped: ScopedVault } };
+type Env = ApiEnv;
 
 function requirePath(value: unknown): string {
   if (typeof value !== "string" || value.length === 0) throw new PathError("field_required", { field: "path" });
@@ -106,7 +107,7 @@ function optionalBool(value: unknown): boolean | undefined {
 }
 
 /** 첨부 바이트 응답(/raw·/trash/raw) */
-function rawResponse(c: Context<Env>, path: string, data: Uint8Array) {
+function rawResponse(c: ApiContext, path: string, data: Uint8Array) {
   const ext = path.split(".").pop()?.toLowerCase() ?? "";
   const type = MIME[ext] ?? "application/octet-stream";
   return c.body(new Uint8Array(data), 200, {
@@ -281,15 +282,24 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     return handleMcpRequest(c.req.raw, scoped, ingestor, lang, admin.publicUrl ?? "");
   });
 
+  /** 로그인한 쪽이 볼 수 있는 볼트. 로그인하지 않았으면 null */
+  const open = (c: Context): ScopedVault | null => {
+    const p = principalOf(c);
+    if (!p) return null;
+    const scoped = new ScopedVault(vault, p, index, wiki, review, semantic, config);
+    scoped.agentLang = config.get().agentLanguage;
+    return scoped;
+  };
+
   const api = new Hono<Env>();
+  const routes = new ApiRoutes(api, open);
 
   // 변경 요청은 JSON만 받는다. 다른 사이트의 단순 폼 전송(CSRF)이 preflight 없이 닿는 것을 막는다.
   // 파일 업로드는 원본 바이트를 받되, 사용자 정의 헤더(x-keyring-upload)를 요구해 같은 효과를 낸다.
   api.use("*", async (c, next) => {
     if (c.req.method !== "GET" && c.req.method !== "HEAD") {
       const ct = c.req.header("content-type") ?? "";
-      const rawBody = c.req.path === "/api/ingest/file" || c.req.path === "/api/attachment" || c.req.path === "/api/admin/backups/upload";
-      const upload = rawBody && c.req.header("x-keyring-upload") === "1";
+      const upload = routes.bodies.get(c.req.path)?.upload && c.req.header("x-keyring-upload") === "1";
       if (!upload && !ct.toLowerCase().startsWith("application/json")) {
         return fail(c, 415, "bad_request", "json_required");
       }
@@ -297,12 +307,10 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     await next();
   });
   api.use("*", async (c, next) => {
+    // 업로드·웹 클립(페이지 HTML 전체)·일괄 쓰기(노드 되살리기의 첨부 base64)는 크게 받는다. 값은 라우트에 적는다
+    const max = routes.bodies.get(c.req.path)?.maxMb ?? (routes.bodies.has(c.req.path) ? null : 10);
     // 백업 업로드는 디스크로 바로 흘려 쓰며 크기를 따로 센다
-    if (c.req.path === "/api/admin/backups/upload") return next();
-    // 업로드·웹 클립(페이지 HTML 전체)은 크게, 나머지는 10MB까지
-    // 일괄 쓰기는 노드 되살리기(첨부 base64)를 실을 수 있어 크게
-    const max =
-      c.req.path === "/api/ingest/file" || c.req.path === "/api/attachment" || c.req.path === "/api/batch" ? 50 : c.req.path === "/api/ingest" ? 25 : 10;
+    if (max === null) return next();
     return bodyLimit({ maxSize: max * 1024 * 1024 })(c, next);
   });
 
@@ -416,20 +424,18 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
 
   // ── 여기부터는 인증 필요. 모든 경로가 ScopedVault(권한 계층)를 지난다 ──
   api.use("*", async (c, next) => {
-    const p = principalOf(c);
-    if (!p) return fail(c, 401, "unauthorized", "login_required");
-    const scoped = new ScopedVault(vault, p, index, wiki, review, semantic, config);
-    scoped.agentLang = config.get().agentLanguage;
+    const scoped = open(c);
+    if (!scoped) return fail(c, 401, "unauthorized", "login_required");
     c.set("scoped", scoped);
     await next();
   });
 
-  api.get("/whoami", (c) => c.json(c.var.scoped.whoami()));
+  routes.add("get", "/whoami", "principals/current", (c) => c.json(c.var.scoped.whoami()));
 
   // ── 하위 토큰 발급(에이전트 토큰만 — 소유자는 /api/admin/agents). 발급 자체는 볼트 변경이 아니라 검토를 거치지 않는다 ──
   const publicBase = admin.publicUrl ?? "";
-  api.get("/tokens", (c) => c.json({ tokens: c.var.scoped.issuedTokens() }));
-  api.post("/tokens", async (c) => {
+  routes.add("get", "/tokens", "agent-tokens", (c) => list(c, "tokens", c.var.scoped.issuedTokens()));
+  routes.add("post", "/tokens", "agent-tokens", async (c) => {
     // 소유자 거부가 본문 파싱보다 먼저다(본문 오류로 소유자에게 이 API 의 형식을 알려 주지 않는다)
     if (c.var.scoped.principal.kind !== "agent") throw new ForbiddenError("issue_agent_only");
     // 깨진 JSON·객체가 아닌 본문(null·숫자·배열)은 구조 분해에서 500 이 나지 않게 이름 누락으로 본다
@@ -440,18 +446,18 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     if (!rules || typeof rules !== "object" || Array.isArray(rules)) throw new PathError("rules_invalid");
     return c.json(c.var.scoped.issueToken(name, rules as Record<string, Level>, publicBase));
   });
-  api.post("/tokens/:name/rotate", (c) => c.json(c.var.scoped.rotateIssued(c.req.param("name"), publicBase)));
-  api.delete("/tokens/:name", (c) => c.json(c.var.scoped.revokeIssued(c.req.param("name"))));
+  routes.add("post", "/tokens/:name/rotate", "agent-tokens/:name/rotate", (c) => c.json(c.var.scoped.rotateIssued(c.req.param("name")!, publicBase)));
+  routes.add("delete", "/tokens/:name", "agent-tokens/:name", (c) => c.json(c.var.scoped.revokeIssued(c.req.param("name")!)));
 
   // ── 앱 동기화: 파일 목록과 해시(소유자만). 내용은 /file·/raw, 쓰기는 /file(baseHash)로 한다 ──
   const manifest = new SyncManifest(vault, (rel) => wiki.isGenerated(rel));
-  api.get("/sync/manifest", async (c) => {
+  routes.add("get", "/sync/manifest", "sync-manifests/current", async (c) => {
     if (c.var.scoped.principal.kind !== "owner") throw new ForbiddenError("sync_owner_only");
-    return c.json({ files: await manifest.files() });
+    return list(c, "files", await manifest.files());
   });
 
   // ── 볼트 변경 알림(소유자만). 화면이 열어 둔 노트를 다시 읽을 때를 안다 ──
-  api.get("/events", (c) => {
+  routes.add("get", "/events", "events", (c) => {
     if (c.var.scoped.principal.kind !== "owner") throw new ForbiddenError("events_owner_only");
     if (!feed) return c.notFound();
     const token = bearer(c);
@@ -462,27 +468,29 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
       head: () => vault.git.head(),
     });
   });
-  api.post("/file/state", async (c) => {
+  routes.add("post", "/file/state", "files/states", async (c) => {
     const { paths } = await c.req.json();
     if (!Array.isArray(paths)) throw new PathError("field_required", { field: "paths" });
     if (paths.length > 500) throw new PathError("ops_too_many", { max: 500 });
-    return c.json({ files: await c.var.scoped.fileStates(paths.map(requirePath)) });
+    return list(c, "files", await c.var.scoped.fileStates(paths.map(requirePath)));
   });
 
   // ── 마켓(소유자만 — 쿠키 로그인 또는 기기 토큰). 설치 API 는 따로 없다: 공통 설정의 잠금을 쓰는 것이 설치다 ──
-  const marketOf = (c: Context<Env>): MarketCache => {
+  const marketOf = (c: ApiContext): MarketCache => {
     if (c.var.scoped.principal.kind !== "owner") throw new ForbiddenError("market_owner_only");
     if (!market) throw new NotFoundError("market_unavailable");
     return market;
   };
-  const queryOf = (c: Context<Env>, field: string): string => {
+  const queryOf = (c: ApiContext, field: string): string => {
     const v = c.req.query(field);
     if (!v) throw new PathError("field_required", { field });
     return v;
   };
-  api.get("/market/index", async (c) => c.json(await marketOf(c).index(queryOf(c, "repo"), { fresh: c.req.query("fresh") === "1" })));
-  api.get("/market/status", (c) => c.json(marketOf(c).status()));
-  api.post("/market/ensure", async (c) => {
+  routes.add("get", "/market/index", "packages/index", async (c) =>
+    c.json(await marketOf(c).index(queryOf(c, "repo"), { fresh: c.req.query("fresh") === "1" })),
+  );
+  routes.add("get", "/market/status", "packages/status", (c) => c.json(marketOf(c).status()));
+  routes.add("post", "/market/ensure", "packages/ensure", async (c) => {
     const m = marketOf(c);
     const body = (await c.req.json()) as { id?: unknown; entry?: unknown; sizes?: unknown };
     if (typeof body.id !== "string") throw new PathError("field_required", { field: "id" });
@@ -495,7 +503,7 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
   });
   // 같은 출처에서 제3자 frame.js 를 내므로 실행할 수 없는 꼴로만 — 앱 페이지 CSP 가 script-src 'self' 라 JS 타입으로 내면
   // HTML 주입 하나로 그 코드가 앱 권한으로 돈다. 화면은 바이트로 받아 iframe 에 글로 건넨다
-  api.get("/market/file", async (c) => {
+  routes.add("get", "/market/file", "packages/file", async (c) => {
     const bytes = await marketOf(c).read(queryOf(c, "id"), queryOf(c, "version"), queryOf(c, "path"), queryOf(c, "sha256"));
     return c.body(bytes as Uint8Array<ArrayBuffer>, 200, {
       "content-type": "application/octet-stream",
@@ -504,18 +512,18 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     });
   });
 
-  api.get("/tree", async (c) => c.json({ tree: await c.var.scoped.tree(c.req.query("folder")) }));
+  routes.add("get", "/tree", "nodes/tree", async (c) => list(c, "tree", await c.var.scoped.tree(c.req.query("folder"))));
 
   // 노드의 바로 아래 노드(노드 = 노트 A.md + 하위 A/). path가 없으면 워크스페이스 목록
-  api.get("/children", async (c) => c.json({ children: await c.var.scoped.children(c.req.query("path") || undefined) }));
+  routes.add("get", "/children", "nodes", async (c) => list(c, "children", await c.var.scoped.children(c.req.query("path") || undefined)));
 
-  api.get("/documents", async (c) => c.json({ documents: await c.var.scoped.documents(c.req.query("folder")) }));
+  routes.add("get", "/documents", "documents", async (c) => list(c, "documents", await c.var.scoped.documents(c.req.query("folder"))));
 
-  api.get("/file", async (c) => c.json(await c.var.scoped.read(requirePath(c.req.query("path")))));
+  routes.add("get", "/file", "files/content", async (c) => c.json(await c.var.scoped.read(requirePath(c.req.query("path")))));
 
-  api.get("/outline", async (c) => c.json(await c.var.scoped.outline(requirePath(c.req.query("path")))));
+  routes.add("get", "/outline", "files/outline", async (c) => c.json(await c.var.scoped.outline(requirePath(c.req.query("path")))));
 
-  api.get("/section", async (c) => {
+  routes.add("get", "/section", "files/section", async (c) => {
     const num = (v: string | undefined) => (v === undefined ? undefined : Number.parseInt(v, 10) || undefined);
     return c.json(
       await c.var.scoped.section(requirePath(c.req.query("path")), {
@@ -526,16 +534,16 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     );
   });
 
-  api.get("/frontmatter", async (c) => {
+  routes.add("get", "/frontmatter", "documents/frontmatter", async (c) => {
     const fields = c.req
       .query("fields")
       ?.split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    return c.json({ documents: await c.var.scoped.frontmatterList(c.req.query("folder"), fields) });
+    return list(c, "documents", await c.var.scoped.frontmatterList(c.req.query("folder"), fields));
   });
 
-  api.get("/search", async (c) => {
+  routes.add("get", "/search", "documents/search", async (c) => {
     const limit = Number.parseInt(c.req.query("limit") ?? "", 10);
     const hits = await c.var.scoped.search(c.req.query("q") ?? "", {
       folder: c.req.query("folder"),
@@ -543,18 +551,18 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
       limit: Number.isFinite(limit) ? limit : undefined,
       lines: optionalCount(c.req.query("lines"), "lines"),
     });
-    return c.json({ hits });
+    return list(c, "hits", hits);
   });
 
-  api.get("/topics", async (c) => c.json({ topics: await c.var.scoped.topics() }));
+  routes.add("get", "/topics", "topics", async (c) => list(c, "topics", await c.var.scoped.topics()));
 
-  api.post("/topics", async (c) => {
+  routes.add("post", "/topics", "topics", async (c) => {
     const body = await c.req.json();
     if (typeof body.name !== "string") throw new PathError("field_required", { field: "name" });
     return c.json(await c.var.scoped.createTopic(body.name));
   });
 
-  api.post("/ingest", async (c) => {
+  routes.add("post", "/ingest", { to: "ingestions", maxMb: 25 }, async (c) => {
     const b = await c.req.json();
     const str = (v: unknown) => (typeof v === "string" ? v : undefined);
     if (typeof b.topic !== "string") throw new PathError("field_required", { field: "topic" });
@@ -583,20 +591,20 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
   });
 
   // 첨부 파일 올리기(붙여넣기·끌어놓기, 앱 동기화): 새 파일만(이미 있으면 409). 원본 바이트, 헤더 x-keyring-upload: 1
-  api.post("/attachment", async (c) => {
+  routes.add("post", "/attachment", { to: "attachments", upload: true, maxMb: 50 }, async (c) => {
     const data = new Uint8Array(await c.req.arrayBuffer());
     if (data.byteLength === 0) throw new PathError("file_empty");
     return c.json(await c.var.scoped.putAttachment(requirePath(c.req.query("path")), data));
   });
 
   // 첨부 내용 교체: 같은 경로에 새 바이트(링크가 그대로 이어진다). baseHash 는 지금 내용 해시 — 다르면 409
-  api.put("/attachment", async (c) => {
+  routes.add("put", "/attachment", { to: "attachments", upload: true, maxMb: 50 }, async (c) => {
     const data = new Uint8Array(await c.req.arrayBuffer());
     if (data.byteLength === 0) throw new PathError("file_empty");
     return c.json(await c.var.scoped.replaceAttachment(requirePath(c.req.query("path")), data, requireHash(c.req.query("baseHash"))));
   });
 
-  api.post("/ingest/file", async (c) => {
+  routes.add("post", "/ingest/file", { to: "ingestions/file", upload: true, maxMb: 50 }, async (c) => {
     const topic = c.req.query("topic");
     const name = c.req.query("name");
     if (!topic || !name) throw new PathError("field_required", { field: "topic, name" });
@@ -605,60 +613,59 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     return c.json(await ingestor.ingest(c.var.scoped, { kind: "file", topic, filename: name, data, title: c.req.query("title") }));
   });
 
-  api.get("/backlinks", async (c) => c.json({ backlinks: await c.var.scoped.backlinks(requirePath(c.req.query("path"))) }));
-  api.get("/properties", (c) => c.json({ properties: c.var.scoped.properties() }));
-  api.get("/mentions", async (c) => c.json(await c.var.scoped.mentions(requirePath(c.req.query("path")))));
+  routes.add("get", "/backlinks", "documents/backlinks", async (c) => list(c, "backlinks", await c.var.scoped.backlinks(requirePath(c.req.query("path")))));
+  routes.add("get", "/properties", "documents/properties", (c) => list(c, "properties", c.var.scoped.properties()));
+  routes.add("get", "/mentions", "documents/mentions", async (c) => c.json(await c.var.scoped.mentions(requirePath(c.req.query("path")))));
 
-  api.get("/plugins", async (c) => {
+  routes.add("get", "/plugins", "plugins", async (c) => {
     const files = pluginsDir ? await readdir(pluginsDir).catch(() => [] as string[]) : [];
     const names = files.map((f) => /^(.+)\.js$/.exec(f)?.[1]).filter((n): n is string => !!n && PLUGIN_NAME_RE.test(n));
-    return c.json({ plugins: names.sort() });
+    return list(c, "plugins", names.sort());
   });
 
-  api.get("/semantic/status", (c) => {
+  routes.add("get", "/semantic/status", "documents/semantic-search/status", (c) => {
     if (!semantic) return c.json({ enabled: false });
     const status = semantic.status();
     // 오류 글에 임베딩 주소가 든다
     return c.json({ ...status, lastError: admin.cloud && status.lastError ? serverText("server.hidden_error") : status.lastError });
   });
-  api.get("/semantic", async (c) => {
+  routes.add("get", "/semantic", "documents/semantic-search", async (c) => {
     const limit = Number.parseInt(c.req.query("limit") ?? "", 10);
-    return c.json({
-      hits: await c.var.scoped.semantic(c.req.query("q") ?? "", { folder: c.req.query("folder"), limit: Number.isFinite(limit) ? limit : undefined }),
-    });
+    const hits = await c.var.scoped.semantic(c.req.query("q") ?? "", { folder: c.req.query("folder"), limit: Number.isFinite(limit) ? limit : undefined });
+    return list(c, "hits", hits);
   });
 
-  api.get("/graph", async (c) => c.json(await c.var.scoped.graph(c.req.query("folder"))));
+  routes.add("get", "/graph", "documents/graph", async (c) => c.json(await c.var.scoped.graph(c.req.query("folder"))));
 
-  api.get("/lint", async (c) => {
+  routes.add("get", "/lint", "documents/lint", async (c) => {
     const days = Number.parseInt(c.req.query("staleDays") ?? "", 10);
     return c.json(await c.var.scoped.lint({ folder: c.req.query("folder"), staleDays: Number.isFinite(days) && days > 0 ? days : undefined }));
   });
 
-  api.get("/sources", async (c) => c.json(await c.var.scoped.sources(requirePath(c.req.query("path")))));
+  routes.add("get", "/sources", "documents/sources", async (c) => c.json(await c.var.scoped.sources(requirePath(c.req.query("path")))));
 
-  api.get("/tags", async (c) => c.json({ tags: await c.var.scoped.tags(c.req.query("folder")) }));
+  routes.add("get", "/tags", "documents/tags", async (c) => list(c, "tags", await c.var.scoped.tags(c.req.query("folder"))));
 
   // 위젯은 읽기 전용이지만 YAML 본문이 길 수 있어 POST로 받는다.
-  api.post("/widget", async (c) => {
+  routes.add("post", "/widget", "widget-queries", async (c) => {
     const body = await c.req.json();
     if (typeof body.source !== "string") throw new PathError("field_required", { field: "source" });
     return c.json(await c.var.scoped.widget(body.source));
   });
 
-  api.post("/task", async (c) => {
+  routes.add("post", "/task", "tasks", async (c) => {
     const body = await c.req.json();
     if (!Number.isInteger(body.line) || typeof body.done !== "boolean") throw new PathError("field_required", { field: "line, done" });
     return c.json(await c.var.scoped.setTask(requirePath(body.path), body.line, body.done, requireHash(body.baseHash)));
   });
 
-  api.put("/file", async (c) => {
+  routes.add("put", "/file", "files/content", async (c) => {
     const body = await c.req.json();
     if (typeof body.content !== "string") throw new PathError("field_required", { field: "content" });
     return c.json(await c.var.scoped.write(requirePath(body.path), body.content, optionalHash(body.baseHash), { coalesce: optionalBool(body.coalesce) }));
   });
 
-  api.post("/append", async (c) => {
+  routes.add("post", "/append", "files/append", async (c) => {
     const body = await c.req.json();
     if (typeof body.content !== "string") throw new PathError("field_required", { field: "content" });
     const base = body.baseHash === undefined ? undefined : optionalHash(body.baseHash);
@@ -666,17 +673,17 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
   });
 
   // 문서 일부만 고치기: edits 는 { oldText, newText } 또는 { heading, action, content? }
-  api.post("/edit", async (c) => {
+  routes.add("post", "/edit", "files/edit", async (c) => {
     const body = await c.req.json();
     return c.json(await c.var.scoped.edit(requirePath(body.path), parseDocEdits(body.edits), requireHash(body.baseHash)));
   });
 
-  api.delete("/file", async (c) => {
+  routes.add("delete", "/file", "files/content", async (c) => {
     const body = await c.req.json();
     return c.json(await c.var.scoped.delete(requirePath(body.path), requireHash(body.baseHash)));
   });
 
-  api.post("/move", async (c) => {
+  routes.add("post", "/move", "files/move", async (c) => {
     const body = await c.req.json();
     // 노드 옮기기: 노드 노트와 하위 문서·첨부를 한 커밋으로(baseHash 없이, 지금 내용 기준)
     if (body.node === true)
@@ -687,7 +694,7 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
   });
 
   // 노드 삭제: 노드 노트와 하위 전체를 한 커밋으로. files(지우기 전에 읽은 경로·해시)를 주면 그 사이 바뀌었을 때 409
-  api.post("/node/delete", async (c) => {
+  routes.add("post", "/node/delete", "nodes/delete", async (c) => {
     const body = await c.req.json();
     const files = Array.isArray(body.files)
       ? body.files.map((f: Record<string, unknown>) => ({ path: requirePath(f?.path), baseHash: requireHash(f?.baseHash) }))
@@ -695,7 +702,7 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     return c.json(await c.var.scoped.deleteNode(requirePath(body.path), files));
   });
 
-  api.post("/batch", async (c) => {
+  routes.add("post", "/batch", { to: "files/batch", maxMb: 50 }, async (c) => {
     const body = await c.req.json();
     if (!Array.isArray(body.operations)) throw new PathError("array_required", { field: "operations" });
     const ops: Op[] = body.operations.map((o: Record<string, unknown>): Op => {
@@ -734,13 +741,13 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     return c.json(await c.var.scoped.batch(ops, message, { updateLinks: optionalBool(body.updateLinks) }));
   });
 
-  api.get("/raw", async (c) => {
+  routes.add("get", "/raw", "files/raw", async (c) => {
     const { path, data } = await c.var.scoped.readRaw(requirePath(c.req.query("path")));
     return rawResponse(c, path, data);
   });
 
   // 노드를 ZIP 으로(노트·하위·첨부와 가리키는 노드 밖 첨부). 내용은 읽는 대로 흘려보낸다
-  api.get("/node/zip", async (c) => {
+  routes.add("get", "/node/zip", "nodes/zip", async (c) => {
     const { node, entries } = await c.var.scoped.exportNode(requirePath(c.req.query("path")));
     return c.body(
       streamOf((stop) => zipChunks(entries, stop)),
@@ -755,21 +762,22 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
   });
 
   // 휴지통(소유자만): 지운 노트 목록(folder: 워크스페이스, cursor: 앞 쪽의 next)·지우기 직전 내용·되살리기
-  api.get("/trash", async (c) => {
-    return c.json(await c.var.scoped.trash({ folder: c.req.query("folder"), cursor: c.req.query("cursor") || undefined }));
+  routes.add("get", "/trash", "trash-items", async (c) => {
+    const page = await c.var.scoped.trash({ folder: c.req.query("folder"), cursor: c.req.query("cursor") || undefined });
+    return list(c, "items", page.items, { name: "next", cursor: page.next });
   });
-  api.get("/trash/preview", async (c) => {
+  routes.add("get", "/trash/preview", "trash-items/preview", async (c) => {
     const id = c.req.query("id");
     if (!id) throw new PathError("field_required", { field: "id" });
     return c.json(await c.var.scoped.trashPreview(id, requirePath(c.req.query("path"))));
   });
-  api.get("/trash/raw", async (c) => {
+  routes.add("get", "/trash/raw", "trash-items/raw", async (c) => {
     const id = c.req.query("id");
     if (!id) throw new PathError("field_required", { field: "id" });
     const { path, data } = await c.var.scoped.trashRaw(id, requirePath(c.req.query("path")));
     return rawResponse(c, path, data);
   });
-  api.post("/trash/restore", async (c) => {
+  routes.add("post", "/trash/restore", "trash-items/restore", async (c) => {
     const body = await c.req.json();
     if (typeof body.id !== "string") throw new PathError("field_required", { field: "id" });
     const paths = Array.isArray(body.paths) ? body.paths.map((p: unknown) => requirePath(p)) : undefined;
@@ -777,8 +785,8 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
   });
 
   // 안 쓰는 첨부(소유자만): 찾기와, 화면이 본 것(경로·크기·시각)을 다시 판정해 지우기
-  api.get("/unused-attachments", async (c) => c.json(await c.var.scoped.unusedAttachments({ folder: c.req.query("folder") })));
-  api.post("/unused-attachments/delete", async (c) => {
+  routes.add("get", "/unused-attachments", "attachments/unused", async (c) => c.json(await c.var.scoped.unusedAttachments({ folder: c.req.query("folder") })));
+  routes.add("post", "/unused-attachments/delete", "attachments/unused/delete", async (c) => {
     const body = await c.req.json();
     if (!Array.isArray(body.files)) throw new PathError("array_required", { field: "files" });
     const files = body.files.map((f: Record<string, unknown>) => {
@@ -788,37 +796,37 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     return c.json(await c.var.scoped.deleteUnusedAttachments(files));
   });
 
-  api.get("/history", async (c) => c.json({ commits: await c.var.scoped.history(requirePath(c.req.query("path"))) }));
+  routes.add("get", "/history", "revisions", async (c) => list(c, "commits", await c.var.scoped.history(requirePath(c.req.query("path")))));
 
-  api.get("/revision", async (c) => {
+  routes.add("get", "/revision", "revisions/content", async (c) => {
     const rev = c.req.query("rev");
     if (!rev) throw new PathError("field_required", { field: "rev" });
     return c.json(await c.var.scoped.revision(requirePath(c.req.query("path")), rev));
   });
 
-  api.get("/revision/previous", async (c) => {
+  routes.add("get", "/revision/previous", "revisions/previous", async (c) => {
     const rev = c.req.query("rev");
     if (!rev) throw new PathError("field_required", { field: "rev" });
     return c.json(await c.var.scoped.previousRevision(requirePath(c.req.query("path")), rev));
   });
 
-  api.post("/rollback", async (c) => {
+  routes.add("post", "/rollback", "revisions/rollback", async (c) => {
     const body = await c.req.json();
     if (typeof body.rev !== "string") throw new PathError("field_required", { field: "rev" });
     return c.json(await c.var.scoped.rollback(requirePath(body.path), body.rev, optionalHash(body.baseHash)));
   });
 
   // ── 변경 검토 대기열(소유자만) ──
-  const ownerOnly = (c: Context<Env>) => {
+  const ownerOnly = (c: ApiContext) => {
     if (c.var.scoped.principal.kind !== "owner") throw new ForbiddenError("review_owner_only");
     if (!review) throw new PathError("review_off");
     return review;
   };
-  api.get("/review/settings", (c) => {
+  routes.add("get", "/review/settings", "proposals/settings", (c) => {
     ownerOnly(c);
     return c.json({ reviewPaths: config.get().reviewPaths });
   });
-  api.put("/review/settings", async (c) => {
+  routes.add("put", "/review/settings", "proposals/settings", async (c) => {
     ownerOnly(c);
     const { reviewPaths } = await c.req.json();
     if (!Array.isArray(reviewPaths) || reviewPaths.some((p) => typeof p !== "string")) throw new PathError("review_paths_invalid");
@@ -831,24 +839,27 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     }
     return c.json({ reviewPaths: config.get().reviewPaths });
   });
-  api.get("/review", async (c) => {
+  routes.add("get", "/review", "proposals", async (c) => {
     const q = ownerOnly(c);
     const status = c.req.query("status");
-    return c.json({ proposals: await q.list(status === "pending" || status === "approved" || status === "rejected" ? { status } : {}) });
+    return list(c, "proposals", await q.list(status === "pending" || status === "approved" || status === "rejected" ? { status } : {}));
   });
-  api.get("/review/:id", async (c) => c.json(await ownerOnly(c).get(c.req.param("id"))));
-  api.post("/review/:id/approve", async (c) => {
+  routes.add("get", "/review/:id", "proposals/:id", async (c) => c.json(await ownerOnly(c).get(c.req.param("id")!)));
+  routes.add("post", "/review/:id/approve", "proposals/:id/approve", async (c) => {
     const q = ownerOnly(c);
-    return c.json(await q.summarize(await q.approve(c.req.param("id"), c.var.scoped.principal.name)));
+    return c.json(await q.summarize(await q.approve(c.req.param("id")!, c.var.scoped.principal.name)));
   });
-  api.post("/review/:id/reject", async (c) => {
+  routes.add("post", "/review/:id/reject", "proposals/:id/reject", async (c) => {
     const q = ownerOnly(c);
     const body = await c.req.json().catch(() => ({}));
-    return c.json(await q.summarize(await q.reject(c.req.param("id"), c.var.scoped.principal.name, typeof body.reason === "string" ? body.reason : undefined)));
+    return c.json(
+      await q.summarize(await q.reject(c.req.param("id")!, c.var.scoped.principal.name, typeof body.reason === "string" ? body.reason : undefined)),
+    );
   });
 
-  api.route("/admin", adminRoutes({ vault, index, wiki, config, ...admin, passkeys }));
+  api.route("/admin", adminRoutes({ vault, index, wiki, config, ...admin, passkeys }, routes));
 
+  routes.mount(app);
   app.route("/api", api);
   return app;
 }

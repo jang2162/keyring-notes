@@ -15,15 +15,18 @@ import { StartError } from "./startError.js";
 /** 지금 로그인이 쓰는 예약 경로. core 의 로그인이 나오면 넘긴다 */
 const LEGACY_AUTH = ["/api/auth/*"];
 
+type RootEnv = { Variables: { requestId: string } };
+
 /**
  * 바깥 앱. 인스턴스의 것(`/health`, `/ready`, `/api/config`)만 받고 나머지는 조직의 앱으로 넘긴다.
  * 오류 모양을 바꾸는 mountCore 를 안쪽에 걸지 않으므로 지금 API 의 오류는 그대로다
  */
-export function createRoot(org: Pick<OrgRuntime, "app" | "readiness">, env: Pick<ServerEnv, "publicValues">, checks: ReadinessCheck[]): Hono {
+export function createRoot(org: Pick<OrgRuntime, "app" | "readiness">, env: Pick<ServerEnv, "publicValues">, checks: ReadinessCheck[]): Hono<RootEnv> {
   checkRoutes(org.app, { allowReserved: LEGACY_AUTH });
-  const root = new Hono();
+  const root = new Hono<RootEnv>();
   mountCore(root, { publicConfig: () => env.publicValues, readiness: [...checks, ...org.readiness] });
-  root.all("*", (c) => org.app.fetch(c.req.raw, c.env));
+  // 안쪽의 오류 본문이 응답 헤더와 같은 요청 ID 를 갖게 넘긴다
+  root.all("*", (c) => org.app.fetch(c.req.raw, { ...(c.env as object), requestId: c.get("requestId") }));
   return root;
 }
 

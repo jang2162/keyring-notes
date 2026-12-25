@@ -50,14 +50,15 @@ describe("GET /llms.txt", () => {
     expect(body).toContain("/mcp");
     expect(body).toContain("base_hash");
     expect(body).toContain("409");
-    expect(body).toContain("/api/market/");
+    expect(body).toContain("/packages/");
     expect(body).toContain("owner only");
-    for (const t of ["issue_token", "list_issued_tokens", "rotate_issued_token", "revoke_issued_token", "/api/tokens"]) expect(body).toContain(t);
+    for (const t of ["issue_token", "list_issued_tokens", "rotate_issued_token", "revoke_issued_token", "/agent-tokens"]) expect(body).toContain(t);
   });
 
   it("적힌 REST 경로가 모두 등록된 라우트다", async () => {
     const app = make();
-    const routes = app.routes.filter((r) => r.method !== "ALL" && r.path.startsWith("/api/"));
+    const V1 = "/api/v1/orgs/:orgSlug";
+    const routes = app.routes.filter((r) => r.method !== "ALL" && r.path.startsWith(V1)).map((r) => ({ method: r.method, path: r.path.slice(V1.length) }));
     const registered = (p: string, method?: string) =>
       routes.some((r) => {
         if (method && r.method !== method) return false;
@@ -66,12 +67,18 @@ describe("GET /llms.txt", () => {
         const b = r.path.split("/");
         return a.length === b.length && a.every((s, i) => s === b[i] || (s.startsWith("<") && b[i]!.startsWith(":")));
       });
-    const found = [...(await (await app.request("/llms.txt")).text()).matchAll(/(?:(GET|POST|PUT|DELETE) )?(\/api\/[A-Za-z/<>*-]+)/g)];
+    const text = await (await app.request("/llms.txt")).text();
+    // 안내의 주소는 조직 아래의 상대 경로다
+    const found = [...text.matchAll(/`(?:(GET|POST|PUT|DELETE) )?(\/(?!api\/|mcp)[a-z][A-Za-z/<>*-]*)/g)];
     expect(found.length).toBeGreaterThan(20);
     for (const [, method, p] of found) {
-      // `/api/*`·`/api/market/*` 는 묶음을 가리킨다
+      // `/packages/*` 는 묶음을 가리킨다
       const ok = p!.endsWith("/*") ? routes.some((r) => r.path.startsWith(p!.slice(0, -1))) : registered(p!, method);
       expect(ok, `${method ?? ""} ${p}`).toBe(true);
+    }
+    for (const [, p] of text.matchAll(/(\/api\/[A-Za-z0-9/-]+)/g)) {
+      const known = app.routes.some((r) => r.path.replace(":orgSlug", "default").startsWith(p!));
+      expect(known, p).toBe(true);
     }
   });
 

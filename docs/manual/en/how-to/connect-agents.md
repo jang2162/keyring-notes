@@ -41,7 +41,7 @@ pnpm keyring agent grant lead Work issue
 
 In the admin console, pick **Write, delete & issue** for the rule.
 
-The agent then calls MCP `issue_token` (or REST `POST /api/tokens`) with a name and rules:
+The agent then calls MCP `issue_token` (or REST `POST /api/v1/orgs/default/agent-tokens`) with a name and rules:
 
 ```json
 { "name": "drafts", "rules": { "Work/Drafts": "write" } }

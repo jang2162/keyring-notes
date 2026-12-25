@@ -30,7 +30,7 @@ Docker 에서는 같은 키를 `.env` 에 두세요. 컨테이너 안의 `localh
 
 노트를 절 단위로 나눠 벡터를 인덱스 파일에 저장합니다. 바뀐 노트만 다시 계산합니다.
 
-상태는 `GET /api/semantic/status` 로 확인하세요. 켜지면 검색창 옆에 **의미**가 보이고, 에이전트는 MCP 도구 `semantic_search` 를 쓸 수 있습니다.
+상태는 `GET /api/v1/orgs/default/documents/semantic-search/status` 로 확인하세요. 켜지면 검색창 옆에 **의미**가 보이고, 에이전트는 MCP 도구 `semantic_search` 를 쓸 수 있습니다.
 
 ## 다음 단계
 

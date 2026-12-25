@@ -29,7 +29,7 @@ With Docker, put the same keys in `.env`. Inside the container, `localhost` is t
 
 Notes are split into sections, and their vectors are stored in the index file. Only changed notes are recomputed.
 
-Check the status with `GET /api/semantic/status`. Once it is on, **Semantic** appears next to the search box, and agents can use the MCP tool `semantic_search`.
+Check the status with `GET /api/v1/orgs/default/documents/semantic-search/status`. Once it is on, **Semantic** appears next to the search box, and agents can use the MCP tool `semantic_search`.
 
 ## Next steps
 
