@@ -123,6 +123,7 @@ dist/
 /docs/guideline/github-release/macos/tauri/00-bundler.md
 /docs/guideline/github-release/macos/tauri/01-updater.md
 /docs/guideline/github-release/macos/tauri/02-app-update.md
+/docs/guideline/github-release/macos/tauri/03-channels.md
 /docs/guideline/github-release/macos/tauri/SETUP.md
 /docs/guideline/lefthook/00-toolchain.md
 /docs/guideline/lefthook/01-pre-push.md
