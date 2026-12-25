@@ -1,6 +1,6 @@
 # SaaS 준비 구조: 조사와 계획
 
-이 저장소를 sillplate(`@sillplate/*`) 규칙에 맞춰, 나중에 SaaS 로도 운영할 수 있는 구조로 바꾸는 계획이다. 1단계(조사와 계획)의 산출물이고 코드는 바꾸지 않았다. 구현하는 사람과 승인하는 주인이 읽는다.
+이 저장소를 sillplate(`@sillplate/*`) 규칙에 맞춰, 나중에 SaaS 로도 운영할 수 있는 구조로 바꾸는 계획이다. 0.15.1 뒤의 코드를 바탕으로 한다. 구현하는 사람과 승인하는 주인이 읽는다.
 
 「ADR-0002」 같은 이름은 sillplate 저장소의 `docs/adr/` 문서를 가리킨다.
 
@@ -13,9 +13,6 @@
 - 볼트·이력·색인·백업·검토·자동화는 모두 「볼트 폴더 하나」 를 받는 클래스다. 이 묶음을 조직마다 하나씩 만들면 안쪽 코드는 거의 그대로 쓴다.
 - 과금 모델은 **개인 모델**이다.
 
-> [!WARNING]
-> 조사하다가 **v0.15.0 까지 있는 보안 문제**를 찾았다. 0.15.1 에서 고친다(「지금 있는 보안 문제」 절). 저장소가 공개이므로 **0.15.1 을 릴리스하기 전에는 이 문서를 push 하지 않는다.**
-
 ## 주인이 정한 것
 
 모두 2026-12-25 에 정했고, 이 계획의 전제다. 남은 물음은 없다. 그 밖의 것은 「정한 것과 까닭」 에 적었다.
@@ -26,8 +23,10 @@
 | 주소의 `{orgSlug}` | `default` 만 받는다 |
 | 옛 API 주소 | 다음 메이저까지 함께 받는다 |
 | 셀프호스트의 PostgreSQL | **늘 요구한다.** 노트와 이력은 지금처럼 파일로 두고 PostgreSQL 은 core 용으로 함께 둔다 |
+| DB 모드 | `roles` |
+| 병합·push·릴리스 | 병합과 push 는 묻지 않고, 앱의 릴리스는 매번 묻는다. 서버 배포는 주인이 한다 |
 | 이미 쓰는 데이터 폴더 | 자동으로 옮기지 않는다. 명령으로 옮기고 되돌린다 |
-| 보안 수정 | SaaS 작업보다 먼저 0.15.1 로 릴리스한다 |
+| 보안 수정 | SaaS 작업보다 먼저 0.15.1 로 릴리스한다(끝남) |
 
 ## 지금 구성
 
@@ -131,14 +130,14 @@ PostgreSQL 테이블은 없다. SQLite 테이블은 모두 조직 데이터이�
 | --- | --- | --- |
 | TypeScript ESM | 맞는다 | 없음 |
 | Node 24 이상 | 이미지와 CI 한 벌이 22 | 24 로 통일 |
-| PostgreSQL 16 이상 | 없다 | 모든 서버에 함께 둔다 |
+| PostgreSQL 16 이상 | 없다 | 모든 서버에 17 을 함께 둔다 |
 | Fastify 또는 Hono | Hono 4.13 | `@sillplate/http/hono` 를 붙인다 |
 | Zod `^4.6.7` | 4.6.7 | 없음 |
 | `/health`, `/ready`, `/api/config` | `/api/health` 만 있다 | 더한다 |
 | 예약 경로를 비워 둔다 | 기존 로그인이 **`/api/auth/*`** 를 쓴다 | 겹친다. 「sillplate 에 필요한 것」 참고 |
 | RFC 9457 오류 | `{error, code, params, message}` | 새 주소에서만 바꾼다 |
 | `/api/v1/orgs/{orgSlug}/…` | `/api/…` | 새 주소를 더한다 |
-| 포트 3000, 비루트 사용자 | 8787, `node` 사용자 | 포트만 바꾼다 |
+| 포트 3000, 비루트 사용자 | 8787, `node` 사용자 | `cloud` 에서만 3000. 셀프호스트는 8787 을 지킨다 |
 
 ## 개인 모델로 판정한 근거
 
@@ -182,6 +181,7 @@ PostgreSQL 테이블은 없다. SQLite 테이블은 모두 조직 데이터이�
                                                                 └ SemanticIndex, Automation, MarketCache, ChangeFeed
 ```
 
+- **조직마다 `createApp` 을 하나씩 만들어 `OrgRuntime` 에 넣는다.** 라우트 102개가 이미 넘겨받은 객체만 쓰므로 고칠 것이 없고, 한 조직의 라우트는 다른 조직의 객체를 가리킬 방법이 없다. 바깥의 앱은 조직을 찾아 그 묶음으로 넘기기만 한다.
 - `OrgRuntime` 은 지금 `server/src/index.ts` 가 만드는 묶음을 그대로 옮긴 것이다. 만드는 순서(위키 준비 → 첨부 목록 → 볼트 → 색인)가 뜻을 가지므로 바꾸지 않는다.
 - 조직의 자리는 `orgPaths(orgId)` 한 곳에서만 만든다. UUID 가 아닌 값은 거부한다.
 
@@ -209,7 +209,7 @@ PostgreSQL 테이블은 없다. SQLite 테이블은 모두 조직 데이터이�
 
 ## 지금 있는 보안 문제
 
-**v0.15.0 까지 있고 0.15.1 에서 고친다.** 고친 브랜치는 v0.15.0 에서 갈라진 `jang2162/hotfix-0.15.1` 과, 그것을 새 디자인 위에 합친 `jang2162/hotfix-0.15.1-main` 이다. 셀프호스트에서는 소유자가 곧 운영자라 위험이 작지만, SaaS 에서는 모르는 사람이 조직 소유자가 되므로 반드시 막아야 한다.
+**v0.15.0 까지 있었고 0.15.1 에서 고쳤다.** 셀프호스트에서는 소유자가 곧 운영자라 위험이 작지만, SaaS 에서는 모르는 사람이 조직 소유자가 되므로 반드시 막아야 한다.
 
 | 문제 | 조건 | 0.15.1 에서 |
 | --- | --- | --- |
@@ -223,7 +223,7 @@ PostgreSQL 테이블은 없다. SQLite 테이블은 모두 조직 데이터이�
 0.15.1 뒤에도 남는 것
 
 - **설정까지 복원하면 그 백업을 만든 사람이 로그인할 수 있다.** 비밀번호와 토큰을 옮기는 기능 자체라 막지 않고 화면과 문서에서 알린다. 계정이 core 로 가면 백업에서 계정을 뺀다.
-- 백업의 설정에는 로그인 쿠키를 서명하는 키가 그대로 들어 있다. 백업 파일을 얻은 사람은 비밀번호를 몰라도 로그인할 수 있다. 백업에서 이 키를 빼고 복원할 때 새로 만드는 것을 따로 한다.
+- 백업의 설정에는 로그인 쿠키를 서명하는 키가 그대로 들어 있다. 백업 파일을 얻은 사람은 비밀번호를 몰라도 로그인할 수 있다. 「백업에서 쿠키 서명 키 빼기」 에서 고친다.
 - S3 암호화를 켜도 암호화하지 않은 백업을 받아 준다(켜기 전에 올린 것을 위해). 버킷에 쓸 수 있는 사람이 백업을 심는 길이 남는다.
 
 ## 정한 것과 까닭
@@ -246,86 +246,149 @@ PostgreSQL 테이블은 없다. SQLite 테이블은 모두 조직 데이터이�
 
 ### 옛 주소
 
-- 옛 `/api/*` 는 다음 메이저까지(확정) 응답 모양까지 그대로 받는다. 지금이 0.15.0 이므로 **1.0.0 이 다음 메이저**다.
+- 옛 `/api/*` 는 다음 메이저까지(확정) 응답 모양까지 그대로 받는다. 지금이 0.15.1 이므로 **1.0.0 이 다음 메이저**다.
 - 옛 주소에는 `Deprecation` 헤더를 붙인다.
 - `/mcp` 는 그대로 둔다. ADR-0006 「적용 범위」 가 MCP 를 뺐고 토큰이 조직을 정한다.
 - 새 앱이 옛 서버에 붙을 수도 있다. 새 주소가 없으면 옛 주소를 쓴다.
 
 ### 설정에서 지금 동작을 지키는 법
 
-- `PUBLIC_URL` 이 없는 셀프호스트는 계속 뜬다. `http://localhost:<포트>` 를 채워 검증을 지나게 하고, **호스트 제한과 `Secure` 쿠키는 사용자가 직접 정했을 때만** 켠다. 채운 값으로 켜면 VPN 주소로 쓰던 사람이 421 을 받는다.
-- `HOST` 의 기본값은 `127.0.0.1` 로 둔다. core 기본값을 쓰면 소스로 띄운 서버가 바깥에 열린다.
-- `DATABASE_URL` 과 `SECRET_ENCRYPTION_KEYS` 는 모든 모드에서 필수다. 암호화 키는 아직 쓰는 곳이 없지만, 운영자가 `.env` 를 두 번 고치지 않게 함께 요구한다. 관리 CLI(`passwd`, `agent …`)는 둘 없이도 돈다. DB 가 고장 났을 때도 비밀번호를 다시 정할 수 있어야 한다.
+- `PUBLIC_URL` 이 없는 셀프호스트는 계속 뜬다. `extendFragment` 의 `selfhostDefault` 로 `http://localhost:8787` 을 채워 검증을 지나게 하고, **호스트 제한과 `Secure` 쿠키는 사용자가 직접 정했을 때만** 켠다. 채운 값으로 켜면 VPN 주소로 쓰던 사람이 421 을 받는다.
+- `HOST` 의 셀프호스트 기본값은 `127.0.0.1` 로 둔다. core 기본값을 쓰면 소스로 띄운 서버가 바깥에 열린다. 이미지는 `HOST=0.0.0.0` 을 준다.
+- `DATABASE_URL` 은 `serve`·`migrate` 에 필수다. 관리 CLI(`passwd`, `agent …`)와 `data relocate` 는 없어도 돈다. DB 가 고장 났을 때도 비밀번호를 다시 정할 수 있어야 한다.
+- `SECRET_ENCRYPTION_KEYS` 는 아직 요구하지 않는다. DB 에 넣는 비밀값이 하나도 없다. 쓰지 않는 비밀을 만들게 하면 운영자가 잃어도 모르고 지나가고, 정작 필요해진 날에 잃은 것을 안다. core 의 인증과 함께 요구한다.
 - compose 는 템플릿처럼 `.env` 를 통째로 넣지 않고 지금처럼 `environment:` 에 적은 것만 넘긴다. 통째로 넣으면 호스트 포트인 `KEYRING_PORT` 가 컨테이너 포트로 읽힌다.
 - 켜고 끄는 값은 `true`·`false` 와 옛 `1`·`0` 을 모두 받는다. 지금은 `KEYRING_SCHEDULER=false` 가 「켬」 으로 읽히는데, 이제 끔이 된다.
-- 빈 `KEYRING_UPDATE_URL` 은 검증 전에 따로 읽어 「끔」 을 지킨다.
+- 빈 값과 없음을 다르게 읽는 `KEYRING_UPDATE_URL`, `KEYRING_LANG` 은 검증 전에 따로 읽는다.
+- `KEYRING_S3_ENCRYPTION_KEY` 와 `_FILE` 을 함께 주면 지금처럼 파일이 이긴다. core 의 규칙(실패)을 따르면 잘 돌던 서버가 업그레이드 뒤에 뜨지 않는다. 경고만 낸다.
+- 설정 오류는 서버 언어로 직접 쓴다. `checkConfig` 의 글은 한국어뿐인데 이 앱은 영어가 기본이다. 무엇이 틀렸는지는 환경 변수를 보고 가른다(없음, 읽지 못한 파일, 틀린 형식).
 
 ### 포트
 
-- 이미지 기본값은 3000 이다.
-- 루트 `docker-compose.yml` 은 1.0.0 까지 `PORT=8787` 을 넘긴다. 프록시가 `keyring:8787` 로 보내도록 문서에 적혀 있어, 바꾸면 운영 중인 서버가 끊긴다.
-- PostgreSQL 이 든 구성도 이 파일 하나에 둔다. 셀프호스트와 클라우드의 구성이 같아졌으므로 `deploy/compose/` 를 따로 만들지 않는다.
+- 셀프호스트는 이미지에서도 8787 을 그대로 쓴다(`PORT` 의 `selfhostDefault`). 프록시가 `keyring:8787` 로 보내도록 문서에 적혀 있고, 직접 쓴 compose 도 있어 바꾸면 운영 중인 서버가 끊긴다. core 의 3000 은 `cloud` 에서 쓴다.
+- PostgreSQL 이 든 구성은 루트 `docker-compose.yml` 하나에 둔다. `deploy/compose/` 를 따로 만들지 않는다.
+
+### PostgreSQL 에 무엇이 있나
+
+| 때 | 있는 것 |
+| --- | --- |
+| 지금 | `core.schema_migrations`(적용한 마이그레이션), `core.db_mode`(`roles`), 역할 셋(`app_owner`, `app_user`, `app_system`), 앱 로그인 `keyring_app` |
+| core 의 로그인과 조직이 나오면 | 계정, 세션, 조직, 구성원, 감사 기록 |
+| 넣지 않는 것 | 노트, 첨부, 이력, 검색 색인, 에이전트 권한 표, 웹훅. 모두 조직 폴더에 남는다 |
+
+- **서비스 테이블은 만들지 않는다.** 그래서 서비스 마이그레이션 도구(Kysely `Migrator`)도 아직 두지 않는다. 첫 테이블이 생길 때 넣는다.
+- DB 로그인은 둘이다. `migrate` 는 슈퍼유저 `postgres`, 서버는 권한이 적은 `keyring_app` 이다. 처음부터 나눠야 첫 `migrate` 가 모드를 `roles` 로 정하고, 나중에 조직 테이블이 생겨도 RLS 를 우회하지 않는다.
 
 ## 단계
 
 각 단계는 따로 검증하고 커밋한다. 모든 단계에서 `pnpm fmt:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` 를 돌리고 실행된 시험 수를 적는다.
 
-| 순서 | 단계 | 먼저 끝나야 하는 것 |
+| 순서 | 단계 | 언제 |
 | --- | --- | --- |
-| 1 | 백업 복원과 웹훅의 보안 수정 (구현함. 0.15.1) | 없음 |
-| 2 | Node 24 | 없음 |
-| 3 | 설정 검증 | 2 |
-| 4 | 조직 묶음 `OrgRuntime` | 3 |
-| 5 | 파일과 S3 를 조직 단위로 | 1, 4 |
-| 6 | `cloud` 모드에서 잠그는 것 | 1, 4 |
-| 7 | 실행 명령과 이미지 | 3 |
-| 8 | PostgreSQL 을 함께 두기 | 7 |
-| 9 | 새 API(서버) | 4, 7 |
-| 10 | 웹과 앱을 새 API 로 | 9 |
-| 11 | 문서와 마지막 검증 | 모두 |
+| 1 | 백업 복원과 웹훅의 보안 수정 | 0.15.1 로 나갔다 |
+| 2 | Node 24 | 이번 |
+| 3 | 설정 검증 | 이번 |
+| 4 | 백업에서 쿠키 서명 키 빼기 | 이번 |
+| 5 | 조직 묶음 `OrgRuntime` | 이번 |
+| 6 | 파일과 S3 를 조직 단위로 | 이번 |
+| 7 | PostgreSQL 과 실행 명령 | 이번 |
+| 8 | 이미지와 compose | 이번 |
+| 9 | `cloud` 모드에서 잠그는 것 | 다음 |
+| 10 | 새 API(서버) | 다음. 화면 시안이 먼저다 |
+| 11 | 웹과 앱을 새 API 로 | 다음 |
+| 12 | 문서와 마지막 검증 | 다음 |
 
-**3·7·8 은 같은 릴리스로 낸다.** 셋 다 운영자가 `.env` 나 compose 를 봐야 하는 변경이라, 나누면 업그레이드 때마다 손이 간다. 이 릴리스는 `.env` 를 고치지 않으면 뜨지 않으므로 다른 기능과 섞지 않고 minor 버전을 올려 따로 내고, 변경 기록 맨 위에 할 일을 적는다.
+**2~8 은 같은 릴리스로 낸다.** 운영자가 `.env` 를 봐야 하는 변경이라 나누면 업그레이드 때마다 손이 간다. 이 릴리스는 `.env` 를 고치지 않으면 뜨지 않으므로 minor 버전을 올리고, 변경 기록 맨 위에 할 일을 적는다.
+
+`cloud` 는 9단계가 끝날 때까지 **설정 검증에서 거부한다.** 잠그지 않은 채 뜨면 안 된다.
 
 ### 백업 복원과 웹훅의 보안 수정
 
-구현했다. 무엇을 막는지는 「지금 있는 보안 문제」 에 있고, 코드의 규칙은 `docs/guides/development.md` 「구조」 에 적었다.
-
-- 볼트에 직접 심볼릭 링크를 넣은 사람은 그 링크가 든 백업을 복원할 수 없다. 꺼내는 법을 백업 문서에 적었다.
-- `cloud` 모드에서 웹훅의 사설 주소를 늘 막는 것은 「`cloud` 모드에서 잠그는 것」 에서 한다.
+0.15.1 로 릴리스했다. 무엇을 막는지는 「지금 있는 보안 문제」 에 있고, 코드의 규칙은 `docs/guides/development.md` 「구조」 에 적었다. `cloud` 모드에서 웹훅의 사설 주소를 늘 막는 것은 「`cloud` 모드에서 잠그는 것」 에서 한다.
 
 ### Node 24
 
 - **바꾸는 파일:** `Dockerfile`, `package.json` 의 `engines`, `.github/workflows/ci.yml`, `docs/guides/development.md`, 사용자 문서의 요구 버전.
 - **위험:** 소스로 띄우는 Node 22 사용자는 올려야 한다. `node:sqlite` 의 동작이 판마다 다를 수 있다.
-- **검증:** CI 를 24 한 벌로 통과. 옛 이미지가 만든 데이터 복사본으로 새 이미지가 뜨고 검색이 되는지.
+- **검증:** CI 를 24 한 벌로. 옛 이미지가 만든 데이터 복사본으로 새 이미지가 뜨고 검색이 되는지.
 
 ### 설정 검증
 
-- **바꾸는 파일:** 새 `server/src/env.ts`(스키마), `index.ts`, `cli.ts`, `lang.ts`, `vault.ts`, `admin.ts`, `s3.ts`, `s3crypto.ts`, `version.ts`(모두 `process.env` 를 직접 읽는 곳), 새 `scripts/gen-env.mjs`, `.env.example`, `docs/manual/{en,ko}/configuration.md`, `server/package.json`.
-- **하는 일:** `@sillplate/config` 로 시작할 때 모두 검증한다. 옛 이름은 별칭으로 받고 경고를 남긴다. 이 단계에서는 DB 와 암호화 키를 아직 요구하지 않는다. 「PostgreSQL 을 함께 두기」 에서 스키마에 더한다.
+- **바꾸는 파일:** 새 `server/src/env.ts`(스키마), `index.ts`, `cli.ts`, `lang.ts`, `admin.ts`, `s3.ts`, `s3crypto.ts`, `version.ts`(모두 `process.env` 를 직접 읽는 곳), `docs/manual/{en,ko}/configuration.md`, `server/package.json`.
+- **하는 일:** `@sillplate/config` 로 시작할 때 모두 검증한다. 옛 이름(`KEYRING_PUBLIC_URL`, `KEYRING_HOST`, `KEYRING_PORT`)은 별칭으로 받고 경고를 남긴다. `DATABASE_URL` 은 「PostgreSQL 과 실행 명령」 에서 더한다.
+- **문서는 생성하지 않는다.** `.env.example` 과 설정 문서에는 손으로 쓴 설명이 많고 영어가 원본이다. 대신 스키마의 변수가 두 언어의 문서에 모두 있는지 시험이 본다.
 - **위험**
   - 지금은 조용히 넘어가던 틀린 값 때문에 업그레이드 뒤 시작이 실패할 수 있다. 오류에 고치는 법을 함께 낸다.
-  - `KEYRING_S3_ENCRYPTION_KEY` 와 `_FILE` 을 함께 주면 지금은 파일이 이기지만 core 는 실패시킨다. 변경 기록에 적는다.
-  - 새 의존성의 라이선스 고지를 모으지 못하면 웹 빌드가 멈춘다(`web/licenses/plugin.ts`). `@sillplate/*` 를 처음 넣는 이 단계에서 확인한다.
-  - `.env.example` 과 설정 문서에는 손으로 쓴 설명이 많다. 표만 생성하고 설명은 남긴다. 영어 문서가 원본이라 sillplate 의 한국어 설명을 그대로 쓸 수 없다.
-- **검증:** 지금 `docker-compose.yml` 이 넘기는 값 그대로(빈 값 포함) 떴을 때 결과가 옛 코드와 같은지 표로 시험. `process.env` 를 직접 읽는 곳이 `env.ts` 와 git 자식 프로세스 말고 없는지 검사.
+  - 새 의존성의 라이선스 고지를 모으지 못하면 웹 빌드가 멈춘다(`web/licenses/plugin.ts`).
+- **검증:** 지금 `docker-compose.yml` 이 넘기는 값 그대로(빈 값 포함) 떴을 때 결과가 옛 코드와 같은지 표로 시험. `process.env` 를 직접 읽는 곳이 `env.ts`, 시작하는 파일, git 자식 프로세스 말고 없는지 검사.
+
+### 백업에서 쿠키 서명 키 빼기
+
+- **바꾸는 파일:** `server/src/config.ts`, `backup.ts`, 백업 문서 두 언어.
+- **하는 일**
+  - 새 백업의 `config.json` 에 `sessionSecret` 을 넣지 않는다.
+  - 백업의 설정을 복원하면 키를 새로 만든다. 백업에 든 키는 읽지 않는다. 비밀번호도 백업의 것으로 바뀌므로 로그인한 브라우저는 모두 로그아웃된다.
+  - 업데이트한 뒤 처음 뜰 때 키를 한 번 바꾼다. 이미 나간 백업에 든 키를 못 쓰게 하려는 것이다. 바꿨다는 표시(`sessionKeyPrivate: true`)를 `keyring.json` 에 남긴다. **모든 브라우저가 한 번 로그아웃된다.** 앱 기기와 에이전트의 토큰은 그대로다.
+- **옛 버전과의 호환:** 0.15.1 은 키가 없는 설정을 받으면 새 키를 만들고, 모르는 표시는 버린다. 그래서 새 백업을 옛 버전이 복원할 수 있고, 옛 버전으로 내렸다가 다시 올리면 한 번 더 바꾼다.
+- **검증:** 백업 파일 안에 키가 없는지. 옛 백업의 키로 서명한 쿠키가 복원 뒤에 거부되는지. 두 번째 시작에서는 바뀌지 않는지. 실제 0.15.1 코드로 새 백업을 복원.
 
 ### 조직 묶음 `OrgRuntime`
 
-- **바꾸는 파일:** 새 `server/src/org.ts`(`DEFAULT_ORG_ID`, `OrgRuntime`, `OrgRegistry`), `index.ts`, `app.ts`, `admin.ts`, `mcp.ts`, `server/test/helpers.ts`.
-- **하는 일:** `index.ts` 의 조립을 `openOrg(orgId)` 로 옮긴다. 라우트는 전역 객체 대신 요청의 조직 묶음을 쓴다. 조직은 기본 하나뿐이라 겉으로 바뀌는 것은 없다.
+- **바꾸는 파일:** 새 `server/src/org.ts`(`openOrg`, `OrgRuntime`, `OrgRegistry`), 새 `serve.ts`, `index.ts`.
+- **하는 일:** `index.ts` 의 조립을 `openOrg(orgId)` 로 옮긴다. 조직마다 `createApp` 을 하나 갖는다. 옛 주소는 모두 기본 조직으로 간다. 조직은 기본 하나뿐이라 겉으로 바뀌는 것은 없다.
 - **위험:** 만드는 순서나 종료 순서가 바뀌면 첨부가 Git 에 섞이거나 마지막 웹훅을 잃는다.
-- **검증:** 지금 시험이 모두 통과. 시험용 조직 둘을 띄워 A 의 토큰·세션으로 B 의 노트·첨부·이력·휴지통·검색·백업·SSE 를 읽기·쓰기·수정·삭제할 수 없는지. B 의 변경이 A 의 웹훅과 알림에 나오지 않는지.
+- **검증:** 지금 시험이 모두 통과. 시험용 조직 둘을 띄워 A 의 토큰·세션으로 B 의 노트·이력·휴지통·검색·백업·SSE 를 읽고 쓸 수 없는지. B 의 변경이 A 의 웹훅과 알림에 나오지 않는지.
 
 ### 파일과 S3 를 조직 단위로
 
-- **바꾸는 파일:** 새 `server/src/orgPaths.ts`, `server/src/orgLock.ts`, `server/src/relocate.ts`, `org.ts`, `cli.ts`, `marketCache.ts` 를 만드는 곳, `blobs.ts`·`backup.ts`·`s3crypto.ts` 의 접두사, `embeddings.ts`, `docs/manual/{en,ko}/how-to/back-up-and-restore.md`.
-- **자리를 고르는 순서:** ① 환경 변수로 직접 정한 자리 ② `orgs/<orgId>/` 가 있으면 그것 ③ 옛 자리에 데이터가 있으면 옛 자리 ④ 아무것도 없으면 `orgs/<orgId>/`. ②와 ③이 함께 있으면 **시작하지 않고** 알린다.
-- **S3:** 셀프호스트의 기본 조직은 지금 접두사를 그대로 쓴다. 버킷이 운영자 것이고, 서버를 잃었을 때 같은 S3 설정으로 새로 띄워 복구하는 절차가 그 자리를 찾기 때문이다. `cloud` 는 `<접두사>orgs/<orgId>/` 를 쓴다.
-- **한 프로세스만:** 조직 폴더마다 잠금을 잡는다. SQLite 잠금 파일을 쓰면 프로세스가 죽을 때 저절로 풀릴 것으로 보지만 추정이다. 이 단계에서 시험한다.
-- **임베딩:** 색인이 볼트 안에 있어 저절로 나뉜다. `cloud` 에서는 요청에 `orgId` 를 붙인다.
+- **바꾸는 파일:** 새 `server/src/orgPaths.ts`, `orgLock.ts`, `relocate.ts`, `org.ts`, `cli.ts`, 백업 문서 두 언어.
+- **자리를 고르는 순서** (`KEYRING_DATA` 를 줬을 때. 안 주면 지금처럼 저장소 폴더를 쓴다)
+  1. `KEYRING_VAULT` 처럼 직접 정한 항목은 늘 그 자리다.
+  2. `<DATA>` 바로 아래에 `vault`, `config`, `backups`, `packages` 가운데 하나라도 있으면 **옛 자리**를 쓴다. 비어 있어도 그렇다. 볼트만 따로 마운트한 경우를 새 설치로 보지 않기 위해서다.
+  3. 아무것도 없으면 `orgs/<orgId>/` 를 쓴다.
+  4. 두 자리에 모두 있으면 **시작하지 않고** 알린다.
+- **S3:** 기본 조직은 지금 접두사를 그대로 쓴다. 버킷이 운영자 것이고, 서버를 잃었을 때 같은 S3 설정으로 새로 띄워 복구하는 절차가 그 자리를 찾기 때문이다. 다른 조직은 `<접두사>orgs/<orgId>/` 를 쓴다.
+- **한 프로세스만:** 볼트의 `.keyring/server.lock` 을 SQLite 로 잠근다. 프로세스가 죽으면 운영체제가 푼다. 5초를 기다리고도 못 잡으면 시작하지 않는다. 파일 시스템이 잠금을 받지 않으면 경고만 하고 뜬다. 0.15.1 은 이 잠금을 모른다.
+- **임베딩:** 색인이 볼트 안에 있어 저절로 나뉜다.
 - **위험:** 자리를 잘못 고르면 빈 볼트로 뜬다. 데이터는 남아 있어도 사용자에게는 사라진 것으로 보인다.
-- **검증:** 네 가지 경우와 충돌을 표로 시험. 옮기기 → 확인 → 되돌리기 뒤 파일 해시와 Git HEAD 가 처음과 같은지. 다른 조직 경로(`..`, 링크, UUID 가 아닌 값)를 거부하는지. 한 조직의 마켓 정리가 다른 조직의 캐시를 지우지 않는지.
+- **검증:** 위의 경우를 표로 시험. 옮기기 → 확인 → 되돌리기 뒤 파일 해시와 Git HEAD 가 처음과 같은지. UUID 가 아닌 조직 ID 를 거부하는지. 한 조직의 마켓 정리가 다른 조직의 캐시를 지우지 않는지.
+
+### PostgreSQL 과 실행 명령
+
+- **바꾸는 파일:** 새 `server/src/db.ts`, `env.ts`, `serve.ts`, `cli.ts`, `docker/keyring`, `package.json`, 새 `server/test-db/`, `.github/workflows/ci.yml`, `docs/guides/development.md`, `run-from-source`.
+- **명령:** `keyring serve`, `migrate`, `migrate status`, `grant-app-login <로그인>`, `config check`, `data relocate` 를 더한다. 지금의 `passwd`, `agent …` 는 그대로다. 인자가 없으면 지금처럼 사용법을 보인다. `node server/dist/index.js` 도 계속 `serve` 다.
+- **시작 순서는 설정 검증 → DB 연결과 마이그레이션 확인 → 조직 폴더 잠금 → 볼트 열기로 고정한다.** 앞의 것이 실패하면 볼트, 설정 파일, 색인에 손대지 않고 1 로 끝난다. 볼트를 열면 밖에서 바뀐 파일을 커밋하므로 순서가 바뀌면 안 된다.
+- 남은 마이그레이션이 있으면 시작하지 않고 돌릴 명령을 알려 준다. `MIGRATE_ON_START=true` 면 스스로 올린다.
+- 돌고 있는 동안 DB 가 끊겨도 노트 읽기와 쓰기는 계속된다. 아직 DB 를 쓰는 기능이 없기 때문이다. `/ready` 만 503 이 된다.
+- **주소:** `/health`, `/ready`, `/api/config` 를 낸다. `/api/health` 도 계속 낸다. `/ready` 는 `db`, `migrations`, `vault`, `index` 를 본다. 바깥 앱에만 `mountCore` 를 걸어, 안쪽의 옛 오류 모양은 그대로 둔다.
+- **위험**
+  - 기존 로그인이 예약 경로 `/api/auth/*` 를 쓴다. `checkRoutes` 의 `allowReserved` 에 적는다.
+  - `@sillplate/db` 가 `pg` 와 `kysely` 를 끌어온다. 라이선스 고지 빌드가 통과하는지 본다.
+- **검증** (`pnpm test:db`. Docker 가 필요해 나누고, CI 에서 반드시 돌린다)
+  - 빈 DB 에 적용, 두 번 적용, 두 프로세스가 동시에 적용. 모드가 `roles` 인지.
+  - **`DATABASE_URL` 이 없거나, 틀렸거나, 마이그레이션이 남았을 때 서버가 끝나고 데이터 폴더의 모든 파일 해시와 Git HEAD 가 그대로인지.**
+  - 돌고 있는 동안 DB 를 멈추면 노트 저장은 되고 `/ready` 는 503, 다시 켜면 200 인지.
+  - `org_id` 가 있는데 RLS 가 없는 테이블을 찾는 시험. 지금은 해당 테이블이 0개이므로, RLS 없는 테이블을 하나 만들어 **찾아내는지까지** 확인한다.
+
+### 이미지와 compose
+
+- **바꾸는 파일:** `Dockerfile`, `docker-compose.yml`, `.env.example`, `ci.yml`, `docs/guides/deploy-docker.md`·`deploy-komodo.md`, 사용자 문서 두 언어(`getting-started`, `configuration`, `deploy-with-docker`, `deploy-with-komodo`, `back-up-and-restore`, `troubleshooting`), `README.md`·`README.ko.md`, `CHANGELOG.md`.
+- **이미 쓰는 compose 에 더해지는 것**
+
+  | 서비스 | 하는 일 | 끝나나 |
+  | --- | --- | --- |
+  | `postgres` | PostgreSQL 17. 호스트에 포트를 열지 않는다 | 계속 돈다 |
+  | `migrate` | 이미지를 만들고 DB 를 올린다 | 끝난다 |
+  | `grant` | 앱 로그인 `keyring_app` 에 권한을 준다 | 끝난다 |
+  | `keyring` | 지금의 서버. 포트, 볼륨, 네트워크가 그대로다 | 계속 돈다 |
+
+- **`.env` 에 더하는 필수 값은 둘이다:** `POSTGRES_PASSWORD`, `KEYRING_APP_DB_PASSWORD`. `:?` 로 적어, 없으면 compose 가 컨테이너를 건드리기 전에 멈춘다.
+- DB 데이터는 노트와 따로 둔다: named volume `postgres-data`, 또는 `KEYRING_PG_DATA_DIR` 로 정한 호스트 폴더.
+- `postgres` 는 `keyring-db` 라는 별칭으로 부른다. `keyring` 은 프록시 네트워크에도 붙는데, 거기에 다른 Stack 의 `postgres` 가 있으면 그쪽으로 이어질 수 있다.
+- 헬스체크는 `/health` 를 본다. `/ready` 로 하면 DB 만 끊겨도 프록시가 노트까지 내린다.
+- 쓰던 PostgreSQL 이 있는 사람은 override 파일로 `DATABASE_URL` 을 바꾼다.
+- **위험:** Komodo 는 한 번 돌고 끝나는 `migrate`, `grant` 때문에 Stack 이 멈춘 것으로 보일 수 있다. 실제 Komodo 에서 확인한다.
+- **검증:** 0.15.1 의 compose 와 시험 데이터에서 올리고 되돌리는 전체 절차. 0.15.1 의 동기화 코드(맥 앱이 쓰는 것)를 새 서버에 붙이기. UID 1000, SIGTERM 뒤 정상 종료.
 
 ### `cloud` 모드에서 잠그는 것
 
@@ -336,48 +399,6 @@ PostgreSQL 테이블은 없다. SQLite 테이블은 모두 조직 데이터이�
   - 조직 소유자에게 서버 경로, 디스크 크기, S3 주소, 업데이트 정보를 보이지 않는다. 지금 `/api/admin/status` 는 모두 보여 준다.
 - **위험:** `cloud` 로 띄워도 아직 소유자 한 명만 로그인한다. 여러 고객에게 여는 상태로 오해하면 안 되므로 시작 로그와 문서에 적는다.
 - **검증:** 두 모드로 같은 요청을 보내 `selfhost` 는 지금과 같고 `cloud` 는 막히는지.
-
-### 실행 명령과 이미지
-
-- **바꾸는 파일:** `cli.ts`, `index.ts`(→ `serve`), `app.ts`(`mountCore`), `Dockerfile`, `docker/keyring`, `docker-compose.yml`, `package.json` 의 `start`·`dev`.
-- **하는 일**
-  - `keyring serve`(기본), `migrate`, `migrate status`, `config check`, `data relocate` 를 더한다. 지금의 `passwd`, `agent …` 는 그대로다.
-  - `migrate` 와 `migrate status` 는 「PostgreSQL 을 함께 두기」 에서 채운다. 두 단계를 같은 릴리스로 내므로 빈 명령이 나가지 않는다.
-  - `/health`, `/ready`, `/api/config` 를 낸다. `/api/health` 도 계속 낸다. `/ready` 는 볼트를 쓸 수 있는지(`vault`)와 색인이 열렸는지(`index`)를 본다.
-- **위험**
-  - `mountCore` 가 앱 전체의 오류 처리를 바꾼다. 옛 `/api` 의 오류 모양은 하위 앱에 따로 걸어 지킨다. Hono 는 하위 앱의 처리기를 따로 쓴다(`hono-base` 코드로 확인).
-  - `checkRoutes` 는 지금 로그인 경로 때문에 시작을 막는다. `@sillplate/http` 의 `assertNoReservedConflict` 에 기존 로그인 경로를 예외로 넘기는 검사로 대신한다.
-  - `/health` 와 `/ready` 가 화면 대체 경로보다 먼저 등록돼야 한다.
-- **검증:** 이미지로 띄워 세 경로가 200, UID 1000, SIGTERM 뒤 정상 종료. 지금 compose 와 프록시 설정(8787)이 그대로 되는지.
-
-### PostgreSQL 을 함께 두기
-
-- **바꾸는 파일:** 새 `server/src/db.ts`, `env.ts`, `cli.ts`, `app.ts`, `server/package.json`, 새 `server/test/db/`, `Dockerfile`, `docker-compose.yml`, `.env.example`, `.github/workflows/ci.yml`, `docs/guides/deploy-docker.md`·`deploy-komodo.md`·`development.md`, 사용자 문서 두 언어(`getting-started`, `configuration`, `deploy-with-docker`, `deploy-with-komodo`, `run-from-source`, `back-up-and-restore`, `manage-the-server`, `troubleshooting`), `README.md`·`README.ko.md`.
-- **서버가 하는 일**
-  - 시작 순서를 **설정 검증 → DB 연결과 마이그레이션 확인 → 볼트 열기**로 고정한다. 앞의 둘이 실패하면 볼트, 설정 파일, 색인에 손대지 않고 1 로 끝난다. 지금 서버는 볼트를 열면서 밖에서 바뀐 파일을 커밋하므로 순서가 바뀌면 안 된다.
-  - 남은 마이그레이션이 있으면 시작하지 않고 돌릴 명령을 알려 준다.
-  - **서비스 테이블은 만들지 않는다.** 지금 넣을 데이터가 없다. 에이전트 권한 표와 웹훅 설정은 조직 폴더의 `keyring.json` 에 남는다.
-  - 돌고 있는 동안 DB 가 끊겨도 노트 읽기와 쓰기는 계속된다. 아직 DB 를 쓰는 기능이 없기 때문이다. `/ready` 만 503 이 된다.
-- **`/ready`:** `db`, `migrations`(`dbReadiness`), `vault`, `index` 넷을 본다. `/health` 는 프로세스가 살아 있는지만 본다.
-- **compose**
-  - `postgres`(16) → `migrate`(한 번 돌고 끝남) → `keyring` 순서로 뜬다. PostgreSQL 은 호스트에 포트를 열지 않는다.
-  - `POSTGRES_PASSWORD` 와 `SECRET_ENCRYPTION_KEYS` 는 `:?` 로 적어, 없으면 compose 가 컨테이너를 건드리기 전에 멈추게 한다.
-  - DB 데이터는 노트와 따로 둔다: named volume, 또는 `KEYRING_PG_DATA_DIR` 로 정한 호스트 폴더.
-  - 쓰던 PostgreSQL 이 있는 사람은 override 파일로 `DATABASE_URL` 을 바꾼다. 방법을 배포 문서에 적는다.
-- **이미지:** `migrate` 는 같은 이미지의 명령이다. 이미지에 PostgreSQL 을 넣지 않는다.
-- **소스로 띄우는 사람과 개발자:** PostgreSQL 을 따로 띄우고 `DATABASE_URL` 을 준다. 개발 문서의 시험 서버 절차에도 임시 DB 를 넣는다.
-- **위험**
-  - 올릴 때 `.env` 를 고치지 않으면 새 버전이 뜨지 않는다. 데이터는 그대로다(「지금 쓰는 서버를 올리고 되돌리는 법」).
-  - Komodo 는 한 번 돌고 끝나는 `migrate` 컨테이너를 Stack 이 멈춘 것으로 보일 수 있다. 실제 Komodo 에서 확인한다. 문제면 `MIGRATE_ON_START=true` 로 `migrate` 서비스를 없앤다.
-  - 템플릿처럼 앱이 슈퍼유저로 접속하면 RLS 를 우회한다. 지금은 조직 테이블이 없어 영향이 없지만, core 의 인증이 나오기 전에 로그인을 나눠야 한다.
-  - `@sillplate/db` 가 `pg` 와 `kysely` 를 끌어온다. 라이선스 고지 빌드가 통과하는지 본다.
-- **검증**
-  - Testcontainers 로 빈 DB 에 적용, 두 번 적용, 두 프로세스가 동시에 적용.
-  - **`DATABASE_URL` 이 없거나, 틀렸거나, 마이그레이션이 남았을 때 서버가 끝나고 데이터 폴더의 모든 파일 해시와 Git HEAD 가 그대로인지.**
-  - 돌고 있는 동안 DB 를 멈추면 노트 저장은 되고 `/ready` 는 503, 다시 켜면 200 인지.
-  - `org_id` 가 있는데 RLS 가 없는 테이블을 찾는 시험. 지금은 해당 테이블이 0개이므로, 시험 안에서 RLS 없는 테이블을 하나 만들어 **찾아내는지까지** 확인한다.
-  - 0.15.x 의 compose 와 데이터에서 올리고 되돌리는 전체 절차를 시험 데이터로.
-  - Docker 가 필요한 시험은 `test:db` 로 나누고 CI 에서 반드시 돌린다. 지금의 서버 시험은 `createApp` 을 직접 부르므로 DB 없이 그대로 돈다.
 
 ### 새 API(서버)
 
@@ -430,7 +451,7 @@ PostgreSQL 테이블은 없다. SQLite 테이블은 모두 조직 데이터이�
 
 - **바꾸는 파일:** `.github/workflows/ci.yml`(두 아키텍처 이미지 빌드), 새 `docs/guides/organizations.md` 와 `.ruler/` 의 색인, 사용자 문서 두 언어, `README.md`·`README.ko.md`, `CHANGELOG.md`.
 - **하는 일:** 조직과 새 주소를 문서에 정리한다. Helm 은 넣지 않는다.
-- **검증:** 프롬프트의 「완료 기준」 전부. 빈 데이터로 새로 설치한 경우와 0.15.0 이 만든 데이터를 올린 경우를 모두 본다.
+- **검증:** 프롬프트의 「완료 기준」 전부. 빈 데이터로 새로 설치한 경우와 0.15.1 이 만든 데이터를 올린 경우를 모두 본다.
 
 ## 지금 쓰는 서버를 올리고 되돌리는 법
 
@@ -441,13 +462,26 @@ PostgreSQL 을 요구하는 버전으로 올릴 때의 절차다. **노트, 이�
 1. 설정 화면에서 백업을 만들어 내려받는다.
 2. `.env` 에 두 줄을 더한다.
    ```text
-   POSTGRES_PASSWORD=<새로 만든 긴 비밀번호>
-   SECRET_ENCRYPTION_KEYS=k1:<openssl rand -base64 32 의 결과>
+   POSTGRES_PASSWORD=<openssl rand -hex 24 의 결과>
+   KEYRING_APP_DB_PASSWORD=<한 번 더 만든 다른 값>
    ```
-3. `git pull` 뒤 `docker compose up -d --build` 를 돌린다. PostgreSQL 이 뜨고, `migrate` 가 한 번 돌고, 서버가 뜬다.
+3. `git pull` 뒤 `docker compose up -d --build` 를 돌린다. PostgreSQL 이 뜨고, `migrate` 와 `grant` 가 한 번씩 돌고, 서버가 뜬다. 브라우저는 한 번 다시 로그인한다.
 4. `/ready` 가 200 인지, 노트와 이력이 그대로인지 본다.
 
-`SECRET_ENCRYPTION_KEYS` 는 비밀번호 관리자에도 적어 둔다. core 의 인증이 나온 뒤에는 잃으면 저장된 비밀값을 풀 수 없다.
+### 주인이 Komodo 에서 할 일
+
+1. 0.15.1 화면에서 백업을 만들어 내려받는다.
+2. Komodo Variables 에 비밀 둘을 등록한다. 값은 `openssl rand -hex 24` 로 따로 만든다.
+3. Stack 의 Environment 에 두 줄을 더한다.
+   ```text
+   POSTGRES_PASSWORD=[[KEYRING_POSTGRES_PASSWORD]]
+   KEYRING_APP_DB_PASSWORD=[[KEYRING_APP_DB_PASSWORD]]
+   ```
+4. DB 를 호스트 폴더에 두려면 `KEYRING_PG_DATA_DIR` 도 적는다. 비우면 named volume 이다.
+5. **Deploy** 를 누른다. `compose.override.yaml` 과 프록시 설정은 고치지 않는다.
+6. `/ready` 가 200 인지, 노트와 이력이 그대로인지 보고 브라우저에서 다시 로그인한다.
+
+값을 넣지 않고 Deploy 하면 compose 가 멈추고 옛 서버가 계속 돈다.
 
 ### `DATABASE_URL` 없이 새 버전을 띄우면
 
@@ -493,36 +527,30 @@ PostgreSQL 을 요구하는 버전으로 올릴 때의 절차다. **노트, 이�
 되돌리기
 
 - `keyring data relocate --undo` 가 반대로 옮긴다. 옮긴 뒤에 쓴 노트도 함께 돌아온다.
-- **옛 버전으로 내리려면 먼저 되돌려야 한다.** 0.15.0 은 `orgs/` 를 몰라 빈 볼트를 새로 만든다. 새로 설치한 사람도 같다.
+- **옛 버전으로 내리려면 먼저 되돌려야 한다.** 0.15.1 은 `orgs/` 를 몰라 빈 볼트를 새로 만든다. 새로 설치한 사람도 같다.
 - 명령이 안 되면 1번의 복사본으로 `<DATA>` 를 바꾼다. 그 뒤에 쓴 것은 잃는다.
 
 S3 의 백업과 첨부는 셀프호스트에서 옮기지 않으므로 되돌릴 것이 없다. 기기 토큰, 에이전트 토큰, 로그인도 그대로다.
 
-운영 데이터로 시험하지 않는다. 0.15.0 으로 만든 시험 데이터(노트, 첨부, 이력, 제안, 백업, 에이전트 포함)로 확인한다.
+운영 데이터로 시험하지 않는다. 0.15.1 로 만든 시험 데이터(노트, 첨부, 이력, 제안, 백업, 에이전트 포함)로 확인한다.
 
 ## sillplate 에 필요한 것
 
-막히는 것은 없다. 앞의 네 가지는 이 저장소에서 우회할 수 있지만 다른 서비스도 같은 우회를 하게 된다.
+config 0.2.0, db 0.2.0, http 0.2.1 에서 별칭과 셀프호스트 기본값(`extendFragment`), 기본 조직 상수, `checkRoutes` 의 예외, 앱 로그인(`core.grant_app_login`)이 들어왔다. 막히는 것은 없다. 남은 것은 다음이다.
 
 | 필요한 것 | 까닭 | 지금의 우회 |
 | --- | --- | --- |
-| `checkRoutes` 에 예외 목록 | 기존 로그인이 `/api/auth/*` 를 쓰면 시작이 막힌다. 로그인은 그대로 두기로 했다 | `assertNoReservedConflict` 를 직접 부른다 |
-| core 변수에 별칭과 기본값을 더하는 방법 | ADR-0004 는 옛 이름을 별칭으로 받으라고 하지만, 서비스가 core 조각의 `PUBLIC_URL` 에 별칭을 더하는 방법이 없다. 같은 키를 다시 선언하면 오류다. `PUBLIC_URL` 필수와 `HOST` 기본값도 바꿀 수 없다 | `env(필드, { ...getEnvMeta(필드), aliases })` 로 다시 등록하고, 기본값은 검증 전에 채운다 |
-| 기본 조직의 ID 와 slug 상수 | 모든 서비스가 같은 값을 쓰려면 한 곳에 있어야 한다. `default` 는 가입자가 만들 수 없는 slug 로 예약해야 한다 | 저장소마다 상수 |
+| 설정 오류의 종류를 알 수 있는 코드, 또는 영어 글 | 이 앱은 영어가 기본이다. PostgreSQL 이 필수가 되면 업그레이드한 사람이 가장 먼저 보는 글이 이것이다 | 환경 변수를 다시 보고 우리 글을 고른다 |
 | 오류에 세부 코드를 싣는 규칙, 나눠 주지 않는 목록의 모양 | ADR-0006 의 `not_found` 만으로는 화면이 「노트 없음」 과 「백업 없음」 을 구별하지 못한다 | `reason`, `params` 확장 필드 |
-| 설정 오류를 영어로 내는 방법, 오류의 종류를 알 수 있는 코드 | 이 앱은 영어가 기본이다. `checkConfig` 의 오류와 경고는 한국어 글뿐이고 종류를 가를 값이 없다. PostgreSQL 을 필수로 하면 업그레이드한 사람이 가장 먼저 보는 글이 이것이다 | 변수 이름으로 우리 글을 고른다. 까닭까지는 옮기지 못한다 |
-| 앱용 DB 로그인을 나누는 방법 | 템플릿은 슈퍼유저로 접속해 RLS 를 우회한다. 이제 모든 셀프호스트가 이 구성을 받는다 | 조직 테이블이 없는 동안은 그대로 둔다 |
-| 셀프호스트의 PostgreSQL 백업·복원과 메이저 업그레이드 안내 | core 의 인증이 나오면 계정이 DB 에만 있다. 서비스마다 따로 만들 일이 아니다 | 지금은 필요 없다 |
-| 파일·S3 용 저장소 도우미와 DB 밖 교차 조직 시험 도구 | ADR-0002 「저장소별 테넌트 격리 규칙」 에 있지만 아직 배포되지 않았다 | `orgPaths` 와 시험을 직접 만들고 나중에 바꾼다 |
-| 조직 폴더를 한 프로세스만 쓰게 하는 규칙 | 파일·Git 저장소는 새 서버와 옛 서버가 겹치면 깨진다. ADR 은 DB 의 무중단 배포만 다룬다 | 조직 폴더 잠금 |
+| 셀프호스트의 PostgreSQL 백업·복원과 메이저 업그레이드 안내 | core 의 인증이 나오면 계정이 DB 에만 있다 | 지금은 필요 없다 |
+| 파일·S3 용 저장소 도우미와 DB 밖 교차 조직 시험 도구 | ADR-0002 「저장소별 테넌트 격리 규칙」 에 있지만 아직 배포되지 않았다 | `orgPaths` 와 시험을 직접 만든다 |
 
 ## 나중에 사람이 확인할 것
 
 - 실제 Komodo 에서 `migrate` 컨테이너가 어떻게 보이는지, 작은 서버에서 PostgreSQL 을 더해도 메모리가 넉넉한지.
-- 0.15.1 을 낼 때 공개 보안 권고(GitHub Security Advisory)를 낼지.
 - `keyring-notes-marketplace` 가 `packages/core` 를 커밋 해시로 받는다. 이 계획은 패키지 형식을 바꾸지 않지만, 그 저장소의 Node 판이 24 와 맞는지 본다.
 - 실제 S3 와 실제 프록시에서 업그레이드 확인. 시험은 가짜 S3 로 한다.
-- 서명한 맥 앱 0.15.0 이 새 서버와 동기화되는지 실제 기기에서 확인.
+- 서명한 맥 앱 0.15.1 이 새 서버와 동기화되는지 실제 기기에서 확인.
 - 새 리소스 이름표. 한번 내면 바꾸기 어렵다.
 
 ## core 의 인증·조직이 나온 뒤 할 일
