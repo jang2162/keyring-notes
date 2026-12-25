@@ -1195,6 +1195,8 @@ function AutomationView() {
                     {eventLabel(ev)}
                   </Checkbox>
                 ))}
+            </div>
+            <div className="event-checks">
               <Checkbox isSelected={h.enabled} onChange={(enabled) => patchHook(i, { enabled })}>
                 {t("admin.enable")}
               </Checkbox>
