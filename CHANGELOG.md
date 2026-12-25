@@ -21,6 +21,7 @@ If you set them yourself outside `.env`: `KEYRING_HOST` is now `HOST`, `KEYRING_
 
 ### Added
 
+- New API addresses under `/api/v1/orgs/default/`, with standard error bodies and one list format. The [reference](docs/manual/en/reference.md#rest-api) lists each one next to its earlier address. The addresses up to 0.15.1 work unchanged until 1.0.0.
 - `/ready` reports whether the server can reach its database, vault and index.
 - `keyring data relocate` moves the data folders to a new layout for organizations, or back. Existing servers don't have to move anything.
 - Secrets can be read from a file by adding `_FILE` to the variable name.
@@ -29,6 +30,7 @@ If you set them yourself outside `.env`: `KEYRING_HOST` is now `HOST`, `KEYRING_
 
 - The server checks its settings when it starts. If one is wrong, it says what to fix and stops before it opens the vault.
 - A second server can't open a vault that is already in use.
+- The desktop app 0.15.1 syncs with the new server, and the new app syncs with a 0.15.1 server.
 - Running from source needs Node.js 24 and PostgreSQL.
 - Buttons, fields, dialogs, menus and notifications have a new, consistent look. Installed themes keep their own colors, and dialogs, menus and form controls now follow them too.
 - Dialogs that ask about something you can't undo, or about installing a package that needs a notice, start on **Cancel**, so pressing `Enter` right away no longer confirms. Clicking outside doesn't close them. Actions that can't be undone have a red button.

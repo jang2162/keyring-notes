@@ -28,6 +28,9 @@
 - **백업 파일은 바깥에서 온 것으로 본다**(`server/src/backup.ts`). 올리거나 S3 에서 받은 파일일 수 있다. 번들은 git 저장소라 서버가 만들지 않는 파일(볼트의 `.history` 안, 링크, 볼트 밖을 적은 첨부 목록)도 담을 수 있으므로, 볼트를 건드리기 전에 `checkBundle` 로 내용을 모두 보고 하나라도 어긋나면 거부한다. 볼트 맨 위에 서버가 쓰는 폴더를 새로 두면 `SERVER_FOLDERS` 에도 넣는다. 백업의 설정은 `validateRestored` 를 지난 것만 받는다.
 - **조직의 경계는 `openOrg` 하나다**(`server/src/org.ts`). 조직마다 볼트·색인·설정·백업·알림과 HTTP 앱(`createApp`)을 따로 만든다. 조직 데이터를 쥐는 것을 모듈의 전역 변수에 두면 다른 조직에 샌다. 조직은 아직 기본 하나뿐이다.
 - **데이터의 자리는 `orgPaths` 만 정한다**(`server/src/orgPaths.ts`). 0.15.1 까지의 자리(`<DATA>/vault` 등)에 폴더가 있으면 그것을 계속 쓰고, 새로 설치한 서버만 `<DATA>/orgs/<조직>/` 을 쓴다. 조직마다 나뉘는 폴더를 새로 두면 `ORG_FOLDERS` 에 넣는다. 빠뜨리면 `keyring data relocate` 가 옮기지 않는다.
+- **API 는 `ApiRoutes.add` 로만 더한다**(`server/src/v1.ts`). 처리 함수 하나를 옛 주소(`/api/…`)와 새 주소(`/api/v1/orgs/{orgSlug}/…`)에 함께 건다. 새 주소의 로그인·조직 확인·본문 제한이 여기서 걸린다. 목록은 `list()` 로 낸다. 1.0.0 에서 옛 주소를 지울 때는 `add` 의 옛 경로와, `OldServerError`(core 의 `sync.ts`)·`web/src/market/client.ts` 의 옛 서버 대응을 함께 지운다.
+- **앱과 서버의 버전은 다를 수 있다.** 기기 동기화와 마켓은 새 주소가 없는 서버를 만나면 옛 주소를 쓴다(core 의 `orgApi.ts`). 웹 화면은 서버와 함께 나가므로 새 주소만 부른다. 변경 알림(`/api/events`)만 옛 주소를 쓴다. 운영자의 프록시에 이 주소로 버퍼링과 시간 제한을 푼 설정이 있을 수 있어서다.
+- **`DEPLOYMENT_MODE=cloud` 는 소유자가 운영자가 아닌 서버다**(`env.ts` 의 `cloud`). 소유자가 서버의 내부망이나 다른 조직에 닿는 길을 닫고 서버의 사정을 보이지 않는다. 관리 화면에 서버의 경로·주소·오류 글을 새로 내보내면 `admin.ts` 의 `cloud` 갈래에도 적는다. 로그인이 아직 소유자 한 명이라 여러 고객에게 열 수 없다.
 - 볼트 하나는 한 프로세스만 연다(`server/src/orgLock.ts`). 쓰기 순서를 지키는 것이 `Vault` 안의 큐뿐이다.
 - 환경 변수는 `server/src/env.ts` 의 스키마에 적고, 다른 파일은 `process.env` 를 읽지 않는다. 이름은 하나만 쓴다(`docs/guides/deploy-docker.md` 「환경 변수의 이름은 하나만 쓴다」).
 - **PostgreSQL 에는 core(`@sillplate/db`)의 것만 있다**(`server/src/db.ts`). 노트·이력·설정은 파일이다. 서버는 설정 → DB → 볼트 잠금 → 볼트 순서로 열고(`serve`), 앞의 것이 실패하면 볼트에 손대지 않는다. 돌고 있는 동안 DB 가 끊겨도 노트는 읽고 쓴다.

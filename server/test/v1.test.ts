@@ -208,6 +208,28 @@ describe("본문", () => {
   });
 });
 
+describe("웹 화면(web/src/api.ts)", () => {
+  it("부르는 주소가 모두 있고, 목록으로 읽는 것은 목록으로 온다", async () => {
+    const source = readFileSync(path.join(import.meta.dirname, "../../web/src/api.ts"), "utf8");
+    // `${enc(id)}` 같은 자리는 x 로, 뒤에 붙는 쿼리는 뗀다
+    const clean = (p: string) => p.replace(/\$\{(?:enc|q)\(\w+\)\}/g, "x").split(/[?$]/)[0];
+    const calls = [
+      ...source.matchAll(
+        /\b(request|list)(?:<(?:[^()"`]|\["\w+"\]|\([^)"`]*\))*?>)?\(\s*"(GET|POST|PUT|DELETE)",\s*`\$\{ORG_API\}\/((?:\$\{(?:enc|q)\(\w+\)\}|[^`?$])*)/g,
+      ),
+    ].map(([, how, method, p]) => ({ how, method, p: clean(p) }));
+    const direct = [...source.matchAll(/(?:fetch\(|=> |versioned\(|url = )`\$\{ORG_API\}\/((?:\$\{(?:enc|q)\(\w+\)\}|[^`?$])*)/g)].map(([, p]) => clean(p));
+    expect(calls.length + direct.length).toBe(source.match(/`\$\{ORG_API\}\//g)!.length);
+    const known = unique().map(([m, p]) => [m, new RegExp(`^${p.replace("/api/v1/orgs/:orgSlug/", "").replace(/:\w+/g, "[^/]+")}$`)] as const);
+    expect(calls.filter((c) => !known.some(([m, re]) => m === c.method && re.test(c.p)))).toEqual([]);
+    expect(direct.filter((p) => !known.some(([, re]) => re.test(p)))).toEqual([]);
+    for (const c of calls.filter((x) => x.method === "GET")) {
+      const res = await call("GET", `${V1}/${c.p}?path=W/a.md&q=글`);
+      if (res.ok) expect([c.p, "data" in (await got(res))]).toEqual([c.p, c.how === "list" || c.p === "trash-items"]);
+    }
+  });
+});
+
 describe("옛 주소", () => {
   it("새 주소가 있으면 그것을 알리고, 로그인처럼 없으면 알리지 않는다", async () => {
     const res = await call("GET", "/api/file?path=W/a.md");

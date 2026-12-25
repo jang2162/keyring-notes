@@ -231,9 +231,9 @@ describe("교체를 모르는 옛 서버와 동기화", { timeout: 20_000 }, () 
   it("PUT /api/attachment 가 없으면(라우트 없음 404) 오류가 아니라 attachment-unsupported 로 건너뛰고 서버는 그대로", async () => {
     const { owner, fetchFn } = env;
     await owner.batch([{ op: "put", path: "W/그림.png", data: bytes(1) }]);
-    // 옛 서버: 그 라우트가 없어 Hono 기본 404(본문 글자)
+    // 옛 서버: 새 주소도, 첨부를 바꾸는 라우트도 없어 Hono 기본 404(본문 글자)
     const old = ((url: string | URL | Request, init?: RequestInit) =>
-      init?.method === "PUT" && String(url).includes("/api/attachment")
+      String(url).includes("/api/v1/") || (init?.method === "PUT" && String(url).includes("/api/attachment"))
         ? Promise.resolve(new Response("404 Not Found", { status: 404 }))
         : fetchFn(url, init)) as typeof fetch;
     const paired = await pairDevice("http://localhost/", "correct horse", "노트북", old);
