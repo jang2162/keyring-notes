@@ -75,12 +75,12 @@ describe("serverSource", () => {
       requests.push({ url, init });
       const u = new URL(url, "https://notes.example");
       if (override[u.pathname]) return override[u.pathname]!.clone();
-      if (u.pathname === "/api/market/ensure") return Response.json({ ok: true });
-      if (u.pathname === "/api/market/file") {
+      if (u.pathname === "/api/v1/orgs/default/packages/ensure") return Response.json({ ok: true });
+      if (u.pathname === "/api/v1/orgs/default/packages/file") {
         const id = u.searchParams.get("id")!.slice(1);
         return new Response(bytesOf(`packages/${id}/${u.searchParams.get("version")}/${u.searchParams.get("path")}`));
       }
-      if (u.pathname === "/api/market/index") return Response.json({ repo: REPO, index, ignored: [] });
+      if (u.pathname === "/api/v1/orgs/default/packages/index") return Response.json({ repo: REPO, index, ignored: [] });
       return new Response("", { status: 404 });
     }) as unknown as typeof fetch;
     return { fetchFn, requests };
@@ -92,7 +92,7 @@ describe("serverSource", () => {
     const files = await serverSource("https://notes.example", fetchFn, "tok").fetch("@me/clock", e);
     expect([...files.keys()].sort()).toEqual(Object.keys(e.sha256).sort());
     const ensure = requests[0]!;
-    expect(ensure.url).toBe("https://notes.example/api/market/ensure");
+    expect(ensure.url).toBe("https://notes.example/api/v1/orgs/default/packages/ensure");
     expect(ensure.init?.method).toBe("POST");
     expect((ensure.init!.headers as Record<string, string>)["content-type"]).toBe("application/json");
     expect((ensure.init!.headers as Record<string, string>).authorization).toBe("Bearer tok");
@@ -105,8 +105,8 @@ describe("serverSource", () => {
     await s.index(REPO);
     await s.index(REPO, { fresh: true });
     expect(requests.map((r) => r.url)).toEqual([
-      `/api/market/index?repo=${encodeURIComponent(REPO)}`,
-      `/api/market/index?repo=${encodeURIComponent(REPO)}&fresh=1`,
+      `/api/v1/orgs/default/packages/index?repo=${encodeURIComponent(REPO)}`,
+      `/api/v1/orgs/default/packages/index?repo=${encodeURIComponent(REPO)}&fresh=1`,
     ]);
   });
 
@@ -114,14 +114,36 @@ describe("serverSource", () => {
     const { fetchFn, requests } = fakeServer();
     await serverSource("", fetchFn).fetch("@me/clock", lockOf("@me/clock", "1.0.0"));
     expect((requests[0]!.init!.headers as Record<string, string>).authorization).toBeUndefined();
-    expect(requests[0]!.url).toBe("/api/market/ensure");
+    expect(requests[0]!.url).toBe("/api/v1/orgs/default/packages/ensure");
   });
 
   it("서버가 준 바이트의 sha 가 다르면 market_hash_mismatch, 서버 오류는 같은 코드", async () => {
-    const { fetchFn } = fakeServer({ "/api/market/file": new Response("tampered") });
+    const { fetchFn } = fakeServer({ "/api/v1/orgs/default/packages/file": new Response("tampered") });
     expect(await codeOf(serverSource("", fetchFn).fetch("@me/clock", lockOf("@me/clock", "1.0.0")))).toBe("market_hash_mismatch");
-    const bad = fakeServer({ "/api/market/ensure": Response.json({ code: "market_private_address", params: { host: "x" } }, { status: 400 }) });
+    const bad = fakeServer({
+      "/api/v1/orgs/default/packages/ensure": Response.json({ code: "market_private_address", params: { host: "x" } }, { status: 400 }),
+    });
     expect(await codeOf(serverSource("", bad.fetchFn).fetch("@me/clock", lockOf("@me/clock", "1.0.0")))).toBe("market_private_address");
+  });
+});
+
+describe("서버의 버전이 다를 때", () => {
+  it("새 주소가 없는 서버(0.15.1)면 옛 주소로 받고, 다음부터 바로 옛 주소를 쓴다", async () => {
+    const asked: string[] = [];
+    const fetchFn = (async (url: string) => {
+      asked.push(new URL(url, "https://x").pathname);
+      return url.startsWith("/api/market/") ? Response.json({ repo: REPO, index, ignored: [] }) : new Response("404 Not Found", { status: 404 });
+    }) as unknown as typeof fetch;
+    const s = serverSource("", fetchFn);
+    expect((await s.index(REPO)).index).not.toBeNull();
+    await s.index(REPO);
+    expect(asked).toEqual(["/api/v1/orgs/default/packages/index", "/api/market/index", "/api/market/index"]);
+  });
+
+  it("새 주소의 오류는 reason 이 화면이 번역할 코드다", async () => {
+    const fetchFn = (async () =>
+      Response.json({ status: 404, code: "not_found", reason: "market_unavailable", params: {} }, { status: 404 })) as unknown as typeof fetch;
+    expect(await codeOf(serverSource("", fetchFn).index(REPO))).toBe("market_unavailable");
   });
 });
 

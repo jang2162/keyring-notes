@@ -60,11 +60,11 @@ function fakeServer(notes: Map<string, string>) {
       const { pathname, searchParams } = new URL(url, "http://x");
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
-      if (init?.method && init.method !== "GET" && pathname !== "/api/file/state" && body?.path !== "keyring-settings.md")
+      if (init?.method && init.method !== "GET" && pathname !== "/api/v1/orgs/default/files/states" && body?.path !== "keyring-settings.md")
         s.changes.push(`${init.method} ${pathname} ${body?.path ?? body?.from}`);
       await s.before?.(pathname, init?.method ?? "GET");
       const locked = [...notes].filter(([p, c]) => setLocked(c, true) === c && p).map(([p]) => p);
-      if (pathname === "/api/tree") {
+      if (pathname === "/api/v1/orgs/default/nodes/tree") {
         const dir = (path: string): object => {
           const names = new Set([...notes.keys()].filter((p) => p.startsWith(`${path}/`)).map((p) => p.slice(path.length + 1).split("/")[0]));
           const children = [...names].map((name) => {
@@ -79,15 +79,15 @@ function fakeServer(notes: Map<string, string>) {
           ...(notes.has("W.md") ? [{ name: "W.md", path: "W.md", type: "file", ...(locked.includes("W.md") ? { locked: true } : {}) }] : []),
         ];
         if (s.heldTrees) await new Promise<void>((r) => s.heldTrees!.push(r));
-        return json({ tree });
+        return json({ data: tree, nextCursor: null });
       }
-      if (pathname === "/api/properties") return json({ properties: [] });
-      if (pathname === "/api/file" && (init?.method ?? "GET") === "GET") {
+      if (pathname === "/api/v1/orgs/default/documents/properties") return json({ data: [], nextCursor: null });
+      if (pathname === "/api/v1/orgs/default/files/content" && (init?.method ?? "GET") === "GET") {
         const path = searchParams.get("path")!;
         const content = notes.get(path);
         return content === undefined ? json({ error: "not_found", code: "doc_missing" }, 404) : json({ path, content, hash: h(content) });
       }
-      if (pathname === "/api/file" && init?.method === "PUT") {
+      if (pathname === "/api/v1/orgs/default/files/content" && init?.method === "PUT") {
         const { path, content, baseHash } = body;
         if (path === NOTE) s.writes.push(content);
         const cur = notes.get(path) ?? null;
@@ -100,23 +100,23 @@ function fakeServer(notes: Map<string, string>) {
         notes.set(path, content);
         return json({ path, hash: h(content) });
       }
-      if (pathname === "/api/node/delete") {
+      if (pathname === "/api/v1/orgs/default/nodes/delete") {
         const { path, files } = body as { path: string; files: { path: string; baseHash: string }[] };
         if (lockedBy(`${path}.md`, locked)) return json({ error: "forbidden", code: "locked", params: { path: `${path}.md` } }, 403);
         if (files.some((f) => h(notes.get(f.path) ?? "") !== f.baseHash)) return json({ error: "conflict" }, 409);
         for (const f of files) notes.delete(f.path);
         return json({ deleted: files.map((f) => f.path) });
       }
-      if (pathname === "/api/move") {
+      if (pathname === "/api/v1/orgs/default/files/move") {
         const { from, to } = body as { from: string; to: string };
         const content = notes.get(from)!;
         notes.delete(from);
         notes.set(to, content);
         return json({ path: to, content, hash: h(content), linksUpdated: [], linkCount: 0 });
       }
-      if (pathname === "/api/file/state")
+      if (pathname === "/api/v1/orgs/default/files/states")
         return json({
-          files: body.paths.map((path: string) => ({
+          data: body.paths.map((path: string) => ({
             path,
             hash: notes.has(path) ? h(notes.get(path)!) : null,
             ...(!notes.has(path) && s.moves.has(path) ? { movedTo: s.moves.get(path) } : {}),
@@ -489,7 +489,7 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
     unheard(lock(NOTE));
     await act(async () => announce("change", { revs: ["r"], paths: [NOTE] }));
     await pass(1000);
-    server.before = (path) => (path === "/api/file/state" ? new Promise(() => undefined) : undefined);
+    server.before = (path) => (path === "/api/v1/orgs/default/files/states" ? new Promise(() => undefined) : undefined);
     await click(document.querySelector<HTMLElement>(".icon-picker-head > button")!);
     await pass(3000);
     expect(told()).toEqual(["Locked, so it cannot be changed: W/a.md"]);
@@ -580,7 +580,7 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
 
     it("서버가 답하지 않았으면 하지 않고 알린다", async () => {
       server.before = (path) => {
-        if (path === "/api/file/state") throw new TypeError("Failed to fetch");
+        if (path === "/api/v1/orgs/default/files/states") throw new TypeError("Failed to fetch");
       };
       const at = await begin(false);
       server.before = null;
@@ -591,7 +591,7 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
 
     it("답이 늦으면 기다렸다가, 물은 때의 노트가 그대로일 때만 한다", async () => {
       server.before = async (path) => {
-        if (path === "/api/file/state") await new Promise((r) => setTimeout(r, 4000));
+        if (path === "/api/v1/orgs/default/files/states") await new Promise((r) => setTimeout(r, 4000));
       };
       await click(await begin(false));
       expect(server.changes).toEqual([]);
@@ -644,7 +644,7 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
       await openNote();
       await type("친 글");
       server.before = async (path, method) => {
-        if (path === "/api/file" && method === "PUT") await new Promise((r) => setTimeout(r, 2000));
+        if (path === "/api/v1/orgs/default/files/content" && method === "PUT") await new Promise((r) => setTimeout(r, 2000));
       };
       await menu();
       await click(item("Lock"));
@@ -729,10 +729,10 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
     });
     await act(async () => void input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
     await pass(1000);
-    expect(server.changes).toEqual([`POST /api/move ${NOTE}`]);
+    expect(server.changes).toEqual([`POST /api/v1/orgs/default/files/move ${NOTE}`]);
     unheard(lock("W/새이름.md"));
     await click(toastButton("Undo")!);
-    expect(server.changes).toEqual([`POST /api/move ${NOTE}`]);
+    expect(server.changes).toEqual([`POST /api/v1/orgs/default/files/move ${NOTE}`]);
     expect(told()).toContain("Locked, so it cannot be changed: W/새이름.md");
   });
 });

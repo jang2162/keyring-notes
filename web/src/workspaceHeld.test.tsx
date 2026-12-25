@@ -72,20 +72,21 @@ function fakeServer(notes: Map<string, string>) {
       s.asked.push(pathname);
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
-      if (init?.method && init.method !== "GET" && pathname !== "/api/file/state") s.changes.push(`${init.method} ${pathname} ${body?.path ?? body?.from}`);
+      if (init?.method && init.method !== "GET" && pathname !== "/api/v1/orgs/default/files/states")
+        s.changes.push(`${init.method} ${pathname} ${body?.path ?? body?.from}`);
       await s.before?.(init?.method ?? "GET", pathname, { path: searchParams.get("path") ?? undefined, ...body });
-      if (pathname === "/api/node/delete") {
+      if (pathname === "/api/v1/orgs/default/nodes/delete") {
         const now = [...notes].filter(([p]) => p === `${body.path}.md` || p.startsWith(`${body.path}/`));
         const given = new Map(body.files.map((f: { path: string; baseHash: string }) => [f.path, f.baseHash]));
         if (given.size !== now.length || now.some(([p, c]) => given.get(p) !== s.hash(p, c))) return json({ error: "conflict" }, 409);
         for (const [p] of now) notes.delete(p);
         return json({ deleted: now.map(([p]) => p) });
       }
-      if (pathname === "/api/batch") {
+      if (pathname === "/api/v1/orgs/default/files/batch") {
         for (const o of body.operations) notes.set(o.path, o.content);
         return json({ files: [] });
       }
-      if (pathname === "/api/tree") {
+      if (pathname === "/api/v1/orgs/default/nodes/tree") {
         const dir = (path: string): object => {
           const names = new Set([...notes.keys()].filter((p) => p.startsWith(`${path}/`)).map((p) => p.slice(path.length + 1).split("/")[0]));
           const children = [...names].map((name) => {
@@ -94,19 +95,21 @@ function fakeServer(notes: Map<string, string>) {
           });
           return { name: path.split("/").pop(), path, type: "dir", children };
         };
-        return json({ tree: [...new Set([...notes.keys()].filter((p) => p.includes("/")).map((p) => p.split("/")[0]))].map(dir) });
+        return json({ data: [...new Set([...notes.keys()].filter((p) => p.includes("/")).map((p) => p.split("/")[0]))].map(dir) });
       }
-      if (pathname === "/api/properties") return json({ properties: [] });
-      if (pathname === "/api/history") return json({ commits: [{ rev: "old", author: "나", email: "", date: "2026-01-01T00:00:00Z", message: "옛 버전" }] });
-      if (pathname === "/api/revision") return json({ content: "옛 글\n" });
-      if (pathname === "/api/raw") return notes.has(searchParams.get("path")!) ? new Response(notes.get(searchParams.get("path")!)) : json({}, 404);
+      if (pathname === "/api/v1/orgs/default/documents/properties") return json({ data: [], nextCursor: null });
+      if (pathname === "/api/v1/orgs/default/revisions")
+        return json({ data: [{ rev: "old", author: "나", email: "", date: "2026-01-01T00:00:00Z", message: "옛 버전" }] });
+      if (pathname === "/api/v1/orgs/default/revisions/content") return json({ content: "옛 글\n" });
+      if (pathname === "/api/v1/orgs/default/files/raw")
+        return notes.has(searchParams.get("path")!) ? new Response(notes.get(searchParams.get("path")!)) : json({}, 404);
       if (pathname === "/api/restore-files") return json({});
-      if (pathname === "/api/file" && (init?.method ?? "GET") === "GET") {
+      if (pathname === "/api/v1/orgs/default/files/content" && (init?.method ?? "GET") === "GET") {
         const path = searchParams.get("path")!;
         const content = notes.get(path);
         return content === undefined ? json({ error: "not_found", code: "doc_missing" }, 404) : json({ path, content, hash: h(content) });
       }
-      if (pathname === "/api/file" && init?.method === "PUT") {
+      if (pathname === "/api/v1/orgs/default/files/content" && init?.method === "PUT") {
         const { path, content, baseHash } = body;
         const status = s.refuse(path);
         if (status) return json({ error: "refused", message: "refused" }, status);
@@ -116,9 +119,9 @@ function fakeServer(notes: Map<string, string>) {
         notes.set(path, content);
         return json({ path, hash: h(content) });
       }
-      if (pathname === "/api/file/state")
+      if (pathname === "/api/v1/orgs/default/files/states")
         return json({
-          files: body.paths.map((path: string) => ({
+          data: body.paths.map((path: string) => ({
             path,
             hash: notes.has(path) ? s.hash(path, notes.get(path)!) : null,
             ...(!notes.has(path) && s.moves.has(path) ? { movedTo: s.moves.get(path) } : {}),
@@ -282,7 +285,7 @@ describe("노드 삭제(Workspace.tsx)", () => {
   /** 상태 물음이 서버에 늦게 닿는다 */
   const slowly = (ms: number) => {
     server.before = async (_, path) => {
-      if (path === "/api/file/state") await new Promise((r) => setTimeout(r, ms));
+      if (path === "/api/v1/orgs/default/files/states") await new Promise((r) => setTimeout(r, ms));
     };
   };
   const heard = (paths: string[]) => act(async () => announce("change", { revs: [`r${++revs}`], paths }));
@@ -362,7 +365,8 @@ describe("노드 삭제(Workspace.tsx)", () => {
     server.notes.set("W/a/b.md", OTHER);
     await pass(5000);
     server.before = async (method, path, body) => {
-      if (method === "GET" && path === "/api/file" && body.path === "W/a/b.md") announce("change", { revs: ["late"], paths: ["W/a/b.md"] });
+      if (method === "GET" && path === "/api/v1/orgs/default/files/content" && body.path === "W/a/b.md")
+        announce("change", { revs: ["late"], paths: ["W/a/b.md"] });
     };
     await confirm();
     expect(server.notes.get("W/a/b.md")).toBe(OTHER);
@@ -373,7 +377,7 @@ describe("노드 삭제(Workspace.tsx)", () => {
     await startClosed();
     // 메뉴는 노트 하나만 묻는다
     server.before = async (_, path, body) => {
-      if (path === "/api/file/state" && body.paths!.length === 1) await new Promise((r) => setTimeout(r, 8000));
+      if (path === "/api/v1/orgs/default/files/states" && body.paths!.length === 1) await new Promise((r) => setTimeout(r, 8000));
     };
     await ask();
     await pass(4000);
@@ -418,7 +422,7 @@ describe("노드 삭제(Workspace.tsx)", () => {
     server.notes.set("W/a/그림.png", "남의 그림");
     await confirm();
     expect(server.notes.get("W/a/그림.png")).toBe("남의 그림");
-    expect(server.changes.filter((c) => c.includes("/api/node/delete"))).toEqual([]);
+    expect(server.changes.filter((c) => c.includes("/api/v1/orgs/default/nodes/delete"))).toEqual([]);
     expect(told()).toContain(CHANGED);
     // 앞선 변경의 알림이 늦게 와도 알린 다음이면 된다
     await ask();
@@ -505,7 +509,7 @@ describe("노드 삭제(Workspace.tsx)", () => {
   it("지울 것을 확인하지 못했으면 지우지 않는다", async () => {
     await start();
     server.before = (_, path) => {
-      if (path === "/api/file/state") throw new TypeError("Failed to fetch");
+      if (path === "/api/v1/orgs/default/files/states") throw new TypeError("Failed to fetch");
     };
     await ask();
     server.before = null;
@@ -517,7 +521,8 @@ describe("노드 삭제(Workspace.tsx)", () => {
   it("답이 늦으면 창은 바로 뜨고, 온 뒤에야 누를 수 있다", async () => {
     await start();
     // 메뉴가 묻는 것(노트 하나)은 바로 답한다
-    server.before = (_, path, body) => (path === "/api/file/state" && body.paths!.length > 1 ? new Promise((r) => setTimeout(r, 4000)) : undefined);
+    server.before = (_, path, body) =>
+      path === "/api/v1/orgs/default/files/states" && body.paths!.length > 1 ? new Promise((r) => setTimeout(r, 4000)) : undefined;
     await ask();
     await confirm();
     expect([files().length, !!ok()]).toEqual([3, true]);
@@ -529,7 +534,7 @@ describe("노드 삭제(Workspace.tsx)", () => {
   it("답이 모두 늦어도 삭제를 누른 때의 것을 쥔다. 창이 뜨기를 기다리는 사이 온 노트를 지우지 않는다", async () => {
     await start();
     server.before = async (_, path) => {
-      if (path === "/api/file/state") await new Promise((r) => setTimeout(r, 4000));
+      if (path === "/api/v1/orgs/default/files/states") await new Promise((r) => setTimeout(r, 4000));
     };
     await ask();
     await pass(4200);
@@ -561,7 +566,7 @@ describe("노드 삭제(Workspace.tsx)", () => {
     server.notes.set("X/a.md", "첫 글\n");
     await start();
     server.before = async (_, path) => {
-      if (path === "/api/file/state") await new Promise((r) => setTimeout(r, 2000));
+      if (path === "/api/v1/orgs/default/files/states") await new Promise((r) => setTimeout(r, 2000));
     };
     const remove = async () => {
       await act(async () => {
@@ -668,7 +673,7 @@ describe("아이콘과 폴더로 쓰기(Workspace.tsx)", () => {
     ["폴더로 쓰기", asFolder, /^folder: true$/m],
   ] as const;
   const draft = () => view().state.doc.toString();
-  const trees = () => server.asked.filter((p) => p === "/api/tree").length;
+  const trees = () => server.asked.filter((p) => p === "/api/v1/orgs/default/nodes/tree").length;
   const noAutosave = () => setPrefs({ ...DEFAULT_PREFS, autosave: false });
 
   it.each(BOTH)("보고 있는 노트의 %s 는 실행 취소에 하나로 남는다. 앞서 친 글은 그대로다", async (_, pick, field) => {
@@ -740,7 +745,7 @@ describe("아이콘과 폴더로 쓰기(Workspace.tsx)", () => {
   it("서버가 답하지 않아도 트리 메뉴의 아이콘 고르는 창은 바로 뜬다", async () => {
     await start();
     await openNote();
-    server.before = (_, path) => (path === "/api/file/state" ? new Promise(() => undefined) : undefined);
+    server.before = (_, path) => (path === "/api/v1/orgs/default/files/states" ? new Promise(() => undefined) : undefined);
     await openMenu();
     await choose("Change icon");
     await act(() => vi.dynamicImportSettled());
@@ -767,7 +772,7 @@ describe("아이콘과 폴더로 쓰기(Workspace.tsx)", () => {
     await openNote();
     // 묻기는 늦고 읽기는 된다. 화면은 온 노트로 바뀌는데 고른 일은 제한(ASK_MS)까지 기다린다
     await pick("a", () => {
-      server.before = (_, path) => (path === "/api/file/state" ? new Promise((r) => setTimeout(r, 2000)) : undefined);
+      server.before = (_, path) => (path === "/api/v1/orgs/default/files/states" ? new Promise((r) => setTimeout(r, 2000)) : undefined);
       return elsewhere(NOTE, "전혀 다른 노트\n");
     });
     await pass(1800);
@@ -824,7 +829,7 @@ describe("아이콘과 폴더로 쓰기(Workspace.tsx)", () => {
 
   describe("답을 기다리는 사이", () => {
     const slow = (ms: number) => () => {
-      server.before = (_, path) => (path === "/api/file/state" ? new Promise((r) => setTimeout(r, ms)) : undefined);
+      server.before = (_, path) => (path === "/api/v1/orgs/default/files/states" ? new Promise((r) => setTimeout(r, ms)) : undefined);
     };
     beforeEach(async () => {
       server.notes.set("W/b.md", "나\n");
@@ -985,7 +990,8 @@ describe("탭 열기(Workspace.tsx)", () => {
     for (const n of ["b", "c"]) server.notes.set(`W/${n}.md`, `${n} 의 글\n`);
     await start();
     await openNote();
-    server.before = (_, path, body) => (path === "/api/file" && body.path === "W/b.md" ? new Promise((r) => setTimeout(r, 3000)) : undefined);
+    server.before = (_, path, body) =>
+      path === "/api/v1/orgs/default/files/content" && body.path === "W/b.md" ? new Promise((r) => setTimeout(r, 3000)) : undefined;
     // 주소로 열면 지금 탭을 갈아 끼운다
     const go = async (name: string) => {
       location.hash = `#/${encodeURIComponent(`W/${name}.md`)}`;
@@ -1014,7 +1020,7 @@ describe("탭 열기(Workspace.tsx)", () => {
       await start();
       await openNote();
       server.before = async (_, path, body) => {
-        const ms = path === "/api/file" && wait[body.path!];
+        const ms = path === "/api/v1/orgs/default/files/content" && wait[body.path!];
         if (ms) await new Promise((r) => setTimeout(r, ms));
       };
     });
@@ -1033,7 +1039,7 @@ describe("탭 열기(Workspace.tsx)", () => {
 
     it("나중 것을 읽지 못하면 보던 것이 남고, 그다음에 누르면 열린다", async () => {
       server.before = async (_, path, body) => {
-        if (path !== "/api/file") return;
+        if (path !== "/api/v1/orgs/default/files/content") return;
         if (body.path === "W/b.md") await new Promise((r) => setTimeout(r, 1000));
         if (body.path === "W/c.md") throw new TypeError("Failed to fetch");
       };
@@ -1065,7 +1071,7 @@ describe("탭 열기(Workspace.tsx)", () => {
     it("다른 워크스페이스의 노트를 읽는 사이 여기서 누른 것이 있으면 옮겨 가지 않는다", async () => {
       server.notes.set("X/x.md", "x 의 글\n");
       server.before = async (_, path, body) => {
-        if (path === "/api/file" && body.path === "X/x.md") await new Promise((r) => setTimeout(r, 1000));
+        if (path === "/api/v1/orgs/default/files/content" && body.path === "X/x.md") await new Promise((r) => setTimeout(r, 1000));
       };
       location.hash = "#/X%2Fx.md";
       await act(async () => void window.dispatchEvent(new Event("hashchange")));
@@ -1077,7 +1083,8 @@ describe("탭 열기(Workspace.tsx)", () => {
   it("열린 탭이 없을 때 새 탭으로 연 것도 나중에 누른 것의 뒤에 붙는다", async () => {
     for (const n of ["b", "c"]) server.notes.set(`W/${n}.md`, `${n} 의 글\n`);
     await startClosed();
-    server.before = (_, path, body) => (path === "/api/file" && body.path === "W/b.md" ? new Promise((r) => setTimeout(r, 3000)) : undefined);
+    server.before = (_, path, body) =>
+      path === "/api/v1/orgs/default/files/content" && body.path === "W/b.md" ? new Promise((r) => setTimeout(r, 3000)) : undefined;
     await act(async () => void row("b").dispatchEvent(new MouseEvent("auxclick", { button: 1, bubbles: true, cancelable: true })));
     await openNote("c");
     await pass(5000);
@@ -1091,7 +1098,8 @@ describe("탭 열기(Workspace.tsx)", () => {
     localStorage.setItem("keyring:pane-tree", JSON.stringify({ W: { root, focused: "p1" } }));
     await start();
     expect(tabs()).toEqual(["W/a.md*", "W/c.md*"]);
-    server.before = (_, path, body) => (path === "/api/file" && body.path === "W/b.md" ? new Promise((r) => setTimeout(r, 2000)) : undefined);
+    server.before = (_, path, body) =>
+      path === "/api/v1/orgs/default/files/content" && body.path === "W/b.md" ? new Promise((r) => setTimeout(r, 2000)) : undefined;
     await openNote("b");
     const other = [...box.querySelectorAll<HTMLElement>('.tab[role="tab"]')].find((e) => e.dataset.tip === "W/c.md")!;
     await act(async () => other.querySelector<HTMLElement>(".tab-name")!.click());
@@ -1122,7 +1130,7 @@ describe("탭 열기(Workspace.tsx)", () => {
 
     it("읽을 때 없었어도 다시 읽어 그 노트로 연다", async () => {
       server.before = (_, path) => {
-        if (path === "/api/file/state") server.notes.set("W/b.md", "새로 온 글\n");
+        if (path === "/api/v1/orgs/default/files/states") server.notes.set("W/b.md", "새로 온 글\n");
       };
       server.notes.delete("W/b.md");
       await go("b");
@@ -1132,8 +1140,8 @@ describe("탭 열기(Workspace.tsx)", () => {
     it("자리가 계속 바뀌면 빈 노트로 열지 않고 알린다. 묻기는 몇 번에서 끝난다", async () => {
       let reads = 0;
       server.before = (method, path, body) => {
-        if (path === "/api/file/state") server.notes.set("W/b.md", "왔다 갔다\n");
-        if (path === "/api/file" && method === "GET" && body.path === "W/b.md") {
+        if (path === "/api/v1/orgs/default/files/states") server.notes.set("W/b.md", "왔다 갔다\n");
+        if (path === "/api/v1/orgs/default/files/content" && method === "GET" && body.path === "W/b.md") {
           reads++;
           server.notes.delete("W/b.md");
         }
@@ -1152,7 +1160,7 @@ describe("탭 열기(Workspace.tsx)", () => {
       server.notes.set("W/c/하위.md", "하위\n");
       await elsewhere("W/c/하위.md", "하위\n");
       server.before = (_, path) => {
-        if (path === "/api/file/state") throw new TypeError("Failed to fetch");
+        if (path === "/api/v1/orgs/default/files/states") throw new TypeError("Failed to fetch");
       };
       await go("c");
       expect(tabs().at(-1)).toBe("W/c.md*");
@@ -1167,7 +1175,7 @@ describe("대기열 보내기(Workspace.tsx)", () => {
   it("보내는 동안 다른 창이 얹은 글을 다음 차례(30초)를 기다리지 않고 이어서 보낸다", async () => {
     queued("q1", "본문\n하나\n");
     server.before = (method, path, body) => {
-      if (method !== "PUT" || path !== "/api/file" || body.path !== NOTE) return;
+      if (method !== "PUT" || path !== "/api/v1/orgs/default/files/content" || body.path !== NOTE) return;
       server.before = null;
       queued("q2", "본문\n하나\n둘\n", ["q1"]);
     };
@@ -1179,7 +1187,7 @@ describe("대기열 보내기(Workspace.tsx)", () => {
 
   it("끝나지 않는 요청은 끊고 대기분을 남긴다. 다음 차례에 보낸다", async () => {
     queued("q1", "본문\n하나\n");
-    server.before = (method, path) => (method === "PUT" && path === "/api/file" ? new Promise(() => undefined) : undefined);
+    server.before = (method, path) => (method === "PUT" && path === "/api/v1/orgs/default/files/content" ? new Promise(() => undefined) : undefined);
     await start();
     await pass(25_000);
     expect(db.stores.outbox.size).toBe(1);
@@ -1204,7 +1212,7 @@ describe("대기열 보내기(Workspace.tsx)", () => {
   /** 답하지 않을 노트 */
   const silent = (names: string[], seen: string[] = []) => {
     server.before = (method, path, body) => {
-      if (method !== "PUT" || path !== "/api/file") return;
+      if (method !== "PUT" || path !== "/api/v1/orgs/default/files/content") return;
       seen.push(body.path!);
       if (names.includes(body.path!)) return new Promise(() => undefined);
     };
@@ -1287,7 +1295,7 @@ describe("대기열 보내기(Workspace.tsx)", () => {
     it("보냈으면 알림을 닫는다. 보내는 사이 글이 얹혀 대기열에 남아 있어도 같다", async () => {
       server.refuse = () => null;
       server.before = (method, path, body) => {
-        if (method !== "PUT" || path !== "/api/file" || body.path !== "W/b.md") return;
+        if (method !== "PUT" || path !== "/api/v1/orgs/default/files/content" || body.path !== "W/b.md") return;
         server.before = null;
         db.stores.outbox.set("W/b.md", { ...(db.stores.outbox.get("W/b.md") as object), id: "b2", after: ["b"], content: "새 글\n둘\n" });
         server.refuse = (p) => (p === "W/b.md" && server.notes.has(p) ? 504 : null);

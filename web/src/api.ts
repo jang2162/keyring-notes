@@ -16,10 +16,13 @@ export interface TreeNode {
 }
 
 import {
+  ORG_API,
+  serverErrorOf,
   sha256Hex,
   type ChildSort,
   type Mention,
   type PropertyStat,
+  type ServerErrorBody,
   type TrashPage,
   type UnusedAttachment,
   type UnusedDeleteResult,
@@ -93,12 +96,9 @@ export class ApiError extends Error {
 }
 
 /** 응답 본문 → ApiError */
-export function apiErrorOf(
-  status: number,
-  data: { error?: string; message?: string; currentHash?: string | null; code?: string; params?: Record<string, string | number> },
-  fallback: string,
-): ApiError {
-  return new ApiError(status, data.error ?? "error", data.message ?? fallback, data.currentHash, data.code, data.params);
+export function apiErrorOf(status: number, data: ServerErrorBody, fallback: string): ApiError {
+  const { kind, code, params, message, currentHash } = serverErrorOf(data);
+  return new ApiError(status, kind ?? "error", message ?? fallback, currentHash, code, params);
 }
 
 /** 이 창이 만든 커밋(최근 것만). 서버의 변경 알림에서 내 쓰기를 가린다(changeFeed.ts) */
@@ -133,6 +133,9 @@ async function request<T>(method: string, url: string, body?: unknown, limit?: n
   if (method !== "GET") rememberRev(data);
   return data as T;
 }
+
+/** 목록 응답({ data, nextCursor })의 항목들 */
+const list = async <T>(method: string, url: string, body?: unknown): Promise<T[]> => (await request<{ data: T[] }>(method, url, body)).data;
 
 const q = (path: string) => encodeURIComponent(path);
 
@@ -343,12 +346,12 @@ export interface Proposal extends Omit<ProposalSummary, "stale" | "files"> {
 }
 
 export const review = {
-  list: (status?: string) => request<{ proposals: ProposalSummary[] }>("GET", `/api/review${status ? `?status=${status}` : ""}`).then((r) => r.proposals),
-  get: (id: string) => request<Proposal>("GET", `/api/review/${enc(id)}`),
-  approve: (id: string) => request<ProposalSummary>("POST", `/api/review/${enc(id)}/approve`, {}),
-  reject: (id: string, reason: string) => request<ProposalSummary>("POST", `/api/review/${enc(id)}/reject`, { reason }),
-  settings: () => request<{ reviewPaths: string[] }>("GET", "/api/review/settings"),
-  saveSettings: (reviewPaths: string[]) => request<{ reviewPaths: string[] }>("PUT", "/api/review/settings", { reviewPaths }),
+  list: (status?: string) => list<ProposalSummary>("GET", `${ORG_API}/proposals${status ? `?status=${status}` : ""}`),
+  get: (id: string) => request<Proposal>("GET", `${ORG_API}/proposals/${enc(id)}`),
+  approve: (id: string) => request<ProposalSummary>("POST", `${ORG_API}/proposals/${enc(id)}/approve`, {}),
+  reject: (id: string, reason: string) => request<ProposalSummary>("POST", `${ORG_API}/proposals/${enc(id)}/reject`, { reason }),
+  settings: () => request<{ reviewPaths: string[] }>("GET", `${ORG_API}/proposals/settings`),
+  saveSettings: (reviewPaths: string[]) => request<{ reviewPaths: string[] }>("PUT", `${ORG_API}/proposals/settings`, { reviewPaths }),
 };
 
 export type LintKind = "broken_link" | "broken_source" | "orphan" | "no_sources" | "missing_frontmatter" | "stale" | "unprocessed_raw" | "daily_mismatch";
@@ -418,26 +421,26 @@ export interface DeliveryInfo {
 }
 
 export const automation = {
-  get: () => request<{ events: string[]; webhooks: WebhookInfo[]; jobs: JobInfo[]; deliveries: DeliveryInfo[] }>("GET", "/api/admin/automation"),
+  get: () => request<{ events: string[]; webhooks: WebhookInfo[]; jobs: JobInfo[]; deliveries: DeliveryInfo[] }>("GET", `${ORG_API}/automations`),
   saveWebhooks: (webhooks: Partial<WebhookInfo>[]) =>
-    request<{ webhooks: WebhookInfo[]; newSecrets: Record<string, string> }>("PUT", "/api/admin/automation/webhooks", { webhooks }),
-  saveJobs: (jobs: Partial<JobInfo>[]) => request<{ jobs: JobInfo[] }>("PUT", "/api/admin/automation/jobs", { jobs }),
-  test: (id: string) => request<DeliveryInfo>("POST", `/api/admin/automation/webhooks/${enc(id)}/test`, {}),
-  run: (id: string) => request<{ delivery: DeliveryInfo | null; job: JobInfo }>("POST", `/api/admin/automation/jobs/${enc(id)}/run`, {}),
+    request<{ webhooks: WebhookInfo[]; newSecrets: Record<string, string> }>("PUT", `${ORG_API}/automations/webhooks`, { webhooks }),
+  saveJobs: (jobs: Partial<JobInfo>[]) => request<{ jobs: JobInfo[] }>("PUT", `${ORG_API}/automations/jobs`, { jobs }),
+  test: (id: string) => request<DeliveryInfo>("POST", `${ORG_API}/automations/webhooks/${enc(id)}/test`, {}),
+  run: (id: string) => request<{ delivery: DeliveryInfo | null; job: JobInfo }>("POST", `${ORG_API}/automations/jobs/${enc(id)}/run`, {}),
 };
 
 export const admin = {
   status: () => request<AdminStatus>("GET", "/api/admin/status"),
   /** 서버·CLI 언어(null = LANG)와 에이전트 언어 */
-  language: () => request<{ language: string | null; agentLanguage: string }>("GET", "/api/admin/language"),
+  language: () => request<{ language: string | null; agentLanguage: string }>("GET", `${ORG_API}/vault-settings/language`),
   setLanguage: (patch: { language?: string | null; agentLanguage?: string }) =>
-    request<{ language: string | null; agentLanguage: string }>("PUT", "/api/admin/language", patch),
+    request<{ language: string | null; agentLanguage: string }>("PUT", `${ORG_API}/vault-settings/language`, patch),
   update: (force = false) => request<UpdateInfo>("GET", `/api/admin/update${force ? "?force=1" : ""}`),
-  agents: () => request<{ agents: AgentInfo[] }>("GET", "/api/admin/agents").then((r) => r.agents),
-  createAgent: (name: string) => request<{ name: string; token: string }>("POST", "/api/admin/agents", { name }),
-  rotate: (name: string) => request<{ name: string; token: string }>("POST", `/api/admin/agents/${enc(name)}/rotate`, {}),
-  setRules: (name: string, rules: Record<string, Level>) => request<{ rules: Record<string, Level> }>("PUT", `/api/admin/agents/${enc(name)}/rules`, { rules }),
-  removeAgent: (name: string) => request<{ ok: true; removed: string[] }>("DELETE", `/api/admin/agents/${enc(name)}`, {}),
+  agents: () => list<AgentInfo>("GET", `${ORG_API}/agents`),
+  createAgent: (name: string) => request<{ name: string; token: string }>("POST", `${ORG_API}/agents`, { name }),
+  rotate: (name: string) => request<{ name: string; token: string }>("POST", `${ORG_API}/agents/${enc(name)}/rotate`, {}),
+  setRules: (name: string, rules: Record<string, Level>) => request<{ rules: Record<string, Level> }>("PUT", `${ORG_API}/agents/${enc(name)}/rules`, { rules }),
+  removeAgent: (name: string) => request<{ ok: true; removed: string[] }>("DELETE", `${ORG_API}/agents/${enc(name)}`, {}),
   devices: () => request<{ devices: DeviceInfo[] }>("GET", "/api/admin/devices").then((r) => r.devices),
   removeDevice: (id: string) => request<unknown>("DELETE", `/api/admin/devices/${enc(id)}`, {}),
   password: (current: string, next: string) => request<unknown>("POST", "/api/admin/password", { current, next }),
@@ -453,14 +456,20 @@ export const admin = {
     return request<PasskeyInfo>("POST", "/api/admin/passkeys", { id, response, name });
   },
   removePasskey: (id: string) => request<unknown>("DELETE", `/api/admin/passkeys/${enc(id)}`, {}),
-  backups: () => request<{ backups: BackupInfo[]; settings: BackupSettings }>("GET", "/api/admin/backups"),
-  createBackup: (includeConfig?: boolean) => request<BackupInfo>("POST", "/api/admin/backups", { includeConfig }),
-  backupSettings: (s: Partial<BackupSettings>) => request<{ settings: BackupSettings }>("PUT", "/api/admin/backups/settings", s),
-  removeBackup: (name: string) => request<unknown>("DELETE", `/api/admin/backups/${enc(name)}`, {}),
+  backups: async () => {
+    const [backups, { settings }] = await Promise.all([
+      list<BackupInfo>("GET", `${ORG_API}/backups`),
+      request<{ settings: BackupSettings }>("GET", `${ORG_API}/backups/settings`),
+    ]);
+    return { backups, settings };
+  },
+  createBackup: (includeConfig?: boolean) => request<BackupInfo>("POST", `${ORG_API}/backups`, { includeConfig }),
+  backupSettings: (s: Partial<BackupSettings>) => request<{ settings: BackupSettings }>("PUT", `${ORG_API}/backups/settings`, s),
+  removeBackup: (name: string) => request<unknown>("DELETE", `${ORG_API}/backups/${enc(name)}`, {}),
   remoteBackups: () =>
-    request<{ configured: boolean; location?: string | null; backups: RemoteBackupInfo[]; lastError?: string | null }>("GET", "/api/admin/backups/remote"),
-  fetchRemote: (name: string) => request<BackupInfo>("POST", `/api/admin/backups/remote/${enc(name)}/fetch`, {}),
-  pushRemote: (name: string) => request<unknown>("POST", `/api/admin/backups/${enc(name)}/push`, {}),
+    request<{ configured: boolean; location?: string | null; backups: RemoteBackupInfo[]; lastError?: string | null }>("GET", `${ORG_API}/backups/remote`),
+  fetchRemote: (name: string) => request<BackupInfo>("POST", `${ORG_API}/backups/remote/${enc(name)}/fetch`, {}),
+  pushRemote: (name: string) => request<unknown>("POST", `${ORG_API}/backups/${enc(name)}/push`, {}),
   restore: (name: string, restoreConfig: boolean) =>
     request<{
       restoredHead: string;
@@ -468,10 +477,10 @@ export const admin = {
       preRestoreBackup: string | null;
       configRestored: boolean;
       attachments?: { downloaded: string[]; removed: string[]; missing: string[] };
-    }>("POST", `/api/admin/backups/${enc(name)}/restore`, { restoreConfig }),
-  downloadUrl: (name: string) => `/api/admin/backups/${enc(name)}`,
+    }>("POST", `${ORG_API}/backups/${enc(name)}/restore`, { restoreConfig }),
+  downloadUrl: (name: string) => `${ORG_API}/backups/${enc(name)}`,
   async upload(file: File): Promise<BackupInfo> {
-    const res = await fetch("/api/admin/backups/upload", {
+    const res = await fetch(`${ORG_API}/backups/upload`, {
       method: "POST",
       headers: { "content-type": "application/gzip", "x-keyring-upload": "1" },
       body: file,
@@ -490,7 +499,7 @@ const remoteApi = {
   /** 연결이 없으면 마지막으로 받은 트리 */
   async tree(): Promise<TreeNode[]> {
     try {
-      const t = (await request<{ tree: TreeNode[] }>("GET", "/api/tree")).tree;
+      const t = await list<TreeNode>("GET", `${ORG_API}/nodes/tree`);
       void offline.saveTree(t).catch(() => undefined);
       return t;
     } catch (e) {
@@ -504,7 +513,7 @@ const remoteApi = {
     const pending = opts.fresh ? undefined : await offline.pendingFor(path).catch(() => undefined);
     if (pending) return { path, content: pending.content, hash: pending.baseHash ?? "", pending: { id: pending.id, base: pending.baseContent ?? null } };
     try {
-      const d = await request<Doc>("GET", `/api/file?path=${q(path)}`, undefined, opts.limit);
+      const d = await request<Doc>("GET", `${ORG_API}/files/content?path=${q(path)}`, undefined, opts.limit);
       void offline.saveDoc(d).catch(() => undefined);
       return d;
     } catch (e) {
@@ -514,14 +523,14 @@ const remoteApi = {
     }
   },
   /** 노트와 첨부가 지금 있는지, 어느 판인지, 어디로 옮겨졌는지(500개까지) */
-  fileStates: (paths: string[]) => request<{ files: FileState[] }>("POST", "/api/file/state", { paths }).then((r) => r.files),
+  fileStates: (paths: string[]) => list<FileState>("POST", `${ORG_API}/files/states`, { paths }),
   /** coalesce: 자동 저장. 서버가 같은 문서의 잇단 저장을 한 커밋으로 묶는다 */
   write: (path: string, content: string, baseHash: string | null, opts: { coalesce?: boolean; limit?: number } = {}) =>
-    request<Doc>("PUT", "/api/file", { path, content, baseHash, ...(opts.coalesce ? { coalesce: true } : {}) }, opts.limit),
-  remove: (path: string, baseHash: string) => request<unknown>("DELETE", "/api/file", { path, baseHash }),
+    request<Doc>("PUT", `${ORG_API}/files/content`, { path, content, baseHash, ...(opts.coalesce ? { coalesce: true } : {}) }, opts.limit),
+  remove: (path: string, baseHash: string) => request<unknown>("DELETE", `${ORG_API}/files/content`, { path, baseHash }),
   /** 이동·이름 바꾸기. 기본으로 이 문서를 가리키던 링크도 같이 고친다(linksUpdated: 고친 문서, linkCount: 고친 링크 수, linksLeft: 옛 이름의 링크가 남은 문서) */
   move: (from: string, to: string, baseHash: string, opts: { updateLinks?: boolean } = {}) =>
-    request<Doc & { linksUpdated?: string[]; linkCount?: number; linksLeft?: string[] }>("POST", "/api/move", {
+    request<Doc & { linksUpdated?: string[]; linkCount?: number; linksLeft?: string[] }>("POST", `${ORG_API}/files/move`, {
       from,
       to,
       baseHash,
@@ -529,13 +538,17 @@ const remoteApi = {
     }),
   /** 노드 옮기기·이름 바꾸기: 노드 노트(A.md)와 하위(A/ 아래 문서·첨부)를 한 커밋으로(링크도 같이 고친다) */
   moveNode: (from: string, to: string) =>
-    request<{ moved: [string, string][]; linksUpdated: string[]; linkCount: number; linksLeft?: string[] }>("POST", "/api/move", { from, to, node: true }),
+    request<{ moved: [string, string][]; linksUpdated: string[]; linkCount: number; linksLeft?: string[] }>("POST", `${ORG_API}/files/move`, {
+      from,
+      to,
+      node: true,
+    }),
   /**
    * 노드 삭제: 노드 노트와 하위 전체를 한 커밋으로. files(지우기 전에 읽은 경로와 해시)가 그 사이 바뀌었으면 409.
    * 되살릴 수 있게 지운 내용을 돌려준다(부르는 쪽이 미리 읽어 넘긴다)
    */
   deleteNode: (path: string, files: { path: string; hash: string }[]) =>
-    request<{ deleted: string[] }>("POST", "/api/node/delete", { path, files: files.map((f) => ({ path: f.path, baseHash: f.hash })) }),
+    request<{ deleted: string[] }>("POST", `${ORG_API}/nodes/delete`, { path, files: files.map((f) => ({ path: f.path, baseHash: f.hash })) }),
   /** 지운 파일 되살리기(노드 삭제 되돌리기): 마크다운은 글, 첨부는 바이트. 한 커밋으로 */
   async restoreFiles(files: { path: string; content?: string; data?: Uint8Array }[]): Promise<void> {
     const operations = files.map((f) =>
@@ -543,12 +556,12 @@ const remoteApi = {
         ? { op: "write", path: f.path, content: f.content, baseHash: null }
         : { op: "put", path: f.path, data: toBase64(f.data ?? new Uint8Array()) },
     );
-    await request("POST", "/api/batch", { operations });
+    await request("POST", `${ORG_API}/files/batch`, { operations });
   },
   /** 여러 문서를 한 커밋으로 쓴다(하위 노트 정렬·순서 바꾸기). baseHash 하나라도 틀리면 아무것도 바뀌지 않는다(409) */
   async writeMany(files: { path: string; content: string; baseHash: string | null }[], message: string): Promise<{ path: string; hash: string }[]> {
     const operations = files.map((f) => ({ op: "write", path: f.path, content: f.content, baseHash: f.baseHash }));
-    const res = await request<{ files: { path: string; hash: string | null }[] }>("POST", "/api/batch", { operations, message });
+    const res = await request<{ files: { path: string; hash: string | null }[] }>("POST", `${ORG_API}/files/batch`, { operations, message });
     // 내용이 그대로인 파일은 서버 결과에 없다 — 보낸 내용의 해시가 지금 해시다
     const hashes = new Map(res.files.map((f) => [f.path, f.hash]));
     return Promise.all(files.map(async (f) => ({ path: f.path, hash: hashes.get(f.path) ?? (await sha256Hex(f.content)) })));
@@ -557,40 +570,46 @@ const remoteApi = {
   async moveFiles(pairs: [string, string][], message: string): Promise<{ linksUpdated: string[]; linkCount: number; linksLeft?: string[] }> {
     const operations = [];
     for (const [from, to] of pairs) operations.push({ op: "move", from, to, baseHash: (await remoteApi.read(from, { fresh: true })).hash });
-    return request("POST", "/api/batch", { operations, message });
+    return request("POST", `${ORG_API}/files/batch`, { operations, message });
   },
   /** 휴지통: 지운 노트 묶음(최근 것부터). folder: 워크스페이스 안만, cursor: 앞 쪽의 next */
   trash: (folder?: string, cursor?: string) =>
-    request<TrashPage>("GET", `/api/trash?${new URLSearchParams({ ...(folder ? { folder } : {}), ...(cursor ? { cursor } : {}) })}`),
+    request<{ data: TrashPage["items"]; nextCursor: TrashPage["next"] }>(
+      "GET",
+      `${ORG_API}/trash-items?${new URLSearchParams({ ...(folder ? { folder } : {}), ...(cursor ? { cursor } : {}) })}`,
+    ).then((r): TrashPage => ({ items: r.data, next: r.nextCursor })),
   /** 지우기 직전 내용(휴지통 미리보기) */
-  trashPreview: (id: string, path: string) => request<{ content: string }>("GET", `/api/trash/preview?id=${enc(id)}&path=${q(path)}`).then((r) => r.content),
+  trashPreview: (id: string, path: string) =>
+    request<{ content: string }>("GET", `${ORG_API}/trash-items/preview?id=${enc(id)}&path=${q(path)}`).then((r) => r.content),
   /** 휴지통에서 되살리기(paths: 화면이 본 노트). restored: [원래 경로, 만든 경로], lost: 되살리지 못한 첨부 수 */
-  restoreTrash: (id: string, paths: string[]) => request<{ restored: [string, string][]; lost: number }>("POST", "/api/trash/restore", { id, paths }),
-  history: (path: string) => request<{ commits: CommitInfo[] }>("GET", `/api/history?path=${q(path)}`).then((r) => r.commits),
-  revision: (path: string, rev: string) => request<{ content: string | null }>("GET", `/api/revision?path=${q(path)}&rev=${rev}`).then((r) => r.content),
+  restoreTrash: (id: string, paths: string[]) =>
+    request<{ restored: [string, string][]; lost: number }>("POST", `${ORG_API}/trash-items/restore`, { id, paths }),
+  history: (path: string) => list<CommitInfo>("GET", `${ORG_API}/revisions?path=${q(path)}`),
+  revision: (path: string, rev: string) =>
+    request<{ content: string | null }>("GET", `${ORG_API}/revisions/content?path=${q(path)}&rev=${rev}`).then((r) => r.content),
   /** 그 버전이 바꾸기 바로 앞의 내용과 그때의 경로(이름이 바뀐 버전이면 옛 경로). 첫 버전이면 content 가 null */
   previousRevision: (path: string, rev: string) =>
-    request<{ path: string; content: string | null }>("GET", `/api/revision/previous?path=${q(path)}&rev=${rev}`),
-  rollback: (path: string, rev: string, baseHash: string | null) => request<Doc>("POST", "/api/rollback", { path, rev, baseHash }),
+    request<{ path: string; content: string | null }>("GET", `${ORG_API}/revisions/previous?path=${q(path)}&rev=${rev}`),
+  rollback: (path: string, rev: string, baseHash: string | null) => request<Doc>("POST", `${ORG_API}/revisions/rollback`, { path, rev, baseHash }),
   /** 검색(SearchOptions 참고) */
   search: (query: string, opts: SearchOptions = {}) => {
     const params = new URLSearchParams({ q: query, limit: "50" });
     if (opts.folder) params.set("folder", opts.folder);
     for (const tag of opts.tags ?? []) params.append("tag", tag);
     if (opts.lines) params.set("lines", String(opts.lines));
-    return request<{ hits: SearchHit[] }>("GET", `/api/search?${params}`).then((r) => r.hits);
+    return list<SearchHit>("GET", `${ORG_API}/documents/search?${params}`);
   },
-  backlinks: (path: string) => request<{ backlinks: { path: string; title: string }[] }>("GET", `/api/backlinks?path=${q(path)}`).then((r) => r.backlinks),
+  backlinks: (path: string) => list<{ path: string; title: string }>("GET", `${ORG_API}/documents/backlinks?path=${q(path)}`),
   /** 태그와 문서 수(folder: 워크스페이스·노드 안만) */
-  tags: (folder?: string) => request<{ tags: { tag: string; count: number }[] }>("GET", `/api/tags${folder ? `?folder=${q(folder)}` : ""}`).then((r) => r.tags),
-  widget: (source: string) => request<WidgetResult>("POST", "/api/widget", { source }),
-  setTask: (path: string, line: number, done: boolean, baseHash: string) => request<Doc>("POST", "/api/task", { path, line, done, baseHash }),
-  topics: () => request<{ topics: Topic[] }>("GET", "/api/topics").then((r) => r.topics),
-  createTopic: (name: string) => request<{ topic: string; schema: string }>("POST", "/api/topics", { name }),
-  ingest: (req: IngestRequest) => request<IngestResult>("POST", "/api/ingest", req),
+  tags: (folder?: string) => list<{ tag: string; count: number }>("GET", `${ORG_API}/documents/tags${folder ? `?folder=${q(folder)}` : ""}`),
+  widget: (source: string) => request<WidgetResult>("POST", `${ORG_API}/widget-queries`, { source }),
+  setTask: (path: string, line: number, done: boolean, baseHash: string) => request<Doc>("POST", `${ORG_API}/tasks`, { path, line, done, baseHash }),
+  topics: () => list<Topic>("GET", `${ORG_API}/topics`),
+  createTopic: (name: string) => request<{ topic: string; schema: string }>("POST", `${ORG_API}/topics`, { name }),
+  ingest: (req: IngestRequest) => request<IngestResult>("POST", `${ORG_API}/ingestions`, req),
   /** 첨부 파일 새로 만들기(붙여넣기·끌어놓기). 이미 있으면 409 */
   async uploadAttachment(path: string, file: Blob): Promise<{ path: string; hash: string | null }> {
-    const res = await fetch(`/api/attachment?path=${q(path)}`, {
+    const res = await fetch(`${ORG_API}/attachments?path=${q(path)}`, {
       method: "POST",
       headers: { "content-type": "application/octet-stream", "x-keyring-upload": "1" },
       body: file,
@@ -602,7 +621,7 @@ const remoteApi = {
   },
   /** 첨부 내용 교체(같은 경로, 링크 그대로). baseHash 는 지금 내용 해시 — 다른 창·기기가 먼저 바꿨으면 409 */
   async replaceAttachment(path: string, file: Blob, baseHash: string): Promise<{ path: string; hash: string | null }> {
-    const res = await fetch(`/api/attachment?path=${q(path)}&baseHash=${enc(baseHash)}`, {
+    const res = await fetch(`${ORG_API}/attachments?path=${q(path)}&baseHash=${enc(baseHash)}`, {
       method: "PUT",
       headers: { "content-type": "application/octet-stream", "x-keyring-upload": "1" },
       body: file,
@@ -614,7 +633,7 @@ const remoteApi = {
     return data as { path: string; hash: string | null };
   },
   async uploadFile(topic: string, file: File): Promise<IngestResult> {
-    const res = await fetch(`/api/ingest/file?topic=${q(topic)}&name=${q(file.name)}`, {
+    const res = await fetch(`${ORG_API}/ingestions/file?topic=${q(topic)}&name=${q(file.name)}`, {
       method: "POST",
       headers: { "content-type": "application/octet-stream", "x-keyring-upload": "1" },
       body: file,
@@ -624,25 +643,28 @@ const remoteApi = {
     if (!res.ok) throw apiErrorOf(res.status, data, res.statusText);
     return data as IngestResult;
   },
-  lint: (folder?: string) => request<LintReport>("GET", `/api/lint${folder ? `?folder=${q(folder)}` : ""}`),
+  lint: (folder?: string) => request<LintReport>("GET", `${ORG_API}/documents/lint${folder ? `?folder=${q(folder)}` : ""}`),
   /** 어디에서도 쓰지 않는 첨부(folder: 워크스페이스·노드 안만) */
-  unusedAttachments: (folder?: string) => request<UnusedReport>("GET", `/api/unused-attachments${folder ? `?folder=${q(folder)}` : ""}`),
+  unusedAttachments: (folder?: string) => request<UnusedReport>("GET", `${ORG_API}/attachments/unused${folder ? `?folder=${q(folder)}` : ""}`),
   /** 고른 첨부를 다시 판정해 여전히 안 쓰는 것만 지운다. kept: 남긴 것 */
-  deleteUnusedAttachments: (files: UnusedAttachment[]) => request<UnusedDeleteResult>("POST", "/api/unused-attachments/delete", { files }),
-  sources: (path: string) => request<SourcesInfo>("GET", `/api/sources?path=${q(path)}`),
-  properties: () => request<{ properties: PropertyStat[] }>("GET", "/api/properties").then((r) => r.properties),
-  mentions: (path: string) => request<MentionsInfo>("GET", `/api/mentions?path=${q(path)}`),
-  graph: (folder?: string) => request<GraphData>("GET", `/api/graph${folder ? `?folder=${q(folder)}` : ""}`),
+  deleteUnusedAttachments: (files: UnusedAttachment[]) => request<UnusedDeleteResult>("POST", `${ORG_API}/attachments/unused/delete`, { files }),
+  sources: (path: string) => request<SourcesInfo>("GET", `${ORG_API}/documents/sources?path=${q(path)}`),
+  properties: () => list<PropertyStat>("GET", `${ORG_API}/documents/properties`),
+  mentions: (path: string) => request<MentionsInfo>("GET", `${ORG_API}/documents/mentions?path=${q(path)}`),
+  graph: (folder?: string) => request<GraphData>("GET", `${ORG_API}/documents/graph${folder ? `?folder=${q(folder)}` : ""}`),
   semanticStatus: () =>
-    request<{ enabled: boolean; model?: string; pending?: number; chunks?: number; lastError?: string | null }>("GET", "/api/semantic/status"),
-  semantic: (query: string, folder?: string) =>
-    request<{ hits: { path: string; title: string; score: number; heading: string; snippet: string }[] }>(
+    request<{ enabled: boolean; model?: string; pending?: number; chunks?: number; lastError?: string | null }>(
       "GET",
-      `/api/semantic?q=${encodeURIComponent(query)}&limit=20${folder ? `&folder=${q(folder)}` : ""}`,
-    ).then((r) => r.hits),
+      `${ORG_API}/documents/semantic-search/status`,
+    ),
+  semantic: (query: string, folder?: string) =>
+    list<{ path: string; title: string; score: number; heading: string; snippet: string }>(
+      "GET",
+      `${ORG_API}/documents/semantic-search?q=${encodeURIComponent(query)}&limit=20${folder ? `&folder=${q(folder)}` : ""}`,
+    ),
   /** 노드를 ZIP 으로(하위·첨부 포함). 서버는 내려받을 주소, 기기 볼트는 ZIP 조각. 없는 노드 등은 여기서 던진다 */
   nodeZip: async (path: string): Promise<string | AsyncIterable<Uint8Array>> => {
-    const url = `/api/node/zip?path=${q(path)}`;
+    const url = `${ORG_API}/nodes/zip?path=${q(path)}`;
     // 내려받기 링크는 오류를 알려 주지 않으므로 먼저 묻는다
     const res = await fetch(url, { method: "HEAD" });
     if (res.status === 401) window.dispatchEvent(new Event("keyring:unauthorized"));
@@ -650,12 +672,12 @@ const remoteApi = {
       throw new ApiError(res.status, "error", res.statusText || String(res.status), undefined, res.status === 404 ? "node_missing" : undefined, { path });
     return url;
   },
-  rawUrl: (path: string) => versioned(`/api/raw?path=${q(path)}`, path),
+  rawUrl: (path: string) => versioned(`${ORG_API}/files/raw?path=${q(path)}`, path),
   /** 휴지통의 지운 첨부 바이트(그림 미리보기). 기기 볼트는 첨부를 휴지통에 남기지 않아 null */
-  trashRawUrl: (id: string, path: string): string | null => `/api/trash/raw?id=${enc(id)}&path=${q(path)}`,
+  trashRawUrl: (id: string, path: string): string | null => `${ORG_API}/trash-items/raw?id=${enc(id)}&path=${q(path)}`,
   /** 첨부 파일 내용(PDF 보기) */
   readBytes: async (path: string): Promise<Uint8Array> => {
-    const res = await fetch(`/api/raw?path=${q(path)}`, { credentials: "same-origin" });
+    const res = await fetch(`${ORG_API}/files/raw?path=${q(path)}`, { credentials: "same-origin" });
     if (res.status === 401) window.dispatchEvent(new Event("keyring:unauthorized"));
     if (!res.ok)
       throw new ApiError(res.status, res.status === 404 ? "not_found" : "error", res.statusText, undefined, res.status === 404 ? "fileNotFound" : undefined, {

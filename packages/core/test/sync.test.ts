@@ -530,6 +530,11 @@ describe("conflictCopyPath 확장자", () => {
 describe("HttpRemote 요청 시간 제한", () => {
   afterEach(() => vi.useRealTimers());
 
+  /** 새 주소가 있는지 묻는 첫 요청에는 바로 답한다. 시간은 그 뒤의 요청으로 잰다 */
+  const current = (fetchFn: unknown) =>
+    (async (url: string, init?: RequestInit) =>
+      url.endsWith("/principals/current") ? Response.json({}) : (fetchFn as typeof fetch)(url, init)) as unknown as typeof fetch;
+
   /** 끝나지 않는 요청. signal 로 끊으면 tauri-plugin-http 처럼 글자로 거절한다(follow=false 면 signal 도 무시) */
   function hanging(follow = true) {
     return vi.fn(
@@ -543,7 +548,7 @@ describe("HttpRemote 요청 시간 제한", () => {
   it("응답이 없으면 60초 뒤 끊고 RequestTimeoutError 로 끝난다", async () => {
     vi.useFakeTimers();
     const fetchFn = hanging();
-    const remote = new HttpRemote("https://notes.example", "t", fetchFn as unknown as typeof fetch);
+    const remote = new HttpRemote("https://notes.example", "t", current(fetchFn));
     const p = remote.manifest();
     const done = vi.fn();
     p.then(done, done);
@@ -556,7 +561,7 @@ describe("HttpRemote 요청 시간 제한", () => {
 
   it("signal 을 따르지 않는 fetch 도 시간이 되면 끝난다", async () => {
     vi.useFakeTimers();
-    const remote = new HttpRemote("https://notes.example", "t", hanging(false) as unknown as typeof fetch);
+    const remote = new HttpRemote("https://notes.example", "t", current(hanging(false)));
     const p = remote.read("a.md");
     p.catch(() => undefined);
     await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
@@ -566,7 +571,7 @@ describe("HttpRemote 요청 시간 제한", () => {
   it("본문 읽기가 끝나지 않아도 시간이 되면 끝난다", async () => {
     vi.useFakeTimers();
     const fetchFn = vi.fn(async () => new Response(new ReadableStream({ start: () => undefined }), { status: 200 }));
-    const remote = new HttpRemote("https://notes.example", "t", fetchFn as unknown as typeof fetch);
+    const remote = new HttpRemote("https://notes.example", "t", current(fetchFn));
     const p = remote.readRaw("a.png");
     p.catch(() => undefined);
     await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
@@ -589,7 +594,7 @@ describe("HttpRemote 요청 시간 제한", () => {
   it("받는 본문은 총 시간이 아니라 진행 없음으로 끊는다 — 머리 없이 32KiB/s 로 오는 4MiB 를 끝까지 받는다", async () => {
     vi.useFakeTimers();
     const fetchFn = vi.fn(async () => new Response(trickle(32 * 1024, 128), { status: 200 }));
-    const remote = new HttpRemote("https://notes.example", "t", fetchFn as unknown as typeof fetch);
+    const remote = new HttpRemote("https://notes.example", "t", current(fetchFn));
     const p = remote.readRaw("big.png");
     p.catch(() => undefined);
     await vi.advanceTimersByTimeAsync(130_000);
@@ -604,7 +609,7 @@ describe("HttpRemote 요청 시간 제한", () => {
     const slow = new HttpRemote(
       "https://notes.example",
       "t",
-      (async () => new Response(trickle(1024, 4, { at: 2, ms: RESPONSE_IDLE_TIMEOUT_MS - 1_000 }), { status: 200 })) as unknown as typeof fetch,
+      current(async () => new Response(trickle(1024, 4, { at: 2, ms: RESPONSE_IDLE_TIMEOUT_MS - 1_000 }), { status: 200 })),
     );
     const ok = slow.readRaw("a.png");
     ok.catch(() => undefined);
@@ -614,7 +619,7 @@ describe("HttpRemote 요청 시간 제한", () => {
     const stalled = new HttpRemote(
       "https://notes.example",
       "t",
-      (async () => new Response(trickle(1024, 4, { at: 2, ms: 10 * 60_000 }), { status: 200 })) as unknown as typeof fetch,
+      current(async () => new Response(trickle(1024, 4, { at: 2, ms: 10 * 60_000 }), { status: 200 })),
     );
     const p = stalled.readRaw("b.png");
     const done = vi.fn();
@@ -628,7 +633,11 @@ describe("HttpRemote 요청 시간 제한", () => {
   it("본문을 스트림으로 읽지 못하면 첨부 최대 크기를 받을 만큼 총 시간으로 기다린다", async () => {
     vi.useFakeTimers();
     const res = { ok: true, status: 200, headers: new Headers(), body: null, arrayBuffer: () => new Promise<ArrayBuffer>(() => undefined) };
-    const remote = new HttpRemote("https://notes.example", "t", (async () => res) as unknown as typeof fetch);
+    const remote = new HttpRemote(
+      "https://notes.example",
+      "t",
+      current(async () => res),
+    );
     const p = remote.readRaw("big.png");
     const done = vi.fn();
     p.then(done, done);
@@ -640,7 +649,7 @@ describe("HttpRemote 요청 시간 제한", () => {
 
   it("끝난 요청은 타이머를 남기지 않는다", async () => {
     vi.useFakeTimers();
-    const remote = new HttpRemote("https://notes.example", "t", (async () => Response.json({ files: [] })) as unknown as typeof fetch);
+    const remote = new HttpRemote("https://notes.example", "t", (async () => Response.json({ data: [] })) as unknown as typeof fetch);
     expect(await remote.manifest()).toEqual([]);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -648,7 +657,7 @@ describe("HttpRemote 요청 시간 제한", () => {
   it("큰 첨부를 올릴 때는 크기만큼 더 기다린다 — 60초에 끊지 않는다", async () => {
     vi.useFakeTimers();
     const data = new Uint8Array(8 * 1024 * 1024);
-    const remote = new HttpRemote("https://notes.example", "t", hanging() as unknown as typeof fetch);
+    const remote = new HttpRemote("https://notes.example", "t", current(hanging()));
     const p = remote.putRaw("big.bin", data);
     const done = vi.fn();
     p.then(done, done);
@@ -665,13 +674,113 @@ describe("HttpRemote 요청 시간 제한", () => {
     vi.useFakeTimers();
     const wait = hanging();
     const fetchFn = vi.fn((url: string, init?: RequestInit) =>
-      url.endsWith("/api/sync/manifest") ? Promise.resolve(Response.json({ files: [] })) : wait(url, init),
+      url.endsWith("/sync-manifests/current") ? Promise.resolve(Response.json({ data: [] })) : wait(url, init),
     );
-    const p = new SyncEngine(v, new HttpRemote("https://notes.example", "t", fetchFn as unknown as typeof fetch)).run();
+    const p = new SyncEngine(v, new HttpRemote("https://notes.example", "t", current(fetchFn))).run();
     const done = vi.fn();
     p.then(done, done);
     await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS * 3);
     expect(fetchFn).toHaveBeenCalledTimes(2);
     await expect(p).rejects.toBeInstanceOf(RequestTimeoutError);
+  });
+});
+
+describe("서버의 버전이 다를 때", () => {
+  /** 서버의 API 를 흉내 낸다. 0.15.1 까지는 새 주소가 없어 본문이 JSON 이 아닌 404 를 준다 */
+  async function http(old: boolean) {
+    const server = new FakeServer();
+    const state = { old, asked: [] as string[] };
+    const files = async () => (await server.manifest()).map((f) => ({ ...f }));
+    const fetchFn = async (url: string, init: RequestInit = {}) => {
+      const { pathname, searchParams } = new URL(url);
+      const method = init.method ?? "GET";
+      state.asked.push(`${method} ${pathname}`);
+      const fresh = pathname.startsWith("/api/v1/orgs/default/");
+      if (fresh === state.old) return new Response("404 Not Found", { status: 404 });
+      const route = pathname.replace(fresh ? "/api/v1/orgs/default/" : "/api/", "");
+      const names = fresh
+        ? { manifest: "sync-manifests/current", file: "files/content", raw: "files/raw", attachment: "attachments" }
+        : { manifest: "sync/manifest", file: "file", raw: "raw", attachment: "attachment" };
+      const path = searchParams.get("path") ?? "";
+      const body = typeof init.body === "string" ? JSON.parse(init.body) : null;
+      try {
+        if (route === "principals/current") return Response.json({});
+        if (route === names.manifest) return Response.json(fresh ? { data: await files(), nextCursor: null } : { files: await files() });
+        if (route === names.raw) return new Response((await server.readRaw(path)) as Uint8Array<ArrayBuffer>);
+        if (route === names.attachment)
+          return Response.json(
+            await (method === "POST"
+              ? server.putRaw(path, init.body as Uint8Array)
+              : server.replaceRaw!(path, init.body as Uint8Array, searchParams.get("baseHash")!)),
+          );
+        if (method === "GET") return Response.json(await server.read(path));
+        if (method === "PUT") return Response.json(await server.write(body.path, body.content, body.baseHash));
+        await server.remove(body.path, body.baseHash);
+        return Response.json({});
+      } catch (e) {
+        if (e instanceof ConflictError)
+          return Response.json(
+            fresh
+              ? { status: 409, code: "conflict", reason: e.code, currentHash: e.currentHash }
+              : { error: "conflict", code: e.code, currentHash: e.currentHash },
+            { status: 409 },
+          );
+        if (e instanceof NotFoundError)
+          return Response.json(
+            fresh ? { status: 404, code: "not_found", reason: e.code, params: {} } : { error: "not_found", code: e.code, params: {}, message: "없다" },
+            { status: 404 },
+          );
+        throw e;
+      }
+    };
+    return { server, state, remote: new HttpRemote("https://notes.example/", "t", fetchFn as unknown as typeof fetch) };
+  }
+
+  it.each([true, false])("옛 서버인가 %s: 받고, 보내고, 지우고, 양쪽이 바꾼 것은 충돌로 남긴다", async (old) => {
+    const { server, state, remote } = await http(old);
+    await server.put("서버.md", "1");
+    await server.put("그림.png", new Uint8Array([1, 2, 3]));
+    await server.put("지울 것.md", "x");
+    const { v, store } = await device();
+    await v.write("기기.md", "기기", null);
+    const sync = new SyncEngine(v, remote);
+    expect((await sync.run()).errors).toEqual([]);
+    expect([...(await store.read("그림.png"))!]).toEqual([1, 2, 3]);
+    expect(body(server.text("기기.md"))).toBe("기기");
+    const gone = await v.read("지울 것.md");
+    await v.remove("지울 것.md", gone.hash);
+    await server.put("서버.md", "서버가 고침");
+    const mine = await v.read("서버.md");
+    await v.write("서버.md", "기기가 고침", mine.hash);
+    const r = await sync.run();
+    expect(r.deletedRemote).toEqual(["지울 것.md"]);
+    expect(r.conflicts).toHaveLength(1);
+    expect(r.errors).toEqual([]);
+    const wrong = state.asked.filter((a) => a.includes("/api/v1/") === old);
+    // 옛 서버에는 동기화마다 한 번만 새 주소를 물어본다
+    expect(wrong).toEqual(old ? Array(2).fill("GET /api/v1/orgs/default/sync-manifests/current") : []);
+    expect(remote.id).toBe("https://notes.example");
+  });
+
+  it("서버를 올리거나 내린 뒤에도 전체를 다시 받지 않고 이어진다", async () => {
+    const { server, state, remote } = await http(true);
+    await server.put("a.md", "1");
+    const { v } = await device();
+    const sync = new SyncEngine(v, remote);
+    await sync.run();
+    for (const old of [false, true]) {
+      state.old = old;
+      const again = await sync.run();
+      expect([again.pulled, again.pushed, again.conflicts, again.errors].flat()).toEqual([]);
+    }
+  });
+
+  it("동기화 도중 서버가 옛 버전으로 바뀌어도 「파일 없음」 으로 읽지 않는다", async () => {
+    const { server, state, remote } = await http(false);
+    await server.put("a.md", "1");
+    await remote.manifest();
+    state.old = true;
+    await expect(remote.read("a.md")).rejects.not.toBeInstanceOf(NotFoundError);
+    await expect(remote.read("a.md")).rejects.toThrow();
   });
 });

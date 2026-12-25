@@ -127,6 +127,7 @@ export class ChangeFeed {
 export function followVault(onChange: (c: FeedChange) => void, own: (rev: string) => boolean): () => void {
   if (typeof EventSource === "undefined") return () => undefined;
   const feed = new ChangeFeed(onChange, {
+    // 옛 주소를 쓴다. 운영자가 프록시에 이 주소로 버퍼링과 시간 제한을 풀어 뒀을 수 있어, 1.0.0 에서 옛 주소를 지울 때 함께 옮긴다
     connect: () => new EventSource("/api/events") as unknown as FeedSource,
     visible: () => document.visibilityState === "visible",
     random: Math.random,

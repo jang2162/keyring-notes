@@ -63,9 +63,9 @@ describe("교체 뒤 첨부 주소", () => {
 
   it("판을 올리면 주소가 바뀌고, 이미 그려진 같은 주소의 그림만 새 주소로 바꿔 끼운다", () => {
     const path = "W/교체.png";
-    const url = (p: string) => versioned(`/api/raw?path=${encodeURIComponent(p)}`, p);
+    const url = (p: string) => versioned(`/api/v1/orgs/default/files/raw?path=${encodeURIComponent(p)}`, p);
     const before = url(path);
-    expect(before).toBe(`/api/raw?path=${encodeURIComponent(path)}`);
+    expect(before).toBe(`/api/v1/orgs/default/files/raw?path=${encodeURIComponent(path)}`);
     imgs.push(img(before), img(url("W/다른.png")));
     bumpRawVersion([path], url);
     expect(rawVersion(path)).toBe(1);

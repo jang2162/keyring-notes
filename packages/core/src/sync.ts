@@ -1,18 +1,13 @@
 import { ConflictError, KeyedError, NotFoundError, UnauthorizedError } from "./errors.js";
 
 /** 서버 오류 응답(code·params가 있으면 그것으로 번역한다) */
-interface RemoteErrorBody {
-  message?: string;
-  code?: string;
-  params?: Record<string, string | number>;
-  currentHash?: string | null;
-}
-
-function remoteError(status: number, data: RemoteErrorBody): { code: string; params: Record<string, string | number> } {
-  if (data.code) return { code: data.code, params: data.params ?? {} };
-  if (data.message) return { code: "server_message", params: { message: data.message } };
+function remoteError(status: number, data: ServerErrorBody): { code: string; params: Record<string, string | number> } {
+  const { code, params, message } = serverErrorOf(data);
+  if (code) return { code, params: params ?? {} };
+  if (message) return { code: "server_message", params: { message } };
   return { code: "server_status", params: { status } };
 }
+import { noSuchRoute, ORG_API, serverErrorOf, type ServerErrorBody } from "./orgApi.js";
 import { sha256Hex, utf8 } from "./hash.js";
 import type { LocalVault } from "./local.js";
 import { alignEdited } from "./edited.js";
@@ -95,6 +90,13 @@ export function conflictCopyPath(path: string, label: string, exists: (p: string
   }
 }
 
+/** 상대 서버에 조직의 API 주소(ORG_API)가 없다 — 0.15.1 까지의 서버. 파일이 없다는 뜻(NotFoundError)으로 읽히면 안 된다 */
+export class OldServerError extends KeyedError {
+  constructor() {
+    super("server_status", { status: 404 });
+  }
+}
+
 /** 상대 서버가 첨부 교체(PUT /api/attachment)를 모른다 — 이 기능 전의 서버. 동기화 안에서만 쓴다 */
 export class ReplaceUnsupportedError extends Error {}
 
@@ -127,7 +129,7 @@ export function requestTimeout(bytes: number): number {
 
 /** 연결 자체가 안 됨(오프라인·서버 꺼짐). 이때는 동기화를 멈추고 다음에 다시 한다. */
 function isNetworkFailure(e: unknown): boolean {
-  return e instanceof TypeError || e instanceof UnauthorizedError || e instanceof RequestTimeoutError;
+  return e instanceof TypeError || e instanceof UnauthorizedError || e instanceof RequestTimeoutError || e instanceof OldServerError;
 }
 
 /**
@@ -440,6 +442,8 @@ function concat(chunks: Uint8Array[]): Uint8Array {
 /** 기기 토큰으로 서버 REST API를 쓰는 동기화 상대. */
 export class HttpRemote implements RemoteVault {
   readonly baseUrl: string;
+  /** 이 서버에 새 주소가 있는가. null 이면 아직 모른다. 동기화마다 manifest 가 다시 본다 — 그 사이 서버를 올리거나 내릴 수 있다 */
+  private current: boolean | null = null;
 
   constructor(
     baseUrl: string,
@@ -508,39 +512,65 @@ export class HttpRemote implements RemoteVault {
     };
     return this.timed(this.baseUrl + path, init, json === undefined ? 0 : utf8(json).byteLength, async (res) => {
       if (res.ok) return read(res);
-      const data = (await res.json().catch(() => ({}))) as RemoteErrorBody;
+      const data = (await res.json().catch(() => ({}))) as ServerErrorBody;
+      if (path.startsWith(ORG_API) && noSuchRoute(res.status, data)) throw new OldServerError();
       const { code, params } = remoteError(res.status, data);
-      if (res.status === 409) throw new ConflictError(data.currentHash ?? null, data.code ?? undefined, data.params);
-      if (res.status === 401) throw new UnauthorizedError(data.code ?? undefined, data.params);
+      const known = serverErrorOf(data);
+      if (res.status === 409) throw new ConflictError(known.currentHash ?? null, known.code, known.params);
+      if (res.status === 401) throw new UnauthorizedError(known.code, known.params);
       if (res.status === 404) throw new NotFoundError(code, params);
       throw new KeyedError(code, params);
     });
   }
 
   async manifest(): Promise<RemoteFile[]> {
-    return (await this.req("GET", "/api/sync/manifest", undefined, (r) => r.json() as Promise<{ files: RemoteFile[] }>)).files;
+    try {
+      const { data } = await this.req("GET", `${ORG_API}/sync-manifests/current`, undefined, (r) => r.json() as Promise<{ data: RemoteFile[] }>);
+      this.current = true;
+      return data;
+    } catch (e) {
+      if (!(e instanceof OldServerError)) throw e;
+      this.current = false;
+      return (await this.req("GET", "/api/sync/manifest", undefined, (r) => r.json() as Promise<{ files: RemoteFile[] }>)).files;
+    }
   }
 
-  read(path: string) {
-    return this.req("GET", `/api/file?path=${encodeURIComponent(path)}`, undefined, (r) => r.json() as Promise<{ content: string; hash: string }>);
+  /** 새 주소가 있으면 now, 없으면 old. manifest 를 부르기 전이면 서버에 물어본다 */
+  private async at(now: string, old: string): Promise<string> {
+    if (this.current === null) {
+      try {
+        await this.req("GET", `${ORG_API}/principals/current`, undefined, async () => undefined);
+        this.current = true;
+      } catch (e) {
+        if (!(e instanceof OldServerError)) throw e;
+        this.current = false;
+      }
+    }
+    return this.current ? `${ORG_API}/${now}` : `/api/${old}`;
+  }
+
+  async read(path: string) {
+    const q = `?path=${encodeURIComponent(path)}`;
+    return this.req("GET", (await this.at("files/content", "file")) + q, undefined, (r) => r.json() as Promise<{ content: string; hash: string }>);
   }
 
   async readRaw(path: string): Promise<Uint8Array> {
-    return new Uint8Array(await this.req("GET", `/api/raw?path=${encodeURIComponent(path)}`, undefined, (r) => r.arrayBuffer()));
+    const q = `?path=${encodeURIComponent(path)}`;
+    return new Uint8Array(await this.req("GET", (await this.at("files/raw", "raw")) + q, undefined, (r) => r.arrayBuffer()));
   }
 
   async write(path: string, content: string, baseHash: string | null) {
-    const res = await this.req("PUT", "/api/file", { path, content, baseHash }, (r) => r.json() as Promise<{ hash?: string }>);
+    const res = await this.req("PUT", await this.at("files/content", "file"), { path, content, baseHash }, (r) => r.json() as Promise<{ hash?: string }>);
     // 검토 대기열 등으로 바로 반영되지 않는 응답에는 hash가 없을 수 있다
     return { hash: res.hash ?? (await sha256Hex(content)) };
   }
 
   async remove(path: string, baseHash: string): Promise<void> {
-    await this.req("DELETE", "/api/file", { path, baseHash }, async () => undefined);
+    await this.req("DELETE", await this.at("files/content", "file"), { path, baseHash }, async () => undefined);
   }
 
-  async removeRaw(path: string, baseHash: string): Promise<void> {
-    await this.req("DELETE", "/api/file", { path, baseHash }, async () => undefined);
+  removeRaw(path: string, baseHash: string): Promise<void> {
+    return this.remove(path, baseHash);
   }
 
   putRaw(path: string, data: Uint8Array): Promise<{ hash: string }> {
@@ -551,19 +581,22 @@ export class HttpRemote implements RemoteVault {
     return this.sendRaw("PUT", `path=${encodeURIComponent(path)}&baseHash=${encodeURIComponent(baseHash)}`, data);
   }
 
-  private sendRaw(method: "POST" | "PUT", query: string, data: Uint8Array): Promise<{ hash: string }> {
+  private async sendRaw(method: "POST" | "PUT", query: string, data: Uint8Array): Promise<{ hash: string }> {
     const init: RequestInit = {
       method,
       headers: { authorization: `Bearer ${this.token}`, "content-type": "application/octet-stream", "x-keyring-upload": "1" },
       body: data as Uint8Array<ArrayBuffer>,
     };
-    return this.timed(`${this.baseUrl}/api/attachment?${query}`, init, data.byteLength, async (res) => {
-      const body = (await res.json().catch(() => ({}))) as RemoteErrorBody & { hash?: string };
-      // 교체를 모르는 옛 서버는 라우트가 없어 오류 코드 없는 404·405 를 준다(있는 서버의 「파일 없음」 404 에는 code 가 있다)
-      if (method === "PUT" && (res.status === 405 || (res.status === 404 && !body.code))) throw new ReplaceUnsupportedError();
-      if (res.status === 404) throw new NotFoundError(body.code ?? "file_missing", body.params);
-      if (res.status === 409) throw new ConflictError(body.currentHash ?? null, body.code ?? undefined, body.params);
-      if (res.status === 401) throw new UnauthorizedError(body.code ?? undefined, body.params);
+    const url = await this.at("attachments", "attachment");
+    return this.timed(`${this.baseUrl}${url}?${query}`, init, data.byteLength, async (res) => {
+      const body = (await res.json().catch(() => ({}))) as ServerErrorBody & { hash?: string };
+      if (url.startsWith(ORG_API) && noSuchRoute(res.status, body)) throw new OldServerError();
+      // 교체를 모르는 옛 서버는 라우트가 없다
+      if (method === "PUT" && noSuchRoute(res.status, body)) throw new ReplaceUnsupportedError();
+      const known = serverErrorOf(body);
+      if (res.status === 404) throw new NotFoundError(known.code ?? "file_missing", known.params);
+      if (res.status === 409) throw new ConflictError(known.currentHash ?? null, known.code, known.params);
+      if (res.status === 401) throw new UnauthorizedError(known.code, known.params);
       if (!res.ok) {
         const { code, params } = remoteError(res.status, body);
         throw new KeyedError(code, params);
@@ -592,7 +625,7 @@ export async function pairDevice(
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ password, name: device }),
   });
-  const data = (await res.json().catch(() => ({}))) as RemoteErrorBody & { token?: string; name?: string };
+  const data = (await res.json().catch(() => ({}))) as ServerErrorBody & { token?: string; name?: string };
   if (!res.ok || !data.token) {
     const { code, params } = remoteError(res.status, data);
     throw res.status === 401 ? new UnauthorizedError(code, params) : new KeyedError(code, params);
