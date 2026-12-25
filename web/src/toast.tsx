@@ -15,8 +15,7 @@ export interface ToastAction {
   run: () => void;
 }
 
-/** 기본 토스터는 닫을 때 View Transition 을 써서 그동안 화면 전체가 멈추고 눌리지 않는다. 편집 중에 저절로 닫히므로 쓰지 않는다 */
-const uiToast = createToaster({ wrapUpdate: (update) => update() });
+const uiToast = createToaster();
 
 const COLOR = { info: undefined, success: "success", error: "danger", warn: "warn" } as const;
 
