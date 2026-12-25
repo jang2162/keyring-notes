@@ -117,7 +117,7 @@ function options(over: Partial<DataFileOptions> = {}): DataFileOptions {
     delay: () => 1500,
     conflictLabel: () => "충돌 사본",
     held: () => false,
-    now: () => new Date("2026-11-09T09:05:00Z"),
+    now: () => new Date(2026, 10, 9, 9, 5),
     timers: { set: clock.set, clear: clock.clear },
     ...over,
   };

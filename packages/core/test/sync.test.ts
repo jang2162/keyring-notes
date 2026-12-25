@@ -507,7 +507,17 @@ describe("동기화: 기기에서 바꾸거나 지운 첨부", () => {
 });
 
 describe("conflictCopyPath 확장자", () => {
-  const at = new Date("2026-11-09T09:05:00Z");
+  const at = new Date(2026, 10, 9, 9, 5);
+  it("이름의 시각은 사람이 있는 시간대다", () => {
+    try {
+      vi.stubEnv("TZ", "Asia/Seoul");
+      expect(conflictCopyPath("a/n.md", "c", () => false, new Date("2026-12-25T15:59:00Z"))).toBe("a/n (c 20261226-0059).md");
+      vi.stubEnv("TZ", "America/New_York");
+      expect(conflictCopyPath("a/n.md", "c", () => false, new Date("2026-12-25T01:02:00Z"))).toBe("a/n (c 20261224-2002).md");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it("ext 를 주면 그 앞에 넣는다", () => {
     expect(conflictCopyPath("a/스케치-3f9a.excalidraw.json", "충돌 사본", () => false, at, ".excalidraw.json")).toBe(
       "a/스케치-3f9a (충돌 사본 20261109-0905).excalidraw.json",

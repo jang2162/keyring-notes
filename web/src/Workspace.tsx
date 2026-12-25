@@ -99,6 +99,7 @@ import {
   applyTemplate,
   attachmentDirFor,
   buildNodeTree,
+  conflictCopyPath,
   countNode,
   dailyLookup,
   dailyNotePath,
@@ -346,7 +347,8 @@ function settingsFromLocation(): SettingsSection | null {
   return (location.hash.slice(SETTINGS_HASH.length + 1) || "general") as SettingsSection;
 }
 
-function conflictCopyPath(path: string, label: string, at = new Date()) {
+/** 오프라인 대기열의 글이 남기는 사본. 답을 받지 못해 다시 보내도 같은 이름이어야 하므로, 시간대가 바뀌어도 같은 UTC 로 적는다 */
+function offlineCopyPath(path: string, label: string, at = new Date()) {
   const stamp = at.toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
   return path.replace(/\.md$/i, ` (${label} ${stamp}).md`);
 }
@@ -1148,11 +1150,10 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     locksChanged: () => void refreshTree(),
     copyPath: (p, queued, at) => {
       const text = vaultText(vaultLang());
-      const when = at ? new Date(at) : undefined;
-      if (queued) return conflictCopyPath(p, text.offlineConflictCopy, when);
+      if (queued) return offlineCopyPath(p, text.offlineConflictCopy, at ? new Date(at) : undefined);
       // 잠긴 노드 안에는 새 노트를 둘 수 없어 잠근 노드 옆에 둔다
       const lock = lockOf(p);
-      return conflictCopyPath((lock && copyBeside(p, lock)) || p, text.conflictCopy, when);
+      return conflictCopyPath((lock && copyBeside(p, lock)) || p, text.conflictCopy, () => false);
     },
     errorText,
     missing: (p, movedTo) => {
@@ -2176,7 +2177,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       await refreshTree();
     } catch (e) {
       if (!isNetworkError(e)) return toastError(e);
-      await offline.queue({ path, content, baseHash: null, baseContent: null }, (p) => conflictCopyPath(p, vaultText(vaultLang()).offlineConflictCopy));
+      await offline.queue({ path, content, baseHash: null, baseContent: null }, (p) => offlineCopyPath(p, vaultText(vaultLang()).offlineConflictCopy));
       setOutboxCount((await offline.pending()).length);
     }
     createdRef.current.created(path);

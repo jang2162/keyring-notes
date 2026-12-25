@@ -57,6 +57,7 @@ If you set them yourself outside `.env`: `KEYRING_HOST` is now `HOST`, `KEYRING_
 - In Automation, a webhook's **Enabled** checkbox is no longer in the same row as its events.
 - macOS app: the menu items that macOS adds, such as Start Dictation and the window layouts, are in the app's language. After you change the display language, they follow the next time you open the app.
 - macOS app: large dialogs such as Settings no longer reach under the close, minimize and zoom buttons.
+- The time in a conflict copy's name is in your time zone, not UTC. Copies of notes saved offline in a browser still use UTC.
 
 ## [0.15.1] - 2026-12-25
 

@@ -80,9 +80,13 @@ export interface SyncState {
 
 const STATE = "sync.json";
 
-/** ext(기본 ".md") 앞에 ` (label stamp[ n])` 를 넣는다. ext 는 대소문자를 가리지 않고 원래 글자를 지킨다 */
+/**
+ * ext(기본 ".md") 앞에 ` (label stamp[ n])` 를 넣는다. ext 는 대소문자를 가리지 않고 원래 글자를 지킨다.
+ * stamp 는 이 기기의 시간대다. 사본은 만든 기기가 이름을 한 번만 정하므로 다른 기기나 서버와 맞출 일이 없다
+ */
 export function conflictCopyPath(path: string, label: string, exists: (p: string) => boolean, now = new Date(), ext = ".md"): string {
-  const stamp = now.toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
+  const two = (n: number) => String(n).padStart(2, "0");
+  const stamp = `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}`;
   const cut = path.toLowerCase().endsWith(ext.toLowerCase()) ? path.length - ext.length : path.length;
   for (let i = 1; ; i++) {
     const p = `${path.slice(0, cut)} (${label} ${stamp}${i > 1 ? ` ${i}` : ""})${path.slice(cut)}`;
