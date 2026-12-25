@@ -605,7 +605,8 @@ function AgentCard({
 }
 
 function BackupsView() {
-  const [list, setList] = useState<BackupInfo[]>([]);
+  // null: 아직 받지 못했다. 빈 목록과 가른다 — 실패를 「백업이 없습니다」 로 보이면 백업이 사라진 줄 안다
+  const [list, setList] = useState<BackupInfo[] | null>(null);
   const [settings, setSettings] = useState<BackupSettings | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   useCloseGuard(
@@ -745,51 +746,60 @@ function BackupsView() {
         </Text>
       )}
       {note && <NoteAlert note={note} />}
-      <Table narrow="stack" aria-label={t("server.section.backups")}>
-        <TableHeader>
-          <Column isRowHeader>{t("admin.backup.createdAt")}</Column>
-          <Column>{t("admin.backup.type")}</Column>
-          <Column align="end">{t("admin.backup.size")}</Column>
-          <Column align="end">{t("admin.backup.commits")}</Column>
-          <Column>{t("admin.backup.config")}</Column>
-          <Column align="end">{t("admin.actions")}</Column>
-        </TableHeader>
-        <TableBody dependencies={[busy]} renderEmptyState={() => t("admin.backup.empty")}>
-          {list.map((b) => (
-            <Row key={b.name} id={b.name}>
-              <Cell nowrap>
-                <span title={b.name}>{when(b.createdAt)}</span>
-              </Cell>
-              <Cell nowrap>{kindLabel(b.kind)}</Cell>
-              <Cell align="end" nowrap>
-                {fmtBytes(b.size)}
-              </Cell>
-              <Cell align="end" nowrap>
-                {fmtNumber(b.commits)} <Text color="muted">{b.head?.slice(0, 7)}</Text>
-              </Cell>
-              <Cell nowrap>{b.includesConfig ? t("admin.backup.included") : "-"}</Cell>
-              <Cell align="end">
-                <span className="row-actions">
-                  <Button size="sm" color="neutral" href={admin.downloadUrl(b.name)} download={b.name}>
-                    {t("admin.backup.download")}
-                  </Button>
-                  <Button size="sm" color="neutral" disabled={busy !== null} onClick={() => void restore(b)}>
-                    {t("admin.backup.restore")}
-                  </Button>
-                  <Button size="sm" color="danger" disabled={busy !== null} onClick={() => void remove(b)}>
-                    {t("common.delete")}
-                  </Button>
-                </span>
-              </Cell>
-            </Row>
-          ))}
-        </TableBody>
-      </Table>
+      {!list && !note && (
+        <Text as="p" color="muted">
+          {t("common.loading")}
+        </Text>
+      )}
+      {list && (
+        <Table narrow="stack" aria-label={t("server.section.backups")}>
+          <TableHeader>
+            <Column isRowHeader>{t("admin.backup.createdAt")}</Column>
+            <Column>{t("admin.backup.type")}</Column>
+            <Column align="end">{t("admin.backup.size")}</Column>
+            <Column align="end">{t("admin.backup.commits")}</Column>
+            <Column>{t("admin.backup.config")}</Column>
+            <Column align="end">{t("admin.actions")}</Column>
+          </TableHeader>
+          <TableBody dependencies={[busy]} renderEmptyState={() => t("admin.backup.empty")}>
+            {list.map((b) => (
+              <Row key={b.name} id={b.name}>
+                <Cell nowrap>
+                  <span title={b.name}>{when(b.createdAt)}</span>
+                </Cell>
+                <Cell nowrap>{kindLabel(b.kind)}</Cell>
+                <Cell align="end" nowrap>
+                  {fmtBytes(b.size)}
+                </Cell>
+                <Cell align="end" nowrap>
+                  {fmtNumber(b.commits)} <Text color="muted">{b.head?.slice(0, 7)}</Text>
+                </Cell>
+                <Cell nowrap>{b.includesConfig ? t("admin.backup.included") : "-"}</Cell>
+                <Cell align="end">
+                  <span className="row-actions">
+                    <Button size="sm" color="neutral" href={admin.downloadUrl(b.name)} download={b.name}>
+                      {t("admin.backup.download")}
+                    </Button>
+                    <Button size="sm" color="neutral" disabled={busy !== null} onClick={() => void restore(b)}>
+                      {t("admin.backup.restore")}
+                    </Button>
+                    <Button size="sm" color="danger" disabled={busy !== null} onClick={() => void remove(b)}>
+                      {t("common.delete")}
+                    </Button>
+                  </span>
+                </Cell>
+              </Row>
+            ))}
+          </TableBody>
+        </Table>
+      )}
 
-      <Heading level={3} size="title">
-        {t("admin.backup.s3Title")}
-      </Heading>
-      {!remote?.configured ? (
+      {remote && (
+        <Heading level={3} size="title">
+          {t("admin.backup.s3Title")}
+        </Heading>
+      )}
+      {!remote ? null : !remote.configured ? (
         <Text as="p" color="muted">
           {t("admin.backup.s3Setup")}
         </Text>
@@ -834,7 +844,7 @@ function BackupsView() {
               ))}
             </TableBody>
           </Table>
-          {list.some((b) => !remote.backups.some((r) => r.name === b.name)) && (
+          {list?.some((b) => !remote.backups.some((r) => r.name === b.name)) && (
             <Text as="p" color="muted">
               {t("admin.backup.notOnS3")}{" "}
               {list
