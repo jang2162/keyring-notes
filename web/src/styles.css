@@ -906,8 +906,8 @@ button.status-item:hover { background: var(--ui-hover); color: var(--ui-fg); bor
   /* 터치에서는 부품의 항목(32px)과 단추(44px)가 커진다 */
   :root { --fs-xs: 12px; --status-h: 33px; --top-h: 48px; --rail-w: 56px; }
   .markdown-body input.task { width: 20px; height: 20px; }
+  .properties .prop-chip button { min-width: 24px; min-height: 24px; }
 }
-.properties-empty { padding: 0 !important; border-bottom: none !important; margin-bottom: var(--sp-2) !important; }
 /* ── 팔레트의 틀(Modal.tsx) ── */
 .kmodal-backdrop { position: fixed; inset: 0; z-index: 50; background: var(--ui-scrim); display: flex; align-items: flex-start; justify-content: center; padding: 12vh 16px 16px; }
 .kmodal { display: flex; flex-direction: column; min-height: 0; width: min(620px, 100%); max-height: 70vh; padding: 10px; background: var(--ui-popover); color: var(--ui-fg); border: 1px solid var(--ui-border); border-radius: var(--radius-lg); box-shadow: var(--ui-shadow-overlay); outline: none; overflow: hidden; }
@@ -997,6 +997,11 @@ h1.inline-title.static .doc-icon { font-size: var(--fs-title); width: auto; }
 .find-bar.no-match .find-row:first-child .find-field { border-color: var(--ui-danger-text); }
 .find-input { flex: 1; min-width: 0; height: 100%; padding: 0; border: none; outline: none; background: transparent; color: inherit; font: inherit; }
 .find-input::placeholder { color: var(--ui-muted); }
+@media (pointer: coarse) {
+  /* iOS 는 16px 보다 작은 칸을 누르면 화면을 확대한다. 부품의 칸은 부품이 키운다 */
+  .tree-rename input, .field-input, .kanban-move, .find-input, .kw-dday-input, .hook-grid input, .hook-grid select, .passkey-add input { font-size: 16px; }
+}
+.properties-empty { padding: 0 !important; border-bottom: none !important; margin-bottom: var(--sp-2) !important; }
 .find-btn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--ui-muted); flex-shrink: 0; }
 .find-btn:hover:not(:disabled) { background: var(--ui-hover); color: var(--ui-fg); border: none; }
 .find-btn[aria-pressed="true"] { background: var(--ui-accent-soft); color: var(--ui-accent-text); }

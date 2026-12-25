@@ -5301,7 +5301,7 @@ function SplitHandleBar({
   );
 }
 
-function Home({
+export function Home({
   workspace,
   wsIcon,
   recent,
@@ -5340,7 +5340,7 @@ function Home({
   /** 좁은 화면에서는 탭 줄도 문서 머리도 없어 창을 끌 곳이 없다 — 홈의 빈 바탕을 끌게 한다 */
   dragWindow: boolean;
 }) {
-  const k = (id: string) => (keyOf(id) ? <Kbd size="sm">{formatCombo(keyOf(id))}</Kbd> : undefined);
+  const k = (id: string) => (keyOf(id) && !isTouch() ? <Kbd size="sm">{formatCombo(keyOf(id))}</Kbd> : undefined);
   return (
     <div className="home" {...(dragWindow ? DRAG_SELF : {})}>
       <div className="home-inner">

@@ -143,6 +143,32 @@ body:has(.shell.kb-up) .app-toasts {
 .settings-chips-group {
   flex-basis: 100%;
 }
+/* 휴대폰에서는 메뉴가 화면의 3분의 1 을 차지하지 않게 한 줄로 두고 옆으로 민다. 마우스로는 옆으로 밀기 어려워 그대로 접는다 */
+@media (pointer: coarse) {
+  .settings-chips {
+    flex-wrap: nowrap;
+    align-items: center;
+    /* 미는 상자가 포커스 테두리를 자르지 않게 */
+    margin: -4px;
+    padding: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .settings-chips > * {
+    flex: none;
+  }
+}
+/* 창 안의 한국어가 낱말 가운데에서 끊기지 않게. 사람이 쓴 노트는 볼 때와 같게 둔다 */
+.home-inner,
+[role="dialog"],
+[role="alertdialog"] {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+[role="dialog"] .markdown-body,
+[role="dialog"] .cm-editor {
+  word-break: normal;
+}
 /* 이름이나 값 바로 뒤에 붙는 배지 */
 .name-badge {
   margin-left: 6px;

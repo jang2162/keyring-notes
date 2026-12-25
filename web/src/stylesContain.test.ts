@@ -110,3 +110,33 @@ describe("큰 창과 macOS 신호등", () => {
     expect([at, h - at - height]).toEqual([top, bottom]);
   });
 });
+
+describe("터치 화면", () => {
+  const touch = rules(stylesCss).filter((r) => r.at.some((a) => a.includes("pointer: coarse")));
+  const on = (sel: string) => touch.filter((r) => r.selector.includes(sel));
+  it("앱이 직접 그리는 입력칸은 16px 이다 — iOS 는 더 작은 칸을 누르면 화면을 확대한다", () => {
+    for (const sel of [
+      ".tree-rename input",
+      ".field-input",
+      ".kanban-move",
+      ".find-input",
+      ".kw-dday-input",
+      ".hook-grid input",
+      ".hook-grid select",
+      ".passkey-add input",
+    ])
+      expect(
+        on(sel).some((r) => r.decls["font-size"]?.includes("16px")),
+        sel,
+      ).toBe(true);
+  });
+  it("속성의 값을 지우는 단추는 24px 이상이다", () => {
+    const d = on(".prop-chip button")[0]?.decls;
+    expect([d?.["min-width"], d?.["min-height"]]).toEqual(["24px", "24px"]);
+  });
+});
+it("홈과 창의 글은 낱말 가운데에서 줄을 바꾸지 않고, 창 안의 노트 본문은 그대로다", () => {
+  const all = rules(stylesCss).filter((r) => r.decls["word-break"]);
+  expect(all.find((r) => r.selector.includes(".home-inner"))?.decls).toMatchObject({ "word-break": "keep-all", "overflow-wrap": "break-word" });
+  expect(all.find((r) => r.selector.includes('[role="dialog"] .markdown-body'))?.decls["word-break"]).toBe("normal");
+});

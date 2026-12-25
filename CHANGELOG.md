@@ -59,6 +59,11 @@ If you set them yourself outside `.env`: `KEYRING_HOST` is now `HOST`, `KEYRING_
 - macOS app: large dialogs such as Settings no longer reach under the close, minimize and zoom buttons.
 - The time in a conflict copy's name is in your time zone, not UTC. Copies of notes saved offline in a browser still use UTC.
 - The time in a pasted image's name is in your time zone, not UTC.
+- On a phone, every item in a long menu can be reached. The last ones, such as **Delete** in the note menu, were outside the menu.
+- On a phone, the list of sections in Settings is one row that you swipe, so more of the section is visible.
+- On an iPhone, tapping a property, a tag filter or another small field no longer zooms the page.
+- On a phone, the button that removes a value from a list property is larger, and the start page no longer shows keyboard shortcuts.
+- Korean text on the start page and in dialogs no longer breaks in the middle of a word.
 
 ## [0.15.1] - 2026-12-25
 

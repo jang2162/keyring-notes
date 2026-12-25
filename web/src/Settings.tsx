@@ -496,7 +496,11 @@ function SettingsNav({
     if (ctl && !(await ctl.confirmLeave())) return;
     onSection(id);
   };
-  // 좁은 화면에서는 세로 목록이 화면을 다 차지하므로 칩으로 늘어놓는다
+  const row = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (compact) row.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [compact, current]);
+  // 좁은 화면에서는 세로 목록이 화면을 다 차지하므로 칩으로 늘어놓는다. 터치에서는 한 줄이라(app.css) 지금 묶음이 보이게 민다
   const chip = (s: (typeof SECTIONS)[number]) => (
     <Chip key={s.id} isSelected={current === s.id} aria-current={current === s.id || undefined} onPress={() => void go(s.id)}>
       <Glyph of={s.icon} /> {t(s.label)}
@@ -532,7 +536,7 @@ function SettingsNav({
     return (
       <>
         {search}
-        <nav className="settings-chips" aria-label={t("settings.title")}>
+        <nav ref={row} className="settings-chips" aria-label={t("settings.title")}>
           {sections.filter((s) => !s.group).map(chip)}
           {groups.map((g) => (
             <Fragment key={g}>
