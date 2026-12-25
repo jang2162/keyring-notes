@@ -97,6 +97,7 @@ describe("다른 조직의 자리", () => {
     });
     expect(orgS3(s3, DEFAULT_ORG_ID)).toEqual(s3);
     expect(orgS3(s3, OTHER)).toEqual({ ...s3, prefix: `notes/orgs/${OTHER}/` });
+    expect(orgS3(s3, DEFAULT_ORG_ID, true)).toEqual({ ...s3, prefix: `notes/orgs/${DEFAULT_ORG_ID}/` });
   });
 });
 

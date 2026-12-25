@@ -171,6 +171,60 @@ describe("조직의 경계", () => {
   });
 });
 
+describe("cloud 에서 소유자에게 보이는 것", () => {
+  it("selfhost 는 지금과 같고, cloud 는 서버의 자리·크기·버전·S3 주소와 플러그인이 없다", async () => {
+    const plugins = path.join(root, "plugins");
+    await mkdir(plugins, { recursive: true });
+    await writeFile(path.join(plugins, "chart.js"), "export const render = () => {}");
+    const s3 = {
+      KEYRING_S3_BUCKET: "secret-bucket",
+      KEYRING_S3_ENDPOINT: "http://127.0.0.1:1",
+      KEYRING_S3_ACCESS_KEY_ID: "a",
+      KEYRING_S3_SECRET_ACCESS_KEY: "s",
+    };
+    const common = { DATABASE_URL: "postgres://unused", KEYRING_DATA: root, KEYRING_SCHEDULER: "0", KEYRING_BACKUP_SCHEDULER: "0", ...s3 };
+    const seen: Record<string, { text: string; plugin: number; plugins: unknown; update: number }> = {};
+    for (const mode of ["selfhost", "cloud"]) {
+      const env = loadEnv({
+        ...common,
+        DEPLOYMENT_MODE: mode,
+        PUBLIC_URL: "https://notes.example.com",
+        KEYRING_ALLOWED_HOSTS: "localhost",
+        ...(mode === "selfhost" ? { KEYRING_UPDATE_URL: "" } : {}),
+      });
+      const base = path.join(root, `mode-${mode}`);
+      const paths = {
+        vault: path.join(base, "vault"),
+        config: path.join(base, "k.json"),
+        backups: path.join(base, "backups"),
+        index: path.join(base, "i.db"),
+        packages: path.join(base, "p"),
+      };
+      const org = await openOrg({ id: A, paths, s3: env.s3, env, log: () => undefined });
+      try {
+        const who = { cookie: `keyring_session=${org.config.issueSession().value}` };
+        await call(org, who, "/api/file", "PUT", { path: "W/a.md", content: "a\n", baseHash: null });
+        // S3 가 닿지 않아 오류 글이 남는다
+        await org.backups.create("manual");
+        const texts = await Promise.all(["/api/admin/status", "/api/admin/backups/remote"].map(async (u) => (await call(org, who, u)).text()));
+        seen[mode] = {
+          text: texts.join("\n"),
+          plugin: (await call(org, who, "/plugins/chart.js")).status,
+          plugins: await (await call(org, who, "/api/plugins")).json(),
+          update: (await call(org, who, "/api/admin/update")).status,
+        };
+      } finally {
+        await org.close();
+      }
+    }
+    const inside = [root, "secret-bucket", "127.0.0.1:1", process.version, "freeBytes"];
+    for (const word of inside) expect(seen.selfhost.text).toContain(word);
+    for (const word of inside) expect(seen.cloud.text).not.toContain(word);
+    expect(seen.selfhost).toMatchObject({ plugin: 200, plugins: { plugins: ["chart"] }, update: 200 });
+    expect(seen.cloud).toMatchObject({ plugin: 404, plugins: { plugins: [] }, update: 404 });
+  }, 20_000);
+});
+
 describe("S3 자리", () => {
   it("기본 조직은 0.15.1 이 올린 백업과 첨부를 그 자리에서 읽고, 다른 조직은 그것을 보지 못한다", async () => {
     const fake = await startFakeS3();

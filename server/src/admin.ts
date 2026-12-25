@@ -32,6 +32,8 @@ import type { PasskeyService } from "./passkeys.js";
 import type { S3Client } from "./s3.js";
 
 export interface AdminDeps {
+  /** 소유자가 운영자가 아니다. 서버의 자리·크기·버전·S3 주소와 원래 오류 글을 보이지 않는다(env.ts 의 cloud) */
+  cloud?: boolean;
   vault: Vault;
   index: NoteIndex;
   wiki: Wiki;
@@ -93,7 +95,9 @@ let updateCache: { at: number; value: unknown } | null = null;
 
 /** /api/admin/* — 소유자만. 인증 미들웨어 뒤에 붙는다. */
 export function adminRoutes(deps: AdminDeps) {
-  const { vault, index, wiki, config, backups } = deps;
+  const { vault, index, wiki, config, backups, cloud = false } = deps;
+  /** 오류 글에는 서버의 경로나 S3 주소가 든다 */
+  const errorText = (e: string | null) => (cloud && e ? serverText("server.hidden_error") : e);
   const admin = new Hono<{ Variables: { scoped: ScopedVault } }>();
 
   admin.use("*", async (c, next) => {
@@ -116,15 +120,17 @@ export function adminRoutes(deps: AdminDeps) {
     const list = await backups.list();
     const cfg = config.get();
     return c.json({
-      app: {
-        version: APP_VERSION,
-        node: process.version,
-        startedAt: startedAt.toISOString(),
-        uptimeSec: Math.round(process.uptime()),
-        memoryMb: Math.round(process.memoryUsage().rss / 1048576),
-      },
+      app: cloud
+        ? null
+        : {
+            version: APP_VERSION,
+            node: process.version,
+            startedAt: startedAt.toISOString(),
+            uptimeSec: Math.round(process.uptime()),
+            memoryMb: Math.round(process.memoryUsage().rss / 1048576),
+          },
       vault: {
-        path: vault.root,
+        path: cloud ? null : vault.root,
         documents: docs.length,
         files: vaultSize.files,
         bytes: vaultSize.bytes,
@@ -133,22 +139,27 @@ export function adminRoutes(deps: AdminDeps) {
       },
       history: { commits, bytes: historySize.bytes, last: last ? { author: last.author, date: last.date, message: last.message } : null },
       index: { documents: docs.length, bytes: indexSize.bytes },
-      disk: fs ? { freeBytes: fs.bavail * fs.bsize, totalBytes: fs.blocks * fs.bsize } : null,
+      disk: fs && !cloud ? { freeBytes: fs.bavail * fs.bsize, totalBytes: fs.blocks * fs.bsize } : null,
       backups: {
-        dir: backups.dir,
+        dir: cloud ? null : backups.dir,
         count: list.length,
         last: list[0] ?? null,
         next: await backups.nextScheduled(),
         settings: cfg.backup,
-        lastError: backups.lastError,
+        lastError: errorText(backups.lastError),
       },
       agents: cfg.agents.map((a) => ({ name: a.name, lastUsed: config.lastUsed.get(a.name)?.toISOString() ?? null })),
       storage: {
-        s3: deps.s3 ? deps.s3.describe() : null,
+        s3: deps.s3 && !cloud ? deps.s3.describe() : null,
         remoteBackups: deps.s3
-          ? { enabled: cfg.backup.remote, encrypted: backups.crypto !== null, lastUpload: backups.lastRemoteUpload, lastError: backups.lastRemoteError }
+          ? {
+              enabled: cfg.backup.remote,
+              encrypted: backups.crypto !== null,
+              lastUpload: backups.lastRemoteUpload,
+              lastError: errorText(backups.lastRemoteError),
+            }
           : null,
-        blobs: deps.blobs ? deps.blobs.status() : null,
+        blobs: deps.blobs ? { ...deps.blobs.status(), lastError: errorText(deps.blobs.status().lastError) } : null,
       },
       security: {
         https: new URL(c.req.url).protocol === "https:" || c.req.header("x-forwarded-proto") === "https",
@@ -168,11 +179,13 @@ export function adminRoutes(deps: AdminDeps) {
       if (body.agentLanguage === "en" || body.agentLanguage === "ko") cfg.agentLanguage = body.agentLanguage;
     });
     deps.vault.fallbackLang = config.get().language ?? envLang();
-    setServerLanguage(config.get().language);
+    // 서버의 언어는 프로세스에 하나다. 한 조직이 다른 조직의 오류 글과 로그까지 바꾸지 않게 한다
+    if (!cloud) setServerLanguage(config.get().language);
     return c.json({ language: config.get().language, agentLanguage: config.get().agentLanguage });
   });
 
   admin.get("/update", async (c) => {
+    if (cloud) throw new NotFoundError("update_unavailable");
     const url = deps.updateUrl;
     const base = {
       current: APP_VERSION,
@@ -427,10 +440,11 @@ export function adminRoutes(deps: AdminDeps) {
   // ── S3 원격 백업 ──
   admin.get("/backups/remote", async (c) => {
     if (!deps.s3) return c.json({ configured: false, backups: [] });
+    const location = cloud ? null : deps.s3.describe();
     try {
-      return c.json({ configured: true, location: deps.s3.describe(), backups: await backups.listRemote(), lastError: backups.lastRemoteError });
+      return c.json({ configured: true, location, backups: await backups.listRemote(), lastError: errorText(backups.lastRemoteError) });
     } catch (e) {
-      return c.json({ configured: true, location: deps.s3.describe(), backups: [], lastError: e instanceof Error ? e.message : String(e) });
+      return c.json({ configured: true, location, backups: [], lastError: errorText(e instanceof Error ? e.message : String(e)) });
     }
   });
   admin.post("/backups/remote/:name/fetch", async (c) => c.json(await backups.fetchRemote(c.req.param("name"))));

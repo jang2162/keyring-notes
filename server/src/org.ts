@@ -150,7 +150,7 @@ export async function openOrg({ id, paths, s3: s3Config, env, log = console.log 
     config,
     wiki,
     ingestor,
-    admin: { backups, publicUrl, allowedHosts, updateUrl, automation, s3, blobs },
+    admin: { cloud: env.cloud, backups, publicUrl, allowedHosts, updateUrl, automation, s3, blobs },
     setupCode,
     market,
     feed,

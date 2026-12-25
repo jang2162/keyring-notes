@@ -59,11 +59,7 @@ const core = extendFragment(coreBase.pick({ PUBLIC_URL: true, HOST: true, PORT: 
 });
 
 const service = z.object({
-  DEPLOYMENT_MODE: env(
-    // cloud 에서 잠가야 할 것(플러그인, 사설 주소, 서버 정보)을 아직 잠그지 않는다
-    z.literal("selfhost").default("selfhost"),
-    { description: "배포 형태. 아직 selfhost 만 된다", public: "deploymentMode" },
-  ),
+  DEPLOYMENT_MODE: env(z.enum(["selfhost", "cloud"]).default("selfhost"), { description: "배포 형태", public: "deploymentMode" }),
   KEYRING_DATA: field(text(), "볼트·설정·백업·플러그인을 모두 둘 폴더"),
   KEYRING_VAULT: field(text(), "볼트 폴더"),
   KEYRING_CONFIG: field(text(), "설정 파일"),
@@ -129,6 +125,11 @@ export interface PathEnv {
 }
 
 export interface ServerEnv {
+  /**
+   * 조직의 소유자가 운영자가 아닌 서버(DEPLOYMENT_MODE=cloud). 소유자에게 서버의 사정을 보이지 않고, 소유자가 서버나 다른 조직에 닿는
+   * 길을 닫는다. 아직 로그인은 소유자 한 명뿐이라 여러 고객에게 여는 모드가 아니다
+   */
+  cloud: boolean;
   databaseUrl: string;
   /** 시작할 때 마이그레이션을 스스로 적용한다. DATABASE_URL 이 스키마를 바꿀 수 있는 로그인이어야 한다 */
   migrateOnStart: boolean;
@@ -140,7 +141,8 @@ export interface ServerEnv {
   /** 빈 글이면 확인하지 않는다 */
   updateUrl: string;
   paths: PathEnv;
-  pluginsDir: string;
+  /** 없으면 플러그인을 쓰지 않는다 */
+  pluginsDir?: string;
   webDist: string;
   scheduler: boolean;
   backupScheduler: boolean;
@@ -213,6 +215,17 @@ export function loadEnv(raw: Raw, warn: (message: string) => void = () => undefi
   const c = result.values as unknown as { HOST: string; PORT: number; PUBLIC_URL: string; DATABASE_URL: string; MIGRATE_ON_START: boolean };
 
   const problems: string[] = [];
+  const cloud = v.DEPLOYMENT_MODE === "cloud";
+  if (cloud) {
+    for (const key of ["KEYRING_FETCH_ALLOW_PRIVATE", "KEYRING_MARKET_ALLOW_HTTP", "KEYRING_MARKET_ALLOW_PRIVATE"] as const) {
+      if (v[key]) problems.push(serverText("server.config.not_in_cloud", { key }));
+    }
+    // 기본이 허용이라, 직접 켠 것만 알리고 나머지는 아래에서 끈다
+    if (present(raw.KEYRING_WEBHOOK_ALLOW_PRIVATE) && v.KEYRING_WEBHOOK_ALLOW_PRIVATE)
+      problems.push(serverText("server.config.not_in_cloud", { key: "KEYRING_WEBHOOK_ALLOW_PRIVATE" }));
+    if (v.KEYRING_PLUGINS_DIR) problems.push(serverText("server.config.not_in_cloud", { key: "KEYRING_PLUGINS_DIR" }));
+    if (!v.KEYRING_DATA) problems.push(serverText("server.config.missing", { key: "KEYRING_DATA" }));
+  }
   let s3: S3Config | null = null;
   try {
     s3 = s3ConfigFromEnv({
@@ -229,6 +242,7 @@ export function loadEnv(raw: Raw, warn: (message: string) => void = () => undefi
   const abs = (p: string | undefined) => (p === undefined ? undefined : path.resolve(p));
   const data = abs(v.KEYRING_DATA);
   return {
+    cloud,
     databaseUrl: c.DATABASE_URL,
     migrateOnStart: c.MIGRATE_ON_START,
     host: c.HOST,
@@ -239,7 +253,7 @@ export function loadEnv(raw: Raw, warn: (message: string) => void = () => undefi
       .map((h) => h.trim())
       .filter(Boolean),
     // 빈 값은 「확인하지 않음」이고, 없음은 기본 주소다. 검증은 둘을 가르지 않는다
-    updateUrl: raw.KEYRING_UPDATE_URL === "" ? "" : (v.KEYRING_UPDATE_URL ?? DEFAULT_UPDATE_URL),
+    updateUrl: cloud || raw.KEYRING_UPDATE_URL === "" ? "" : (v.KEYRING_UPDATE_URL ?? DEFAULT_UPDATE_URL),
     paths: {
       data,
       vault: abs(v.KEYRING_VAULT),
@@ -248,14 +262,15 @@ export function loadEnv(raw: Raw, warn: (message: string) => void = () => undefi
       index: abs(v.KEYRING_INDEX),
       packages: abs(v.KEYRING_PACKAGES_DIR),
     },
-    pluginsDir: abs(v.KEYRING_PLUGINS_DIR) ?? path.join(data ?? repoRoot, "plugins"),
+    // 플러그인은 앱과 같은 출처에서 소유자의 권한으로 돈다. 그 사람이 볼 수 있는 모든 조직에 닿는다
+    pluginsDir: cloud ? undefined : (abs(v.KEYRING_PLUGINS_DIR) ?? path.join(data ?? repoRoot, "plugins")),
     webDist: abs(v.KEYRING_WEB_DIST) ?? path.join(repoRoot, "web/dist"),
     scheduler: v.KEYRING_SCHEDULER,
     backupScheduler: v.KEYRING_BACKUP_SCHEDULER,
     fetchAllowPrivate: v.KEYRING_FETCH_ALLOW_PRIVATE,
     marketAllowHttp: v.KEYRING_MARKET_ALLOW_HTTP,
     marketAllowPrivate: v.KEYRING_MARKET_ALLOW_PRIVATE,
-    webhookAllowPrivate: v.KEYRING_WEBHOOK_ALLOW_PRIVATE,
+    webhookAllowPrivate: !cloud && v.KEYRING_WEBHOOK_ALLOW_PRIVATE,
     embed: v.KEYRING_EMBED_URL && v.KEYRING_EMBED_MODEL ? { url: v.KEYRING_EMBED_URL, model: v.KEYRING_EMBED_MODEL, key: v.KEYRING_EMBED_KEY } : null,
     s3,
     s3Secret: v.KEYRING_S3_ENCRYPTION_KEY ?? null,

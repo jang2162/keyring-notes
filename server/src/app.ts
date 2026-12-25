@@ -615,7 +615,12 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     return c.json({ plugins: names.sort() });
   });
 
-  api.get("/semantic/status", (c) => c.json(semantic ? semantic.status() : { enabled: false }));
+  api.get("/semantic/status", (c) => {
+    if (!semantic) return c.json({ enabled: false });
+    const status = semantic.status();
+    // 오류 글에 임베딩 주소가 든다
+    return c.json({ ...status, lastError: admin.cloud && status.lastError ? serverText("server.hidden_error") : status.lastError });
+  });
   api.get("/semantic", async (c) => {
     const limit = Number.parseInt(c.req.query("limit") ?? "", 10);
     return c.json({

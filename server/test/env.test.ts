@@ -170,8 +170,17 @@ describe("환경 변수", () => {
     expect(loadDatabaseUrl({ DATABASE_URL: "postgres://a@b/c" })).toBe("postgres://a@b/c");
   });
 
-  it("cloud 는 아직 뜨지 않는다", () => {
-    expect(problems({ DEPLOYMENT_MODE: "cloud", PUBLIC_URL: "https://x.example" })).toEqual(["DEPLOYMENT_MODE: only selfhost is supported"]);
+  it("cloud: core 의 기본값을 쓰고, 소유자가 서버의 내부망이나 다른 조직에 닿는 설정을 거부한다", () => {
+    const cloud = { DEPLOYMENT_MODE: "cloud", PUBLIC_URL: "https://x.example", KEYRING_DATA: "/data" };
+    expect(loadEnv(cloud)).toMatchObject({ cloud: true, host: "0.0.0.0", port: 3000, pluginsDir: undefined, webhookAllowPrivate: false, updateUrl: "" });
+    expect(problems({ DEPLOYMENT_MODE: "cloud", KEYRING_DATA: "/data" })).toEqual(["PUBLIC_URL is required"]);
+    expect(problems({ ...cloud, KEYRING_DATA: "" })).toEqual(["KEYRING_DATA is required"]);
+    for (const key of ["KEYRING_FETCH_ALLOW_PRIVATE", "KEYRING_MARKET_ALLOW_HTTP", "KEYRING_MARKET_ALLOW_PRIVATE", "KEYRING_WEBHOOK_ALLOW_PRIVATE"]) {
+      expect(problems({ ...cloud, [key]: "1" })).toEqual([`${key} cannot be used with DEPLOYMENT_MODE=cloud. Remove it.`]);
+      expect(problems({ ...cloud, [key]: "0" })).toEqual([]);
+    }
+    expect(problems({ ...cloud, KEYRING_PLUGINS_DIR: "/p" })).toHaveLength(1);
+    expect(problems({ DEPLOYMENT_MODE: "saas" })).toEqual(["DEPLOYMENT_MODE: use selfhost or cloud"]);
   });
 
   it("옛 이름이 있으면 새 이름이 함께 있어도 모두 모아 알리고 뜨지 않는다", () => {

@@ -40,9 +40,10 @@ export async function serve(env: ServerEnv): Promise<void> {
   const unlock = lockVault(paths.vault);
   // 여는 동안의 로그도 설정한 언어로 낸다
   setServerLanguage(new ConfigStore(paths.config).get().language);
-  const orgs = new OrgRegistry((id) => openOrg({ id, paths, s3: orgS3(env.s3, id), env }));
+  const orgs = new OrgRegistry((id) => openOrg({ id, paths, s3: orgS3(env.s3, id, env.cloud), env }));
   const org = await orgs.get(DEFAULT_ORG_ID);
 
+  if (env.cloud) console.warn(serverText("server.config.warning", { message: serverText("server.cloud") }));
   const probe = openProbe(env.databaseUrl);
 
   const server = listen({ fetch: createRoot(org, env, probe.checks).fetch, hostname: env.host, port: env.port }, (info) => {

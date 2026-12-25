@@ -286,12 +286,13 @@ export interface RemoteBackupInfo {
 }
 
 export interface AdminStatus {
-  app: { version: string; node: string; startedAt: string; uptimeSec: number; memoryMb: number };
-  vault: { path: string; documents: number; files: number; bytes: number; topics: number; wikiTopics: string[] };
+  /** null·없음: 운영자가 따로 있는 서버(DEPLOYMENT_MODE=cloud)는 서버의 사정을 보이지 않는다 */
+  app: { version: string; node: string; startedAt: string; uptimeSec: number; memoryMb: number } | null;
+  vault: { path: string | null; documents: number; files: number; bytes: number; topics: number; wikiTopics: string[] };
   history: { commits: number; bytes: number; last: { author: string; date: string; message: string } | null };
   index: { documents: number; bytes: number };
   disk: { freeBytes: number; totalBytes: number } | null;
-  backups: { dir: string; count: number; last: BackupInfo | null; next: string | null; settings: BackupSettings; lastError: string | null };
+  backups: { dir: string | null; count: number; last: BackupInfo | null; next: string | null; settings: BackupSettings; lastError: string | null };
   agents: { name: string; lastUsed: string | null }[];
   security: { https: boolean; publicUrl: string | null; allowedHosts: string[] | null };
   storage?: {
@@ -457,7 +458,7 @@ export const admin = {
   backupSettings: (s: Partial<BackupSettings>) => request<{ settings: BackupSettings }>("PUT", "/api/admin/backups/settings", s),
   removeBackup: (name: string) => request<unknown>("DELETE", `/api/admin/backups/${enc(name)}`, {}),
   remoteBackups: () =>
-    request<{ configured: boolean; location?: string; backups: RemoteBackupInfo[]; lastError?: string | null }>("GET", "/api/admin/backups/remote"),
+    request<{ configured: boolean; location?: string | null; backups: RemoteBackupInfo[]; lastError?: string | null }>("GET", "/api/admin/backups/remote"),
   fetchRemote: (name: string) => request<BackupInfo>("POST", `/api/admin/backups/remote/${enc(name)}/fetch`, {}),
   pushRemote: (name: string) => request<unknown>("POST", `/api/admin/backups/${enc(name)}/push`, {}),
   restore: (name: string, restoreConfig: boolean) =>

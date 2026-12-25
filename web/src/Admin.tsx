@@ -182,11 +182,13 @@ function StatusView() {
         </Alert>
       )}
       <Grid minColWidth="md" gap="sm">
-        <StatCard
-          label={t("admin.status.version")}
-          value={s.app.version}
-          sub={t("admin.status.versionSub", { node: s.app.node, uptime: duration(s.app.uptimeSec), memory: s.app.memoryMb })}
-        />
+        {s.app && (
+          <StatCard
+            label={t("admin.status.version")}
+            value={s.app.version}
+            sub={t("admin.status.versionSub", { node: s.app.node, uptime: duration(s.app.uptimeSec), memory: s.app.memoryMb })}
+          />
+        )}
         <StatCard
           label={t("admin.status.notes")}
           value={fmtNumber(s.vault.documents)}
@@ -249,12 +251,16 @@ function StatusView() {
         />
       </Grid>
       <DescriptionList size="sm">
-        <DescriptionItem term={t("admin.status.vault")}>
-          <Code>{s.vault.path}</Code>
-        </DescriptionItem>
-        <DescriptionItem term={t("admin.status.backupFolder")}>
-          <Code>{s.backups.dir}</Code>
-        </DescriptionItem>
+        {s.vault.path && (
+          <DescriptionItem term={t("admin.status.vault")}>
+            <Code>{s.vault.path}</Code>
+          </DescriptionItem>
+        )}
+        {s.backups.dir && (
+          <DescriptionItem term={t("admin.status.backupFolder")}>
+            <Code>{s.backups.dir}</Code>
+          </DescriptionItem>
+        )}
         <DescriptionItem term={t("admin.status.publicUrl")}>{s.security.publicUrl ?? "—"}</DescriptionItem>
         <DescriptionItem term={t("admin.status.connection")}>{s.security.https ? "HTTPS" : "HTTP"}</DescriptionItem>
       </DescriptionList>
@@ -611,7 +617,7 @@ function BackupsView() {
       : null,
   );
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const [remote, setRemote] = useState<{ configured: boolean; location?: string; backups: RemoteBackupInfo[]; lastError?: string | null } | null>(null);
+  const [remote, setRemote] = useState<{ configured: boolean; location?: string | null; backups: RemoteBackupInfo[]; lastError?: string | null } | null>(null);
   const load = useCallback(
     () =>
       Promise.all([
@@ -790,7 +796,7 @@ function BackupsView() {
       ) : (
         <>
           <Text as="p" color="muted">
-            {t("admin.backup.s3Hint", { location: remote.location ?? "" })}
+            {t("admin.backup.s3Hint", { location: remote.location ?? "S3" })}
           </Text>
           {remote.lastError && <ErrorAlert>{remote.lastError}</ErrorAlert>}
           <Table narrow="stack" aria-label={t("admin.backup.s3Title")}>

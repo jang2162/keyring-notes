@@ -64,9 +64,10 @@ export function orgPaths(orgId: string, env: PathEnv): OrgPaths {
 }
 
 /**
- * 조직의 S3 자리. 기본 조직은 지금까지의 접두사를 그대로 쓴다 — 서버를 잃은 뒤 같은 S3 설정으로 새로 띄워 백업을 찾는 자리다
+ * 조직의 S3 자리. 기본 조직은 지금까지의 접두사를 그대로 쓴다 — 서버를 잃은 뒤 같은 S3 설정으로 새로 띄워 백업을 찾는 자리다.
+ * `cloud` 에는 지킬 옛 자리가 없으므로 모든 조직을 똑같이 나눈다
  */
-export function orgS3(s3: S3Config | null, orgId: string): S3Config | null {
+export function orgS3(s3: S3Config | null, orgId: string, cloud = false): S3Config | null {
   checkOrgId(orgId);
-  return s3 && orgId !== DEFAULT_ORG_ID ? { ...s3, prefix: `${s3.prefix}orgs/${orgId}/` } : s3;
+  return s3 && (cloud || orgId !== DEFAULT_ORG_ID) ? { ...s3, prefix: `${s3.prefix}orgs/${orgId}/` } : s3;
 }
