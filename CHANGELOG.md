@@ -4,8 +4,32 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ## [Unreleased]
 
+### Before you update a server
+
+The server now needs PostgreSQL. Docker Compose starts it for you, and your notes stay in the same files. Change `.env` once, before you update:
+
+| In `.env` now | Change to |
+| --- | --- |
+| (new) | `POSTGRES_PASSWORD=` a long random value |
+| `KEYRING_PUBLIC_URL` | `PUBLIC_URL` |
+
+If you set them yourself outside `.env`: `KEYRING_HOST` is now `HOST`, `KEYRING_PORT` is now `PORT`, and `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_REGION` are now `KEYRING_S3_ACCESS_KEY_ID`, `KEYRING_S3_SECRET_ACCESS_KEY` and `KEYRING_S3_REGION`. The old names are not accepted. Every browser has to log in again. [All steps, and how to go back](docs/manual/en/how-to/deploy-with-docker.md#upgrade-from-0151-or-earlier).
+
+### Security
+
+- Backups no longer contain the key that signs login cookies. A copy of an older backup can't be used to log in anymore.
+
+### Added
+
+- `/ready` reports whether the server can reach its database, vault and index.
+- `keyring data relocate` moves the data folders to a new layout for organizations, or back. Existing servers don't have to move anything.
+- Secrets can be read from a file by adding `_FILE` to the variable name.
+
 ### Changed
 
+- The server checks its settings when it starts. If one is wrong, it says what to fix and stops before it opens the vault.
+- A second server can't open a vault that is already in use.
+- Running from source needs Node.js 24 and PostgreSQL.
 - Buttons, fields, dialogs, menus and notifications have a new, consistent look. Installed themes keep their own colors, and dialogs, menus and form controls now follow them too.
 - Dialogs that ask about something you can't undo, or about installing a package that needs a notice, start on **Cancel**, so pressing `Enter` right away no longer confirms. Clicking outside doesn't close them. Actions that can't be undone have a red button.
 - Error notifications stay until you close them.

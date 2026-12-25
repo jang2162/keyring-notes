@@ -23,7 +23,9 @@
 | 주소의 `{orgSlug}` | `default` 만 받는다 |
 | 옛 API 주소 | 다음 메이저까지 함께 받는다 |
 | 셀프호스트의 PostgreSQL | **늘 요구한다.** 노트와 이력은 지금처럼 파일로 두고 PostgreSQL 은 core 용으로 함께 둔다 |
-| DB 모드 | `roles` |
+| DB 모드 | `roles`. 로그인은 둘로 나누고 비밀번호 변수는 `POSTGRES_PASSWORD` 하나다 |
+| 환경 변수의 이름 | **하나만 쓴다.** 별칭을 받지 않고, 옛 이름이 있으면 알리고 뜨지 않는다. 옛 API 주소를 함께 받는 것과는 별개다 |
+| 이미 도는 서버 | override 파일과 프록시를 손대지 않고 올라간다. 서비스 이름과 포트를 바꾸지 않는다 |
 | 병합·push·릴리스 | 병합과 push 는 묻지 않고, 앱의 릴리스는 매번 묻는다. 서버 배포는 주인이 한다 |
 | 이미 쓰는 데이터 폴더 | 자동으로 옮기지 않는다. 명령으로 옮기고 되돌린다 |
 | 보안 수정 | SaaS 작업보다 먼저 0.15.1 로 릴리스한다(끝남) |
@@ -315,7 +317,7 @@ PostgreSQL 테이블은 없다. SQLite 테이블은 모두 조직 데이터이�
 ### 설정 검증
 
 - **바꾸는 파일:** 새 `server/src/env.ts`(스키마), `index.ts`, `cli.ts`, `lang.ts`, `admin.ts`, `s3.ts`, `s3crypto.ts`, `version.ts`(모두 `process.env` 를 직접 읽는 곳), `docs/manual/{en,ko}/configuration.md`, `server/package.json`.
-- **하는 일:** `@sillplate/config` 로 시작할 때 모두 검증한다. 옛 이름(`KEYRING_PUBLIC_URL`, `KEYRING_HOST`, `KEYRING_PORT`)은 별칭으로 받고 경고를 남긴다. `DATABASE_URL` 은 「PostgreSQL 과 실행 명령」 에서 더한다.
+- **하는 일:** `@sillplate/config` 로 시작할 때 모두 검증한다. 옛 이름(`KEYRING_PUBLIC_URL`, `KEYRING_HOST`, `KEYRING_PORT`)은 받지 않는다. 있으면 모두 모아 알리고 시작하지 않는다. `KEYRING_S3_*` 대신 읽던 `AWS_*` 도 S3 를 켰을 때 같게 한다. compose 는 옛 `KEYRING_PUBLIC_URL` 을 값 없이 넘겨, `.env` 에 남아 있으면 서버가 볼 수 있게 한다. 넘기지 않으면 호스트 제한이 말없이 풀린다. `DATABASE_URL` 은 「PostgreSQL 과 실행 명령」 에서 더한다.
 - **문서는 생성하지 않는다.** `.env.example` 과 설정 문서에는 손으로 쓴 설명이 많고 영어가 원본이다. 대신 스키마의 변수가 두 언어의 문서에 모두 있는지 시험이 본다.
 - **위험**
   - 지금은 조용히 넘어가던 틀린 값 때문에 업그레이드 뒤 시작이 실패할 수 있다. 오류에 고치는 법을 함께 낸다.
@@ -328,9 +330,10 @@ PostgreSQL 테이블은 없다. SQLite 테이블은 모두 조직 데이터이�
 - **하는 일**
   - 새 백업의 `config.json` 에 `sessionSecret` 을 넣지 않는다.
   - 백업의 설정을 복원하면 키를 새로 만든다. 백업에 든 키는 읽지 않는다. 비밀번호도 백업의 것으로 바뀌므로 로그인한 브라우저는 모두 로그아웃된다.
-  - 업데이트한 뒤 처음 뜰 때 키를 한 번 바꾼다. 이미 나간 백업에 든 키를 못 쓰게 하려는 것이다. 바꿨다는 표시(`sessionKeyPrivate: true`)를 `keyring.json` 에 남긴다. **모든 브라우저가 한 번 로그아웃된다.** 앱 기기와 에이전트의 토큰은 그대로다.
-- **옛 버전과의 호환:** 0.15.1 은 키가 없는 설정을 받으면 새 키를 만들고, 모르는 표시는 버린다. 그래서 새 백업을 옛 버전이 복원할 수 있고, 옛 버전으로 내렸다가 다시 올리면 한 번 더 바꾼다.
-- **검증:** 백업 파일 안에 키가 없는지. 옛 백업의 키로 서명한 쿠키가 복원 뒤에 거부되는지. 두 번째 시작에서는 바뀌지 않는지. 실제 0.15.1 코드로 새 백업을 복원.
+  - 새 서버는 키를 새 이름(`sessionKey`)에 두고 옛 이름(`sessionSecret`)은 쓰지 않는다. 그래서 이미 나간 백업의 키로는 들어올 수 없다. **올린 뒤 모든 브라우저가 한 번 로그아웃된다.** 앱 기기와 에이전트의 토큰은 그대로다.
+- **이름을 나눈 까닭:** 「바꿨다」 는 표시만 남기면, 0.15.1 로 내렸다가 다시 올린 서버에서 구멍이 생긴다. 그 사이에 0.15.1 이 만든 백업에 키가 들어가는데 표시는 남아 있다. 0.15.1 은 모르는 이름을 버리므로 `sessionKey` 는 그 버전의 백업에 들어가지 않는다.
+- **옛 버전과의 호환:** 0.15.1 은 키가 없는 설정을 받으면 새 키를 만든다. 그래서 새 백업을 옛 버전이 복원할 수 있다.
+- **검증:** 백업 파일 안에 키가 없는지. 옛 백업의 키로 서명한 쿠키가 복원 뒤에 거부되는지. 실제 0.15.1 코드로 새 백업을 복원하고, 0.15.1 로 내린 동안 만든 백업의 키로 다시 올린 서버에 들어갈 수 없는지.
 
 ### 조직 묶음 `OrgRuntime`
 
@@ -379,10 +382,10 @@ PostgreSQL 테이블은 없다. SQLite 테이블은 모두 조직 데이터이�
   | --- | --- | --- |
   | `postgres` | PostgreSQL 17. 호스트에 포트를 열지 않는다 | 계속 돈다 |
   | `migrate` | 이미지를 만들고 DB 를 올린다 | 끝난다 |
-  | `grant` | 앱 로그인 `keyring_app` 에 권한을 준다 | 끝난다 |
+  | `grant` | 앱 로그인 `keyring_app` 을 만들고 비밀번호와 권한을 맞춘다 | 끝난다 |
   | `keyring` | 지금의 서버. 포트, 볼륨, 네트워크가 그대로다 | 계속 돈다 |
 
-- **`.env` 에 더하는 필수 값은 둘이다:** `POSTGRES_PASSWORD`, `KEYRING_APP_DB_PASSWORD`. `:?` 로 적어, 없으면 compose 가 컨테이너를 건드리기 전에 멈춘다.
+- **`.env` 에서 할 일은 둘이다:** `POSTGRES_PASSWORD` 를 더하고, `KEYRING_PUBLIC_URL` 을 `PUBLIC_URL` 로 바꾼다. 앞의 것이 없으면 compose 가 컨테이너를 건드리기 전에 멈춘다.
 - DB 데이터는 노트와 따로 둔다: named volume `postgres-data`, 또는 `KEYRING_PG_DATA_DIR` 로 정한 호스트 폴더.
 - `postgres` 는 `keyring-db` 라는 별칭으로 부른다. `keyring` 은 프록시 네트워크에도 붙는데, 거기에 다른 Stack 의 `postgres` 가 있으면 그쪽으로 이어질 수 있다.
 - 헬스체크는 `/health` 를 본다. `/ready` 로 하면 DB 만 끊겨도 프록시가 노트까지 내린다.
@@ -460,28 +463,20 @@ PostgreSQL 을 요구하는 버전으로 올릴 때의 절차다. **노트, 이�
 올리기(Docker Compose)
 
 1. 설정 화면에서 백업을 만들어 내려받는다.
-2. `.env` 에 두 줄을 더한다.
-   ```text
-   POSTGRES_PASSWORD=<openssl rand -hex 24 의 결과>
-   KEYRING_APP_DB_PASSWORD=<한 번 더 만든 다른 값>
-   ```
+2. `.env` 에 `POSTGRES_PASSWORD=<openssl rand -hex 24 의 결과>` 를 더하고, `KEYRING_PUBLIC_URL` 의 이름을 `PUBLIC_URL` 로 바꾼다.
 3. `git pull` 뒤 `docker compose up -d --build` 를 돌린다. PostgreSQL 이 뜨고, `migrate` 와 `grant` 가 한 번씩 돌고, 서버가 뜬다. 브라우저는 한 번 다시 로그인한다.
 4. `/ready` 가 200 인지, 노트와 이력이 그대로인지 본다.
 
 ### 주인이 Komodo 에서 할 일
 
 1. 0.15.1 화면에서 백업을 만들어 내려받는다.
-2. Komodo Variables 에 비밀 둘을 등록한다. 값은 `openssl rand -hex 24` 로 따로 만든다.
-3. Stack 의 Environment 에 두 줄을 더한다.
-   ```text
-   POSTGRES_PASSWORD=[[KEYRING_POSTGRES_PASSWORD]]
-   KEYRING_APP_DB_PASSWORD=[[KEYRING_APP_DB_PASSWORD]]
-   ```
+2. Komodo Variables 에 비밀 `KEYRING_POSTGRES_PASSWORD` 를 등록한다. 값은 `openssl rand -hex 24` 로 만든다.
+3. Stack 의 Environment 에서 `POSTGRES_PASSWORD=[[KEYRING_POSTGRES_PASSWORD]]` 를 더하고, `KEYRING_PUBLIC_URL` 의 이름을 `PUBLIC_URL` 로 바꾼다.
 4. DB 를 호스트 폴더에 두려면 `KEYRING_PG_DATA_DIR` 도 적는다. 비우면 named volume 이다.
 5. **Deploy** 를 누른다. `compose.override.yaml` 과 프록시 설정은 고치지 않는다.
 6. `/ready` 가 200 인지, 노트와 이력이 그대로인지 보고 브라우저에서 다시 로그인한다.
 
-값을 넣지 않고 Deploy 하면 compose 가 멈추고 옛 서버가 계속 돈다.
+비밀번호를 넣지 않고 Deploy 하면 compose 가 멈추고 옛 서버가 계속 돈다. 이름을 바꾸지 않으면 새 서버가 로그에 그 이름을 적고 뜨지 않는다. 이때는 옛 서버가 이미 내려가 있으므로 이름을 고쳐 다시 Deploy 한다.
 
 ### `DATABASE_URL` 없이 새 버전을 띄우면
 
@@ -497,8 +492,8 @@ PostgreSQL 을 요구하는 버전으로 올릴 때의 절차다. **노트, 이�
 
 ### 되돌리기
 
-1. 저장소를 이전 버전 태그로 되돌리고 `docker compose up -d --build --remove-orphans` 를 돌린다.
-2. 새 버전에서 쓴 노트와 이력도 그대로 남는다. 이전 버전은 PostgreSQL 을 쓰지 않고, `.env` 에 남은 두 줄은 무시한다.
+1. `.env` 의 `PUBLIC_URL` 을 옛 이름 `KEYRING_PUBLIC_URL` 로 되돌리고, 저장소를 이전 버전 태그로 되돌린 뒤 `docker compose up -d --build --remove-orphans` 를 돌린다.
+2. 새 버전에서 쓴 노트와 이력도 그대로 남는다. 이전 버전은 PostgreSQL 을 쓰지 않고, `.env` 에 남은 `POSTGRES_PASSWORD` 는 무시한다.
 3. DB 볼륨은 지우지 않아도 된다. 다시 올릴 때 이어서 쓴다.
 
 `orgs/` 로 옮긴 뒤라면 **먼저** 아래의 되돌리기를 한다.
@@ -566,17 +561,17 @@ config 0.2.0, db 0.2.0, http 0.2.1 에서 별칭과 셀프호스트 기본값(`e
 
 ## 확인한 것과 추정한 것
 
-**읽거나 실행해 확인한 것**
+**돌려서 확인한 것** (macOS 의 Colima, 시험 데이터)
 
-- 이 저장소의 서버 코드, 동기화 코드, 배포 파일, 맥 앱의 의존성, 관련 문서. 화면 코드는 API 를 부르는 곳과 저장 키만 봤다.
-- sillplate 의 서비스 시작 가이드, ADR-0002·0004·0005·0006·0007, ADR-0001 과 0008 의 관련 절, `config`·`db`·`http` 의 소스. npm 에 있는 판은 `config` 0.1.0, `db` 0.1.2, `http` 0.2.0, `telemetry` 0.1.0, `testing` 0.1.1 이다.
-- 복원 문제. 임시 폴더에서 v0.15.0 의 실제 서버 코드로 뚫리는 것을, 고친 코드로 거부되는 것을 봤다.
-- 제안한 UUID 의 검증 통과. compose 가 `:?` 변수가 없을 때 멈추는 것(`docker compose config`·`ps` 로).
+- 0.15.1 의 compose 로 노트·첨부·이력·휴지통·에이전트·기기·백업을 만들고 새 compose 로 올렸다. 노트와 첨부의 해시, Git HEAD, 커밋 수가 그대로였다.
+- 다시 0.15.1 로 내리고, 또 올렸다. 새 서버에서 쓴 노트가 두 번 다 남았다.
+- 0.15.1 의 동기화 코드(맥 앱이 쓰는 것)가 새 서버에서 다시 받는 것 없이 이어지고, 새 기기도 등록됐다.
+- `POSTGRES_PASSWORD` 가 없으면 compose 가 멈추고 옛 서버가 계속 돌았다. 옛 이름이 남으면 새 서버가 알리고 뜨지 않았다.
+- 데이터 폴더를 옮기고 되돌린 뒤 노트와 이력이 같았다.
+- `@sillplate/*` 는 TypeScript 7 과 라이선스 고지 빌드를 지난다.
 
-**추정한 것**
+**확인하지 못한 것**
 
-- `@sillplate/*` 를 실제로 설치해 이 저장소의 TypeScript 7 과 라이선스 고지 빌드에서 도는지는 돌려 보지 않았다.
-- Node 24 이미지에서 지금 데이터가 그대로 열릴 것이라는 판단. 개발과 CI 가 이미 24 로 돈다는 것이 근거다.
-- SQLite 로 조직 폴더를 잠그는 방법.
-- PostgreSQL 이 든 compose 의 업그레이드와 되돌리기 절차. 아직 만들지 않았고, 「PostgreSQL 을 함께 두기」 단계에서 시험한다.
-- 기준 앱(`examples/reference-app`)은 compose 만 읽었고, 띄워 보지 않았다.
+- 서명한 맥 앱 자체와 실제 Komodo. 앱은 같은 동기화 코드를 Node 에서 돌려 봤다.
+- 실제 S3. 자리와 접두사는 시험으로 봤고 전송은 가짜 S3 로 했다.
+- 네트워크 드라이브처럼 파일 잠금이 다르게 도는 곳.

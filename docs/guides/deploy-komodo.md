@@ -6,6 +6,10 @@ Komodo 의 **Git Repo Stack** 으로 올리는 구성(Stack 설정·Environment�
 
 웹 서버(리버스 프록시)는 저장소가 제공하지 않으므로 Stack 에도 없다. 앱은 프록시의 외부 네트워크에 붙기만 하고, 그 설정은 서버의 `compose.override.yaml` 에 있다. 변경 알림(`/api/events`)이 프록시에 바라는 것은 [deploy-docker.md](deploy-docker.md)와 같다.
 
+## `migrate`·`grant` 는 끝나는 것이 정상이다
+
+두 서비스는 DB 를 준비하고 0 으로 끝난다. Komodo 가 이것 때문에 Stack 을 멈춘 것으로 보이면 서비스를 합치기 전에 Stack 의 무시할 서비스 설정을 먼저 본다.
+
 ## Webhook 은 끈다
 
 push 마다 재배포하면 서버에서 다시 빌드하고 컨테이너를 새로 만들어 편집 중인 웹 세션·앱 동기화·에이전트 일괄 쓰기가 끊긴다. 사람이 Deploy 한다.

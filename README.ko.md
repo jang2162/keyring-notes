@@ -39,6 +39,7 @@
 
 ```bash
 git clone https://github.com/jang2162/keyring-notes && cd keyring-notes
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
 docker compose up -d --build
 ```
 
