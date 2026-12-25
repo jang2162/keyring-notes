@@ -139,7 +139,8 @@ describe("조작한 백업의 복원", () => {
     await refused(server, await craft([{ path: "노트/저장소", mode: "160000" }]), "backup_unsafe_link");
   });
 
-  it("첨부 목록이 볼트 밖이나 숨김 폴더를 가리키면 거부하고, 밖에 쓰거나 지우지 않는다", async () => {
+  /** S3 에 첨부 하나를 둔 서버. 볼트 밖에 쓰는지 볼 파일의 자리를 함께 준다 */
+  async function withBlob(run: (s: Awaited<ReturnType<typeof openServer>>, blob: { sha256: string; size: number }, outside: string) => Promise<void>) {
     const fake = await startFakeS3();
     try {
       const s3 = new S3Client(fake.config);
@@ -149,27 +150,40 @@ describe("조작한 백업의 복원", () => {
         const data = Buffer.alloc(50, 7);
         const sha256 = hashContent(data);
         await s3.put(s3.key(`blobs/${sha256.slice(0, 2)}/${sha256}`), data);
-        const outside = path.join(root, "b", "outside.bin");
-        for (const p of ["../outside.bin", outside, ".history/config", "노트/../../outside.bin", "a.png\n*"]) {
-          const index = JSON.stringify({ version: 1, files: { [p]: { sha256, size: 50 } } });
-          await refused(s, await craft([{ path: BLOB_INDEX, content: index }]), "backup_unsafe_path");
-          expect(await exists(outside)).toBe(false);
-          await rm(s.backups.dir, { recursive: true });
-        }
-        // 이미 볼트에 놓인 목록도 읽을 때 거른다
-        await writeFile(outside, "그대로");
-        await writeFile(path.join(s.vault.root, BLOB_INDEX), JSON.stringify({ files: { "../outside.bin": { sha256, size: 50 } } }));
-        await s.blobs!.attach();
-        expect(s.blobs!.status().count).toBe(0);
-        const good = await s.backups.importFile(await craft([]));
-        await s.backups.restore(good.name);
-        expect(await readFile(outside, "utf8")).toBe("그대로");
+        await run(s, { sha256, size: 50 }, path.join(root, "b", "outside.bin"));
       } finally {
         s.index.close();
       }
     } finally {
       await fake.close();
     }
+  }
+
+  // 경로마다 시험을 나눈다: 백업을 만들고 받는 데 git 을 여러 번 띄워, 한 시험에 모으면 바쁜 컴퓨터에서 시간 제한을 넘긴다
+  it.each([
+    ["../outside.bin", () => "../outside.bin"],
+    ["절대 경로", (outside: string) => outside],
+    [".history/config", () => ".history/config"],
+    ["노트/../../outside.bin", () => "노트/../../outside.bin"],
+    ["줄바꿈", () => "a.png\n*"],
+  ])("첨부 목록이 볼트 밖이나 숨김 폴더를 가리키면 거부하고, 밖에 쓰지 않는다: %s", async (_, at) => {
+    await withBlob(async (s, blob, outside) => {
+      const index = JSON.stringify({ version: 1, files: { [at(outside)]: blob } });
+      await refused(s, await craft([{ path: BLOB_INDEX, content: index }]), "backup_unsafe_path");
+      expect(await exists(outside)).toBe(false);
+    });
+  });
+
+  it("이미 볼트에 놓인 첨부 목록도 읽을 때 걸러, 복원이 볼트 밖의 파일을 지우지 않는다", async () => {
+    await withBlob(async (s, blob, outside) => {
+      await writeFile(outside, "그대로");
+      await writeFile(path.join(s.vault.root, BLOB_INDEX), JSON.stringify({ files: { "../outside.bin": blob } }));
+      await s.blobs!.attach();
+      expect(s.blobs!.status().count).toBe(0);
+      const good = await s.backups.importFile(await craft([]));
+      await s.backups.restore(good.name);
+      expect(await readFile(outside, "utf8")).toBe("그대로");
+    });
   });
 
   it.each([
