@@ -210,6 +210,7 @@ import { NoteRefresh } from "./noteRefresh";
 import { NoteSync, type NoteSyncEnv } from "./noteSync";
 import { currentWorkspace, holdsWorkspace } from "./heldWorkspace";
 import { ASK_MS, holdFiles, holdNode, MoveTrail, type Held, type HeldFiles, type MenuHeld } from "./heldNode";
+import { isWikiFolder, takesWikiFolder } from "./wikiFolder";
 import { remapPosition } from "./useReadPosition";
 import { canPrint, PrintStage, type PrintJob } from "./Print";
 import { exportNodeZip } from "./exportZip";
@@ -2416,6 +2417,13 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     }
   };
 
+  /** 옮기거나 이름을 바꿀 수 있는 노드인가. 아니면 까닭을 알린다 */
+  const canMove = (node: string): boolean => {
+    if (!isWikiFolder(node, resolverRef.current.paths)) return true;
+    toast(t("error.wiki_folder_move"), { kind: "error" });
+    return false;
+  };
+
   /**
    * 노드 옮기기·이름 바꾸기: 노드 노트(A.md)와 하위(A/ 아래 문서·첨부)를 한 번에(서버는 한 커밋, 앱은 한 기록) 옮기고 링크를 고친다.
    * 하위가 없는 노드는 문서 하나 이동과 같다.
@@ -2430,8 +2438,10 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       toast(t("node.rootNotAllowed"), { kind: "error" });
       return false;
     }
+    if (!canMove(from)) return false;
     // resolver 가 아니라 resolverRef: 알림의 「되돌리기」 는 옮기던 때의 렌더에서 부른다(moveAttachment 와 같다)
-    if (nodeExists(to, resolverRef.current.paths) && to.toLowerCase() !== from.toLowerCase()) {
+    const paths = resolverRef.current.paths;
+    if (nodeExists(to, paths) && !takesWikiFolder(to, paths) && to.toLowerCase() !== from.toLowerCase()) {
       toast(t("node.exists", { name: to }), { kind: "error" });
       return false;
     }
@@ -3112,6 +3122,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   /** 옮길 곳을 고르는 첨부의 내용. 그사이 다른 첨부가 그 자리에 왔으면 서버가 거절한다 */
   const fileBase = useRef<Promise<string | null>>(Promise.resolve(null));
   const startMove = (path: string, kind: "node" | "file") => {
+    if (kind === "node" && !canMove(path)) return;
     if (kind === "node") setMoveTarget({ held: hold(path), kind });
     else {
       const base = api.readBytes(path).then(sha256Hex);
@@ -3717,6 +3728,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     rename: (p, kind, name) => (kind === "node" ? renameNode(p, name) : moveAttachment(p, join(parentOf(p), name))),
     move: (p, kind, target) => void (kind === "node" ? moveNodeTo(p, join(target, p.split("/").pop()!)) : moveAttachment(p, join(target, p.split("/").pop()!))),
     moveTo: startMove,
+    canMove,
     duplicate: (n) => void duplicateNode(n),
     remove: (p, kind, held) => void (kind === "node" ? deleteNode(p, held) : deleteAttachment(p)),
     replace: (p) => void replaceAttachment(p),

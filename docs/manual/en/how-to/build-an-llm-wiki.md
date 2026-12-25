@@ -53,6 +53,8 @@ The server rebuilds `wiki/index.md` and `wiki/log.md` whenever anything in the t
 
 They are generated for each reader's permissions, so an agent that cannot see a source does not see its name. A source becomes "processed" once a wiki page cites it in a body link or in `sources`.
 
+The `wiki` folder of a topic can't be moved or renamed, because the index and log are always rebuilt there. Move the whole topic instead. You can move and rename the pages inside `wiki` freely.
+
 If you delete the topic from the tree, or delete its `SCHEMA.md`, the folder is no longer a wiki topic. The index and log go away with it. Undoing the delete brings the topic back, and the index and log are rebuilt.
 
 ## Cite a paragraph

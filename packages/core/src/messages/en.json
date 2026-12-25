@@ -747,6 +747,7 @@
   "error.widget.status": "status must be open, done or all",
   "error.widget.unknown_type": "Unknown widget type: {type}",
   "error.widget.yaml": "Widget YAML error: {message}",
+  "error.wiki_folder_move": "A wiki topic's wiki folder can't be moved or renamed. Move the whole topic instead.",
   "error.wrong_current_password": "The current password is wrong",
   "error.wrong_password": "Wrong password",
   "error.wrong_setup_code": "Wrong setup code (check the server log)",

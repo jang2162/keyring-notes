@@ -942,6 +942,8 @@ export class LocalVault {
     const to = normalizeVaultPath(toInput).replace(/\.md$/i, "");
     if (from === to) throw new PathError("same_path");
     if (to.startsWith(from + "/")) throw new PathError("node_into_self");
+    // 토픽의 wiki 폴더(서버 scoped.ts 의 moveNode 와 같은 판정): 옮기면 옛 자리에 index·log 가 다시 생겨 wiki 가 둘로 갈린다
+    if (this.isGenerated(`${from}/index.md`)) throw new ForbiddenError("wiki_folder_move");
     // 다른 창이 그 노드 아래에 새로 만든 파일도 함께 옮긴다
     await this.rescan();
     const files = nodeFiles(from, this.files.keys());

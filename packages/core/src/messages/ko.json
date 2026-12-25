@@ -736,6 +736,7 @@
   "error.widget.status": "status는 open, done, all 중 하나입니다.",
   "error.widget.unknown_type": "알 수 없는 위젯 종류입니다: {type}",
   "error.widget.yaml": "위젯 YAML 오류: {message}",
+  "error.wiki_folder_move": "위키 토픽의 wiki 폴더는 이동하거나 이름을 변경할 수 없습니다. 토픽을 통째로 이동하세요.",
   "error.wrong_current_password": "현재 비밀번호가 올바르지 않습니다.",
   "error.wrong_password": "비밀번호가 올바르지 않습니다.",
   "error.wrong_setup_code": "설정 코드가 올바르지 않습니다. 서버 로그를 확인하세요.",

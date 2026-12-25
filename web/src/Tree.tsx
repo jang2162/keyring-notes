@@ -65,6 +65,8 @@ export interface TreeActions {
   move: (path: string, kind: "node" | "file", target: string) => void;
   /** 노드 고르기 창으로 옮기기 */
   moveTo: (path: string, kind: "node" | "file") => void;
+  /** 옮기거나 이름을 바꿀 수 있는 노드인가. 아니면 부른 쪽이 까닭을 알린다(이름 칸을 띄우기 전에 묻는다) */
+  canMove: (node: string) => boolean;
   duplicate: (node: VaultNode) => void;
   /** held: 메뉴가 쥐고 있던 노드. 지울 것은 누른 때 바로 쥐어야 하므로 지금 자리를 묻는 것도 받는 쪽이 한다 */
   remove: (path: string, kind: "node" | "file", held?: MenuHeld) => void;
@@ -201,8 +203,10 @@ export const Tree = forwardRef<
   const [focused, setFocused] = useState<string | null>(currentNode);
   const [renamingAt, setRenamingAt] = useState<{ path: string; held: Held | null } | null>(null);
   const renaming = renamingAt && (renamingAt.held?.at() ?? renamingAt.path);
-  const setRenaming = (path: string | null, kind: "node" | "file" = "node") =>
+  const setRenaming = (path: string | null, kind: "node" | "file" = "node") => {
+    if (path !== null && kind === "node" && !actions.canMove(path)) return;
     setRenamingAt(path === null ? null : { path, held: kind === "node" ? actions.hold(path) : null });
+  };
   const [menu, setMenuAt] = useState<{ x: number; y: number; row: Row | null; held: MenuHeld | null } | null>(null);
   const setMenu = (at: { x: number; y: number; row: Row | null } | null) =>
     setMenuAt(at && { ...at, held: at.row?.kind === "node" ? actions.holdMenu(at.row.node.path) : null });

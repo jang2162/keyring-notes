@@ -56,6 +56,16 @@ const git = (...args: string[]) =>
   }).trim();
 
 describe("변경 검토 대기열", () => {
+  it("wiki 폴더의 노트가 토픽 밖에 있으면 승인할 수 없고, 폴더를 도로 옮기면 승인된다", async () => {
+    const cur = await owner.read("업무/경제/wiki/금리.md");
+    const r = await agent.write("업무/경제/wiki/금리.md", "# 금리\n고친 설명\n", cur.hash);
+    await owner.move("업무/경제/wiki/금리.md", "업무/메모/wiki/금리.md", cur.hash);
+    await expect(review.approve(r.pending!.proposal, "me")).rejects.toThrow();
+    await owner.moveNode("업무/메모/wiki", "업무/경제/wiki");
+    await review.approve(r.pending!.proposal, "me");
+    expect((await owner.read("업무/경제/wiki/금리.md")).content).toContain("고친 설명");
+  });
+
   it("검토 대상 경로에 에이전트가 쓰면 바로 반영하지 않고 제안으로 쌓는다", async () => {
     const before = git("rev-parse", "HEAD");
     const cur = await owner.read("업무/경제/wiki/금리.md");

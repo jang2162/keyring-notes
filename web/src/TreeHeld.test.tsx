@@ -27,6 +27,7 @@ describe("트리에서 띄운 것은 그사이 옮겨진 노드를 따라간다"
     reorder: vi.fn(),
     pickIcon: vi.fn(),
     duplicate: vi.fn(),
+    canMove: vi.fn((_path: string) => true),
   };
   let to: string | null;
   const draw = () => {
@@ -170,6 +171,18 @@ describe("트리에서 띄운 것은 그사이 옮겨진 노드를 따라간다"
     row("W/c").getBoundingClientRect = () => ({ top: -100, height: 100 }) as DOMRect;
     drag("drop", row("W/c"));
     expect(acts.reorder).toHaveBeenCalledExactlyOnceWith("W/b", null);
+  });
+
+  it("옮기지 못하는 노드는 이름 칸도 옮길 곳 고르기도 띄우지 않는다", async () => {
+    acts.canMove.mockReturnValue(false);
+    menu();
+    await pick("이름 바꾸기");
+    expect(acts.canMove).toHaveBeenLastCalledWith("W/a");
+    expect(el.querySelector("input")).toBeNull();
+    acts.canMove.mockReturnValue(true);
+    menu();
+    await pick("이름 바꾸기");
+    expect(el.querySelector("input")).not.toBeNull();
   });
 
   it("마우스가 올라간 줄은 직접 표시하고, 끌기 시작하면 푼다(Safari 는 끄는 동안 지나온 줄의 :hover 를 남긴다)", () => {

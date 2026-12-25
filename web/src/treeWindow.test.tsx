@@ -52,7 +52,7 @@ describe("줄이 많은 트리", () => {
           current={current}
           locks={locks}
           prefs={DEFAULT_PREFS}
-          actions={{ hold, holdMenu: hold, pinned: () => false } as unknown as TreeActions}
+          actions={{ hold, holdMenu: hold, canMove: () => true, pinned: () => false } as unknown as TreeActions}
           storageKey="t"
         />,
       ),

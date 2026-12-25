@@ -859,6 +859,8 @@ export class ScopedVault {
     const to = normalizeVaultPath(toInput).replace(/\.md$/i, "");
     if (from === to) throw new PathError("same_path");
     if (to.startsWith(from + "/")) throw new PathError("node_into_self");
+    // 토픽의 wiki 폴더(앱 local.ts 의 moveNode 와 같은 판정): 옮기면 옛 자리에 index·log 가 다시 생겨 wiki 가 둘로 갈린다
+    if (this.wiki?.isGenerated(`${from}/index.md`)) throw new ForbiddenError("wiki_folder_move");
     const files = await this.nodeFilesOf(from);
     if (files.length === 0) throw new NotFoundError("node_missing", { path: from });
     const ops: Op[] = [];

@@ -376,6 +376,20 @@ describe("다른 창이 먼저 바꾼 파일", () => {
     expect(await store.read("W/T.md")).toBeNull();
   });
 
+  it("moveNode: 위키 토픽의 wiki 폴더는 옮기지 못한다. 토픽째로는 옮기고, 밖에 나간 폴더는 도로 들인다", async () => {
+    const { v } = await vault({ "W.md": "", "W/X/wiki/밖.md": "밖" });
+    await v.createTopic("W/T");
+    await v.write("W/T/wiki/page.md", "# page", null);
+    for (const to of ["W/X/wiki2", "W/T/raw/wiki", "W/T/글"]) await expect(v.moveNode("W/T/wiki", to)).rejects.toMatchObject({ code: "wiki_folder_move" });
+    expect((await v.read("W/T/wiki/page.md")).content).toContain("# page");
+    await v.moveNode("W/X/wiki", "W/T/wiki");
+    expect((await v.read("W/T/wiki/밖.md")).content).toContain("밖");
+    await v.moveNode("W/T", "W/U");
+    expect((await v.read("W/U/wiki/page.md")).content).toContain("# page");
+    expect((await v.read("W/U/wiki/index.md")).generated).toBe(true);
+    expect(JSON.stringify(v.tree())).not.toContain("W/T");
+  });
+
   it("restoreFiles: 노드 삭제 되돌리기는 생성 문서를 실제 파일로 쓰지 않는다(다시 지운 뒤 유령이 남지 않는다)", async () => {
     const { store, v } = await vault({ "W.md": "" });
     await v.createTopic("W/T");

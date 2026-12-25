@@ -152,6 +152,32 @@ describe("위키 토픽", () => {
     expect(git("status", "--porcelain")).toBe("");
   });
 
+  it("토픽의 wiki 폴더는 옮기거나 이름을 바꾸지 못하고, 아무것도 달라지지 않는다", async () => {
+    await owner.createTopic("업무/경제");
+    await owner.write("업무/경제/wiki.md", "소개", null);
+    await owner.write("업무/경제/wiki/금리.md", "# 금리", null);
+    const agent = new ScopedVault(vault, agentPrincipal("bot", { 업무: "delete" }), index, wiki);
+    for (const who of [owner, agent])
+      for (const to of ["업무/메모/wiki", "업무/경제/raw/wiki", "업무/경제/페이지"])
+        await expect(who.moveNode("업무/경제/wiki", to)).rejects.toMatchObject({ code: "wiki_folder_move" });
+    expect((await owner.read("업무/경제/wiki/금리.md")).content).toContain("# 금리");
+    expect(JSON.stringify(await owner.tree())).not.toContain("메모");
+    // 그 안의 페이지와, 토픽이 아닌 곳의 wiki 폴더는 옮긴다
+    await owner.moveNode("업무/경제/wiki/금리", "업무/경제/wiki/기준금리");
+    await owner.write("업무/메모/wiki/a.md", "a", null);
+    await owner.moveNode("업무/메모/wiki", "업무/메모/글");
+    expect((await owner.read("업무/메모/글/a.md")).content).toContain("a");
+  });
+
+  it("전에 토픽 밖으로 옮겨진 wiki 폴더는 도로 옮길 수 있다", async () => {
+    await owner.createTopic("업무/경제");
+    await owner.write("업무/메모/wiki/금리.md", "# 금리", null);
+    await owner.moveNode("업무/메모/wiki", "업무/경제/wiki");
+    expect((await owner.read("업무/경제/wiki/금리.md")).content).toContain("# 금리");
+    expect((await owner.read("업무/경제/wiki/index.md")).content).toContain("금리");
+    expect(git("status", "--porcelain")).toBe("");
+  });
+
   it("주제 노드에 생성 문서가 아닌 하위가 몰래 생겼으면 여전히 거부한다", async () => {
     await owner.createTopic("업무/경제");
     const expectList = await treeExpect("업무/경제");
