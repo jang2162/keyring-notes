@@ -226,7 +226,7 @@ button:disabled { color: var(--ui-muted); cursor: default; }
 }
 /* ── 수집 ── */
 .topic-picker { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: var(--fs-md); }
-.dropzone { border: 2px dashed var(--ui-border); border-radius: var(--radius-md); padding: 28px 16px; text-align: center; color: var(--ui-muted); font-size: var(--fs-md); cursor: pointer; }
+.dropzone { display: block; width: 100%; font-family: inherit; background: none; border: 2px dashed var(--ui-border); border-radius: var(--radius-md); padding: 28px 16px; text-align: center; color: var(--ui-muted); font-size: var(--fs-md); cursor: pointer; }
 .dropzone.over { border-color: var(--ui-accent); background: var(--ui-accent-soft); }
 .ingest-form { display: flex; flex-direction: column; gap: 8px; }
 .ingest-form textarea { resize: vertical; font-family: ui-monospace, "SF Mono", Menlo, monospace; }

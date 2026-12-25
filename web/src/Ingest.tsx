@@ -165,7 +165,8 @@ export function IngestDialog({
         ))}
       </SegmentedControl>
       {tab === "file" && (
-        <div
+        <button
+          type="button"
           className={`dropzone${drag ? " over" : ""}`}
           onDragOver={(e) => {
             e.preventDefault();
@@ -176,9 +177,9 @@ export function IngestDialog({
           onClick={() => fileInput.current?.click()}
         >
           {t("ingest.drop")}
-          <input ref={fileInput} type="file" multiple hidden onChange={(e) => files(e.target.files)} />
-        </div>
+        </button>
       )}
+      {tab === "file" && <input ref={fileInput} type="file" multiple hidden onChange={(e) => files(e.target.files)} />}
       {tab === "url" && (
         <form onSubmit={submitUrl} className="ingest-form">
           <Textarea

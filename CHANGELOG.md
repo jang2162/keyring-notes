@@ -61,6 +61,7 @@ If you set them yourself outside `.env`: `KEYRING_HOST` is now `HOST`, `KEYRING_
 - The time in a conflict copy's name is in your time zone, not UTC. Copies of notes saved offline in a browser still use UTC.
 - The time in a pasted image's name is in your time zone, not UTC.
 - After you drag a note in Safari, the rows you passed no longer stay highlighted.
+- The file area in **Import** is a button that you can reach with the Tab key.
 - On a phone, every item in a long menu can be reached. The last ones, such as **Delete** in the note menu, were outside the menu.
 - On a phone, the list of sections in Settings is one row that you swipe, so more of the section is visible.
 - On an iPhone, tapping a property, a tag filter or another small field no longer zooms the page.
