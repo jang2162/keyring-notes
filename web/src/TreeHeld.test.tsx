@@ -171,4 +171,24 @@ describe("트리에서 띄운 것은 그사이 옮겨진 노드를 따라간다"
     drag("drop", row("W/c"));
     expect(acts.reorder).toHaveBeenCalledExactlyOnceWith("W/b", null);
   });
+
+  it("마우스가 올라간 줄은 직접 표시하고, 끌기 시작하면 푼다(Safari 는 끄는 동안 지나온 줄의 :hover 를 남긴다)", () => {
+    const over = () => [...el.querySelectorAll("[data-hover]")].map((r) => r.getAttribute("data-key"));
+    const point = (type: string, at: Element) => act(() => void at.dispatchEvent(new MouseEvent(type, { bubbles: true })));
+    point("pointermove", row("W/a").querySelector(".tree-name")!);
+    expect(over()).toEqual(["W/a"]);
+    point("pointermove", row("W/c"));
+    expect(over()).toEqual(["W/c"]);
+    drag("dragstart", row("W/c"));
+    expect(over()).toEqual([]);
+    // 끄는 중에 온 포인터 이벤트는 치지 않는다
+    point("pointermove", row("W/a"));
+    expect(over()).toEqual([]);
+    drag("dragend", row("W/c"));
+    point("pointermove", row("W/a"));
+    expect(over()).toEqual(["W/a"]);
+    // React 는 pointerleave 를 pointerout 으로 듣는다
+    act(() => void row("W/a").dispatchEvent(new MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body })));
+    expect(over()).toEqual([]);
+  });
 });

@@ -1,4 +1,15 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import { ArrowRight, Check, ChevronRight, File, FileImage, FileText, FileType, Folder, FolderOpen, Lock, LockOpen, Paperclip, Plus } from "lucide-react";
 import { contextMenuPoint } from "@develma/ui";
 import { tipProps } from "./Tooltip";
@@ -588,6 +599,21 @@ export const Tree = forwardRef<
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
   };
 
+  /**
+   * 마우스가 올라간 줄(data-hover). :hover 를 쓰지 않는다 — Safari 는 끄는 동안 지나온 줄의 :hover 를 놓은 뒤에도 풀지 않아
+   * 줄 여럿에 강조와 + 가 남는다. 움직일 때마다 트리를 다시 그리지 않게 상태가 아니라 속성으로 적는다
+   */
+  const hovered = useRef<Element | null>(null);
+  const hoverRow = (to: Element | null) => {
+    if (hovered.current === to) return;
+    hovered.current?.removeAttribute("data-hover");
+    to?.setAttribute("data-hover", "");
+    hovered.current = to;
+  };
+  const onPointer = (e: PointerEvent) => {
+    if (e.pointerType !== "touch" && dragKey.current === null) hoverRow((e.target as Element).closest(".tree-row"));
+  };
+
   const inCurrent = (node: string) => !!currentNode && currentNode.startsWith(node + "/");
   /** 화면 밖이어도 그려 두는 줄: 고른 줄(스크롤해 갈 곳), 이름을 치는 줄(치던 글), 끌고 있는 줄(사라지면 끌기가 끝난다) */
   const kept = new Set([focused, renaming, dragKey.current]);
@@ -606,6 +632,10 @@ export const Tree = forwardRef<
         e.preventDefault();
         setMenu({ x: e.clientX, y: e.clientY, row: null });
       }}
+      onPointerOver={onPointer}
+      onPointerMove={onPointer}
+      onPointerLeave={() => hoverRow(null)}
+      onDragStart={() => hoverRow(null)}
       onDragOver={(e) => dragOver(e, root)}
       onDragLeave={(e) => {
         if (e.target !== e.currentTarget) return;
