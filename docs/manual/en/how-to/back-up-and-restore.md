@@ -79,6 +79,22 @@ With `KEYRING_S3_ENCRYPTION_KEY` set, backups and attachments are encrypted on t
 > [!WARNING]
 > If you lose the key, encrypted backups and attachments cannot be recovered. Store it outside the server, for example in a password manager. Changing the key is not supported.
 
+## Move the data folders
+
+A new server keeps its data in `<DATA>/orgs/<organization ID>/`. A server that started on 0.15.1 or earlier keeps using `<DATA>/vault`, `<DATA>/config`, `<DATA>/backups` and `<DATA>/packages`. **You don't have to move anything.** If you want the new layout:
+
+```bash
+docker compose stop keyring
+docker compose run --rm --no-deps keyring keyring data relocate --dry-run   # shows what would move
+docker compose run --rm --no-deps keyring keyring data relocate
+docker compose start keyring
+```
+
+Only the folder names change. Add `--undo` to move them back.
+
+> [!WARNING]
+> Versions up to 0.15.1 don't know the new folders and start with an empty vault. Before you go back to one of them, run `data relocate --undo`. This also applies to a server first installed on a newer version.
+
 ## Next steps
 
 - [Manage the server](manage-the-server.md)

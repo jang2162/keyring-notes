@@ -80,6 +80,22 @@
 > [!WARNING]
 > 키를 잃으면 암호화한 백업과 첨부는 복구할 수 없습니다. 비밀번호 관리자처럼 서버 밖에 따로 두세요. 키 바꾸기는 지원하지 않습니다.
 
+## 데이터 폴더 옮기기
+
+새로 설치한 서버는 데이터를 `<DATA>/orgs/<조직 ID>/` 에 둡니다. 0.15.1 이하에서 시작한 서버는 `<DATA>/vault`, `<DATA>/config`, `<DATA>/backups`, `<DATA>/packages` 를 계속 씁니다. **옮기지 않아도 됩니다.** 새 자리로 옮기려면 다음을 실행하세요.
+
+```bash
+docker compose stop keyring
+docker compose run --rm --no-deps keyring keyring data relocate --dry-run   # 옮길 폴더만 보여 줍니다
+docker compose run --rm --no-deps keyring keyring data relocate
+docker compose start keyring
+```
+
+폴더 이름만 바뀝니다. 되돌리려면 `--undo` 를 붙이세요.
+
+> [!WARNING]
+> 0.15.1 이하는 새 폴더를 모르고 빈 볼트로 시작합니다. 그 버전으로 내리기 전에 `data relocate --undo` 를 실행하세요. 더 새로운 버전에서 처음 설치한 서버도 같습니다.
+
 ## 다음 단계
 
 - [서버 관리하기](manage-the-server.md)

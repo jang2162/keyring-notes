@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { serverText } from "./lang.js";
 import { s3ConfigFromEnv, type S3Config } from "./s3.js";
+import { StartError } from "./startError.js";
 
 /**
  * 서버가 읽는 환경 변수. 시작할 때 모두 검증하고, 여기서 만든 값만 나머지 코드에 넘긴다.
@@ -108,6 +109,7 @@ const NOT_OURS = new Set([
 export interface PathEnv {
   data?: string;
   vault?: string;
+  /** 파일의 자리다. 나머지는 폴더다 */
   config?: string;
   backups?: string;
   index?: string;
@@ -141,10 +143,10 @@ export interface ServerEnv {
 }
 
 /** 설정이 틀려 시작하지 못한다. message 는 고칠 것을 한 줄씩 적은 글이다 */
-export class EnvError extends Error {
+export class EnvError extends StartError {
+  override name = "EnvError";
   constructor(readonly problems: string[]) {
     super([serverText("server.config.failed"), ...problems.map((p) => `  - ${p}`)].join("\n"));
-    this.name = "EnvError";
   }
 }
 

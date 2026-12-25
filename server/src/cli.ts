@@ -1,15 +1,23 @@
+import { DEFAULT_ORG_ID } from "@sillplate/config";
 import { existsSync } from "node:fs";
-import path from "node:path";
 import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
 import { isLevel, LEVELS } from "./access.js";
 import { ConfigStore } from "./config.js";
 import { loadPaths } from "./env.js";
 import { serverLanguage, serverText, setServerLanguage } from "./lang.js";
+import { orgPaths } from "./orgPaths.js";
+import { relocate } from "./relocate.js";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const paths = loadPaths(process.env);
-const configFile = paths.config ?? path.join(paths.data ?? path.join(here, "../.."), "config", "keyring.json");
+
+/** 설정 파일의 자리. 데이터 폴더가 두 자리에 있으면 정할 수 없다. 그때도 도움말과 relocate 는 돌아야 한다 */
+let configFile = "";
+let configError: unknown = null;
+try {
+  configFile = orgPaths(DEFAULT_ORG_ID, paths).config;
+} catch (e) {
+  configError = e;
+}
 const config = new ConfigStore(configFile);
 
 // 서버 언어: 설정 파일을 읽을 수 있으면 그 언어, 아니면 KEYRING_LANG → LANG
@@ -58,6 +66,17 @@ function printAgents() {
 
 async function main(args: string[]) {
   const [cmd, sub, ...rest] = args;
+  if (cmd === "data" && sub === "relocate") {
+    const unknown = rest.find((a) => a !== "--dry-run" && a !== "--undo");
+    if (unknown) throw new Error(serverText("cli.unknown_option", { option: unknown }));
+    const dryRun = rest.includes("--dry-run");
+    const moves = await relocate(paths, { undo: rest.includes("--undo"), dryRun });
+    if (moves.length === 0) return console.log(serverText("cli.relocate_nothing"));
+    console.log(serverText(dryRun ? "cli.relocate_plan" : "cli.relocate_done"));
+    for (const m of moves) console.log(`  ${m.from} → ${m.to}`);
+    return;
+  }
+  if (configError) throw configError;
   if (cmd === "passwd") {
     const pw = await askHidden(serverText("cli.new_password"));
     if (!process.env.KEYRING_PASSWORD && (await askHidden(serverText("cli.password_again"))) !== pw) throw new Error(serverText("cli.password_mismatch"));
