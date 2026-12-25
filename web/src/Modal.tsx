@@ -316,7 +316,7 @@ export function Modal({
         flush={flush}
         isMaximizable={maximizable}
         maximizeLabel={t("modal.maximize")}
-        className={className}
+        className={`window-panel${className ? ` ${className}` : ""}`}
       >
         {slot(
           <div className={`modal-body${flush ? " flush" : ""}${bodyClassName ? ` ${bodyClassName}` : ""}`}>

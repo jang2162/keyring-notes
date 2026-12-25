@@ -56,6 +56,7 @@ If you set them yourself outside `.env`: `KEYRING_HOST` is now `HOST`, `KEYRING_
 - English messages use the singular for one note, link or attachment.
 - In Automation, a webhook's **Enabled** checkbox is no longer in the same row as its events.
 - macOS app: the menu items that macOS adds, such as Start Dictation and the window layouts, are in the app's language. After you change the display language, they follow the next time you open the app.
+- macOS app: large dialogs such as Settings no longer reach under the close, minimize and zoom buttons.
 
 ## [0.15.1] - 2026-12-25
 

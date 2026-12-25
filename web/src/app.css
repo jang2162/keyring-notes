@@ -31,6 +31,12 @@
 .window-title.fills {
   padding-left: max(0px, calc(var(--lights-w) - 12px));
 }
+/* 가운데 뜬 큰 창은 앱 창이 낮으면 위로 16px 만 남아 제목이 신호등에 걸친다. 첫 줄 아래에서 시작하게 내리고, 내린 만큼 줄인다.
+   860px 은 부품의 최대 높이다. 앱 창이 높아 첫 줄 아래에 저절로 서면 옮기지 않는다 */
+:root.traffic-lights .window-panel:not(:has(.window-title.fills)) {
+  margin-top: clamp(0px, calc(860px + 2 * var(--top-h) - 100dvh), calc(var(--top-h) - 16px));
+  max-height: min(860px, calc(100dvh - var(--top-h) - 16px));
+}
 .window-drag {
   position: fixed;
   inset: 0 0 auto;

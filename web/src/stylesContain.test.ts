@@ -77,3 +77,36 @@ describe("화면 CSS 의 편집기 안 .kw-fixed", () => {
     expect(lift.map((r) => [r.selector, r.decls["z-index"], r.at])).toEqual([[".editor .cm-scroller:has(.kw-fixed)", "auto", []]]);
   });
 });
+
+describe("큰 창과 macOS 신호등", () => {
+  const moved = rules(appCss).filter((r) => r.selector.includes(".window-panel"));
+  it("신호등이 떠 있을 때만, 창을 가득 채우지 않은 큰 창을 내린다", () => {
+    expect(moved.map((r) => r.selector)).toEqual([":root.traffic-lights .window-panel:not(:has(.window-title.fills))"]);
+  });
+  it.each([
+    [600, 38, 16],
+    [800, 38, 16],
+    [914, 38, 16],
+    // 위아래가 넉넉하면 가운데 그대로
+    [936, 38, 38],
+    [1200, 170, 170],
+  ])("앱 창 높이 %i: 위 %i, 아래 %i 를 비운다", (h, top, bottom) => {
+    const px = (v: string) =>
+      Number(
+        new Function(
+          "clamp",
+          "min",
+          `return ${v
+            .replace(/var\(--top-h\)/g, "38")
+            .replace(/100dvh/g, String(h))
+            .replace(/calc/g, "")
+            .replace(/px/g, "")}`,
+        )((a: number, b: number, c: number) => Math.max(a, Math.min(b, c)), Math.min),
+      );
+    const { "margin-top": margin, "max-height": max } = moved[0]!.decls;
+    // 부품은 사방 16px 안에서 가운데에 놓는다(@develma/ui 의 modalOverlayCva)
+    const [m, height] = [px(margin!), Math.min(px(max!), h - 32)];
+    const at = 16 + (h - 32 - height - m) / 2 + m;
+    expect([at, h - at - height]).toEqual([top, bottom]);
+  });
+});
