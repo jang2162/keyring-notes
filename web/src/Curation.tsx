@@ -61,7 +61,7 @@ export function ReviewPanel({ onClose, onChanged, onOpen }: { onClose: () => voi
     try {
       if (approve) await review.approve(p.id);
       else {
-        const reason = await promptDialog(t("review.rejectReason"), "", t("review.reject"));
+        const reason = await promptDialog(t("review.rejectReason"), "", t("review.reject"), { danger: true });
         if (reason === null) return;
         await review.reject(p.id, reason);
       }

@@ -68,6 +68,26 @@ describe("물음의 답", () => {
     expect(await answer).toBe("나");
   });
 
+  it.each([
+    [true, false],
+    [false, true],
+  ])("글자 입력에서 danger(%s)면 칸의 Enter 로 답하지 않는다", async (danger, answers) => {
+    let got: string | null | undefined;
+    const answer = promptDialog("거절할까요?", "", "거절", { danger }).then((v) => (got = v));
+    const input = askBox()!.querySelector("input")!;
+    // Safari 의 두벌식은 조합 이벤트 없이 보통 Enter 로 온다
+    for (const type of ["keydown", "keypress", "keyup"])
+      act(() => void input.dispatchEvent(new KeyboardEvent(type, { key: "Enter", keyCode: 13, charCode: 13, bubbles: true, cancelable: true })));
+    await act(async () => undefined);
+    expect(got === "").toBe(answers);
+    if (!answers) {
+      expect(askBox()!.getAttribute("role")).toBe("alertdialog");
+      ok()!.click();
+    }
+    await answer;
+    expect(got).toBe("");
+  });
+
   it("셋 중 하나: 첫 포커스는 맨 오른쪽이고, 누른 것의 값을 준다. Esc 는 취소다", async () => {
     const ask = () => chooseDialog("저장할까요?", { value: "save", label: "저장" }, [{ value: "drop", label: "버리기" }]);
     let answer = ask();

@@ -73,7 +73,19 @@ function Confirm({ message, okLabel, danger, ready, done }: ConfirmOptions & { m
   );
 }
 
-function Prompt({ message, value, okLabel, done }: { message: string; value: string; okLabel: string; done: (v: string | null) => void }) {
+function Prompt({
+  message,
+  value,
+  okLabel,
+  danger,
+  done,
+}: {
+  message: string;
+  value: string;
+  okLabel: string;
+  danger?: boolean;
+  done: (v: string | null) => void;
+}) {
   const [text, setText] = useState(value);
   const input = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => input.current?.setSelectionRange(value.length, value.length), [value]);
@@ -82,6 +94,7 @@ function Prompt({ message, value, okLabel, done }: { message: string; value: str
       isOpen
       onOpenChange={() => done(null)}
       {...split(message)}
+      tone={danger ? "danger" : "default"}
       confirmLabel={okLabel}
       cancelLabel={t("common.cancel")}
       onConfirm={() => done(input.current?.value ?? text)}
@@ -157,9 +170,12 @@ export async function confirmDialog(message: string, okLabel = t("common.ok"), o
   return ask<boolean>((done) => <Confirm {...options} {...{ message, okLabel, done }} />, false);
 }
 
-/** 글자 입력. 취소하면 null */
-export function promptDialog(message: string, defaultValue = "", okLabel = t("common.ok")): Promise<string | null> {
-  return ask<string | null>((done) => <Prompt value={defaultValue} {...{ message, okLabel, done }} />, null);
+/**
+ * 글자 입력. 취소하면 null. 칸의 Enter 가 확인이므로 되돌릴 수 없는 일에는 danger 를 준다 — 그때는 빨간 버튼을 눌러야만 된다.
+ * Safari 의 두벌식은 조합 이벤트를 보내지 않아, 한글을 마치려고 누른 Enter 를 확인과 가려낼 수 없다
+ */
+export function promptDialog(message: string, defaultValue = "", okLabel = t("common.ok"), options: { danger?: boolean } = {}): Promise<string | null> {
+  return ask<string | null>((done) => <Prompt value={defaultValue} danger={options.danger} {...{ message, okLabel, done }} />, null);
 }
 
 /** 알림(확인 단추 하나) */

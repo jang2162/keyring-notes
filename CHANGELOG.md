@@ -62,6 +62,7 @@ If you set them yourself outside `.env`: `KEYRING_HOST` is now `HOST`, `KEYRING_
 - The time in a pasted image's name is in your time zone, not UTC.
 - The `wiki` folder of a wiki topic can no longer be moved or renamed on its own. Moving it left a second `wiki` folder behind, blocked moving it back, and made pending changes fail to be approved. If you already moved one, drag it back onto its topic. If the topic's own `wiki` folder has new pages by then, move the pages one by one instead.
 - After you drag a note in Safari, the rows you passed no longer stay highlighted.
+- Rejecting an agent's proposal now takes a click on **Reject**. Pressing Enter in the reason field no longer rejects it, and the dialog says that a rejected proposal can't be approved later.
 - The file area in **Import** is a button that you can reach with the Tab key.
 - On a phone, every item in a long menu can be reached. The last ones, such as **Delete** in the note menu, were outside the menu.
 - On a phone, the list of sections in Settings is one row that you swipe, so more of the section is visible.

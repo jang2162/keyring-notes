@@ -1232,7 +1232,7 @@
   "review.pending": "Pending {count}",
   "review.reason": "Reason: {reason}",
   "review.reject": "Reject",
-  "review.rejectReason": "Reject this proposal?\nThe agent can read your reason with my_proposals.",
+  "review.rejectReason": "Reject this proposal?\nThe changes won't be applied, and you can't approve the proposal afterward. The agent can read your reason with my_proposals.",
   "review.rejected": "Rejected: {message}",
   "review.roughDiff": "The two versions differ too much to compare line by line. All of the old text is shown as removed and all of the new text as added.",
   "review.stale": "Document changed since",
