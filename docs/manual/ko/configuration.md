@@ -1,4 +1,4 @@
-<!-- source: docs/manual/en/configuration.md @ v0.15.0 -->
+<!-- source: docs/manual/en/configuration.md @ v0.15.1 -->
 # 설정값
 
 서버가 읽는 환경 변수와 Docker Compose `.env` 파일이 받는 키를 모두 모았습니다.
@@ -29,6 +29,7 @@
 | `KEYRING_FETCH_ALLOW_PRIVATE` | `0`·`1` | (없음) | `1` 이면 URL 수집이 사내 위키 같은 사설·루프백 주소에도 닿습니다. 서버 측 요청 위조(SSRF)를 막으려고 기본은 막혀 있습니다 |
 | `KEYRING_MARKET_ALLOW_HTTP` | `0`·`1` | (없음) | `1` 이면 서버가 마켓 저장소를 암호화하지 않은 `http:` 로도 받습니다. 볼트의 공통 설정을 고칠 수 있는 사람이 서버에 암호화하지 않은 주소를 받게 할 수 있게 됩니다 |
 | `KEYRING_MARKET_ALLOW_PRIVATE` | `0`·`1` | (없음) | `1` 이면 서버가 집 안 저장소 같은 사설·루프백 주소의 마켓 저장소에서도 받습니다. 볼트의 공통 설정을 고칠 수 있는 사람이 서버를 내부망으로 보낼 수 있게 됩니다. `KEYRING_FETCH_ALLOW_PRIVATE` 와 따로입니다 |
+| `KEYRING_WEBHOOK_ALLOW_PRIVATE` | `0`·`1` | `1` | `0` 이면 사설·루프백 주소로 웹훅을 보내지 않습니다. 소유자 계정이 서버를 거쳐 내부망에 닿지 못하게 할 때 정하세요 |
 | `KEYRING_EMBED_URL` | URL | (없음) | 의미 검색용 OpenAI 호환 `/embeddings` 주소. `KEYRING_EMBED_MODEL` 도 있어야 합니다 |
 | `KEYRING_EMBED_MODEL` | 글 | (없음) | 임베딩 모델 이름 |
 | `KEYRING_EMBED_KEY` | 비밀 | (없음) | 임베딩 API 키. `Authorization: Bearer` 로 보냅니다 |
@@ -66,7 +67,7 @@
 
 `docker-compose.yml` 의 `environment:` 에 적힌 키만 컨테이너에 들어갑니다.
 
-- `KEYRING_PUBLIC_URL`, `KEYRING_ALLOWED_HOSTS`, `KEYRING_FETCH_ALLOW_PRIVATE`, `KEYRING_MARKET_ALLOW_HTTP`, `KEYRING_MARKET_ALLOW_PRIVATE`
+- `KEYRING_PUBLIC_URL`, `KEYRING_ALLOWED_HOSTS`, `KEYRING_FETCH_ALLOW_PRIVATE`, `KEYRING_MARKET_ALLOW_HTTP`, `KEYRING_MARKET_ALLOW_PRIVATE`, `KEYRING_WEBHOOK_ALLOW_PRIVATE`
 - 위 표의 모든 `KEYRING_S3_*` 변수
 - `KEYRING_EMBED_URL`, `KEYRING_EMBED_MODEL`, `KEYRING_EMBED_KEY`
 - `KEYRING_SCHEDULER`, `KEYRING_BACKUP_SCHEDULER`

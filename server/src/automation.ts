@@ -4,6 +4,7 @@ import { serverText } from "./lang.js";
 import { PathError } from "./paths.js";
 import type { LintReport } from "./scoped.js";
 import type { Vault } from "./vault.js";
+import { sendWebhook } from "./webhookSend.js";
 import type { Wiki } from "./wiki.js";
 
 /**
@@ -20,6 +21,7 @@ import type { Wiki } from "./wiki.js";
  *
  * 전송: POST JSON {event, id, time, data}, 헤더 X-Keyring-Event, X-Keyring-Delivery,
  * X-Keyring-Signature: sha256=<HMAC-SHA256(secret, body)>. 실패하면 1초·5초·25초 뒤 다시(최대 4번).
+ * 리다이렉트는 따라가지 않고 실패로 남긴다.
  */
 export const EVENTS = WEBHOOK_EVENTS;
 export type EventName = (typeof WEBHOOK_EVENTS)[number];
@@ -116,8 +118,8 @@ export interface AutomationDeps {
   config: ConfigStore;
   /** 정기 작업의 정리 점검(소유자 권한). */
   lint: (folder?: string) => Promise<LintReport>;
-  /** 시험용: 실제 fetch 대신 */
-  fetchImpl?: typeof fetch;
+  /** 사설·루프백 주소의 웹훅으로 보내도 되는가(KEYRING_WEBHOOK_ALLOW_PRIVATE, 기본 허용) */
+  allowPrivateWebhooks?: boolean;
   /** 시험용: 재시도 간격(ms) */
   retryDelays?: number[];
   /** doc.changed를 보내기 전 조용히 기다리는 시간(ms, 기본 90초). 0이면 커밋마다 바로 */
@@ -191,12 +193,10 @@ export class Automation {
     this.deliveries.unshift(d);
     this.deliveries.splice(100);
     const delays = this.deps.retryDelays ?? [1000, 5000, 25000];
-    const doFetch = this.deps.fetchImpl ?? fetch;
     for (let attempt = 0; attempt <= delays.length; attempt++) {
       d.attempts = attempt + 1;
       try {
-        const res = await doFetch(w.url, {
-          method: "POST",
+        const status = await sendWebhook(w.url, {
           headers: {
             "content-type": "application/json",
             "user-agent": "keyring-notes-webhook",
@@ -205,19 +205,22 @@ export class Automation {
             "x-keyring-signature": signature,
           },
           body,
-          signal: AbortSignal.timeout(10_000),
+          allowPrivate: this.deps.allowPrivateWebhooks ?? true,
+          timeoutMs: 10_000,
         });
-        d.httpStatus = res.status;
-        if (res.ok) {
+        d.httpStatus = status;
+        if (status >= 200 && status < 300) {
           d.status = "ok";
           delete d.error;
           return d;
         }
-        d.error = `HTTP ${res.status}`;
-        // 4xx(429 제외)는 다시 보내도 같다
-        if (res.status >= 400 && res.status < 500 && res.status !== 429) break;
+        d.error = `HTTP ${status}`;
+        // 3xx·4xx(429 제외)는 다시 보내도 같다
+        if (status >= 300 && status < 500 && status !== 429) break;
       } catch (e) {
-        d.error = e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.message) : String(e);
+        d.error = e instanceof Error ? e.message : String(e);
+        // 막은 주소는 다시 보내도 같다
+        if (e instanceof PathError) break;
       }
       if (attempt < delays.length) await new Promise((r) => setTimeout(r, delays[attempt]));
     }

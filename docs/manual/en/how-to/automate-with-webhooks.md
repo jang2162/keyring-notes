@@ -22,7 +22,9 @@ const ok =
   "sha256=" + crypto.createHmac("sha256", SECRET).update(rawBody).digest("hex");
 ```
 
-`5xx` and `429` responses, and connection failures, are retried after 1, 5 and 25 seconds.
+`5xx` and `429` responses, and connection failures, are retried after 1, 5 and 25 seconds. Redirects are not followed and count as a failure, so enter the final URL.
+
+Webhooks can reach private addresses, such as an agent runner on your home network. To block that, set `KEYRING_WEBHOOK_ALLOW_PRIVATE=0`.
 
 ## Batched change events
 
