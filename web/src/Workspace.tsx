@@ -151,6 +151,7 @@ import { LinkText } from "./LinkText";
 import { LogoMark } from "./Logo";
 import { DEFAULT_PREFS, setPrefs, usePrefs, type Prefs } from "./prefs";
 import { toastMoved } from "./movedNotice";
+import { uploadStem } from "./uploadName";
 import { dismissToast, errorText, toast, toastError } from "./toast";
 import { exportBlocker, flushDocs, logoutLoss, settleGate, unsavedAfterSaving, unsavedInNode, unsentAfterSending } from "./saveFlow";
 import { commandKey, formatCombo, keyCapture, matchCommand, type Command } from "./shortcuts";
@@ -2087,15 +2088,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       const ext = (
         /\.[A-Za-z0-9]+$/.exec(f.name)?.[0] ?? (f.type.startsWith("image/") ? `.${f.type.slice(6).replace("jpeg", "jpg").replace(/\+.*/, "")}` : "")
       ).toLowerCase();
-      const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
-      // 클립보드 이미지는 이름이 image.png라 날짜로 바꾼다
-      const stem =
-        !f.name || /^image\.\w+$/i.test(f.name)
-          ? `${vt.pastedImage} ${stamp}`
-          : f.name
-              .replace(/\.[A-Za-z0-9]+$/, "")
-              .replace(/[\\/:*?"<>|#^[\]]/g, " ")
-              .trim() || vt.attachmentName;
+      const stem = uploadStem(f.name, vt);
       let path = "";
       for (let i = 1; ; i++) {
         const cand = join(dir, `${stem}${i > 1 ? ` ${i}` : ""}${ext}`);
