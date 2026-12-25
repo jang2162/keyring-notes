@@ -43,7 +43,7 @@ pub fn run() {
         .expect("Keyring Notes를 시작하지 못했습니다");
 }
 
-/// macOS 메뉴. Tauri 의 기본 메뉴(tauri::menu::Menu::default)와 같은 구성에서 둘만 바꾼다. 둘 다 저장 안 한 변경을 묻지 않고
+/// macOS 메뉴. 처음에는 영어로 만들고, 화면이 뜨면 화면 언어의 글을 받아 다시 만든다(web/src/appMenu.ts). Tauri 의 기본 메뉴(tauri::menu::Menu::default)와 같은 구성에서 둘만 바꾼다. 둘 다 저장 안 한 변경을 묻지 않고
 /// 창을 닫던 길이다 — 창은 닫기 요청(CloseRequested)을 거쳐야 화면이 묻는다(web/src/closeWindow.ts).
 /// - Close Window: 기본은 Cmd+W(performClose:)라, 웹뷰가 키를 흘려보낼 때(대화상자가 떠 있을 때) 「탭 닫기」 대신 창이 닫혔다.
 ///   화면의 「창 닫기」 명령과 같은 Cmd+Shift+W 로 바꾼다. 웹뷰가 그 키를 먼저 받아 처리하면 메뉴는 돌지 않는다.
@@ -53,19 +53,96 @@ pub fn run() {
 ///   Dock 의 Quit·로그아웃은 여전히 terminate: 라 묻지 않는다(docs/guides/ui.md 「저장하지 않은 변경은」).
 #[cfg(target_os = "macos")]
 mod macos_menu {
+    use std::sync::Mutex;
+
     use crate::close_guard;
     use tauri::menu::{
         AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID,
         WINDOW_SUBMENU_ID,
     };
-    use tauri::{AppHandle, Builder, Manager, Runtime, Wry};
+    use tauri::{AppHandle, Builder, Manager, Runtime, State, Wry};
 
     const CLOSE_WINDOW: &str = "close-window";
     const QUIT: &str = "quit";
 
+    /// 메뉴의 글. 이름은 화면의 메시지 키(`appMenu.*`)와 같다
+    #[derive(Clone, PartialEq, serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct Labels {
+        about: String,
+        services: String,
+        hide: String,
+        hide_others: String,
+        quit: String,
+        file: String,
+        close_window: String,
+        edit: String,
+        undo: String,
+        redo: String,
+        cut: String,
+        copy: String,
+        paste: String,
+        select_all: String,
+        view: String,
+        fullscreen: String,
+        window: String,
+        minimize: String,
+        zoom: String,
+        help: String,
+    }
+
+    impl Default for Labels {
+        fn default() -> Self {
+            Self {
+                about: "About Keyring Notes".into(),
+                services: "Services".into(),
+                hide: "Hide Keyring Notes".into(),
+                hide_others: "Hide Others".into(),
+                quit: "Quit Keyring Notes".into(),
+                file: "File".into(),
+                close_window: "Close Window".into(),
+                edit: "Edit".into(),
+                undo: "Undo".into(),
+                redo: "Redo".into(),
+                cut: "Cut".into(),
+                copy: "Copy".into(),
+                paste: "Paste".into(),
+                select_all: "Select All".into(),
+                view: "View".into(),
+                fullscreen: "Toggle Full Screen".into(),
+                window: "Window".into(),
+                minimize: "Minimize".into(),
+                zoom: "Zoom".into(),
+                help: "Help".into(),
+            }
+        }
+    }
+
+    /// 지금 메뉴의 글
+    #[derive(Default)]
+    pub struct Shown(Mutex<Labels>);
+
+    /// 화면 언어의 글로 메뉴를 다시 만든다. 창마다 알리므로 글이 같으면 그대로 둔다 — 다시 만들면 열어 둔 메뉴가 닫힌다
+    #[tauri::command]
+    pub fn set_menu_labels(
+        app: AppHandle,
+        shown: State<'_, Shown>,
+        labels: Labels,
+    ) -> Result<(), String> {
+        let mut now = shown.0.lock().unwrap();
+        if *now == labels {
+            return Ok(());
+        }
+        let next = menu(&app, &labels).map_err(|e| e.to_string())?;
+        app.set_menu(next).map_err(|e| e.to_string())?;
+        *now = labels;
+        Ok(())
+    }
+
     pub fn install(builder: Builder<Wry>) -> Builder<Wry> {
         builder
-            .menu(menu)
+            .manage(Shown::default())
+            .menu(|app| menu(app, &Labels::default()))
             .on_menu_event(|app, e| match e.id().as_ref() {
                 CLOSE_WINDOW => {
                     if let Some(w) = app
@@ -81,7 +158,7 @@ mod macos_menu {
             })
     }
 
-    fn menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
+    fn menu<R: Runtime>(app: &AppHandle<R>, t: &Labels) -> tauri::Result<Menu<R>> {
         let pkg = app.package_info();
         let config = app.config();
         let about = AboutMetadata {
@@ -94,30 +171,24 @@ mod macos_menu {
         let close_window = MenuItem::with_id(
             app,
             CLOSE_WINDOW,
-            "Close Window",
+            &t.close_window,
             true,
             Some("CmdOrCtrl+Shift+W"),
         )?;
-        let quit = MenuItem::with_id(
-            app,
-            QUIT,
-            format!("Quit {}", pkg.name),
-            true,
-            Some("CmdOrCtrl+Q"),
-        )?;
+        let quit = MenuItem::with_id(app, QUIT, &t.quit, true, Some("CmdOrCtrl+Q"))?;
         let window_menu = Submenu::with_id_and_items(
             app,
             WINDOW_SUBMENU_ID,
-            "Window",
+            &t.window,
             true,
             &[
-                &PredefinedMenuItem::minimize(app, None)?,
-                &PredefinedMenuItem::maximize(app, None)?,
+                &PredefinedMenuItem::minimize(app, Some(&t.minimize))?,
+                &PredefinedMenuItem::maximize(app, Some(&t.zoom))?,
                 &PredefinedMenuItem::separator(app)?,
                 &close_window,
             ],
         )?;
-        let help_menu = Submenu::with_id_and_items(app, HELP_SUBMENU_ID, "Help", true, &[])?;
+        let help_menu = Submenu::with_id_and_items(app, HELP_SUBMENU_ID, &t.help, true, &[])?;
         Menu::with_items(
             app,
             &[
@@ -126,36 +197,36 @@ mod macos_menu {
                     pkg.name.clone(),
                     true,
                     &[
-                        &PredefinedMenuItem::about(app, None, Some(about))?,
+                        &PredefinedMenuItem::about(app, Some(&t.about), Some(about))?,
                         &PredefinedMenuItem::separator(app)?,
-                        &PredefinedMenuItem::services(app, None)?,
+                        &PredefinedMenuItem::services(app, Some(&t.services))?,
                         &PredefinedMenuItem::separator(app)?,
-                        &PredefinedMenuItem::hide(app, None)?,
-                        &PredefinedMenuItem::hide_others(app, None)?,
+                        &PredefinedMenuItem::hide(app, Some(&t.hide))?,
+                        &PredefinedMenuItem::hide_others(app, Some(&t.hide_others))?,
                         &PredefinedMenuItem::separator(app)?,
                         &quit,
                     ],
                 )?,
-                &Submenu::with_items(app, "File", true, &[&close_window])?,
+                &Submenu::with_items(app, &t.file, true, &[&close_window])?,
                 &Submenu::with_items(
                     app,
-                    "Edit",
+                    &t.edit,
                     true,
                     &[
-                        &PredefinedMenuItem::undo(app, None)?,
-                        &PredefinedMenuItem::redo(app, None)?,
+                        &PredefinedMenuItem::undo(app, Some(&t.undo))?,
+                        &PredefinedMenuItem::redo(app, Some(&t.redo))?,
                         &PredefinedMenuItem::separator(app)?,
-                        &PredefinedMenuItem::cut(app, None)?,
-                        &PredefinedMenuItem::copy(app, None)?,
-                        &PredefinedMenuItem::paste(app, None)?,
-                        &PredefinedMenuItem::select_all(app, None)?,
+                        &PredefinedMenuItem::cut(app, Some(&t.cut))?,
+                        &PredefinedMenuItem::copy(app, Some(&t.copy))?,
+                        &PredefinedMenuItem::paste(app, Some(&t.paste))?,
+                        &PredefinedMenuItem::select_all(app, Some(&t.select_all))?,
                     ],
                 )?,
                 &Submenu::with_items(
                     app,
-                    "View",
+                    &t.view,
                     true,
-                    &[&PredefinedMenuItem::fullscreen(app, None)?],
+                    &[&PredefinedMenuItem::fullscreen(app, Some(&t.fullscreen))?],
                 )?,
                 &window_menu,
                 &help_menu,

@@ -201,6 +201,12 @@ export function t(key: string, params?: Params): string {
   return lookup(chain, key, params);
 }
 
+/** 화면 언어나 그 언어팩이 바뀔 때마다 부른다. 떼어 낼 함수를 돌려준다 */
+export function onLanguage(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+
 /** 언어가 바뀌면 다시 그린다. 지금 언어를 돌려준다 */
 export function useLang(): string {
   // 언어 id 가 같아도 팩이 바뀔 수 있다(이 기기 언어팩 불러오기·마켓 판 업데이트) — 알림마다 다시 그린다

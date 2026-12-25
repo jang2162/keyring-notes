@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { isTauri } from "@tauri-apps/api/core";
 import { App } from "./App";
+import { watchMenuLanguage } from "./appMenu";
 import { registerLanguageKind } from "./i18nMarket";
 import { backStack } from "./backStack";
 import { startLocal, wantsLocal } from "./local/boot";
@@ -20,6 +21,7 @@ import { registerWidgetKind } from "./widgets/marketWidgets";
 registerBuiltins();
 const root = createRoot(document.getElementById("root")!);
 watchTrafficLights();
+watchMenuLanguage();
 
 async function boot() {
   // 새로 고침·앱 다시 열기 때 뒤로가기 표시 항목에 서 있으면 치운다(첫 뒤로가기가 헛돌지 않게, backStack.ts).
