@@ -42,7 +42,7 @@ If you set them yourself outside `.env`: `KEYRING_HOST` is now `HOST`, `KEYRING_
 - Settings mark only what applies to this device. Everything else applies to all devices.
 - **Restore defaults** for a workspace asks before it changes anything.
 - History entries that the server and the app write for you use the new wording. Existing entries stay as they are.
-- If you made a language pack: 17 messages were removed, 5 are new, and `node.deleteAskChildren` is now `node.deleteAskInside` with one placeholder, `{inside}`. Until you translate the new ones they show in the pack's base language, then in English. Many English and Korean messages changed as well. In Settings → **Language**, use **Download missing keys only**, translate the file and import it into the pack.
+- If you made a language pack: 17 messages were removed and 6 are new. `node.deleteAskChildren` is now `node.deleteAskInside` with one placeholder, `{inside}`, and `ws.deleteAsk` uses `{notes}` and `{files}`. Until you translate the new ones they show in the pack's base language, then in English. Many English and Korean messages changed as well. In Settings → **Language**, use **Download missing keys only**, translate the file and import it into the pack.
 - To change a shortcut, click its keys in Settings and press the new ones.
 - `Shift+F10` opens the menu of the selected note or file, as the menu key does.
 - Tables in Settings no longer run off the side of narrow screens.

@@ -2714,7 +2714,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   const removeWorkspace = async (name: string) => {
     const n = wsNode(name);
     const attachments = nodeFiles(name, resolver.paths).filter((p) => !/\.md$/i.test(p) && !isVaultSettingsPath(p)).length;
-    const ask = t("ws.deleteAsk", { name, nodes: n ? countNode(n).nodes : 0, attachments });
+    const ask = t("ws.deleteAsk", { name, notes: t("ws.notes", { count: n ? countNode(n).nodes : 0 }), files: t("trash.attachments", { count: attachments }) });
     await withHeldFiles(name, async (held) => {
       if (await unsavedBlocksDelete(name)) return;
       if (await confirmDialog(ask, t("common.delete"), { ready: held.ready, danger: true })) await removeHeldWorkspace(name, held);

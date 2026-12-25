@@ -39,6 +39,31 @@ describe("메시지 묶음", () => {
     expect(bad).toEqual([]);
   });
 
+  it("en은 하나일 때 복수를 쓰지 않는다", () => {
+    // 수가 늘 둘 이상이거나 정해진 값인 것
+    const always = [
+      "admin.auto.attempts", // 두 번 이상 시도했을 때만
+      "error.issue_limit",
+      "error.ops_too_many",
+      "error.s3_key_short",
+      "links.leftMore", // 이름을 다 적지 못할 만큼 많을 때만
+      "lint.d.stale", // 기준(1일 이상)을 넘긴 날 수
+      "pwa.unsavedMore",
+      "rail.logoutUnsavedMore",
+      "window.unsavedMore",
+    ];
+    const notCounts = /\{(name|names|key|old|path|field|what|heading|used|line|n|id|action|date|scope|version|current|total|limit)\} \w+$/;
+    const bad = [...bases(en)].filter((key) => {
+      if (always.includes(key)) return false;
+      const found = [...(en[key] ?? en[`${key}#other`]).matchAll(/\{\w+\} (?:(?:other|agent|unchanged|daily|unsaved|missing|unknown) )?[a-z]{3,}s\b/g)].filter(
+        ([x]) => !notCounts.test(x),
+      );
+      // 복수형은 count 로만 고른다. 다른 수가 섞이면 #one 이 있어도 맞지 않는다
+      return found.length > 0 && !(en[`${key}#one`] && found.every(([x]) => x.startsWith("{count}")));
+    });
+    expect(bad).toEqual([]);
+  });
+
   it("HTML을 쓰지 않는다", () => {
     const html = Object.entries({ ...en, ...ko }).filter(([, v]) => /<\/?[a-z][a-z0-9]*(\s[^>]*)?>/i.test(v));
     expect(html.map(([k]) => k)).toEqual([]);
