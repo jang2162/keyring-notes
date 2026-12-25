@@ -24,6 +24,28 @@ export interface BlobEntry {
 type Index = Record<string, BlobEntry>;
 
 /**
+ * 목록의 항목이 볼트 안의 보이는 파일 하나를 가리키는가. 목록은 백업에서 오기도 하므로, 이것을 지나지 않은 경로에 쓰거나 지우지 않는다.
+ * 제어 문자(줄바꿈)는 Git 제외 목록에 다른 줄을 끼워 넣을 수 있다
+ */
+export function safeBlobEntry(rel: string, e: unknown): e is BlobEntry {
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(rel) || path.isAbsolute(rel)) return false;
+  if (rel.split(/[\\/]/).some((seg) => seg === "" || seg.startsWith("."))) return false;
+  const b = e as Partial<BlobEntry> | null;
+  return typeof b === "object" && b !== null && typeof b.sha256 === "string" && /^[0-9a-f]{64}$/.test(b.sha256) && typeof b.size === "number";
+}
+
+/** 목록 파일의 내용 → 항목. 읽지 못하면 빈 목록 */
+export function parseBlobIndex(text: string): Record<string, unknown> {
+  try {
+    const raw = JSON.parse(text) as { files?: Record<string, unknown> } | null;
+    return raw?.files && typeof raw.files === "object" ? raw.files : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
  * 큰 첨부(이미지·PDF 등)를 S3에 내용 해시 키로 두고, Git에는 위 목록 파일만 남긴다(Git LFS와 같은 방식).
  * 볼트 폴더에는 파일이 그대로 있어 화면·API·다른 편집기는 달라지는 것이 없고, Git 이력과 백업이 가벼워진다.
  * S3 객체는 내용 해시가 이름이라 덮어쓰지 않고, 예전 목록이 가리키는 과거 버전도 남는다(지우지 않는다).
@@ -56,12 +78,8 @@ export class BlobStore {
   }
 
   private async readIndex(): Promise<Index> {
-    try {
-      const raw = JSON.parse(await readFile(this.abs(BLOB_INDEX), "utf8")) as { files?: Index };
-      return raw.files && typeof raw.files === "object" ? raw.files : {};
-    } catch {
-      return {};
-    }
+    const files = parseBlobIndex(await readFile(this.abs(BLOB_INDEX), "utf8").catch(() => ""));
+    return Object.fromEntries(Object.entries(files).filter((f): f is [string, BlobEntry] => safeBlobEntry(f[0], f[1])));
   }
 
   private async writeIndex() {

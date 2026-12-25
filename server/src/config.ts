@@ -288,6 +288,32 @@ function validate(raw: unknown): KeyringConfig {
   };
 }
 
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * 백업에서 온 설정. validate 는 사람이 손으로 고친 파일로도 서버가 뜨게 넉넉히 받지만, 바깥에서 온 것은 이 서버가 쓰는 꼴만 받는다 —
+ * 어긋난 값이 들어오면 로그인이 풀리거나 모든 토큰 인증·커밋이 오류가 난다
+ */
+export function validateRestored(raw: unknown): KeyringConfig {
+  const bad = (field: string) => new PathError("config.restore_invalid", { field });
+  if (!isRecord(raw)) throw bad("config.json");
+  const { owner, agents } = raw;
+  if (owner !== undefined) {
+    if (!isRecord(owner)) throw bad("owner");
+    // 커밋 작성자로 git 에 넘어간다
+    // eslint-disable-next-line no-control-regex
+    if (typeof owner.name !== "string" || !owner.name.trim() || owner.name.length > 200 || /[\u0000-\u001f\u007f]/.test(owner.name)) throw bad("owner.name");
+    if ((owner.passwordHash ?? null) !== null && (typeof owner.passwordHash !== "string" || !parsePasswordHash(owner.passwordHash)))
+      throw bad("owner.passwordHash");
+  }
+  for (const a of Array.isArray(agents) ? agents : []) {
+    if (!isRecord(a) || typeof a.name !== "string") throw bad("agents.name");
+    if (typeof a.tokenHash !== "string" || !/^[0-9a-f]{64}$/.test(a.tokenHash)) throw bad("agents.tokenHash");
+    if (a.rules !== undefined && !isRecord(a.rules)) throw bad("agents.rules");
+  }
+  return validate(raw);
+}
+
 /**
  * 비밀번호 해시·세션 키·에이전트 토큰과 권한 표를 담는 설정 파일.
  * 볼트 밖에 두어 Git 이력에 섞이지 않게 한다. 파일이 바뀌면 다음 요청부터 다시 읽는다.
@@ -584,8 +610,7 @@ export class ConfigStore {
 
   /** 설정 파일 전체를 바꾼다(백업 복원). 형식이 틀리면 바꾸지 않는다. */
   replaceAll(raw: unknown) {
-    const valid = validate(raw);
-    this.save(valid);
+    this.save(validateRestored(raw));
   }
 
   setRule(name: string, rulePath: string, level: Level | null) {
@@ -616,10 +641,15 @@ export function hashPassword(password: string): string {
   return `scrypt$16384$8$1$${salt.toString("base64url")}$${hash.toString("base64url")}`;
 }
 
+/** 길이가 0 인 해시는 어떤 비밀번호와도 같으므로 32바이트만, 비용은 hashPassword 가 쓰는 값만 받는다 */
+function parsePasswordHash(stored: string): { salt: Buffer; hash: Buffer } | null {
+  const m = /^scrypt\$16384\$8\$1\$([A-Za-z0-9_-]+)\$([A-Za-z0-9_-]+)$/.exec(stored);
+  if (!m) return null;
+  const hash = Buffer.from(m[2], "base64url");
+  return hash.length === 32 ? { salt: Buffer.from(m[1], "base64url"), hash } : null;
+}
+
 export function verifyPassword(password: string, stored: string): boolean {
-  const [scheme, n, r, p, salt, hash] = stored.split("$");
-  if (scheme !== "scrypt") return false;
-  const expected = Buffer.from(hash, "base64url");
-  const got = scryptSync(password, Buffer.from(salt, "base64url"), expected.length, { N: Number(n), r: Number(r), p: Number(p) });
-  return timingSafeEqual(got, expected);
+  const known = parsePasswordHash(stored);
+  return known !== null && timingSafeEqual(scryptSync(password, known.salt, 32, { N: 16384, r: 8, p: 1 }), known.hash);
 }

@@ -1,5 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { mkdir, writeFile, access } from "node:fs/promises";
+import { devNull } from "node:os";
 import path from "node:path";
 import { chainMoves, NotFoundError } from "@keyring-notes/core";
 import { PathError } from "./paths.js";
@@ -16,6 +17,17 @@ export interface CommitInfo {
   email: string;
   date: string;
   message: string;
+}
+
+/**
+ * git 에 넘기는 환경 변수. 서버의 비밀(KEYRING_*·AWS_* 등)은 넘기지 않는다 — git 이 부르는 것(사용자 설정의 필터·훅)까지
+ * 그대로 물려받는다. 나머지는 git 이 실행 파일·설정·임시 폴더·언어를 찾는 데 쓰는 것이다
+ */
+const GIT_ENV =
+  /^(PATH|HOME|USER|LOGNAME|SHELL|TMPDIR|TMP|TEMP|TZ|LANG|LANGUAGE|LC_.*|XDG_.*|GIT_.*|LD_LIBRARY_PATH|DYLD_.*|SYSTEMROOT|WINDIR|COMSPEC|PATHEXT|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|PROGRAMDATA|PROGRAMFILES.*)$/i;
+export function gitEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  const kept = Object.fromEntries(Object.entries(process.env).filter(([k]) => GIT_ENV.test(k)));
+  return { ...kept, GIT_TERMINAL_PROMPT: "0", ...extra };
 }
 
 export const SYSTEM_AUTHOR: Author = { name: "system", email: "system@keyring-notes.local" };
@@ -76,10 +88,12 @@ export class GitHistory {
   /**
    * 모든 git 호출의 앞머리. 경로 인자는 글자 그대로 받는다(--literal-pathspecs) — 볼트 경로에는 `*`·`[`·`:(…)` 가 들 수 있고,
    * git 이 그것을 글롭·매직 pathspec 으로 풀면 권한 검사를 지난 글자열이 다른 파일을 가리킨다(숨김 경로의 이력이 나오고,
-   * 남의 변경이 커밋에 섞인다). 글롭에 기대는 호출은 두지 않는다
+   * 남의 변경이 커밋에 섞인다). 글롭에 기대는 호출은 두지 않는다.
+   * 저장소 설정이 명령을 부르는 길(파일 감시·훅)은 쓰지 않으므로 끈다
    */
   private get base(): string[] {
-    return ["--git-dir", this.gitDir, "--work-tree", this.workTree, "--literal-pathspecs"];
+    const off = ["-c", "core.fsmonitor=false", "-c", `core.hooksPath=${devNull}`];
+    return ["--git-dir", this.gitDir, "--work-tree", this.workTree, "--literal-pathspecs", ...off];
   }
 
   private run(args: string[], opts: { env?: NodeJS.ProcessEnv; allowFail?: boolean } = {}) {
@@ -89,7 +103,7 @@ export class GitHistory {
         [...this.base, "-c", "core.quotePath=false", ...args],
         {
           cwd: this.workTree,
-          env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...opts.env },
+          env: gitEnv(opts.env),
           maxBuffer: 64 * 1024 * 1024,
           encoding: "utf8",
         },
@@ -432,12 +446,29 @@ export class GitHistory {
     return (await this.run(["--literal-pathspecs", ...args, rev, "--", relPath])).stdout.split("\0").includes(relPath);
   }
 
+  /** 커밋에 든 모든 항목의 종류(git 의 모드)와 경로. 커밋이 아니면 null */
+  async entriesOf(rev: string): Promise<{ mode: string; path: string }[] | null> {
+    const type = await this.run(["cat-file", "-t", rev], { allowFail: true });
+    if (type.stdout.trim() !== "commit") return null;
+    const listed = await this.run(["ls-tree", "-r", "-z", "--full-tree", rev]);
+    return listed.stdout
+      .split("\0")
+      .filter(Boolean)
+      .map((line) => ({ mode: line.slice(0, line.indexOf(" ")), path: line.slice(line.indexOf("\t") + 1) }));
+  }
+
+  /** 이 접두 아래의 ref 를 모두 지운다 */
+  async dropRefs(prefix: string): Promise<void> {
+    const refs = (await this.run(["for-each-ref", "--format=%(refname)", prefix])).stdout.split("\n").filter(Boolean);
+    if (refs.length > 0) await this.pipe(["update-ref", "--stdin"], refs.map((r) => `delete ${r}\n`).join(""));
+  }
+
   /** git 명령에 stdin 을 넣고 stdout 바이트를 받는다 */
   private pipe(args: string[], input: string): Promise<Buffer> {
     return new Promise((resolve, reject) => {
       const child = spawn("git", [...this.base, ...args], {
         cwd: this.workTree,
-        env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+        env: gitEnv(),
       });
       const chunks: Buffer[] = [];
       child.stdout.on("data", (c: Buffer) => chunks.push(c));
@@ -497,7 +528,11 @@ export class GitHistory {
   /** 이력 속 파일 하나를 흘려 읽는다(큰 파일을 메모리에 올리지 않는다) */
   async *stream(rev: string, relPath: string): AsyncGenerator<Uint8Array> {
     if (!/^[0-9a-f]{7,64}\^?$/i.test(rev)) throw new PathError("rev_invalid");
-    const child = spawn("git", [...this.base, "cat-file", "blob", `${rev}:${relPath}`], { cwd: this.workTree, stdio: ["ignore", "pipe", "ignore"] });
+    const child = spawn("git", [...this.base, "cat-file", "blob", `${rev}:${relPath}`], {
+      cwd: this.workTree,
+      env: gitEnv(),
+      stdio: ["ignore", "pipe", "ignore"],
+    });
     const done = new Promise<number | null>((resolve, reject) => {
       child.on("error", reject);
       child.on("close", resolve);

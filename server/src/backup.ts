@@ -3,8 +3,9 @@ import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile
 import os from "node:os";
 import path from "node:path";
 import * as tar from "tar";
-import type { BlobStore } from "./blobs.js";
-import type { ConfigStore } from "./config.js";
+import { foldPath } from "./access.js";
+import { BLOB_INDEX, parseBlobIndex, safeBlobEntry, type BlobStore } from "./blobs.js";
+import { validateRestored, type ConfigStore } from "./config.js";
 import type { S3Client } from "./s3.js";
 import { EncryptionError, isSealedFile, type CryptoProvider } from "./s3crypto.js";
 import { PathError } from "./paths.js";
@@ -21,6 +22,8 @@ import { APP_VERSION } from "./version.js";
  *
  * 볼트의 원본은 Git에 모두 커밋되어 있으므로(서버 밖 변경도 백업 직전에 커밋) 번들 하나로 충분하다.
  * 검색 인덱스·위키 index/log는 다시 만들 수 있어 넣지 않는다.
+ *
+ * 백업 파일은 바깥에서 온 것으로 본다(올리기, S3 에서 받기). 복원은 볼트를 건드리기 전에 내용을 모두 검사한다.
  */
 export type BackupKind = "auto" | "manual" | "pre-restore";
 
@@ -47,6 +50,26 @@ interface Manifest {
 }
 
 const NAME_RE = /^keyring-(\d{8}-\d{6})-(auto|manual|pre-restore)(?:-\d+)?\.tar\.gz$/;
+
+const KINDS: readonly string[] = ["auto", "manual", "pre-restore"] satisfies BackupKind[];
+const MANIFEST_MAX = 1024 * 1024;
+
+/** 백업 묶음의 항목 가운데 보통 파일만. 링크를 풀면 같은 이름으로 서버의 다른 파일을 읽게 된다 */
+const isFileEntry = (entry: unknown): boolean => ["File", "OldFile", "ContiguousFile"].includes((entry as { type?: string }).type ?? "");
+
+/** 볼트 맨 위에서 서버가 쓰는 폴더. 만드는 백업에는 들지 않는다(git.ts 의 baseExcludes) */
+const SERVER_FOLDERS = new Set([".history", ".keyring", ".trash", ".git"]);
+
+/**
+ * 맨 위 이름이 서버가 쓰는 폴더로 풀릴 수 있는가. 볼륨에 따라 대소문자·정규화·보이지 않는 글자를 가리지 않고, Windows 는 끝의 점·공백과
+ * `:` 뒤를 버리고 짧은 이름(`HISTOR~1`)도 받는다
+ */
+function isServerFolder(rel: string): boolean {
+  const top = foldPath(rel.split(/[\\/]/)[0].replace(/\p{Default_Ignorable_Code_Point}/gu, ""))
+    .split(":")[0]
+    .replace(/[. ]+$/, "");
+  return SERVER_FOLDERS.has(top) || /^(histor|keyrin|trash|git)~\d+$/.test(top);
+}
 
 function stamp(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, "0");
@@ -201,16 +224,24 @@ export class BackupService {
   }
 
   private async readManifest(file: string): Promise<Manifest> {
-    let raw = "";
+    const chunks: Buffer[] = [];
+    let size = 0;
     await tar.list({
       file,
-      filter: (p) => p === "manifest.json",
+      filter: (p, entry) => p === "manifest.json" && isFileEntry(entry),
       onReadEntry: (entry) => {
-        entry.on("data", (c: Buffer) => (raw += c.toString("utf8")));
+        entry.on("data", (c: Buffer) => {
+          size += c.length;
+          if (size <= MANIFEST_MAX) chunks.push(c);
+        });
       },
     });
-    const m = JSON.parse(raw) as Manifest;
-    if (m.format !== "keyring-backup" || m.version !== 1) throw new PathError("backup_format");
+    if (size > MANIFEST_MAX) throw new PathError("backup_format");
+    const m = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Manifest | null;
+    if (m?.format !== "keyring-backup" || m.version !== 1) throw new PathError("backup_format");
+    // kind·createdAt 은 파일 이름이, head 는 git 의 인자가 된다
+    if (!KINDS.includes(m.kind) || typeof m.createdAt !== "string" || Number.isNaN(Date.parse(m.createdAt))) throw new PathError("backup_format");
+    if (typeof m.head !== "string" || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(m.head)) throw new PathError("backup_format");
     return m;
   }
 
@@ -239,6 +270,31 @@ export class BackupService {
   }
 
   /**
+   * 번들의 head 를 볼트에 풀어도 되는지 본다. 번들은 git 저장소라 서버가 만들지 않는 것도 담을 수 있다:
+   * 서버가 쓰는 폴더의 파일, 볼트 밖을 가리키는 링크, 볼트 밖 경로를 적은 첨부 목록.
+   * 객체만 받아 보고 ref 는 지운다(남기면 다음 백업의 --all 에 섞인다)
+   */
+  private async checkBundle(bundle: string, head: string): Promise<void> {
+    const git = this.vault.git;
+    const checking = "refs/keyring/checking/";
+    try {
+      await git.raw(["fetch", "--quiet", "--no-tags", bundle, `+refs/heads/*:${checking}*`]);
+      const entries = await git.entriesOf(head);
+      if (!entries) throw new PathError("backup_bundle_corrupt");
+      for (const e of entries) {
+        if (isServerFolder(e.path)) throw new PathError("backup_unsafe_path", { path: e.path });
+        if (!e.mode.startsWith("100")) throw new PathError("backup_unsafe_link", { path: e.path });
+      }
+      const [index] = await git.readMany([{ rev: head, path: BLOB_INDEX }]);
+      for (const [rel, entry] of Object.entries(parseBlobIndex(index?.toString("utf8") ?? ""))) {
+        if (!safeBlobEntry(rel, entry)) throw new PathError("backup_unsafe_path", { path: rel });
+      }
+    } finally {
+      await git.dropRefs(checking);
+    }
+  }
+
+  /**
    * 백업으로 되돌린다. 먼저 현재 상태를 "pre-restore" 백업으로 남기고, 현재 HEAD를
    * refs/keyring/before-restore-<시각>에 보관한 뒤, 볼트 파일과 이력을 백업 시점으로 바꾼다.
    */
@@ -248,12 +304,19 @@ export class BackupService {
       const manifest = await this.readManifest(file);
       const stage = await mkdtemp(path.join(os.tmpdir(), "keyring-restore-"));
       try {
-        await tar.extract({ file, cwd: stage, strict: true, filter: (p) => ["manifest.json", "vault.bundle", "config.json"].includes(p) });
+        await tar.extract({
+          file,
+          cwd: stage,
+          strict: true,
+          filter: (p, entry) => ["manifest.json", "vault.bundle", "config.json"].includes(p) && isFileEntry(entry),
+        });
         const bundle = path.join(stage, "vault.bundle");
         const hasHead = (await this.vault.git.head()) !== null;
         // 번들 검사: 저장소가 비어 있으면 verify가 실패하므로 list-heads로 대신한다
         const check = await this.vault.git.raw(hasHead ? ["bundle", "verify", "--quiet", bundle] : ["bundle", "list-heads", bundle], true);
         if (check.code !== 0) throw new PathError("backup_bundle_corrupt");
+        await this.checkBundle(bundle, manifest.head);
+        const config = opts.restoreConfig && manifest.includesConfig ? await this.readConfig(path.join(stage, "config.json")) : null;
 
         const pre = hasHead ? await this.createNow("pre-restore", { includeConfig: true }) : null;
         const result = await this.vault.maintenance(async () => {
@@ -270,8 +333,8 @@ export class BackupService {
         });
         const attachments = this.blobs ? await this.blobs.afterRestore() : undefined;
         let configRestored = false;
-        if (opts.restoreConfig && manifest.includesConfig) {
-          this.config.replaceAll(JSON.parse(await readFile(path.join(stage, "config.json"), "utf8")));
+        if (config !== null) {
+          this.config.replaceAll(config);
           configRestored = true;
         }
         await this.afterRestore();
@@ -287,6 +350,18 @@ export class BackupService {
         await rm(stage, { recursive: true, force: true });
       }
     });
+  }
+
+  /** 백업의 설정. 볼트를 바꾸기 전에 읽어 검사한다 — 노트만 되돌리고 멈추지 않게 */
+  private async readConfig(file: string): Promise<unknown> {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(await readFile(file, "utf8"));
+    } catch {
+      throw new PathError("backup_format");
+    }
+    validateRestored(raw);
+    return raw;
   }
 
   // ── S3 원격 백업 ──

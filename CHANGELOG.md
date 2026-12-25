@@ -16,6 +16,23 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 - Tables in Settings no longer run off the side of narrow screens.
 - With thousands of notes, opening folders, moving with the arrow keys and opening menus in the tree are faster.
 
+## [0.15.1] - 2026-12-25
+
+### Security
+
+- Restoring a backup now checks its contents first and refuses a backup that could change files outside the notes or run commands on the server. Only the owner can restore backups, so this matters if you restore a file you did not make, or if someone else can write to your backup bucket. Update before you restore such a backup.
+- Settings restored from a backup are checked before anything changes.
+- Backups that contain symbolic links or Git submodules are refused. If you put a link in the vault yourself, replace it with the real files and make a new backup.
+- The server no longer passes its own secrets to Git, and Git hooks and file monitors set up in the vault's history no longer run.
+
+### Added
+
+- `KEYRING_WEBHOOK_ALLOW_PRIVATE=0` keeps webhooks from being sent to private and internal addresses. They are still allowed by default.
+
+### Changed
+
+- Webhooks no longer follow redirects. A redirect counts as a failed delivery, so enter the final URL.
+
 ## [0.15.0] - 2026-12-21
 
 ### Added
