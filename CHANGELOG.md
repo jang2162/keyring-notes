@@ -40,13 +40,21 @@ If you set them yourself outside `.env`: `KEYRING_HOST` is now `HOST`, `KEYRING_
 - The wording of the whole app is shorter and consistent, in English and Korean. Server error messages changed too, and they also appear in the REST API, MCP and the command line. Error codes and exit codes are the same, so check the code, not the message.
 - The home screen has two buttons, **New note** and **Quick open**. Today's note and search are in the menu.
 - Settings mark only what applies to this device. Everything else applies to all devices.
+- The menu bar of the macOS app follows the display language.
 - **Restore defaults** for a workspace asks before it changes anything.
 - History entries that the server and the app write for you use the new wording. Existing entries stay as they are.
-- If you made a language pack: 17 messages were removed and 6 are new. `node.deleteAskChildren` is now `node.deleteAskInside` with one placeholder, `{inside}`, and `ws.deleteAsk` uses `{notes}` and `{files}`. Until you translate the new ones they show in the pack's base language, then in English. Many English and Korean messages changed as well. In Settings → **Language**, use **Download missing keys only**, translate the file and import it into the pack.
+- If you made a language pack: 17 messages were removed and 26 are new (20 of them, `appMenu.*`, are the macOS menu bar). `node.deleteAskChildren` is now `node.deleteAskInside` with one placeholder, `{inside}`, and `ws.deleteAsk` uses `{notes}` and `{files}`. Until you translate the new ones they show in the pack's base language, then in English. Many English and Korean messages changed as well. In Settings → **Language**, use **Download missing keys only**, translate the file and import it into the pack.
 - To change a shortcut, click its keys in Settings and press the new ones.
 - `Shift+F10` opens the menu of the selected note or file, as the menu key does.
 - Tables in Settings no longer run off the side of narrow screens.
 - With thousands of notes, opening folders, moving with the arrow keys and opening menus in the tree are faster.
+
+### Fixed
+
+- When the list of backups can't be loaded, the page no longer says that there are no backups.
+- In a narrow window, a tooltip no longer appears by itself when a dialog opens under the pointer.
+- English messages use the singular for one note, link or attachment.
+- In Automation, a webhook's **Enabled** checkbox is no longer in the same row as its events.
 
 ## [0.15.1] - 2026-12-25
 
