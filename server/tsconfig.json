@@ -5,5 +5,5 @@
     "noEmit": true,
     "customConditions": ["keyring-source"]
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "test-db"]
 }

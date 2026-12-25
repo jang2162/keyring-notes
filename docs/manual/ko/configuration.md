@@ -11,13 +11,15 @@
 
 | 변수 | 형식 | 기본값 | 설명 |
 | --- | --- | --- | --- |
-| `KEYRING_DATA` | 경로 | (없음, Docker 는 `/data`) | 정하면 볼트·설정·백업이 `<DATA>/vault`, `<DATA>/config/keyring.json`, `<DATA>/backups` 로, 플러그인이 `<DATA>/plugins` 로 갑니다 |
+| `DATABASE_URL` | 비밀 | (필수) | PostgreSQL 주소. 예: `postgres://keyring_app@localhost:5432/keyring`. 비밀번호는 주소에 넣거나 `PGPASSWORD` 로 줍니다. Compose 파일이 알아서 정합니다 |
+| `MIGRATE_ON_START` | `true`·`false` | `false` | `true` 면 서버가 시작할 때 데이터베이스를 최신으로 올립니다. `DATABASE_URL` 의 로그인에 스키마를 바꿀 권한이 있어야 합니다 |
+| `KEYRING_DATA` | 경로 | (없음, Docker 는 `/data`) | 정하면 볼트·설정·백업·패키지가 `<DATA>/orgs/<조직 ID>/` 로, 플러그인이 `<DATA>/plugins` 로 갑니다. `<DATA>/vault`, `<DATA>/config`, `<DATA>/backups`, `<DATA>/packages` 가운데 하나라도 이미 있으면(0.15.1 이하) 그 폴더들을 씁니다 |
 | `KEYRING_VAULT` | 경로 | `./vault` | 볼트 폴더 |
 | `KEYRING_CONFIG` | 경로 | `./config/keyring.json` | 비밀번호 해시, 에이전트 토큰 해시, 권한 표, 백업 설정. 볼트 밖에 두세요 |
 | `KEYRING_BACKUP_DIR` | 경로 | `./backups` | 백업 파일 폴더 |
 | `KEYRING_INDEX` | 경로 | `<볼트>/.keyring/index.db` | 검색 인덱스. 캐시라서 지우면 다음 시작 때 다시 만듭니다 |
 | `KEYRING_PLUGINS_DIR` | 경로 | `./plugins`(`KEYRING_DATA` 가 있으면 `<DATA>/plugins`) | 위젯 플러그인 폴더 |
-| `KEYRING_PACKAGES_DIR` | 경로 | `./market-cache`(`KEYRING_DATA` 가 있으면 `<DATA>/packages`) | 받은 마켓 패키지. 캐시라서 없으면 서버가 잠금에 있는 패키지를 다시 받습니다 |
+| `KEYRING_PACKAGES_DIR` | 경로 | `./market-cache`(`KEYRING_DATA` 가 있으면 볼트 옆의 `packages`) | 받은 마켓 패키지. 캐시라서 없으면 서버가 잠금에 있는 패키지를 다시 받습니다 |
 | `HOST` | 주소 | `127.0.0.1` | 바인드 주소 |
 | `PORT` | 숫자 | `8787` | 포트 |
 | `PUBLIC_URL` | URL | (없음) | 접속하는 https 주소. 이 호스트 이름으로 온 요청만 받고, 로그인 쿠키에 `Secure` 가 붙습니다 |
@@ -34,9 +36,9 @@
 | `KEYRING_EMBED_MODEL` | 글 | (없음) | 임베딩 모델 이름 |
 | `KEYRING_EMBED_KEY` | 비밀 | (없음) | 임베딩 API 키. `Authorization: Bearer` 로 보냅니다 |
 | `KEYRING_S3_BUCKET` | 글 | (없음) | S3 호환 저장소 버킷. 키와 함께 정하면 원격 백업이 켜집니다 |
-| `KEYRING_S3_ACCESS_KEY_ID` | 비밀 | (없음) | 접근 키 ID. `AWS_ACCESS_KEY_ID` 도 읽습니다 |
-| `KEYRING_S3_SECRET_ACCESS_KEY` | 비밀 | (없음) | 비밀 접근 키. `AWS_SECRET_ACCESS_KEY` 도 읽습니다 |
-| `KEYRING_S3_REGION` | 글 | `us-east-1` | 리전. Cloudflare R2 는 `auto`. `AWS_REGION` 도 읽습니다 |
+| `KEYRING_S3_ACCESS_KEY_ID` | 비밀 | (없음) | 접근 키 ID. |
+| `KEYRING_S3_SECRET_ACCESS_KEY` | 비밀 | (없음) | 비밀 접근 키. |
+| `KEYRING_S3_REGION` | 글 | `us-east-1` | 리전. Cloudflare R2 는 `auto`. |
 | `KEYRING_S3_ENDPOINT` | URL | AWS S3 | R2·MinIO 같은 다른 저장소의 주소. 정하면 경로 방식 주소를 씁니다 |
 | `KEYRING_S3_PATH_STYLE` | `0`·`1` | `KEYRING_S3_ENDPOINT` 가 있으면 `1` | 경로 방식 주소 |
 | `KEYRING_S3_PREFIX` | 글 | `keyring/` | 버킷 안 키의 앞부분 |
@@ -47,7 +49,7 @@
 
 `0`·`1` 자리에는 `false`·`true` 도 됩니다. 비밀은 이름 뒤에 `_FILE` 을 붙여 파일 경로로 줄 수도 있습니다(예: `KEYRING_EMBED_KEY_FILE`). 값이 틀리면 서버가 시작하지 않고 고칠 것을 로그에 적습니다.
 
-`PUBLIC_URL`, `HOST`, `PORT` 의 옛 이름 `KEYRING_PUBLIC_URL`, `KEYRING_HOST`, `KEYRING_PORT` 는 1.0.0 전까지 쓸 수 있습니다.
+설정마다 이름은 하나입니다. 0.15.1 이하에서 쓰던 이름이 환경에 남아 있으면 서버가 그 이름을 알리고 시작하지 않습니다. [0.15.1 이하에서 올리기](how-to/deploy-with-docker.md#0151-이하에서-올리기)를 보세요.
 
 `KEYRING_PASSWORD` 는 CLI 만 읽습니다.
 
@@ -58,6 +60,8 @@
 | 키 | 기본값 | 설명 | 예 |
 | --- | --- | --- | --- |
 | `COMPOSE_FILE` | `docker-compose.yml` | 겹쳐 쓸 compose 파일(`:` 로 이음) | `docker-compose.yml:compose.override.yaml` |
+| `POSTGRES_PASSWORD` | (필수) | 데이터베이스 비밀번호. 두 로그인이 함께 씁니다 | |
+| `KEYRING_PG_DATA_DIR` | named volume `postgres-data` | 데이터베이스를 둘 호스트 폴더 | `/srv/keyring-notes/postgres` |
 | `KEYRING_BIND` | `127.0.0.1` | 포트를 여는 호스트 주소 | `100.64.0.10` |
 | `KEYRING_PORT` | `8787` | 호스트 포트. 컨테이너 안에서는 늘 `8787` 로 받습니다 | |
 | `KEYRING_DATA_DIR` | named volume `keyring-data` | 볼트·설정·백업을 둘 호스트 폴더. 먼저 만드세요: `sudo install -d -o 1000 -g 1000 <경로>` | `/srv/keyring-notes/data` |
@@ -71,6 +75,7 @@
 
 `docker-compose.yml` 의 `environment:` 에 적힌 키만 컨테이너에 들어갑니다.
 
+- `DATABASE_URL`, `PGPASSWORD`(Compose 파일이 정합니다)
 - `PUBLIC_URL`, `KEYRING_ALLOWED_HOSTS`, `KEYRING_FETCH_ALLOW_PRIVATE`, `KEYRING_MARKET_ALLOW_HTTP`, `KEYRING_MARKET_ALLOW_PRIVATE`, `KEYRING_WEBHOOK_ALLOW_PRIVATE`
 - 위 표의 모든 `KEYRING_S3_*` 변수
 - `KEYRING_EMBED_URL`, `KEYRING_EMBED_MODEL`, `KEYRING_EMBED_KEY`

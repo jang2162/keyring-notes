@@ -88,7 +88,13 @@ describe("다른 조직의 자리", () => {
   });
 
   it("S3: 기본 조직은 지금 접두사 그대로, 다른 조직은 그 아래다", () => {
-    const { s3 } = loadEnv({ KEYRING_S3_BUCKET: "b", KEYRING_S3_ACCESS_KEY_ID: "a", KEYRING_S3_SECRET_ACCESS_KEY: "s", KEYRING_S3_PREFIX: "notes" });
+    const { s3 } = loadEnv({
+      DATABASE_URL: "postgres://unused",
+      KEYRING_S3_BUCKET: "b",
+      KEYRING_S3_ACCESS_KEY_ID: "a",
+      KEYRING_S3_SECRET_ACCESS_KEY: "s",
+      KEYRING_S3_PREFIX: "notes",
+    });
     expect(orgS3(s3, DEFAULT_ORG_ID)).toEqual(s3);
     expect(orgS3(s3, OTHER)).toEqual({ ...s3, prefix: `notes/orgs/${OTHER}/` });
   });
@@ -135,7 +141,7 @@ describe("data relocate", () => {
       id: DEFAULT_ORG_ID,
       paths: orgPaths(DEFAULT_ORG_ID, env()),
       s3: null,
-      env: loadEnv({ KEYRING_SCHEDULER: "0", KEYRING_BACKUP_SCHEDULER: "0" }),
+      env: loadEnv({ DATABASE_URL: "postgres://unused", KEYRING_SCHEDULER: "0", KEYRING_BACKUP_SCHEDULER: "0" }),
       log: () => undefined,
     });
   /** 노트와 이력, 비밀번호, 백업이 있는 옛 자리의 서버 */

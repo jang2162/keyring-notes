@@ -3,8 +3,11 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { EnvError, loadEnv, schema } from "../src/env.js";
+import { EnvError, loadDatabaseUrl, loadEnv as load, schema } from "../src/env.js";
 import { serverLanguage, serverText, setServerLanguage } from "../src/lang.js";
+
+/** 시험마다 적지 않는다. DB 주소가 없을 때는 따로 본다 */
+const loadEnv = (raw: Record<string, string>, warn?: (m: string) => void) => load({ DATABASE_URL: "postgres://app@db/app", ...raw }, warn);
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (rel: string) => readFileSync(path.join(root, rel), "utf8");
@@ -55,9 +58,12 @@ const problems = (raw: Record<string, string>): string[] => {
   return [];
 };
 
+/** 이름을 바꾼 뒤의 값 */
+const { KEYRING_HOST: HOST, KEYRING_PORT: PORT, KEYRING_PUBLIC_URL: PUBLIC_URL, ...SAME } = COMPOSE_0_15_1;
+
 describe("환경 변수", () => {
-  it("0.15.1 의 compose 가 넘기던 값으로 그때와 같은 설정이 된다", () => {
-    expect(loadEnv(COMPOSE_0_15_1)).toMatchObject({
+  it("이름만 바꾸면 0.15.1 의 compose 가 넘기던 값으로 그때와 같은 설정이 된다", () => {
+    expect(loadEnv({ ...SAME, HOST, PORT, PUBLIC_URL })).toMatchObject({
       host: "0.0.0.0",
       port: 8787,
       publicUrl: undefined,
@@ -84,8 +90,11 @@ describe("환경 변수", () => {
   });
 
   it("주소를 직접 정했을 때만 호스트를 제한한다", () => {
-    for (const name of ["PUBLIC_URL", "KEYRING_PUBLIC_URL"]) {
-      expect(loadEnv({ [name]: "https://notes.example.com/" })).toMatchObject({ publicUrl: "https://notes.example.com", allowedHosts: ["notes.example.com"] });
+    {
+      expect(loadEnv({ PUBLIC_URL: "https://notes.example.com/" })).toMatchObject({
+        publicUrl: "https://notes.example.com",
+        allowedHosts: ["notes.example.com"],
+      });
     }
     expect(loadEnv({ PUBLIC_URL: "https://a.example", KEYRING_ALLOWED_HOSTS: " b.example , c.example" }).allowedHosts).toEqual(["b.example", "c.example"]);
   });
@@ -113,8 +122,8 @@ describe("환경 변수", () => {
     expect(problems({ KEYRING_SCHEDULER: "off" })).toEqual(["KEYRING_SCHEDULER: use true or false"]);
   });
 
-  it("S3: AWS_* 를 대신 읽고, 첨부 기준은 켰을 때만 정한다", () => {
-    const e = loadEnv({ KEYRING_S3_BUCKET: "b", AWS_ACCESS_KEY_ID: "a", AWS_SECRET_ACCESS_KEY: "s", AWS_REGION: "eu-west-1" });
+  it("S3: 첨부 기준은 켰을 때만 정한다", () => {
+    const e = loadEnv({ ...S3, KEYRING_S3_REGION: "eu-west-1" });
     expect(e.s3).toMatchObject({ bucket: "b", accessKeyId: "a", secretAccessKey: "s", region: "eu-west-1", pathStyle: false, prefix: "keyring/" });
     expect(e.blobMinBytes).toBeNull();
     expect(loadEnv({ ...S3, KEYRING_S3_BLOBS: "1" }).blobMinBytes).toBe(256 * 1024);
@@ -143,7 +152,7 @@ describe("환경 변수", () => {
   it("틀린 것을 한 번에 모두 알리고 비밀값은 찍지 않는다", () => {
     const found = problems({
       PORT: "99999",
-      KEYRING_PUBLIC_URL: "notes.example.com",
+      PUBLIC_URL: "notes.example.com",
       KEYRING_EMBED_URL: "ollama",
       ...S3,
       KEYRING_S3_ENCRYPTION_KEY: "hunter2",
@@ -152,17 +161,45 @@ describe("환경 변수", () => {
     expect(found.join("\n")).not.toContain("hunter2");
   });
 
+  it("DB 주소가 없으면 PostgreSQL 이 필요해졌다는 것과 문서 주소를 알린다", () => {
+    for (const run of [() => load({}), () => load({ DATABASE_URL: "" }), () => loadDatabaseUrl({ PORT: "틀림" })]) {
+      expect(run).toThrow(/DATABASE_URL is required[^]*PostgreSQL[^]*deploy-with-docker\.md#upgrade-from-0151-or-earlier/);
+    }
+    // 가리키는 제목이 문서에 있다
+    expect(read("docs/manual/en/how-to/deploy-with-docker.md")).toContain("## Upgrade from 0.15.1 or earlier\n");
+    expect(loadDatabaseUrl({ DATABASE_URL: "postgres://a@b/c" })).toBe("postgres://a@b/c");
+  });
+
   it("cloud 는 아직 뜨지 않는다", () => {
     expect(problems({ DEPLOYMENT_MODE: "cloud", PUBLIC_URL: "https://x.example" })).toEqual(["DEPLOYMENT_MODE: only selfhost is supported"]);
   });
 
-  it("옛 이름과 모르는 이름을 알린다", () => {
-    const warnings: string[] = [];
-    loadEnv({ KEYRING_PORT: "9000", KEYRING_SCHEDULR: "0", KEYRING_DATA_DIR: "/srv", PATH: "/bin" }, (w) => warnings.push(w));
-    expect(warnings).toEqual([
-      "KEYRING_PORT is now PORT. The old name stops working in the next major version.",
-      "KEYRING_SCHEDULR is not a known setting. Did you mean KEYRING_SCHEDULER?",
+  it("옛 이름이 있으면 새 이름이 함께 있어도 모두 모아 알리고 뜨지 않는다", () => {
+    expect(
+      problems({ KEYRING_PUBLIC_URL: "https://a.example", KEYRING_HOST: "0.0.0.0", KEYRING_PORT: "9000", PORT: "9000", KEYRING_SCHEDULER: "off" }),
+    ).toEqual([
+      "KEYRING_PUBLIC_URL is now PUBLIC_URL. Rename it.",
+      "KEYRING_HOST is now HOST. Rename it.",
+      "KEYRING_PORT is now PORT. Rename it.",
+      "KEYRING_SCHEDULER: use true or false",
     ]);
+    // compose 가 빈 글로 넘긴 것은 정하지 않은 것이다
+    expect(problems({ KEYRING_PUBLIC_URL: "" })).toEqual([]);
+  });
+
+  it("AWS_* 는 S3 를 켰는데 새 이름이 없을 때만 막는다", () => {
+    const aws = { AWS_ACCESS_KEY_ID: "a", AWS_SECRET_ACCESS_KEY: "s", AWS_REGION: "eu-west-1" };
+    expect(loadEnv(aws).s3).toBeNull();
+    expect(loadEnv({ ...aws, ...S3, KEYRING_S3_REGION: "auto" }).s3).toMatchObject({ accessKeyId: "a", region: "auto" });
+    // 리전만 빠져도 말없이 us-east-1 로 가지 않는다
+    expect(problems({ ...aws, ...S3 })).toEqual(["AWS_REGION is now KEYRING_S3_REGION. Rename it."]);
+    expect(problems({ ...aws, KEYRING_S3_BUCKET: "b" })).toHaveLength(3);
+  });
+
+  it("모르는 이름은 알리기만 한다", () => {
+    const warnings: string[] = [];
+    loadEnv({ KEYRING_SCHEDULR: "0", KEYRING_DATA_DIR: "/srv", PATH: "/bin" }, (w) => warnings.push(w));
+    expect(warnings).toEqual(["KEYRING_SCHEDULR is not a known setting. Did you mean KEYRING_SCHEDULER?"]);
   });
 
   it("설정마다 문서에 줄이 있다", () => {
@@ -174,13 +211,13 @@ describe("환경 변수", () => {
   });
 
   it("틀린 값의 안내 글이 모두 있다", () => {
-    for (const kind of ["flag", "mode", "number", "port", "secret12", "url"]) {
+    for (const kind of ["flag", "mode", "number", "port", "secret12", "strictFlag", "url"]) {
       expect(serverText(`server.config.expect.${kind}`)).not.toContain("server.config");
     }
   });
 
   it("process.env 는 정해진 곳에서만 읽는다", () => {
-    const allowed = ["cli.ts", "git.ts", "index.ts", "lang.ts", "version.ts"];
+    const allowed = ["cli.ts", "git.ts", "lang.ts", "serve.ts", "version.ts"];
     const readers = readdirSync(path.join(root, "server/src")).filter((f) =>
       /process\.env\b/.test(read(`server/src/${f}`).replace(/^\s*(\/\/|\*|\/\*).*$/gm, "")),
     );

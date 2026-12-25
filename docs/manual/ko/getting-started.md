@@ -18,10 +18,11 @@ Docker 로 서버를 직접 운영하는 분을 위한 문서입니다.
 
 ```bash
 git clone https://github.com/jang2162/keyring-notes && cd keyring-notes
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
 docker compose up -d --build
 ```
 
-이 명령은 저장소 코드로 이미지를 빌드합니다. 받아 올 미리 만든 이미지는 없습니다.
+`.env` 에는 서버와 함께 뜨는 데이터베이스의 비밀번호가 들어갑니다. 마지막 명령은 저장소 코드로 이미지를 빌드합니다. 받아 올 미리 만든 이미지는 없습니다.
 
 서버가 응답하는지 확인하세요.
 
@@ -45,9 +46,9 @@ docker compose logs keyring
 
 ```text
 keyring-1  | Index synced: 0 updated, 0 removed, 0 wiki topics (20ms)
-keyring-1  | keyring-notes: http://0.0.0.0:8787  (vault: /data/vault, config: /data/config/keyring.json)
+keyring-1  | keyring-notes: http://0.0.0.0:8787  (vault: /data/orgs/…/vault, config: /data/orgs/…/config/keyring.json)
 keyring-1  | MCP: http://0.0.0.0:8787/mcp  (Authorization: Bearer <agent token>)
-keyring-1  | Backups: /data/backups
+keyring-1  | Backups: /data/orgs/…/backups
 keyring-1  |
 keyring-1  | First run: set a password in the web app with this setup code → 4248-441D-E87C
 keyring-1  | (or `pnpm keyring passwd`; with Docker, `docker compose exec keyring keyring passwd`)

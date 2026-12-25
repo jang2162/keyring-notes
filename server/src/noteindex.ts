@@ -62,6 +62,11 @@ export class NoteIndex {
     `);
   }
 
+  /** 열려 있고 읽을 수 있는가. 아니면 던진다 */
+  ping(): void {
+    this.db.prepare("SELECT 1 FROM docs LIMIT 1").get();
+  }
+
   close() {
     this.db.close();
   }

@@ -4,6 +4,14 @@ This page lists problems people have run into, with the cause and the fix for ea
 
 It is for people installing or running the server, and for people writing notes in the app.
 
+## The server does not start after an update
+
+**Symptom.** `docker compose up` stops with `required variable POSTGRES_PASSWORD is missing a value`, or `docker compose logs keyring` says `The server did not start because …`.
+
+**Cause.** Versions after 0.15.1 need PostgreSQL and use new names for some settings. The server checks both before it opens the vault, so your notes are not changed.
+
+**Fix.** Follow [Upgrade from 0.15.1 or earlier](how-to/deploy-with-docker.md#upgrade-from-0151-or-earlier). If the log says `password authentication failed`, `POSTGRES_PASSWORD` is different from the value used when the database was created. Put the earlier value back.
+
 ## `docker compose up --build` fails with "the --mount option requires BuildKit"
 
 **Symptom.** The build stops at a `RUN --mount=type=secret,…` step:

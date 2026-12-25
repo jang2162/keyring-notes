@@ -3,7 +3,8 @@ import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { isLevel, LEVELS } from "./access.js";
 import { ConfigStore } from "./config.js";
-import { loadPaths } from "./env.js";
+import { grantAppLogin, migrate, migrationStatus } from "./db.js";
+import { loadDatabaseUrl, loadEnv, loadPaths } from "./env.js";
 import { serverLanguage, serverText, setServerLanguage } from "./lang.js";
 import { orgPaths } from "./orgPaths.js";
 import { relocate } from "./relocate.js";
@@ -74,6 +75,25 @@ async function main(args: string[]) {
     if (moves.length === 0) return console.log(serverText("cli.relocate_nothing"));
     console.log(serverText(dryRun ? "cli.relocate_plan" : "cli.relocate_done"));
     for (const m of moves) console.log(`  ${m.from} → ${m.to}`);
+    return;
+  }
+  if (cmd === "serve") return (await import("./serve.js")).main();
+  if (cmd === "migrate" && sub === undefined) return migrate(loadDatabaseUrl(process.env), console.log);
+  if (cmd === "migrate" && sub === "status") {
+    const { mode, applied, pending, ahead } = await migrationStatus(loadDatabaseUrl(process.env));
+    const names = (list: { name: string }[]) => list.map((m) => m.name).join(", ") || "-";
+    console.log(serverText("cli.migrate_status", { mode: mode ?? "-", applied: names(applied), pending: names(pending) }));
+    if (ahead.length > 0) console.log(serverText("cli.migrate_ahead", { names: names(ahead) }));
+    return;
+  }
+  if (cmd === "grant-app-login" && sub) {
+    await grantAppLogin(loadDatabaseUrl(process.env), sub, process.env.PGPASSWORD);
+    console.log(serverText("cli.granted_login", { name: sub }));
+    return;
+  }
+  if (cmd === "config" && sub === "check") {
+    loadEnv(process.env, (message) => console.log(serverText("server.config.warning", { message })));
+    console.log(serverText("cli.config_ok"));
     return;
   }
   if (configError) throw configError;

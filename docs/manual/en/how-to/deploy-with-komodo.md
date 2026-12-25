@@ -4,6 +4,9 @@ This guide deploys setup A of [Deploy with Docker](deploy-with-docker.md) (behin
 
 It is for people who already run Komodo and a reverse proxy. The Stack contains no proxy; the app only joins the proxy's external network.
 
+> [!IMPORTANT]
+> Upgrading from 0.15.1 or earlier? Before you click **Deploy**, change the Stack's Environment: add `POSTGRES_PASSWORD` and rename `KEYRING_PUBLIC_URL` to `PUBLIC_URL`. The override file and the proxy stay as they are. The full list is in [Upgrade from 0.15.1 or earlier](deploy-with-docker.md#upgrade-from-0151-or-earlier).
+
 ## Create the Stack
 
 | Setting | Value |
@@ -22,13 +25,17 @@ Komodo writes Environment to `.env`, which fills the `${VAR}` values in the Comp
 
 | Key | Required | Notes |
 | --- | --- | --- |
+| `POSTGRES_PASSWORD` | yes (secret) | The database password. Register it as a secret Komodo **Variable** and reference it: `POSTGRES_PASSWORD=[[KEYRING_POSTGRES_PASSWORD]]` |
 | `PUBLIC_URL` | yes | The https address people use |
 | `PROXY_NETWORK` | yes | Read by `compose.override.yaml`. The external network shared with your proxy |
 | `KEYRING_DATA_DIR` | recommended | Host folder for the vault, config and backups. Create it first: `sudo install -d -o 1000 -g 1000 <path>`. Empty means a named volume |
+| `KEYRING_PG_DATA_DIR` | no | Host folder for the database. Empty means the named volume `<Stack name>_postgres-data` |
 | `KEYRING_ALLOWED_HOSTS`, `KEYRING_FETCH_ALLOW_PRIVATE`, `TZ` | no | |
 | `KEYRING_S3_*` | no | Use your own S3, or add `COMPOSE_PROFILES=s3` to run the bundled SeaweedFS (see [Deploy with Docker](deploy-with-docker.md#choose-s3-storage-optional)). If `seaweedfs` does not start, check the profile and service selection in the Stack settings |
 | `SEAWEEDFS_DATA_DIR` | no | Host folder for SeaweedFS data. Create it first. Empty means the named volume `<Stack name>_seaweedfs-data` |
 | `KEYRING_S3_ACCESS_KEY_ID`, `KEYRING_S3_SECRET_ACCESS_KEY`, `KEYRING_S3_ENCRYPTION_KEY` | no (secret) | Register them as secret Komodo **Variables** and reference them, for example `KEYRING_S3_SECRET_ACCESS_KEY=[[KEYRING_S3_SECRET_ACCESS_KEY]]` |
+
+`migrate` and `grant` prepare the database and exit with code 0. That is normal.
 
 After you change Environment, deploy again. A running container keeps the environment it was started with.
 

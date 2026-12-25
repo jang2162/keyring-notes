@@ -18,6 +18,12 @@ Keyring Notes 의 명령, API, 파일 형식을 정확히 모았습니다.
 | `agent remove <이름>` | 에이전트를 지웁니다. 이 에이전트가 발급한 하위 토큰도 함께 지워지고, 지운 뒤 그 이름을 출력합니다 |
 | `agent grant <이름> <경로> <단계>` | 폴더나 노트의 권한을 정합니다. 경로 `/` 는 볼트 전체입니다. 하위 토큰에는 `issue` 를 줄 수 없습니다 |
 | `agent revoke <이름> <경로>` | 규칙을 지웁니다. 상위 규칙이나 `hidden` 이 다시 적용됩니다 |
+| `serve` | 서버를 시작합니다 |
+| `migrate` | 데이터베이스를 최신으로 올립니다 |
+| `migrate status` | 적용한 마이그레이션과 남은 것을 봅니다. 아무것도 바꾸지 않습니다 |
+| `grant-app-login <로그인>` | 서버가 쓸 데이터베이스 로그인에 권한을 줍니다. `PGPASSWORD` 가 있으면 로그인이 없을 때 만들고 비밀번호를 그 값으로 맞춥니다 |
+| `config check` | 환경 변수를 검사합니다 |
+| `data relocate [--dry-run] [--undo]` | [데이터 폴더를 옮깁니다](how-to/back-up-and-restore.md#데이터-폴더-옮기기) |
 
 설정 파일이 바뀌면 서버가 다음 요청부터 다시 읽으므로 재시작할 필요가 없습니다.
 
@@ -159,7 +165,7 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 
 | 메서드 | 경로 | 본문 / 쿼리 | 설명 |
 | --- | --- | --- | --- |
-| GET | `/api/health` | | 헬스 체크(인증 없음) |
+| GET | `/api/health` | | 헬스 체크(인증 없음). `/health` 도 같고, `/ready` 는 데이터베이스·볼트·인덱스까지 봅니다(하나라도 안 되면 503) |
 | GET | `/api/auth/status` | | 로그인 상태 |
 | POST | `/api/auth/setup` | `{code, password}` | 처음 설정. 비밀번호가 없을 때만. 설정 코드는 서버 로그에 있습니다 |
 | POST | `/api/auth/login` · `/api/auth/logout` | `{password}` | 소유자 로그인 / 로그아웃 |

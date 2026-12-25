@@ -5,6 +5,7 @@ export default defineConfig({
   resolve: { conditions: ["keyring-source"] },
   ssr: { resolve: { conditions: ["keyring-source"] } },
   test: {
+    include: ["test/**/*.test.ts"],
     env: {
       // git이 커밋 뒤 백그라운드로 띄우는 자동 정비(repack 등)가 테스트 정리(rm -rf) 중인 .history에 써서
       // ENOTEMPTY가 나지 않게 끈다(macOS·git 2.54에서 재현)

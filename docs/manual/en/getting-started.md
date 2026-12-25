@@ -17,10 +17,11 @@ Clone the repository and start the container.
 
 ```bash
 git clone https://github.com/jang2162/keyring-notes && cd keyring-notes
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
 docker compose up -d --build
 ```
 
-The command builds the image from the repository code. There is no prebuilt image to pull.
+`.env` keeps the password of the database that runs next to the server. The last command builds the image from the repository code. There is no prebuilt image to pull.
 
 Check that the server answers:
 
@@ -44,9 +45,9 @@ docker compose logs keyring
 
 ```text
 keyring-1  | Index synced: 0 updated, 0 removed, 0 wiki topics (20ms)
-keyring-1  | keyring-notes: http://0.0.0.0:8787  (vault: /data/vault, config: /data/config/keyring.json)
+keyring-1  | keyring-notes: http://0.0.0.0:8787  (vault: /data/orgs/…/vault, config: /data/orgs/…/config/keyring.json)
 keyring-1  | MCP: http://0.0.0.0:8787/mcp  (Authorization: Bearer <agent token>)
-keyring-1  | Backups: /data/backups
+keyring-1  | Backups: /data/orgs/…/backups
 keyring-1  |
 keyring-1  | First run: set a password in the web app with this setup code → 4248-441D-E87C
 keyring-1  | (or `pnpm keyring passwd`; with Docker, `docker compose exec keyring keyring passwd`)

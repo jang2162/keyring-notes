@@ -5,6 +5,14 @@
 
 서버를 설치하거나 운영하는 분과 앱에서 노트를 쓰는 분을 위한 문서입니다.
 
+## 업데이트한 뒤 서버가 시작하지 않습니다
+
+**증상.** `docker compose up` 이 `required variable POSTGRES_PASSWORD is missing a value` 로 멈추거나, `docker compose logs keyring` 에 `The server did not start because …` 가 나옵니다.
+
+**원인.** 0.15.1 다음 버전부터 PostgreSQL 이 필요하고 몇몇 설정의 이름이 바뀌었습니다. 서버는 볼트를 열기 전에 둘을 확인하므로 노트는 바뀌지 않습니다.
+
+**해결.** [0.15.1 이하에서 올리기](how-to/deploy-with-docker.md#0151-이하에서-올리기)를 따라 하세요. 로그에 `password authentication failed` 가 나오면 `POSTGRES_PASSWORD` 가 데이터베이스를 만들 때의 값과 다른 것입니다. 그때 값을 다시 적으세요.
+
 ## `docker compose up --build` 가 "the --mount option requires BuildKit" 로 실패합니다
 
 **증상.** 빌드가 `RUN --mount=type=secret,…` 단계에서 멈춥니다.

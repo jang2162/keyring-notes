@@ -29,7 +29,8 @@
 - **조직의 경계는 `openOrg` 하나다**(`server/src/org.ts`). 조직마다 볼트·색인·설정·백업·알림과 HTTP 앱(`createApp`)을 따로 만든다. 조직 데이터를 쥐는 것을 모듈의 전역 변수에 두면 다른 조직에 샌다. 조직은 아직 기본 하나뿐이다.
 - **데이터의 자리는 `orgPaths` 만 정한다**(`server/src/orgPaths.ts`). 0.15.1 까지의 자리(`<DATA>/vault` 등)에 폴더가 있으면 그것을 계속 쓰고, 새로 설치한 서버만 `<DATA>/orgs/<조직>/` 을 쓴다. 조직마다 나뉘는 폴더를 새로 두면 `ORG_FOLDERS` 에 넣는다. 빠뜨리면 `keyring data relocate` 가 옮기지 않는다.
 - 볼트 하나는 한 프로세스만 연다(`server/src/orgLock.ts`). 쓰기 순서를 지키는 것이 `Vault` 안의 큐뿐이다.
-- 환경 변수는 `server/src/env.ts` 의 스키마에 적고, 다른 파일은 `process.env` 를 읽지 않는다.
+- 환경 변수는 `server/src/env.ts` 의 스키마에 적고, 다른 파일은 `process.env` 를 읽지 않는다. 이름은 하나만 쓴다(`docs/guides/deploy-docker.md` 「환경 변수의 이름은 하나만 쓴다」).
+- **PostgreSQL 에는 core(`@sillplate/db`)의 것만 있다**(`server/src/db.ts`). 노트·이력·설정은 파일이다. 서버는 설정 → DB → 볼트 잠금 → 볼트 순서로 열고(`serve`), 앞의 것이 실패하면 볼트에 손대지 않는다. 돌고 있는 동안 DB 가 끊겨도 노트는 읽고 쓴다.
 - git 자식 프로세스에는 `gitEnv` 가 고른 환경 변수만 넘긴다. 서버의 비밀이 git 이 부르는 것까지 내려가지 않게 하려는 것이다.
 
 ## 개발 모드
@@ -63,17 +64,18 @@ pnpm dev:web         # 웹: http://localhost:5173 (API 는 프록시)
 - 끝나면 PID 로 끄고, 시험 identifier 의 `~/Library/WebKit`·`~/Library/Caches` 항목을 지우고, 번들 등록을 푼다(`lsregister -u <번들>` — `lsregister` 는 `/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/` 에 있다). 같은 identifier 의 번들이 둘 등록돼 있으면 앱을 앞으로 가져오는 조작(`orca computer … --restore-window` 등)이 먼저 등록된 다른 번들을 launchd 로 띄운다.
 - `orca computer` 로 조작할 때 편집기에는 `type-text` 를 쓰지 않는다 — 합성 키와 함께 접근성 값 쓰기도 해서 CodeMirror 문서를 깨뜨린다. `press-key` 를 쓰되, 한글 입력기가 켜져 있으면 영문 글자는 한글 자모가 된다. 사람이 다른 앱을 전체 화면 Space 에서 쓰고 있으면 시험 앱 창은 다른 Space 라 `--restore-window` 로만 조작되고 그때마다 사람의 화면이 넘어간다.
 
-화면을 확인할 때는 사람의 데이터와 서버를 건드리지 않게 임시 `KEYRING_DATA` 와 다른 포트로 띄운다. 로그인 비밀번호는 띄우기 전에 `KEYRING_DATA=<임시 폴더> KEYRING_PASSWORD=<비밀번호> pnpm --filter @keyring-notes/server keyring passwd` 로 넣는다.
+화면을 확인할 때는 사람의 데이터와 서버를 건드리지 않게 임시 `KEYRING_DATA` 와 다른 포트, 임시 PostgreSQL 로 띄운다. 로그인 비밀번호는 띄우기 전에 `KEYRING_DATA=<임시 폴더> KEYRING_PASSWORD=<비밀번호> pnpm --filter @keyring-notes/server keyring passwd` 로 넣는다.
 
 ```bash
-KEYRING_DATA=<임시 폴더> PORT=<빈 포트> pnpm start
+docker run -d --rm --name <이름> -e POSTGRES_PASSWORD=local -p 127.0.0.1:<DB 포트>:5432 postgres:17
+DATABASE_URL=postgres://postgres:local@127.0.0.1:<DB 포트>/postgres MIGRATE_ON_START=true KEYRING_DATA=<임시 폴더> PORT=<빈 포트> pnpm start
 ```
 
 - `pnpm dev:web` 은 8787 의 API 에만 붙는다(`web/vite.config.ts` 의 프록시가 고정). 다른 포트로 띄운 시험 서버로 화면을 볼 때는 `pnpm --filter @keyring-notes/web build` 뒤 서버가 내주는 화면을 쓴다(웹을 다시 빌드하면 서버도 다시 띄운다. 서버가 시작할 때 `index.html` 을 읽어 둔다).
 - 시험 서버를 여럿 띄워 브라우저로 볼 때는 포트마다 다른 호스트 이름으로 연다(예: `http://r<포트>.localhost:<포트>/`). 쿠키는 포트를 가리지 않으므로 `localhost` 나 `127.0.0.1` 을 같이 쓰면 다른 시험 서버에 로그인할 때 세션 쿠키를 덮어 로그아웃된다.
 - 시험 호스트에 `?local` 로 들어간 적이 있으면 그 선택이 남아 기기 볼트가 열린다. 서버 볼트를 보려면 `?local=0` 으로 연다.
 - `pnpm --filter @keyring-notes/web build` 가 실패하면 `web/dist` 가 비고, 열려 있던 탭은 서비스 워커 캐시의 옛 화면을 계속 받는다. 실패하는 빌드를 돌렸으면 다시 빌드하고 그 탭의 서비스 워커를 지운 뒤 본다.
-- 시험 볼트에 노트를 직접 넣을 때는 `<KEYRING_DATA>/vault/<워크스페이스>/` 아래에 둔다. 볼트 맨 위 항목은 워크스페이스로 읽혀 노트로 열리지 않는다.
+- 시험 볼트에 노트를 직접 넣을 때는 `<KEYRING_DATA>/vault/<워크스페이스>/`(이 폴더를 먼저 만들어 두면 서버가 그 자리를 쓴다) 아래에 둔다. 볼트 맨 위 항목은 워크스페이스로 읽혀 노트로 열리지 않는다.
 
 ## 안드로이드 에뮬레이터로 웹 앱 보기
 
@@ -102,6 +104,7 @@ $A forward tcp:9333 localabstract:chrome_devtools_remote   # Chrome 이 뜬 뒤.
 
 ```bash
 pnpm test        # scripts 의 node:test, core·server·web 의 vitest
+pnpm test:db     # PostgreSQL 이 필요한 서버 시험. Docker 가 있어야 한다
 pnpm typecheck
 pnpm build
 ```
@@ -128,7 +131,7 @@ cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked
 ```
 
-`main` 으로의 push 와 pull request 마다 GitHub Actions(`.github/workflows/ci.yml`)가 `pnpm fmt:check` → `pnpm lint` → `pnpm typecheck` → `pnpm test` → `pnpm build` 를 돌리고, 따로 macOS 에서 앱 셸의 rustfmt·clippy·시험을 돌린다. Node 의 메이저는 `mise.toml`·`Dockerfile`·`package.json` 의 `engines` 가 같아야 한다. 어긋나면 CI 가 멈춘다. macOS 릴리스 워크플로(`release-macos.yml`)는 시험을 돌리지 않는다 — 태그한 커밋의 `ci` 결과만 보고, 통과하지 않았으면 멈춘다(`docs/guides/release-macos.md` 「5. 버전 올리고 릴리스하기」).
+`main` 으로의 push 와 pull request 마다 GitHub Actions(`.github/workflows/ci.yml`)가 `pnpm fmt:check` → `pnpm lint` → `pnpm typecheck` → `pnpm test` → `pnpm build` 를 돌리고, 따로 `test:db` 와 이미지·compose 를, 그리고 macOS 에서 앱 셸의 rustfmt·clippy·시험을 돌린다. Node 의 메이저는 `mise.toml`·`Dockerfile`·`package.json` 의 `engines` 가 같아야 한다. 어긋나면 CI 가 멈춘다. macOS 릴리스 워크플로(`release-macos.yml`)는 시험을 돌리지 않는다 — 태그한 커밋의 `ci` 결과만 보고, 통과하지 않았으면 멈춘다(`docs/guides/release-macos.md` 「5. 버전 올리고 릴리스하기」).
 
 `pnpm audit` 은 패키지 이름으로만 본다. 다른 패키지의 배포 파일 안에 묶여 실린 사본(서버의 `unpdf` 안의 pdf.js 등)은 잡지 못하므로, 취약점 권고가 나온 라이브러리는 `node_modules` 의 다른 패키지 `dist` 에 묶인 판도 찾아본다.
 

@@ -17,6 +17,12 @@ Run the admin CLI with `pnpm keyring <command>` from a source checkout, or `dock
 | `agent remove <name>` | Delete an agent. If it issued tokens, they are deleted too, and their names are printed after the delete |
 | `agent grant <name> <path> <level>` | Set access to a folder or note. The path `/` means the whole vault. An issued token cannot get `issue` |
 | `agent revoke <name> <path>` | Remove a rule. The parent rule, or `hidden`, applies again |
+| `serve` | Start the server |
+| `migrate` | Bring the database up to date |
+| `migrate status` | Show applied and remaining migrations. Changes nothing |
+| `grant-app-login <login>` | Give a database login the permissions the server needs. If `PGPASSWORD` is set, the login is created when missing and gets that password |
+| `config check` | Check the environment variables |
+| `data relocate [--dry-run] [--undo]` | [Move the data folders](how-to/back-up-and-restore.md#move-the-data-folders) |
 
 The server re-reads the config file on the next request after it changes, so no restart is needed.
 
@@ -158,7 +164,7 @@ The result has the new `hash` and `changed`, the line ranges that changed (`[{st
 
 | Method | Path | Body / query | Description |
 | --- | --- | --- | --- |
-| GET | `/api/health` | | Health check (no authentication) |
+| GET | `/api/health` | | Health check (no authentication). `/health` answers the same question, and `/ready` also checks the database, the vault and the index (503 if one fails) |
 | GET | `/api/auth/status` | | Login status |
 | POST | `/api/auth/setup` | `{code, password}` | First-time setup, only while no password is set. The setup code is in the server log |
 | POST | `/api/auth/login` · `/api/auth/logout` | `{password}` | Owner login / logout |

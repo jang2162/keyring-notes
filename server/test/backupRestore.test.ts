@@ -284,18 +284,25 @@ describe("로그인 쿠키의 서명 키", () => {
     }
   };
 
+  /** 그 키를 얻은 사람이 만들 수 있는 쿠키 */
+  const forge = (key: string) => {
+    const payload = `owner.${Date.now() + 60_000}`;
+    return `${payload}.${createHmac("sha256", key).update(payload).digest("base64url")}`;
+  };
+
   it("새 백업에 넣지 않고, 그 백업을 복원하면 비밀번호와 토큰은 돌아오고 키는 새로 만든다", async () => {
-    const { sessionSecret } = server.config.get();
     const cookie = server.config.issueSession().value;
+    const { sessionKey, sessionSecret } = server.config.get();
     const b = await server.backups.create("manual");
     const text = await configIn(b.name);
+    expect(text).not.toContain(sessionKey);
     expect(text).not.toContain(sessionSecret);
     expect(Object.keys(JSON.parse(text)).filter((k) => /session/i.test(k))).toEqual([]);
+    expect(server.config.verifySession(cookie)).toBe(true);
     await server.backups.restore(b.name, { restoreConfig: true });
     expect(server.config.checkPassword("correct horse")).toBe(true);
-    expect(server.config.get().sessionSecret).toMatch(/^[0-9a-f]{64}$/);
-    expect(server.config.get().sessionSecret).not.toBe(sessionSecret);
     expect(server.config.verifySession(cookie)).toBe(false);
+    expect(server.config.verifySession(server.config.issueSession().value)).toBe(true);
   });
 
   it("옛 백업에 든 키로 서명한 쿠키는 복원 뒤에도 받지 않는다", async () => {
@@ -304,30 +311,26 @@ describe("로그인 쿠키의 서명 키", () => {
     expect(sessionSecret).toMatch(/^[0-9a-f]{64}$/);
     await server.backups.restore(b.name, { restoreConfig: true });
     expect(server.config.checkPassword("fixture password")).toBe(true);
-    const payload = `owner.${Date.now() + 60_000}`;
-    const forged = `${payload}.${createHmac("sha256", sessionSecret).update(payload).digest("base64url")}`;
-    expect(server.config.verifySession(forged)).toBe(false);
+    expect(server.config.verifySession(forge(sessionSecret))).toBe(false);
+    expect(server.config.get().sessionSecret).not.toBe(sessionSecret);
   });
 
-  it("옛 버전이 쓰던 설정은 처음 뜰 때 한 번만 키를 바꾸고 나머지는 그대로 둔다", async () => {
-    const file = path.join(server.vault.root, "../old.json");
-    const { sessionKeyPrivate: _, ...old } = server.config.get();
+  it("0.15.1 이 쓰던 설정: 옛 키로 만든 쿠키를 받지 않고, 처음 로그인할 때 키를 만들고, 나머지는 그대로 둔다", async () => {
+    const file = path.join(root, "old.json");
+    const { sessionKey: _, ...old } = server.config.get();
     await writeFile(file, JSON.stringify(old));
     const config = new ConfigStore(file);
+    expect(config.verifySession(forge(old.sessionSecret))).toBe(false);
+    // 읽기만 해서는 파일을 고치지 않는다
+    expect(await readFile(file, "utf8")).toBe(JSON.stringify(old));
     const cookie = config.issueSession().value;
-    expect(config.rotateExposedSessionKey()).toBe(true);
-    expect(config.verifySession(cookie)).toBe(false);
-    const after = config.issueSession().value;
-    const again = new ConfigStore(file);
-    expect(again.rotateExposedSessionKey()).toBe(false);
-    expect(again.verifySession(after)).toBe(true);
+    const { sessionKey, sessionSecret, ...now } = new ConfigStore(file).get();
+    expect(new ConfigStore(file).verifySession(cookie)).toBe(true);
+    expect(sessionSecret).not.toBe(old.sessionSecret);
+    expect(sessionKey).not.toBe(sessionSecret);
     const { sessionSecret: _a, ...kept } = old;
-    const { sessionSecret: _b, sessionKeyPrivate, ...now } = again.get();
-    expect(sessionKeyPrivate).toBe(true);
     expect(now).toEqual(kept);
-  });
-
-  it("새로 설치한 서버는 바꾸지 않는다", () => {
-    expect(server.config.rotateExposedSessionKey()).toBe(false);
+    // 0.15.1 이 백업에 넣는 것은 sessionSecret 뿐이다. 그것으로는 들어올 수 없다
+    expect(config.verifySession(forge(sessionSecret))).toBe(false);
   });
 });

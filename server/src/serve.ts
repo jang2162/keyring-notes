@@ -1,14 +1,41 @@
 import { serve as listen } from "@hono/node-server";
 import { DEFAULT_ORG_ID } from "@sillplate/config";
+import { checkRoutes, mountCore } from "@sillplate/http/hono";
+import type { ReadinessCheck } from "@sillplate/http";
+import { Hono } from "hono";
 import { ConfigStore } from "./config.js";
-import type { ServerEnv } from "./env.js";
+import { assertDbReady, migrate, openProbe } from "./db.js";
+import { loadEnv, type ServerEnv } from "./env.js";
 import { serverText, setServerLanguage } from "./lang.js";
-import { openOrg, OrgRegistry } from "./org.js";
+import { openOrg, OrgRegistry, type OrgRuntime } from "./org.js";
 import { lockVault } from "./orgLock.js";
 import { orgPaths, orgS3 } from "./orgPaths.js";
+import { StartError } from "./startError.js";
 
-/** 서버를 띄운다. 종료 신호를 받으면 진행 중인 쓰기를 마치고 프로세스를 끝낸다 */
+/** 지금 로그인이 쓰는 예약 경로. core 의 로그인이 나오면 넘긴다 */
+const LEGACY_AUTH = ["/api/auth/*"];
+
+/**
+ * 바깥 앱. 인스턴스의 것(`/health`, `/ready`, `/api/config`)만 받고 나머지는 조직의 앱으로 넘긴다.
+ * 오류 모양을 바꾸는 mountCore 를 안쪽에 걸지 않으므로 지금 API 의 오류는 그대로다
+ */
+export function createRoot(org: Pick<OrgRuntime, "app" | "readiness">, env: Pick<ServerEnv, "publicValues">, checks: ReadinessCheck[]): Hono {
+  checkRoutes(org.app, { allowReserved: LEGACY_AUTH });
+  const root = new Hono();
+  mountCore(root, { publicConfig: () => env.publicValues, readiness: [...checks, ...org.readiness] });
+  root.all("*", (c) => org.app.fetch(c.req.raw, c.env));
+  return root;
+}
+
+/**
+ * 서버를 띄운다. 종료 신호를 받으면 진행 중인 쓰기를 마치고 프로세스를 끝낸다.
+ *
+ * **순서를 바꾸지 않는다: 설정 검증 → DB 확인 → 볼트 잠금 → 볼트 열기.** 볼트를 열면 밖에서 바뀐 파일을 커밋하므로, 뜨지 못할 서버가
+ * 볼트에 손대지 않게 한다
+ */
 export async function serve(env: ServerEnv): Promise<void> {
+  if (env.migrateOnStart) await migrate(env.databaseUrl, console.log);
+  await assertDbReady(env.databaseUrl);
   const paths = orgPaths(DEFAULT_ORG_ID, env.paths);
   const unlock = lockVault(paths.vault);
   // 여는 동안의 로그도 설정한 언어로 낸다
@@ -16,7 +43,9 @@ export async function serve(env: ServerEnv): Promise<void> {
   const orgs = new OrgRegistry((id) => openOrg({ id, paths, s3: orgS3(env.s3, id), env }));
   const org = await orgs.get(DEFAULT_ORG_ID);
 
-  const server = listen({ fetch: org.app.fetch, hostname: env.host, port: env.port }, (info) => {
+  const probe = openProbe(env.databaseUrl);
+
+  const server = listen({ fetch: createRoot(org, env, probe.checks).fetch, hostname: env.host, port: env.port }, (info) => {
     const { vault, config, backups: dir } = paths;
     console.log(`keyring-notes: http://${info.address}:${info.port}  (vault: ${vault}, config: ${config})`);
     console.log(`MCP: http://${info.address}:${info.port}/mcp  (Authorization: Bearer <${serverText("server.agent_token")}>)`);
@@ -40,8 +69,19 @@ export async function serve(env: ServerEnv): Promise<void> {
       void orgs
         .close()
         .finally(unlock)
+        .then(() => probe.close())
         .finally(() => process.exit(0));
       setTimeout(() => process.exit(1), 10_000).unref();
     });
+  }
+}
+
+/** process.env 로 띄운다. 고칠 수 있는 오류는 글만 보이고 1 로 끝낸다 */
+export async function main(): Promise<void> {
+  try {
+    await serve(loadEnv(process.env, (message) => console.warn(serverText("server.config.warning", { message }))));
+  } catch (e) {
+    console.error(e instanceof StartError ? e.message : e);
+    process.exit(1);
   }
 }

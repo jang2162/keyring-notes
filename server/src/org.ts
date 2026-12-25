@@ -1,5 +1,6 @@
+import type { ReadinessCheck } from "@sillplate/http";
 import { randomBytes } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { access, constants, mkdir } from "node:fs/promises";
 import { createApp } from "./app.js";
 import { Automation } from "./automation.js";
 import { BackupService } from "./backup.js";
@@ -48,7 +49,6 @@ export type OrgRuntime = Awaited<ReturnType<typeof openOrg>>;
  */
 export async function openOrg({ id, paths, s3: s3Config, env, log = console.log }: OrgOptions) {
   const config = new ConfigStore(paths.config);
-  if (config.rotateExposedSessionKey()) log(serverText("server.session_key_rotated"));
   const vault = new Vault(paths.vault);
   // 볼트 언어를 아직 정하지 않았을 때의 볼트 글(커밋 메시지 등): 서버 언어 설정 → KEYRING_LANG → LANG
   vault.fallbackLang = config.get().language ?? envLang();
@@ -157,6 +157,12 @@ export async function openOrg({ id, paths, s3: s3Config, env, log = console.log 
   });
   mountWebApp(app, env.webDist, publicUrl);
 
+  /** `/ready` 가 보는 것 */
+  const readiness: ReadinessCheck[] = [
+    { name: "vault", check: () => access(vault.root, constants.R_OK | constants.W_OK) },
+    { name: "index", check: async () => index.ping() },
+  ];
+
   /** 진행 중인 쓰기를 마친 뒤 색인을 닫는다 */
   const close = async () => {
     backups.stop();
@@ -168,7 +174,7 @@ export async function openOrg({ id, paths, s3: s3Config, env, log = console.log 
     await vault.maintenance(async () => index.close());
   };
 
-  return { id, paths, app, config, vault, index, wiki, review, backups, automation, market, feed, setupCode, close };
+  return { id, paths, app, config, vault, index, wiki, review, backups, automation, market, feed, setupCode, readiness, close };
 }
 
 /** 열린 조직들. 처음 부를 때 열고, 같은 조직을 동시에 불러도 한 번만 연다 */

@@ -4,10 +4,41 @@ This guide runs Keyring Notes on a server with Docker Compose and makes it reach
 
 It is for people who host the server. For a first local try, [Getting started](../getting-started.md) is shorter.
 
+## Upgrade from 0.15.1 or earlier
+
+Versions after 0.15.1 need PostgreSQL next to the notes. The Compose file starts it for you. Your notes, history, settings and tokens stay in the same files.
+
+**Do this once, before you update:**
+
+1. Make a backup in Settings → **Backup & restore** and download it.
+2. Edit `.env`:
+
+   | In `.env` now | Change to |
+   | --- | --- |
+   | (new) | `POSTGRES_PASSWORD=` a long random value, for example from `openssl rand -hex 24` |
+   | `KEYRING_PUBLIC_URL` | `PUBLIC_URL` |
+
+   `KEYRING_PORT` and `KEYRING_BIND` in `.env` are the host port and address. Keep them.
+
+3. Run `git pull && docker compose up -d --build`.
+4. Log in again in each browser. Apps and agents stay connected.
+
+Only if you set these yourself, in your own Compose file, an override file or the shell that runs the server:
+
+| Old name | New name |
+| --- | --- |
+| `KEYRING_HOST` | `HOST` |
+| `KEYRING_PORT` | `PORT` |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` | `KEYRING_S3_ACCESS_KEY_ID`, `KEYRING_S3_SECRET_ACCESS_KEY`, `KEYRING_S3_REGION` |
+
+If `POSTGRES_PASSWORD` is missing, `docker compose` stops and the old server keeps running. If an old name is left, the new server lists it in its log and does not start. In both cases your notes are not changed.
+
+**To go back,** put the old names back in `.env`, check out the earlier version and run `docker compose up -d --build --remove-orphans`. Notes written on the newer version are kept. If you moved the data folders, [move them back](back-up-and-restore.md#move-the-data-folders) first.
+
 ## How the Compose setup works
 
-- `docker-compose.yml` has the app (`keyring`) and an optional SeaweedFS service under the `s3` profile. The SeaweedFS service is off by default.
-- The image is built on your server from the repository code (`pull_policy: build`). There is no registry image.
+- `docker-compose.yml` has the app (`keyring`), its database (`postgres`), two short tasks that prepare the database and exit (`migrate`, `grant`), and an optional SeaweedFS service under the `s3` profile. The SeaweedFS service is off by default.
+- The image is built on your server from the repository code each time you run `up`. There is no registry image.
 - The repository ships no web server or reverse proxy. Bring your own (nginx, Traefik, Caddy and so on).
 - Settings go in `.env`. Server-only changes to the Compose file go in `compose.override.yaml`, which Git ignores.
 
@@ -19,8 +50,8 @@ By default the port is published on `127.0.0.1` only. Pick one setup.
 
 | Setup | Compose files, in this order | Required keys |
 | --- | --- | --- |
-| **A. Behind an HTTPS reverse proxy** | `docker-compose.yml`, `compose.override.yaml` | `PUBLIC_URL` |
-| **B. This machine or a VPN only** | `docker-compose.yml` | none (on a VPN: `KEYRING_BIND`, `KEYRING_ALLOWED_HOSTS`) |
+| **A. Behind an HTTPS reverse proxy** | `docker-compose.yml`, `compose.override.yaml` | `POSTGRES_PASSWORD`, `PUBLIC_URL` |
+| **B. This machine or a VPN only** | `docker-compose.yml` | `POSTGRES_PASSWORD` (on a VPN also `KEYRING_BIND`, `KEYRING_ALLOWED_HOSTS`) |
 
 ### Setup A: behind a reverse proxy
 
@@ -74,6 +105,7 @@ cp .env.example .env
 
 Edit `.env`. Do not commit it. Every key is listed in [Configuration](../configuration.md). The ones most servers set:
 
+- `POSTGRES_PASSWORD` (required): the database password. Make one with `openssl rand -hex 24`. It is set when the database is first created. To change it later, run `docker compose exec postgres psql -U postgres -c '\password postgres'`, put the same value in `.env` and run `docker compose up -d`.
 - `PUBLIC_URL`: the https address people use. Only this host name is accepted (DNS rebinding protection), and the login cookie gets `Secure`.
 - `KEYRING_DATA_DIR`: a host folder for the vault, config and backups. Without it, a named volume is used. Create the folder first, or Docker creates it owned by root and the app cannot write to it:
 
@@ -126,7 +158,32 @@ docker build --secret id=extra_ca,src=<CA.pem> .
 
 ## Where the data lives
 
-The vault, config and backups are all in `/data` inside the container: the named volume `<project>_keyring-data` by default, or the `KEYRING_DATA_DIR` folder. To move from the named volume to a host folder, download a backup, set `KEYRING_DATA_DIR`, start again and restore the backup in Settings → **Backup & restore**.
+The vault, config and backups are all in `/data` inside the container: the named volume `<project>_keyring-data` by default, or the `KEYRING_DATA_DIR` folder. To move the notes from the named volume to a host folder, download a backup, set `KEYRING_DATA_DIR`, start again and restore the backup in Settings → **Backup & restore**.
+
+The database has its own named volume, `<project>_postgres-data`, or the `KEYRING_PG_DATA_DIR` folder. For now it holds only the server's own records, not your notes, so backups do not include it. If it is lost, start again with an empty one and nothing is missing.
+
+A server first installed on a version after 0.15.1 keeps its files in `/data/orgs/<organization ID>/`.
+
+## Use a PostgreSQL you already have
+
+PostgreSQL 16 or later works. Create a database, then point the three services at it in `compose.override.yaml` and drop the bundled one. `POSTGRES_PASSWORD` in `.env` is the password of the login that `migrate` uses.
+
+```yaml
+services:
+  postgres: !reset null
+  migrate:
+    environment:
+      DATABASE_URL: postgres://postgres@db.example.com:5432/keyring
+    depends_on: !reset {}
+  grant:
+    environment:
+      DATABASE_URL: postgres://postgres@db.example.com:5432/keyring
+  keyring:
+    environment:
+      DATABASE_URL: postgres://keyring_app@db.example.com:5432/keyring
+```
+
+`grant` creates the `keyring_app` login with the same password, so the first login must be allowed to create roles.
 
 ## Next steps
 

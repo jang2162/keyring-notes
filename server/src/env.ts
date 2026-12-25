@@ -1,4 +1,5 @@
 import { checkConfig, coreBase, env, extendFragment, getEnvMeta, mergeFragments, publicConfig, suggestKey, type ConfigFragment } from "@sillplate/config";
+import { dbConfig } from "@sillplate/db";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
@@ -15,14 +16,17 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.join(here, "../..");
 const DEFAULT_UPDATE_URL = "https://api.github.com/repos/jang2162/keyring-notes/releases/latest";
 
+const UPGRADE_URL = "https://github.com/jang2162/keyring-notes/blob/main/docs/manual/en/how-to/deploy-with-docker.md#upgrade-from-0151-or-earlier";
+
 type Raw = Record<string, string | undefined>;
-type Expected = "flag" | "url" | "port" | "number" | "secret12" | "mode";
+type Expected = "flag" | "strictFlag" | "url" | "port" | "number" | "secret12" | "mode";
 
 /** 틀린 값일 때 무엇을 적어야 하는지. sillplate 의 오류 글은 한국어뿐이라 서버 언어로 직접 쓴다 */
 const expected: Record<string, Expected> = {
   PUBLIC_URL: "url",
   PORT: "port",
   DEPLOYMENT_MODE: "mode",
+  MIGRATE_ON_START: "strictFlag",
   KEYRING_UPDATE_URL: "url",
   KEYRING_SCHEDULER: "flag",
   KEYRING_BACKUP_SCHEDULER: "flag",
@@ -47,11 +51,11 @@ const field = <T extends z.ZodType>(schema: T, description: string, opts: { secr
 
 const core = extendFragment(coreBase.pick({ PUBLIC_URL: true, HOST: true, PORT: true }), {
   // 셀프호스트는 주소를 정하지 않아도 뜬다. 채운 값은 검증만 지나고 쓰지 않는다(publicUrl)
-  PUBLIC_URL: { aliases: ["KEYRING_PUBLIC_URL"], selfhostDefault: "http://localhost:8787" },
+  PUBLIC_URL: { selfhostDefault: "http://localhost:8787" },
   // core 의 기본값 0.0.0.0 을 쓰면 소스로 띄운 서버가 바깥에 열린다
-  HOST: { aliases: ["KEYRING_HOST"], selfhostDefault: "127.0.0.1" },
+  HOST: { selfhostDefault: "127.0.0.1" },
   // 프록시 설정과 직접 쓴 compose 가 8787 로 보낸다
-  PORT: { aliases: ["KEYRING_PORT"], selfhostDefault: "8787" },
+  PORT: { selfhostDefault: "8787" },
 });
 
 const service = z.object({
@@ -93,17 +97,25 @@ const service = z.object({
   KEYRING_S3_ENCRYPTION_KEY: field(z.string().trim().min(12).optional(), "S3 에 올리기 전 암호화 키", { secret: true }),
 });
 
-export const schema: ConfigFragment = mergeFragments([core], service);
+/** 풀 크기(DATABASE_POOL_MAX)는 받지 않는다. 아직 `/ready` 의 연결 하나뿐이다 */
+const db = dbConfig.pick({ DATABASE_URL: true, MIGRATE_ON_START: true });
+
+export const schema: ConfigFragment = mergeFragments([core, db], service);
+
+/**
+ * 0.15.1 까지의 이름. 이름은 하나만 받는다. 옛 이름이 있으면 무시하지 않고 시작을 멈춘다 — 무시하면 호스트 제한이나 바인드 주소가
+ * 말없이 기본값으로 풀린다
+ */
+const RENAMED: Record<string, string> = { KEYRING_PUBLIC_URL: "PUBLIC_URL", KEYRING_HOST: "HOST", KEYRING_PORT: "PORT" };
+/** S3 를 켰을 때 대신 읽던 이름. AWS 도구를 쓰는 셸에는 늘 있을 수 있어, S3 를 켰는데 새 이름이 없을 때만 멈춘다 */
+const RENAMED_S3: Record<string, string> = {
+  AWS_ACCESS_KEY_ID: "KEYRING_S3_ACCESS_KEY_ID",
+  AWS_SECRET_ACCESS_KEY: "KEYRING_S3_SECRET_ACCESS_KEY",
+  AWS_REGION: "KEYRING_S3_REGION",
+};
 
 /** 이 프로세스가 아니라 compose 나 CLI 가 읽는 이름. 모르는 변수로 알리지 않는다 */
-const NOT_OURS = new Set([
-  "KEYRING_PASSWORD",
-  "KEYRING_BIND",
-  "KEYRING_DATA_DIR",
-  "KEYRING_PG_DATA_DIR",
-  "KEYRING_APP_DB_PASSWORD",
-  "KEYRING_POSTGRES_PASSWORD",
-]);
+const NOT_OURS = new Set(["KEYRING_PASSWORD", "KEYRING_BIND", "KEYRING_DATA_DIR", "KEYRING_PG_DATA_DIR"]);
 
 /** 직접 정한 자리. 없으면 undefined 이고 기본 자리는 orgPaths 가 정한다 */
 export interface PathEnv {
@@ -117,6 +129,9 @@ export interface PathEnv {
 }
 
 export interface ServerEnv {
+  databaseUrl: string;
+  /** 시작할 때 마이그레이션을 스스로 적용한다. DATABASE_URL 이 스키마를 바꿀 수 있는 로그인이어야 한다 */
+  migrateOnStart: boolean;
   host: string;
   port: number;
   /** 사용자가 직접 정한 주소만. 이것이 있으면 그 호스트로 온 요청만 받고 로그인 쿠키에 Secure 를 붙인다 */
@@ -151,57 +166,56 @@ export class EnvError extends StartError {
 }
 
 const present = (v: string | undefined) => (v === undefined || v === "" ? undefined : v);
-const aliasesOf = (key: string) => getEnvMeta(schema.shape[key] as z.ZodType)?.aliases ?? [];
 
 function explain(issue: { key: string; message: string }, raw: Raw, read: ConfigFragment): string {
   const { key } = issue;
   const file = `${key}_FILE`;
   if (key.endsWith("_FILE") && !(key in read.shape)) return serverText("server.config.file", { key, path: raw[key] ?? "" });
   if (present(raw[key]) !== undefined && present(raw[file]) !== undefined) return serverText("server.config.both", { key, file });
-  if (![key, file, ...aliasesOf(key)].some((name) => present(raw[name]) !== undefined)) return serverText("server.config.missing", { key });
+  if (![key, file].some((name) => present(raw[name]) !== undefined))
+    return serverText(key === "DATABASE_URL" ? "server.config.missing_db" : "server.config.missing", { key, url: UPGRADE_URL });
   const kind = expected[key];
   return kind ? `${key}: ${serverText(`server.config.expect.${kind}`)}` : serverText("server.config.invalid", { key });
 }
 
-function warningsOf(raw: Raw): string[] {
-  const out: string[] = [];
-  const known = new Set<string>(NOT_OURS);
-  for (const [key, schemaField] of Object.entries(schema.shape)) {
-    known.add(key);
-    if (getEnvMeta(schemaField)?.secret) known.add(`${key}_FILE`);
-    for (const alias of aliasesOf(key)) {
-      known.add(alias);
-      if (present(raw[alias]) === undefined) continue;
-      out.push(serverText(present(raw[key]) === undefined ? "server.config.renamed" : "server.config.ignored", { old: alias, key }));
-    }
-  }
-  for (const name of Object.keys(raw)) {
-    if (!name.startsWith("KEYRING_") || known.has(name) || present(raw[name]) === undefined) continue;
-    const hint = suggestKey(name, Object.keys(schema.shape));
-    out.push(hint ? serverText("server.config.unknown_hint", { name, hint }) : serverText("server.config.unknown", { name }));
-  }
-  return out;
+function renamedIn(raw: Raw): string[] {
+  const on = present(raw.KEYRING_S3_BUCKET) !== undefined;
+  const missing = (key: string) => present(raw[key]) === undefined && present(raw[`${key}_FILE`]) === undefined;
+  return [...Object.entries(RENAMED), ...Object.entries(RENAMED_S3).filter(([, key]) => on && missing(key))]
+    .filter(([old]) => present(raw[old]) !== undefined)
+    .map(([old, key]) => serverText("server.config.renamed", { old, key }));
+}
+
+function unknownIn(raw: Raw): string[] {
+  const names = Object.keys(schema.shape);
+  const known = new Set([...NOT_OURS, ...Object.keys(RENAMED), ...names, ...names.filter((k) => getEnvMeta(schema.shape[k])?.secret).map((k) => `${k}_FILE`)]);
+  return Object.keys(raw)
+    .filter((name) => name.startsWith("KEYRING_") && !known.has(name) && present(raw[name]) !== undefined)
+    .map((name) => {
+      const hint = suggestKey(name, names);
+      return hint ? serverText("server.config.unknown_hint", { name, hint }) : serverText("server.config.unknown", { name });
+    });
 }
 
 /** 환경 변수를 읽어 검증한다. 틀린 것은 모아서 EnvError 하나로 던진다. raw 는 process.env 다 */
 export function loadEnv(raw: Raw, warn: (message: string) => void = () => undefined): ServerEnv {
-  for (const w of warningsOf(raw)) warn(w);
+  for (const w of unknownIn(raw)) warn(w);
   const input = { ...raw };
   // 둘 다 준 서버는 지금까지 파일을 썼다. sillplate 는 이때 시작을 거부한다
   if (present(input.KEYRING_S3_ENCRYPTION_KEY) && present(input.KEYRING_S3_ENCRYPTION_KEY_FILE)) {
     warn(serverText("server.config.ignored", { old: "KEYRING_S3_ENCRYPTION_KEY", key: "KEYRING_S3_ENCRYPTION_KEY_FILE" }));
     delete input.KEYRING_S3_ENCRYPTION_KEY;
   }
-  const result = checkConfig({ core: [core], service, env: input });
-  if (!result.ok) throw new EnvError(result.issues.map((i) => explain(i, input, schema)));
+  const result = checkConfig({ core: [core, db], service, env: input });
+  const renamed = renamedIn(raw);
+  if (!result.ok || renamed.length > 0) throw new EnvError([...renamed, ...(result.ok ? [] : result.issues.map((i) => explain(i, input, schema)))]);
   const v = result.values;
-  const c = result.values as unknown as { HOST: string; PORT: number; PUBLIC_URL: string };
+  const c = result.values as unknown as { HOST: string; PORT: number; PUBLIC_URL: string; DATABASE_URL: string; MIGRATE_ON_START: boolean };
 
   const problems: string[] = [];
   let s3: S3Config | null = null;
   try {
     s3 = s3ConfigFromEnv({
-      ...raw,
       ...v,
       KEYRING_S3_PATH_STYLE: v.KEYRING_S3_PATH_STYLE === undefined ? undefined : v.KEYRING_S3_PATH_STYLE ? "1" : "0",
     } as unknown as Raw);
@@ -211,10 +225,12 @@ export function loadEnv(raw: Raw, warn: (message: string) => void = () => undefi
   if (v.KEYRING_S3_ENCRYPTION_KEY && !v.KEYRING_S3_BUCKET) problems.push(serverText("server.s3_key_without_s3"));
   if (problems.length > 0) throw new EnvError(problems);
 
-  const publicUrl = present(raw.PUBLIC_URL) || present(raw.KEYRING_PUBLIC_URL) ? c.PUBLIC_URL : undefined;
+  const publicUrl = present(raw.PUBLIC_URL) ? c.PUBLIC_URL : undefined;
   const abs = (p: string | undefined) => (p === undefined ? undefined : path.resolve(p));
   const data = abs(v.KEYRING_DATA);
   return {
+    databaseUrl: c.DATABASE_URL,
+    migrateOnStart: c.MIGRATE_ON_START,
     host: c.HOST,
     port: c.PORT,
     publicUrl,
@@ -246,6 +262,14 @@ export function loadEnv(raw: Raw, warn: (message: string) => void = () => undefi
     blobMinBytes: s3 && v.KEYRING_S3_BLOBS ? v.KEYRING_S3_BLOB_MIN_KB * 1024 : null,
     publicValues: { ...publicConfig(result.values, schema), publicUrl: publicUrl ?? null },
   };
+}
+
+/** DB 를 다루는 명령이 쓴다. 다른 설정이 없거나 틀려도 돈다 */
+export function loadDatabaseUrl(raw: Raw): string {
+  const only = dbConfig.pick({ DATABASE_URL: true });
+  const result = checkConfig({ core: [only], env: raw });
+  if (!result.ok) throw new EnvError(result.issues.map((i) => explain(i, raw, only)));
+  return result.values.DATABASE_URL as string;
 }
 
 /** 자리만 읽는다. 다른 설정이 틀려도 비밀번호를 다시 정할 수 있어야 하는 관리 CLI 가 쓴다 */

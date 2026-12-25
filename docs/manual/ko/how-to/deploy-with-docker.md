@@ -5,10 +5,41 @@ Docker Compose 로 서버에 Keyring Notes 를 띄우고 다른 기기에서 접
 
 서버를 운영하는 분을 위한 문서입니다. 처음 로컬에서 써 보려면 [시작하기](../getting-started.md)가 더 짧습니다.
 
+## 0.15.1 이하에서 올리기
+
+0.15.1 다음 버전부터는 노트와 별도로 PostgreSQL 이 필요합니다. Compose 파일이 함께 띄웁니다. 노트, 이력, 설정, 토큰은 지금 파일에 그대로 있습니다.
+
+**업데이트하기 전에 한 번만 하세요.**
+
+1. 설정 → **백업·복원**에서 백업을 만들어 내려받으세요.
+2. `.env` 를 고치세요.
+
+   | 지금 `.env` | 바꿀 것 |
+   | --- | --- |
+   | (새로 추가) | `POSTGRES_PASSWORD=` 긴 무작위 값. 예: `openssl rand -hex 24` 의 결과 |
+   | `KEYRING_PUBLIC_URL` | `PUBLIC_URL` |
+
+   `.env` 의 `KEYRING_PORT` 와 `KEYRING_BIND` 는 호스트의 포트와 주소입니다. 그대로 두세요.
+
+3. `git pull && docker compose up -d --build` 를 실행하세요.
+4. 브라우저마다 다시 로그인하세요. 앱과 에이전트의 연결은 그대로입니다.
+
+다음은 직접 쓴 Compose 파일이나 override 파일, 서버를 띄우는 셸에서 정했을 때만 바꾸세요.
+
+| 옛 이름 | 새 이름 |
+| --- | --- |
+| `KEYRING_HOST` | `HOST` |
+| `KEYRING_PORT` | `PORT` |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` | `KEYRING_S3_ACCESS_KEY_ID`, `KEYRING_S3_SECRET_ACCESS_KEY`, `KEYRING_S3_REGION` |
+
+`POSTGRES_PASSWORD` 가 없으면 `docker compose` 가 멈추고 옛 서버가 계속 돕니다. 옛 이름이 남아 있으면 새 서버가 로그에 그 이름을 적고 시작하지 않습니다. 두 경우 모두 노트는 바뀌지 않습니다.
+
+**되돌리려면** `.env` 에 옛 이름을 다시 적고, 이전 버전을 체크아웃한 뒤 `docker compose up -d --build --remove-orphans` 를 실행하세요. 새 버전에서 쓴 노트도 남습니다. 데이터 폴더를 옮겼다면 [먼저 되돌리세요](back-up-and-restore.md#데이터-폴더-옮기기).
+
 ## Compose 구성의 짜임
 
-- `docker-compose.yml` 에는 앱(`keyring`)과, `s3` 프로필에 든 선택 서비스 SeaweedFS 가 있습니다. SeaweedFS 는 기본으로 꺼져 있습니다.
-- 이미지는 서버에서 저장소 코드로 빌드합니다(`pull_policy: build`). 레지스트리 이미지는 없습니다.
+- `docker-compose.yml` 에는 앱(`keyring`), 데이터베이스(`postgres`), 데이터베이스를 준비하고 끝나는 작업 둘(`migrate`, `grant`), `s3` 프로필에 든 선택 서비스 SeaweedFS 가 있습니다. SeaweedFS 는 기본으로 꺼져 있습니다.
+- 이미지는 `up` 할 때마다 서버에서 저장소 코드로 빌드합니다. 레지스트리 이미지는 없습니다.
 - 저장소는 웹 서버나 리버스 프록시를 제공하지 않습니다. 쓰는 것(nginx, Traefik, Caddy 등)을 따로 두세요.
 - 설정은 `.env` 에 둡니다. 그 서버에서만 필요한 Compose 변경은 Git 이 무시하는 `compose.override.yaml` 에 씁니다.
 
@@ -20,8 +51,8 @@ Docker Compose 로 서버에 Keyring Notes 를 띄우고 다른 기기에서 접
 
 | 구성 | Compose 파일(이 순서) | 필수 키 |
 | --- | --- | --- |
-| **A. HTTPS 리버스 프록시 뒤** | `docker-compose.yml`, `compose.override.yaml` | `PUBLIC_URL` |
-| **B. 이 컴퓨터나 VPN 에서만** | `docker-compose.yml` | 없음(VPN 이면 `KEYRING_BIND`, `KEYRING_ALLOWED_HOSTS`) |
+| **A. HTTPS 리버스 프록시 뒤** | `docker-compose.yml`, `compose.override.yaml` | `POSTGRES_PASSWORD`, `PUBLIC_URL` |
+| **B. 이 컴퓨터나 VPN 에서만** | `docker-compose.yml` | `POSTGRES_PASSWORD`(VPN 이면 `KEYRING_BIND`, `KEYRING_ALLOWED_HOSTS` 도) |
 
 ### 구성 A: 리버스 프록시 뒤
 
@@ -75,6 +106,7 @@ cp .env.example .env
 
 `.env` 를 고치고 커밋하지 마세요. 모든 키는 [설정값](../configuration.md)에 있습니다. 대부분의 서버가 정하는 것:
 
+- `POSTGRES_PASSWORD`(필수): 데이터베이스 비밀번호. `openssl rand -hex 24` 로 만드세요. 데이터베이스를 처음 만들 때 정해집니다. 나중에 바꾸려면 `docker compose exec postgres psql -U postgres -c '\password postgres'` 를 실행하고, `.env` 에 같은 값을 적은 뒤 `docker compose up -d` 를 실행하세요.
 - `PUBLIC_URL`: 사람들이 접속하는 https 주소. 이 호스트 이름만 받고(DNS 리바인딩 방지), 로그인 쿠키에 `Secure` 가 붙습니다.
 - `KEYRING_DATA_DIR`: 볼트·설정·백업을 둘 호스트 폴더. 없으면 named volume 을 씁니다. 폴더를 먼저 만드세요. 그러지 않으면 Docker 가 root 소유로 만들어 앱이 쓰지 못합니다.
 
@@ -127,7 +159,32 @@ docker build --secret id=extra_ca,src=<CA.pem> .
 
 ## 데이터가 있는 곳
 
-볼트·설정·백업은 모두 컨테이너의 `/data` 에 있습니다. 기본은 named volume `<project>_keyring-data` 이고, `KEYRING_DATA_DIR` 를 정하면 그 폴더입니다. named volume 에서 호스트 폴더로 옮기려면 백업을 내려받고, `KEYRING_DATA_DIR` 를 정해 다시 띄운 뒤 설정 → **백업·복원**에서 복원하세요.
+볼트·설정·백업은 모두 컨테이너의 `/data` 에 있습니다. 기본은 named volume `<project>_keyring-data` 이고, `KEYRING_DATA_DIR` 를 정하면 그 폴더입니다. 노트를 named volume 에서 호스트 폴더로 옮기려면 백업을 내려받고, `KEYRING_DATA_DIR` 를 정해 다시 띄운 뒤 설정 → **백업·복원**에서 복원하세요.
+
+데이터베이스는 따로 named volume `<project>_postgres-data` 나 `KEYRING_PG_DATA_DIR` 폴더에 있습니다. 지금은 서버가 쓰는 기록만 있고 노트는 없으므로 백업에 넣지 않습니다. 잃어버려도 빈 데이터베이스로 다시 띄우면 됩니다.
+
+0.15.1 다음 버전에서 처음 설치한 서버는 파일을 `/data/orgs/<조직 ID>/` 에 둡니다.
+
+## 쓰던 PostgreSQL 쓰기
+
+PostgreSQL 16 이상이면 됩니다. 데이터베이스를 만들고, `compose.override.yaml` 에서 세 서비스가 그것을 가리키게 한 뒤 함께 든 것을 빼세요. `.env` 의 `POSTGRES_PASSWORD` 는 `migrate` 가 쓰는 로그인의 비밀번호입니다.
+
+```yaml
+services:
+  postgres: !reset null
+  migrate:
+    environment:
+      DATABASE_URL: postgres://postgres@db.example.com:5432/keyring
+    depends_on: !reset {}
+  grant:
+    environment:
+      DATABASE_URL: postgres://postgres@db.example.com:5432/keyring
+  keyring:
+    environment:
+      DATABASE_URL: postgres://keyring_app@db.example.com:5432/keyring
+```
+
+`grant` 가 같은 비밀번호로 `keyring_app` 로그인을 만들므로, 첫 로그인에는 역할을 만들 권한이 있어야 합니다.
 
 ## 다음 단계
 

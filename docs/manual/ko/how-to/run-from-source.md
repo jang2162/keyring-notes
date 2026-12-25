@@ -8,6 +8,7 @@ Docker 없이 소스 체크아웃에서 바로 서버를 띄웁니다.
 ## 요구 사항
 
 - Node.js 24 이상(`mise.toml` 은 Node 24 로 고정합니다).
+- PostgreSQL 16 이상. 아래 예시는 Docker 로 하나 띄웁니다.
 - `package.json` 의 `packageManager` 에 적힌 판의 pnpm.
 
 [mise](https://mise.jdx.dev)를 쓰면 `mise install` 이 `mise.toml` 대로 두 판을 맞춥니다. mise 가 없으면 `corepack enable` 을 실행하세요.
@@ -15,6 +16,9 @@ Docker 없이 소스 체크아웃에서 바로 서버를 띄웁니다.
 ## 빌드하고 띄우기
 
 ```bash
+docker run -d --name keyring-notes-db -e POSTGRES_PASSWORD=local -p 127.0.0.1:5432:5432 postgres:17
+export DATABASE_URL=postgres://postgres:local@127.0.0.1:5432/postgres MIGRATE_ON_START=true
+
 pnpm install
 pnpm build
 pnpm start

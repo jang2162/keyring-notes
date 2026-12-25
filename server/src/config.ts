@@ -140,10 +140,13 @@ export function validateJobs(raw: unknown, cronCheck: (expr: string) => void = (
 
 export interface KeyringConfig {
   owner: { name: string; passwordHash: string | null };
-  /** 로그인 쿠키 서명 키. 비밀번호를 바꾸면 새로 만들어 기존 세션을 모두 끊는다. */
+  /** 로그인 쿠키 서명 키. 비밀번호를 바꾸면 새로 만들어 기존 세션을 모두 끊는다. 아직 로그인한 적이 없으면 null */
+  sessionKey: string | null;
+  /**
+   * 0.15.1 까지의 서명 키. **이 서버는 쓰지 않는다** — 그 버전은 이것을 백업에 넣었다. 백업에 새 키가 들 수 없게 이름을 나눴다
+   * (그 버전은 모르는 이름을 버린다). 그 버전으로 내린 서버가 로그인을 유지하도록 값만 둔다
+   */
   sessionSecret: string;
-  /** 서명 키가 이 서버 밖으로 나간 적이 없는가. 0.15.1 까지는 백업에 키가 들어갔다(rotateExposedSessionKey) */
-  sessionKeyPrivate: boolean;
   agents: AgentConfig[];
   devices: DeviceConfig[];
   backup: BackupSettings;
@@ -202,12 +205,12 @@ export function validDeviceName(name: unknown): string {
   return n;
 }
 
-const newSessionKey = () => ({ sessionSecret: randomBytes(32).toString("hex"), sessionKeyPrivate: true });
+const newSessionKeys = () => ({ sessionKey: randomBytes(32).toString("hex"), sessionSecret: randomBytes(32).toString("hex") });
 
 function defaultConfig(): KeyringConfig {
   return {
     owner: { name: "me", passwordHash: null },
-    ...newSessionKey(),
+    ...newSessionKeys(),
     agents: [],
     devices: [],
     backup: { ...DEFAULT_BACKUP },
@@ -267,7 +270,7 @@ function validate(raw: unknown): KeyringConfig {
   return {
     owner: { name: c.owner?.name ?? base.owner.name, passwordHash: c.owner?.passwordHash ?? null },
     sessionSecret: typeof c.sessionSecret === "string" && c.sessionSecret.length >= 32 ? c.sessionSecret : base.sessionSecret,
-    sessionKeyPrivate: c.sessionKeyPrivate === true,
+    sessionKey: typeof c.sessionKey === "string" && c.sessionKey.length >= 32 ? c.sessionKey : null,
     agents: agents.map((a) => ({
       name: a.name,
       tokenHash: a.tokenHash,
@@ -375,23 +378,13 @@ export class ConfigStore {
     if (password.length < 8) throw new PathError("password_short");
     this.update((c) => {
       c.owner.passwordHash = hashPassword(password);
-      Object.assign(c, newSessionKey());
+      Object.assign(c, newSessionKeys());
     });
   }
 
-  /**
-   * 옛 백업에 키가 든 서버면 키를 한 번 바꾼다(서버가 뜰 때 부른다). 백업 파일을 얻은 사람이 그 키로 로그인 쿠키를 만들 수 있다.
-   * 로그인한 브라우저는 모두 다시 로그인한다. 기기·에이전트 토큰은 그대로다
-   */
-  rotateExposedSessionKey(): boolean {
-    if (this.get().sessionKeyPrivate) return false;
-    this.update((c) => void Object.assign(c, newSessionKey()));
-    return true;
-  }
-
   /** 백업에 넣는 설정. 서명 키는 뺀다. 0.15.1 까지의 서버는 키가 없으면 새로 만들고 복원한다 */
-  forBackup(): Omit<KeyringConfig, "sessionSecret" | "sessionKeyPrivate"> {
-    const { sessionSecret: _secret, sessionKeyPrivate: _private, ...rest } = this.get();
+  forBackup(): Omit<KeyringConfig, "sessionKey" | "sessionSecret"> {
+    const { sessionKey: _key, sessionSecret: _old, ...rest } = this.get();
     return rest;
   }
 
@@ -403,7 +396,8 @@ export class ConfigStore {
   issueSession(now = Date.now()): { value: string; maxAge: number } {
     const expires = now + SESSION_DAYS * 86400_000;
     const payload = `owner.${expires}`;
-    const sig = createHmac("sha256", this.get().sessionSecret).update(payload).digest("base64url");
+    const key = this.get().sessionKey ?? this.update((c) => void Object.assign(c, newSessionKeys())).sessionKey!;
+    const sig = createHmac("sha256", key).update(payload).digest("base64url");
     return { value: `${payload}.${sig}`, maxAge: SESSION_DAYS * 86400 };
   }
 
@@ -411,7 +405,9 @@ export class ConfigStore {
     if (!value) return false;
     const m = /^owner\.(\d+)\.([A-Za-z0-9_-]+)$/.exec(value);
     if (!m || Number(m[1]) < now) return false;
-    const expected = createHmac("sha256", this.get().sessionSecret).update(`owner.${m[1]}`).digest();
+    const key = this.get().sessionKey;
+    if (key === null) return false;
+    const expected = createHmac("sha256", key).update(`owner.${m[1]}`).digest();
     const got = Buffer.from(m[2], "base64url");
     return got.length === expected.length && timingSafeEqual(got, expected);
   }
@@ -631,7 +627,7 @@ export class ConfigStore {
 
   /** 설정 파일 전체를 바꾼다(백업 복원). 형식이 틀리면 바꾸지 않는다. 서명 키는 백업에 있어도 쓰지 않고 새로 만든다 */
   replaceAll(raw: unknown) {
-    this.save({ ...validateRestored(raw), ...newSessionKey() });
+    this.save({ ...validateRestored(raw), ...newSessionKeys() });
   }
 
   setRule(name: string, rulePath: string, level: Level | null) {

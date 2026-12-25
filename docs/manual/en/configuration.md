@@ -10,13 +10,15 @@ Set these in the environment of `pnpm start`, or in `.env` when you use Docker C
 
 | Variable | Type | Default | Description |
 | --- | --- | --- | --- |
-| `KEYRING_DATA` | path | (none; `/data` in Docker) | If set, the vault, config and backups go to `<DATA>/vault`, `<DATA>/config/keyring.json` and `<DATA>/backups`, and plugins to `<DATA>/plugins` |
+| `DATABASE_URL` | secret | (required) | PostgreSQL address, for example `postgres://keyring_app@localhost:5432/keyring`. The password can be in the address or in `PGPASSWORD`. The Compose file sets this for you |
+| `MIGRATE_ON_START` | `true` or `false` | `false` | `true` brings the database up to date when the server starts. The `DATABASE_URL` login must be allowed to change the schema |
+| `KEYRING_DATA` | path | (none; `/data` in Docker) | If set, the vault, config, backups and packages go to `<DATA>/orgs/<organization ID>/`, and plugins to `<DATA>/plugins`. If `<DATA>/vault`, `<DATA>/config`, `<DATA>/backups` or `<DATA>/packages` already exists (0.15.1 or earlier), those folders are used instead |
 | `KEYRING_VAULT` | path | `./vault` | Vault folder |
 | `KEYRING_CONFIG` | path | `./config/keyring.json` | Password hash, agent token hashes, permission tables and backup settings. Keep it outside the vault |
 | `KEYRING_BACKUP_DIR` | path | `./backups` | Backup file folder |
 | `KEYRING_INDEX` | path | `<vault>/.keyring/index.db` | Search index. It is a cache: delete it and it is rebuilt on the next start |
 | `KEYRING_PLUGINS_DIR` | path | `./plugins` (`<DATA>/plugins` when `KEYRING_DATA` is set) | Widget plugin folder |
-| `KEYRING_PACKAGES_DIR` | path | `./market-cache` (`<DATA>/packages` when `KEYRING_DATA` is set) | Downloaded marketplace packages. It is a cache: the server downloads the locked packages again when they are missing |
+| `KEYRING_PACKAGES_DIR` | path | `./market-cache` (`packages` next to the vault when `KEYRING_DATA` is set) | Downloaded marketplace packages. It is a cache: the server downloads the locked packages again when they are missing |
 | `HOST` | address | `127.0.0.1` | Bind address |
 | `PORT` | number | `8787` | Port |
 | `PUBLIC_URL` | URL | (none) | The https address you reach the server at. Only requests for this host name are accepted, and the login cookie gets `Secure` |
@@ -33,9 +35,9 @@ Set these in the environment of `pnpm start`, or in `.env` when you use Docker C
 | `KEYRING_EMBED_MODEL` | text | (none) | Embedding model name |
 | `KEYRING_EMBED_KEY` | secret | (none) | Embedding API key, sent as `Authorization: Bearer` |
 | `KEYRING_S3_BUCKET` | text | (none) | S3-compatible bucket. Setting it, with keys, turns on remote backups |
-| `KEYRING_S3_ACCESS_KEY_ID` | secret | (none) | Access key ID. `AWS_ACCESS_KEY_ID` is read too |
-| `KEYRING_S3_SECRET_ACCESS_KEY` | secret | (none) | Secret access key. `AWS_SECRET_ACCESS_KEY` is read too |
-| `KEYRING_S3_REGION` | text | `us-east-1` | Region. Use `auto` for Cloudflare R2. `AWS_REGION` is read too |
+| `KEYRING_S3_ACCESS_KEY_ID` | secret | (none) | Access key ID. |
+| `KEYRING_S3_SECRET_ACCESS_KEY` | secret | (none) | Secret access key. |
+| `KEYRING_S3_REGION` | text | `us-east-1` | Region. Use `auto` for Cloudflare R2. |
 | `KEYRING_S3_ENDPOINT` | URL | AWS S3 | Endpoint of another store such as R2 or MinIO. When set, path-style addressing is used |
 | `KEYRING_S3_PATH_STYLE` | `0` or `1` | `1` when `KEYRING_S3_ENDPOINT` is set | Path-style addressing |
 | `KEYRING_S3_PREFIX` | text | `keyring/` | Key prefix inside the bucket |
@@ -46,7 +48,7 @@ Set these in the environment of `pnpm start`, or in `.env` when you use Docker C
 
 Where the table says `0` or `1`, `false` and `true` work too. A secret can also come from a file: add `_FILE` to its name and give the path, for example `KEYRING_EMBED_KEY_FILE`. If a value is wrong, the server does not start and the log says what to fix.
 
-`PUBLIC_URL`, `HOST` and `PORT` were called `KEYRING_PUBLIC_URL`, `KEYRING_HOST` and `KEYRING_PORT`. The old names work until 1.0.0.
+Each setting has one name. If the environment still has a name used by 0.15.1 or earlier, the server lists it and does not start. See [Upgrade from 0.15.1 or earlier](how-to/deploy-with-docker.md#upgrade-from-0151-or-earlier).
 
 `KEYRING_PASSWORD` is read by the CLI only.
 
@@ -57,6 +59,8 @@ Where the table says `0` or `1`, `false` and `true` work too. A secret can also 
 | Key | Default | Description | Example |
 | --- | --- | --- | --- |
 | `COMPOSE_FILE` | `docker-compose.yml` | Compose files to layer, joined with `:` | `docker-compose.yml:compose.override.yaml` |
+| `POSTGRES_PASSWORD` | (required) | Database password, used by both database logins | |
+| `KEYRING_PG_DATA_DIR` | named volume `postgres-data` | Host folder for the database | `/srv/keyring-notes/postgres` |
 | `KEYRING_BIND` | `127.0.0.1` | Host address the port is published on | `100.64.0.10` |
 | `KEYRING_PORT` | `8787` | Host port. Inside the container the server always listens on `8787` | |
 | `KEYRING_DATA_DIR` | named volume `keyring-data` | Host folder for the vault, config and backups. Create it first: `sudo install -d -o 1000 -g 1000 <path>` | `/srv/keyring-notes/data` |
@@ -70,6 +74,7 @@ Where the table says `0` or `1`, `false` and `true` work too. A secret can also 
 
 Only keys listed under `environment:` in `docker-compose.yml` reach the container:
 
+- `DATABASE_URL` and `PGPASSWORD` (set by the Compose file)
 - `PUBLIC_URL`, `KEYRING_ALLOWED_HOSTS`, `KEYRING_FETCH_ALLOW_PRIVATE`, `KEYRING_MARKET_ALLOW_HTTP`, `KEYRING_MARKET_ALLOW_PRIVATE`, `KEYRING_WEBHOOK_ALLOW_PRIVATE`
 - every `KEYRING_S3_*` variable in the table above
 - `KEYRING_EMBED_URL`, `KEYRING_EMBED_MODEL`, `KEYRING_EMBED_KEY`

@@ -1,12 +1,13 @@
 # Run from source
 
-This guide runs the server straight from a source checkout, without Docker.
+This guide runs the server straight from a source checkout.
 
 It is for people who want to try Keyring Notes on their own computer or open an existing Obsidian vault.
 
 ## Requirements
 
 - Node.js 24 or later. `mise.toml` pins Node 24.
+- PostgreSQL 16 or later. The example below runs one in Docker.
 - pnpm, at the version in the `packageManager` field of `package.json`.
 
 With [mise](https://mise.jdx.dev), `mise install` sets up both versions from `mise.toml`. Without mise, run `corepack enable`.
@@ -14,6 +15,9 @@ With [mise](https://mise.jdx.dev), `mise install` sets up both versions from `mi
 ## Build and start
 
 ```bash
+docker run -d --name keyring-notes-db -e POSTGRES_PASSWORD=local -p 127.0.0.1:5432:5432 postgres:17
+export DATABASE_URL=postgres://postgres:local@127.0.0.1:5432/postgres MIGRATE_ON_START=true
+
 pnpm install
 pnpm build
 pnpm start

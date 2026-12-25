@@ -38,10 +38,10 @@ const env = (e: Record<string, string | undefined>, name: string) => e[name] || 
 export function s3ConfigFromEnv(e: Record<string, string | undefined>): S3Config | null {
   const bucket = env(e, "KEYRING_S3_BUCKET");
   if (!bucket) return null;
-  const accessKeyId = env(e, "KEYRING_S3_ACCESS_KEY_ID") ?? env(e, "AWS_ACCESS_KEY_ID");
-  const secretAccessKey = env(e, "KEYRING_S3_SECRET_ACCESS_KEY") ?? env(e, "AWS_SECRET_ACCESS_KEY");
+  const accessKeyId = env(e, "KEYRING_S3_ACCESS_KEY_ID");
+  const secretAccessKey = env(e, "KEYRING_S3_SECRET_ACCESS_KEY");
   if (!accessKeyId || !secretAccessKey) throw new KeyedError("s3_keys_missing");
-  const region = env(e, "KEYRING_S3_REGION") ?? env(e, "AWS_REGION") ?? "us-east-1";
+  const region = env(e, "KEYRING_S3_REGION") ?? "us-east-1";
   const custom = env(e, "KEYRING_S3_ENDPOINT");
   const endpoint = (custom ?? `https://s3.${region}.amazonaws.com`).replace(/\/+$/, "");
   const ps = env(e, "KEYRING_S3_PATH_STYLE");

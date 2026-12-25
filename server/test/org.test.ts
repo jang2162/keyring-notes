@@ -5,6 +5,9 @@ import path from "node:path";
 import { parseVaultSettings } from "@keyring-notes/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadEnv } from "../src/env.js";
+import { orgS3 } from "../src/orgPaths.js";
+import { startFakeS3 } from "./fakeS3.js";
+import { DEFAULT_ORG_ID } from "@sillplate/config";
 import { openOrg, OrgRegistry, type OrgRuntime } from "../src/org.js";
 import { tempDir } from "./helpers.js";
 
@@ -61,7 +64,7 @@ beforeAll(async () => {
     });
   });
   await new Promise<void>((r) => hooks.listen(0, "127.0.0.1", r));
-  const env = loadEnv({ KEYRING_DATA: root, KEYRING_SCHEDULER: "0", KEYRING_BACKUP_SCHEDULER: "0", KEYRING_UPDATE_URL: "" });
+  const env = loadEnv({ DATABASE_URL: "postgres://unused", KEYRING_DATA: root, KEYRING_SCHEDULER: "0", KEYRING_BACKUP_SCHEDULER: "0", KEYRING_UPDATE_URL: "" });
   orgs = new OrgRegistry((id) => openOrg({ id, paths: pathsOf(id), s3: null, env, log: () => undefined }));
   [a, b] = await Promise.all([orgs.get(A), orgs.get(B)]);
   for (const [org, name] of [
@@ -166,6 +169,52 @@ describe("조직의 경계", () => {
     await expect(readFile(files[0])).rejects.toThrow();
     expect(await readFile(files[1], "utf8")).toBe("{}");
   });
+});
+
+describe("S3 자리", () => {
+  it("기본 조직은 0.15.1 이 올린 백업과 첨부를 그 자리에서 읽고, 다른 조직은 그것을 보지 못한다", async () => {
+    const fake = await startFakeS3();
+    const opened: OrgRuntime[] = [];
+    try {
+      const env = loadEnv({
+        DATABASE_URL: "postgres://unused",
+        KEYRING_SCHEDULER: "0",
+        KEYRING_BACKUP_SCHEDULER: "0",
+        KEYRING_S3_BUCKET: fake.config.bucket,
+        KEYRING_S3_ENDPOINT: fake.config.endpoint,
+        KEYRING_S3_ACCESS_KEY_ID: fake.config.accessKeyId,
+        KEYRING_S3_SECRET_ACCESS_KEY: fake.config.secretAccessKey,
+        KEYRING_S3_BLOBS: "1",
+        KEYRING_S3_BLOB_MIN_KB: "0",
+      });
+      const open = async (id: string, dir: string) => {
+        const base = path.join(root, dir);
+        const paths = { ...pathsOf(id), vault: path.join(base, "vault"), config: path.join(base, "keyring.json"), backups: path.join(base, "backups") };
+        const org = await openOrg({ id, paths: { ...paths, index: path.join(base, "index.db") }, s3: orgS3(env.s3, id), env, log: () => undefined });
+        opened.push(org);
+        return org;
+      };
+      const mine = await open(DEFAULT_ORG_ID, "s3-default");
+      const other = await open(B, "s3-other");
+      await mine.vault.batch([{ op: "write", path: "W/a.md", content: "a\n", baseHash: null }], { name: "me", email: "me@t" });
+      await other.vault.batch([{ op: "write", path: "W/b.md", content: "b\n", baseHash: null }], { name: "me", email: "me@t" });
+      const made = await mine.backups.create("manual");
+      expect([...fake.objects.keys()]).toEqual([`keyring/backups/${made.name}`]);
+      expect(await other.backups.listRemote()).toEqual([]);
+      await expect(other.backups.fetchRemote(made.name)).rejects.toThrow();
+      const others = await other.backups.create("manual");
+      expect([...fake.objects.keys()].filter((k) => !k.startsWith("keyring/backups/"))).toEqual([`keyring/orgs/${B}/backups/${others.name}`]);
+      expect((await mine.backups.listRemote()).map((r) => r.name)).toEqual([made.name]);
+      // 서버를 잃고 같은 S3 설정으로 새로 띄운 경우
+      const fresh = await open(DEFAULT_ORG_ID, "s3-fresh");
+      await fresh.backups.fetchRemote(made.name);
+      await fresh.backups.restore(made.name);
+      expect((await fresh.vault.read("W/a.md")).content).toContain("a");
+    } finally {
+      for (const org of opened) await org.close();
+      await fake.close();
+    }
+  }, 20_000);
 });
 
 describe("OrgRegistry", () => {

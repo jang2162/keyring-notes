@@ -5,6 +5,9 @@
 
 Komodo 와 리버스 프록시를 이미 운영하는 분을 위한 문서입니다. Stack 에는 프록시가 들어 있지 않고, 앱은 프록시의 외부 네트워크에 붙기만 합니다.
 
+> [!IMPORTANT]
+> 0.15.1 이하에서 올린다면 **Deploy** 를 누르기 전에 Stack 의 Environment 를 고치세요. `POSTGRES_PASSWORD` 를 더하고 `KEYRING_PUBLIC_URL` 의 이름을 `PUBLIC_URL` 로 바꿉니다. override 파일과 프록시는 그대로 둡니다. 전체 목록은 [0.15.1 이하에서 올리기](deploy-with-docker.md#0151-이하에서-올리기)에 있습니다.
+
 ## Stack 만들기
 
 | 항목 | 값 |
@@ -23,13 +26,17 @@ Komodo 는 Environment 를 `.env` 로 써서 Compose 파일의 `${VAR}` 를 채�
 
 | 키 | 필수 | 비고 |
 | --- | --- | --- |
+| `POSTGRES_PASSWORD` | 필수(비밀) | 데이터베이스 비밀번호. Komodo **Variables** 에 비밀로 등록하고 참조하세요: `POSTGRES_PASSWORD=[[KEYRING_POSTGRES_PASSWORD]]` |
 | `PUBLIC_URL` | 필수 | 사람들이 접속하는 https 주소 |
 | `PROXY_NETWORK` | 필수 | `compose.override.yaml` 이 읽습니다. 프록시와 함께 쓰는 외부 네트워크 |
 | `KEYRING_DATA_DIR` | 권장 | 볼트·설정·백업의 호스트 폴더. 먼저 만드세요: `sudo install -d -o 1000 -g 1000 <경로>`. 비우면 named volume |
+| `KEYRING_PG_DATA_DIR` | 선택 | 데이터베이스의 호스트 폴더. 비우면 named volume `<Stack 이름>_postgres-data` |
 | `KEYRING_ALLOWED_HOSTS`, `KEYRING_FETCH_ALLOW_PRIVATE`, `TZ` | 선택 | |
 | `KEYRING_S3_*` | 선택 | 쓰던 S3 를 쓰거나, `COMPOSE_PROFILES=s3` 를 더해 함께 든 SeaweedFS 를 띄웁니다([Docker 로 배포하기](deploy-with-docker.md#s3-저장소-고르기선택) 참고). `seaweedfs` 가 뜨지 않으면 Stack 설정의 프로필·서비스 지정을 확인하세요 |
 | `SEAWEEDFS_DATA_DIR` | 선택 | SeaweedFS 데이터의 호스트 폴더. 먼저 만드세요. 비우면 named volume `<Stack 이름>_seaweedfs-data` |
 | `KEYRING_S3_ACCESS_KEY_ID`, `KEYRING_S3_SECRET_ACCESS_KEY`, `KEYRING_S3_ENCRYPTION_KEY` | 선택(비밀) | Komodo **Variables** 에 비밀로 등록하고 참조만 쓰세요. 예: `KEYRING_S3_SECRET_ACCESS_KEY=[[KEYRING_S3_SECRET_ACCESS_KEY]]` |
+
+`migrate` 와 `grant` 는 데이터베이스를 준비하고 코드 0 으로 끝납니다. 정상입니다.
 
 Environment 를 바꾼 뒤에는 다시 Deploy 하세요. 떠 있는 컨테이너는 시작할 때의 환경을 그대로 씁니다.
 
