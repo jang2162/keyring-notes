@@ -96,6 +96,7 @@ import { Palette, type PaletteItem } from "./Palette";
 import { dailyTarget } from "./dailyPick";
 import { dailyLabel, dailySearchLabel } from "./dailyLabel";
 import {
+  APP_VERSION,
   applyTemplate,
   attachmentDirFor,
   buildNodeTree,
@@ -151,6 +152,7 @@ import { LinkText } from "./LinkText";
 import { LogoMark } from "./Logo";
 import { DEFAULT_PREFS, setPrefs, usePrefs, type Prefs } from "./prefs";
 import { toastMoved } from "./movedNotice";
+import { keepCopy, rememberVersion } from "./appDataBackup";
 import { uploadStem } from "./uploadName";
 import { dismissToast, errorText, toast, toastError } from "./toast";
 import { exportBlocker, flushDocs, logoutLoss, settleGate, unsavedAfterSaving, unsavedInNode, unsentAfterSending } from "./saveFlow";
@@ -662,9 +664,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     // 새 창(solo)은 배치를 기억하지 않으므로 옮긴 결과도 남기지 않는다 — 여기서 지우면 원래 창의 옛 배치를 잃는다
     if (SOLO) return;
     try {
-      localStorage.removeItem("keyring:panes");
-      localStorage.removeItem("keyring:tabs");
-      localStorage.removeItem("keyring:last-doc");
+      const old = ["keyring:panes", "keyring:tabs", "keyring:last-doc"];
+      if (keepCopy(localStorage, old)) for (const k of old) localStorage.removeItem(k);
+      rememberVersion(localStorage, APP_VERSION);
     } catch {
       /* 저장소를 못 쓰는 환경 */
     }
