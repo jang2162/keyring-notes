@@ -117,6 +117,7 @@ You can do the same without opening the window. Right-click an image for its men
 - **Download** saves the original file. The desktop app asks where to save it.
 - **Show in Files** goes to the image in the Files panel.
 - **Open in default app** is in the desktop app. It isn't offered for SVG files, which can contain scripts.
+- **Open original** is in the web app. It opens the file in a new tab. It isn't offered for SVG files either.
 - **Copy image** and **Download** are off for images from other websites. Use **Copy image address**. Copying also needs HTTPS or `localhost`.
 
 ## Enlarge a diagram

@@ -4,6 +4,8 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-27
+
 ### Added
 
 - Click an image to view it full size, zoom, and move through the note's images. While editing, use the button on the image.
@@ -468,7 +470,8 @@ First tagged release.
 - Notes and folders form one tree of nodes, grouped into workspaces.
 - English and Korean interface.
 
-[Unreleased]: https://github.com/jang2162/keyring-notes/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/jang2162/keyring-notes/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/jang2162/keyring-notes/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/jang2162/keyring-notes/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/jang2162/keyring-notes/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/jang2162/keyring-notes/compare/v0.14.1...v0.15.0

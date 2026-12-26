@@ -1,4 +1,4 @@
-<!-- source: docs/manual/en/how-to/install-packages.md @ v0.16.0 -->
+<!-- source: docs/manual/en/how-to/install-packages.md @ v0.17.0 -->
 # 패키지 설치하기
 
 마켓플레이스 저장소에서 위젯·테마·언어를 설치하고, 모든 기기에서 쓰는 방법입니다.
