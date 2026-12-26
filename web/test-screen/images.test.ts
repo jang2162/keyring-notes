@@ -213,7 +213,8 @@ describe.each(Object.keys(ENGINES) as Engine[])("이미지: %s", (engine) => {
     await image("배치도.png").focus();
     await page.keyboard.press("Shift+F10");
     await item(page, "파일 목록에서 보기").click();
-    await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toContain("배치도.png");
+    // 메뉴가 닫히는 순간의 포커스는 body 이고 body 의 글에는 모든 이름이 있다. 줄인지까지 본다
+    await page.locator(".attachment-item:focus", { hasText: "배치도.png" }).waitFor();
     await page.keyboard.press("Shift+F10");
     await item(page, "크게 보기").waitFor();
     expect((await items(page)).slice(0, 4)).toEqual(["크게 보기", "이미지 복사", "마크다운 복사", "다운로드"]);
