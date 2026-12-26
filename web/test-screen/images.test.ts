@@ -121,6 +121,17 @@ describe.each(Object.keys(ENGINES) as Engine[])("이미지: %s", (engine) => {
     await page.context().close();
   });
 
+  it.concurrent("크게 보는 동안 본문이 다시 그려져도 포커스가 같은 이미지로 돌아온다", async ({ expect }) => {
+    const { page, image } = await open("미리보기");
+    await image("배치도.png").click();
+    await dialog(page).waitFor();
+    await page.locator(".preview-pane .markdown-body").evaluate((body) => (body.innerHTML = String(body.innerHTML)));
+    await page.keyboard.press("Escape");
+    await dialog(page).waitFor({ state: "detached" });
+    await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("alt"))).toBe("배치도.png");
+    await page.context().close();
+  });
+
   it.concurrent("링크가 걸린 이미지는 링크가 먼저이고, 메뉴로 크게 본다", async ({ expect }) => {
     const { page, image } = await open("미리보기");
     await page.evaluate(() => document.addEventListener("click", (e) => ((window as { went?: boolean }).went = !e.defaultPrevented), { once: true }));

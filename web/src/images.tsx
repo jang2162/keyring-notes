@@ -79,6 +79,26 @@ function imageUnder(target: EventTarget | null): HTMLImageElement | null {
 const refOf = (img: HTMLImageElement) => readImage(img.getAttribute("src"), img.alt);
 const refsIn = (root: ParentNode) => [...root.querySelectorAll("img")].map(refOf).filter((x) => x !== null);
 
+/** 이미지가 든 본문. 임베드한 노트 안이면 바깥 노트의 것 */
+function bodyOf(img: HTMLElement): HTMLElement | null {
+  let root = img.closest<HTMLElement>(".markdown-body");
+  for (let up = root; up; up = up.parentElement?.closest<HTMLElement>(".markdown-body") ?? null) root = up;
+  return root;
+}
+
+const zooms = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>('img[data-image="zoom"]')];
+
+/**
+ * 닫은 뒤 포커스를 돌려줄 곳. 크게 보는 동안 본문이 다시 그려지면(동기화, 늦게 읽힌 첨부) 누른 이미지는 사라지고 같은 자리에
+ * 새것이 있다. 편집기에서 열었으면 포커스가 편집기에 남아 있으므로 없다
+ */
+function wayBack(img: HTMLImageElement): (() => HTMLElement | undefined) | null {
+  if (img.dataset.image !== "zoom") return null;
+  const root = bodyOf(img);
+  const at = root ? zooms(root).indexOf(img) : -1;
+  return () => (img.isConnected ? img : root?.isConnected ? zooms(root)[at] : undefined);
+}
+
 /** 같은 노트의 이미지들과 그 가운데 이 이미지의 순번 */
 function siblings(img: HTMLImageElement): { images: ImageRef[]; index: number } | null {
   const me = refOf(img);
@@ -96,8 +116,7 @@ function siblings(img: HTMLImageElement): { images: ImageRef[]; index: number } 
     }
   }
   // 임베드한 노트의 이미지도 보고 있는 노트의 것으로 친다
-  let root = img.closest<HTMLElement>(".markdown-body");
-  for (let up = root; up; up = up.parentElement?.closest<HTMLElement>(".markdown-body") ?? null) root = up;
+  const root = bodyOf(img);
   const shown = root ? [...root.querySelectorAll("img")].filter((x) => refOf(x) !== null) : [];
   const index = shown.indexOf(img);
   return index < 0 ? { images: [me], index: 0 } : { images: shown.map((x) => refOf(x)!), index };
@@ -149,7 +168,21 @@ export function ImageLayer(props: ImageHost) {
   useEffect(() => () => void (host = null), []);
   const [view, setView] = useState<{ images: ImageRef[]; index: number } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; img: HTMLImageElement; image: ImageRef } | null>(null);
-  const open = (img: HTMLImageElement) => setView(siblings(img));
+  const back = useRef<ReturnType<typeof wayBack>>(null);
+  const open = (img: HTMLImageElement) => {
+    back.current = wayBack(img);
+    setView(siblings(img));
+  };
+  useEffect(() => {
+    if (view) return;
+    back.current?.()?.focus({ preventScroll: true });
+    back.current = null;
+  }, [view]);
+  /** 다른 곳으로 가면서 닫는다 */
+  const leave = () => {
+    back.current = null;
+    setView(null);
+  };
   const openRef = useRef(open);
   openRef.current = open;
 
@@ -197,14 +230,12 @@ export function ImageLayer(props: ImageHost) {
 
   return (
     <>
-      {view && (
-        <ImageViewer images={view.images} start={view.index} menu={(image) => imageMenu(image, { leave: () => setView(null) })} onClose={() => setView(null)} />
-      )}
+      {view && <ImageViewer images={view.images} start={view.index} menu={(image) => imageMenu(image, { leave })} onClose={() => setView(null)} />}
       {menu && (
         <Menu
           at={menu}
           label={t("image.menu")}
-          items={imageMenu(menu.image, menu.img.dataset.image === "open" ? { leave: () => setView(null) } : { open: () => open(menu.img) })}
+          items={imageMenu(menu.image, menu.img.dataset.image === "open" ? { leave } : { open: () => open(menu.img) })}
           onClose={() => setMenu(null)}
         />
       )}
