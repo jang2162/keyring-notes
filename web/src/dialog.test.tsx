@@ -17,7 +17,8 @@ describe("준비를 기다리는 확인 창", () => {
     ["실패해도", () => Promise.reject(new Error("끊김"))],
   ])("바로 뜨지만 확인은 %s 누를 수 있다", async (_, settle) => {
     let go = () => undefined as void;
-    const answer = confirmDialog("지울까요?", "삭제", { ready: new Promise<void>((r) => (go = r)).then(settle) });
+    const ready = new Promise<void>((r) => (go = r)).then(settle);
+    const answer = confirmDialog("지울까요?", "삭제", { ready });
     let answered = false;
     void answer.then(() => (answered = true));
     // 되돌릴 수 없는 일일 수 있으므로 첫 포커스는 취소다
@@ -27,8 +28,11 @@ describe("준비를 기다리는 확인 창", () => {
     button.click();
     await Promise.resolve();
     expect([answered, button.getAttribute("aria-disabled")]).toEqual([false, "true"]);
-    go();
-    await new Promise((r) => setTimeout(r));
+    // 타이머로 기다리지 않는다. 느린 컴퓨터에서는 React 가 다시 그리기 전에 타이머가 먼저 온다
+    await act(async () => {
+      go();
+      await ready.catch(() => undefined);
+    });
     expect(button.hasAttribute("aria-disabled")).toBe(false);
     button.click();
     expect(await answer).toBe(true);
