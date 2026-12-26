@@ -107,7 +107,8 @@ export default defineConfig({
   plugins: [react(), stampServiceWorker(), emojiData(), frames, licenseNotices({ extraModules: () => frames.modules() }), inlineWidgetBudget()],
   define: { __KEYRING_BUILD__: JSON.stringify(BUILD) },
   // 시험이 글로 읽는 CSS 만 처리를 켠다 — 끈 기본값에서는 ?raw 가 빈 글이다
-  test: { css: { include: [/(?:styles|editor|brand|app)\.css/] }, setupFiles: ["./src/parseBudget.testsetup.ts"] },
+  // 브라우저로 여는 시험(test-screen/)은 vitest.screen.config.ts 로 돈다
+  test: { include: ["src/**/*.test.{ts,tsx}"], css: { include: [/(?:styles|editor|brand|app)\.css/] }, setupFiles: ["./src/parseBudget.testsetup.ts"] },
   // 같은 저장소의 core 패키지는 빌드 없이 TypeScript 원본을 쓴다
   resolve: { conditions: ["keyring-source", ...defaultClientConditions] },
   // vitest 는 Node(ssr) 쪽 해석을 쓰므로 여기에도 둬야 시험이 dist 가 아닌 원본을 읽는다

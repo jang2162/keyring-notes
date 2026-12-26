@@ -110,9 +110,12 @@ pnpm test        # scripts 의 node:test, core·server·web 의 vitest
 pnpm test:db     # PostgreSQL 이 필요한 서버 시험. Docker 가 있어야 한다
 pnpm typecheck
 pnpm build
+pnpm test:screen # 빌드한 화면을 Chromium 과 WebKit 으로 여는 시험. 먼저 빌드한다
 ```
 
 각 패키지의 시험은 `packages/core/test`, `server/test`, `web/src/**/*.test.{ts,tsx}` 에 있다. 출력에서 실행된 시험 수가 0 이 아닌지 본다. server·web 시험은 core 를 `dist` 가 아니라 원본(`keyring-source` 조건)으로 읽으므로, core 를 고친 뒤 core 를 먼저 빌드하지 않아도 새 코드로 돈다.
+
+화면을 그림으로 재야 하는 시험은 `web/test-screen/` 에 둔다. 서버 없이 `web/dist` 를 로컬 모드로 열고, 볼트는 시험이 IndexedDB 에 넣는다. 브라우저가 없으면 `pnpm --filter @keyring-notes/web exec playwright-core install chromium webkit` 으로 받는다.
 
 루트 `pnpm test` 는 첫 실패 패키지에서 멈춘다. 떨어진 패키지 뒤의 패키지는 실행되지 않은 것이니 `pnpm --filter <패키지> test` 로 따로 돌려 개수를 확인한다. 머신 부하가 높으면(여러 워크트리가 함께 시험을 돌릴 때) server·web 시험이 5초 timeout 이나 짧은 대기 단언에서 떨어지고, 떨어지는 시험이 실행마다 다르다. 떨어진 파일을 단독으로 다시 돌려 통과하는지 보고, 전체는 워커 수를 줄여 다시 돌린다 — 실행 개수가 같아야 통과다.
 
@@ -134,7 +137,7 @@ cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked
 ```
 
-`main` 으로의 push 와 pull request 마다 GitHub Actions(`.github/workflows/ci.yml`)가 `pnpm fmt:check` → `pnpm lint` → `pnpm typecheck` → `pnpm test` → `pnpm build` 를 돌리고, 따로 `test:db` 와 이미지·compose 를, 그리고 macOS 에서 앱 셸의 rustfmt·clippy·시험을 돌린다. Node 의 메이저는 `mise.toml`·`Dockerfile`·`package.json` 의 `engines` 가 같아야 한다. 어긋나면 CI 가 멈춘다. macOS 릴리스 워크플로(`release-macos.yml`)는 시험을 돌리지 않는다 — 태그한 커밋의 `ci` 결과만 보고, 통과하지 않았으면 멈춘다(`docs/guides/release-macos.md` 「5. 버전 올리고 릴리스하기」).
+`main` 으로의 push 와 pull request 마다 GitHub Actions(`.github/workflows/ci.yml`)가 `pnpm fmt:check` → `pnpm lint` → `pnpm typecheck` → `pnpm test` → `pnpm build` → `pnpm test:screen` 을 돌리고, 따로 `test:db` 와 이미지·compose 를, 그리고 macOS 에서 앱 셸의 rustfmt·clippy·시험을 돌린다. Node 의 메이저는 `mise.toml`·`Dockerfile`·`package.json` 의 `engines` 가 같아야 한다. 어긋나면 CI 가 멈춘다. macOS 릴리스 워크플로(`release-macos.yml`)는 시험을 돌리지 않는다 — 태그한 커밋의 `ci` 결과만 보고, 통과하지 않았으면 멈춘다(`docs/guides/release-macos.md` 「5. 버전 올리고 릴리스하기」).
 
 `pnpm audit` 은 패키지 이름으로만 본다. 다른 패키지의 배포 파일 안에 묶여 실린 사본(서버의 `unpdf` 안의 pdf.js 등)은 잡지 못하므로, 취약점 권고가 나온 라이브러리는 `node_modules` 의 다른 패키지 `dist` 에 묶인 판도 찾아본다.
 

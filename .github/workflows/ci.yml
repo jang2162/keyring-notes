@@ -55,6 +55,11 @@ jobs:
 
       - run: pnpm build
 
+      # 빌드한 화면을 Chromium 과 WebKit 으로 연다. 브라우저의 판은 playwright-core 가 정한다
+      - run: pnpm --filter @keyring-notes/web exec playwright-core install --with-deps chromium webkit
+
+      - run: pnpm test:screen
+
   # PostgreSQL 이 필요한 서버 시험. 러너의 Docker 로 컨테이너를 띄운다
   db:
     runs-on: ubuntu-latest

@@ -140,3 +140,17 @@ it("홈과 창의 글은 낱말 가운데에서 줄을 바꾸지 않고, 창 안
   expect(all.find((r) => r.selector.includes(".home-inner"))?.decls).toMatchObject({ "word-break": "keep-all", "overflow-wrap": "break-word" });
   expect(all.find((r) => r.selector.includes('[role="dialog"] .markdown-body'))?.decls["word-break"]).toBe("normal");
 });
+
+/** 스크롤 상자는 요소의 바깥을 자른다. 화면으로 재는 시험은 test-screen/focusRing.test.ts 다 */
+describe("포커스 링", () => {
+  const focused = rules(stylesCss).filter((r) => r.selector.includes(":focus-visible"));
+
+  it("기본은 안쪽에 그린다", () => {
+    expect(focused.find((r) => r.selector === ":focus-visible")?.decls).toMatchObject({ outline: "2px solid var(--ui-focus)", "outline-offset": "-2px" });
+  });
+
+  it("그림자로 바깥에 그리지 않는다", () => {
+    const outside = focused.filter((r) => r.decls["box-shadow"] && r.decls["box-shadow"] !== "none" && !r.decls["box-shadow"].startsWith("inset"));
+    expect(outside.map((r) => r.selector)).toEqual([]);
+  });
+});

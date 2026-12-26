@@ -23,7 +23,6 @@
 .markdown-body, .cm-content { --li-indent: 1.75em; }
 .cm-tooltip-autocomplete { font-size: var(--fs-md); }
 .markdown-body .katex { font-size: 1.05em; }
-.markdown-body .mermaid-open:focus-visible, .cm-editor .mermaid-open:focus-visible { outline: none; box-shadow: var(--focus); }
 /* 편집기 안의 .kw-fixed: CodeMirror 의 .cm-scroller 는 z-index: 0 으로 쌓임 맥락을 만들어 그 안의 z-index: 1000 을 가둔다. 그러면 뒤에 오는
    쌓임 맥락(레이아웃을 가둔 미리보기 칸, 좁은 화면의 아래 막대, opacity 가 걸린 상태 막대 항목)이 전체 화면 위에 그려진다.
    전체 화면인 동안만 그 쌓임 맥락을 없앤다. :has() 를 모르는 엔진은 이 규칙을 버리므로 거기서는 아래 막대·상태 막대 항목이 위에 남는다.
@@ -32,7 +31,7 @@
 .panes.font-serif .markdown-body, .panes.font-serif .cm-scroller { font-family: var(--font-serif); }
 .panes.font-mono .markdown-body, .panes.font-mono .cm-scroller { font-family: var(--font-mono); }
 .editor .cm-editor { flex: 1; font-size: var(--editor-size, 16px); }
-.editor .cm-editor.cm-focused { outline: none; }
+.editor .cm-editor.cm-focused, .cm-editor .cm-scroller:focus-visible { outline: none; }
 .editor .cm-scroller { font-family: var(--font-sans); line-height: 1.75; overflow: visible; }
 .editor .cm-content { padding: 0; caret-color: var(--ui-fg); }
 .editor .cm-line { padding: 0; }
@@ -41,9 +40,6 @@
    위 어두운 테마 규칙(:root… .cm-gutters, 구체성 0,3,0)을 !important 끼리 이기려면 구체성이 그 이상이어야 한다 */
 .editor .cm-editor .cm-gutters { background: transparent !important; border-right: none; color: var(--ui-muted); }
 .editor.lines .cm-content { padding-left: 4px; }
-.cm-editor :focus-visible, .cm-content:focus-visible, .cm-editor:focus-visible { box-shadow: none; }
-/* 위 규칙이 편집기 안 단추의 고리까지 껐다 — 키보드로 닿는 네 가지는 다시 켠다(위보다 구체적) */
-.cm-editor .cm-lp-table-menu:focus-visible, .cm-editor .cm-lp-handle:focus-visible, .cm-editor .cm-lp-codecopy:focus-visible, .cm-editor input.cm-lp-task:focus-visible { box-shadow: var(--focus); }
 /* 노트 안 찾기 막대(findBar.ts): 에디터 위 오른쪽에 떠 있다. 위쪽 패널 칸을 높이 0으로 두어 열고 닫아도 본문이 밀리지 않는다.
    CodeMirror 기본 테마(.ͼ… .cm-panels)보다 구체적이어야 이긴다 */
 .editor .cm-editor .cm-panels.cm-panels-top { height: 0; overflow: visible; background: transparent; border: none; }

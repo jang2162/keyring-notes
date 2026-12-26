@@ -63,10 +63,10 @@ const brand = (mode: "light" | "dark") => {
 const isAlias = (t: string) => t in UI_VAR_OF;
 
 /**
- * 테마 토큰이 아닌 것으로 정해 둔 변수: 크기·간격·글꼴·그림자(`--focus` 포함). 이 밖의 `:root` 변수는 모두 색으로 보고 THEME_TOKENS 에
+ * 테마 토큰이 아닌 것으로 정해 둔 변수: 크기·간격·글꼴·그림자. 이 밖의 `:root` 변수는 모두 색으로 보고 THEME_TOKENS 에
  * 있어야 한다 — 색 꼴을 세면 `transparent`·이름 색·`color-mix()` 로 더한 새 색 변수를 놓친다.
  */
-const NOT_THEME_RE = /^--(?:sp-|fs-|font-|radius|shadow|focus$)|-(?:w|h)$/;
+const NOT_THEME_RE = /^--(?:sp-|fs-|font-|radius|shadow)|-(?:w|h)$/;
 
 describe("styles.css 와 THEME_TOKENS", () => {
   it("ui 의 색에 이은 토큰은 UI_VAR_OF 와 같은 짝이고 어두운 벌에서 다시 정하지 않는다", () => {
@@ -106,12 +106,6 @@ describe("styles.css 와 THEME_TOKENS", () => {
       const rows = [...text.matchAll(/^\| `(--[a-z0-9-]+)` \| [^|]+ \| `([^`]+)` \| `([^`]+)` \|$/gm)].map((m) => [m[1], m[2], m[3]]);
       expect(rows, file).toEqual(want);
     }
-  });
-
-  it("--focus 는 초점 색을 쓰고 어두운 벌에는 없다", () => {
-    expect(light["--focus"]).toBe("0 0 0 2px var(--ui-bg), 0 0 0 4px var(--ui-focus)");
-    expect(dark["--focus"]).toBeUndefined();
-    expect(mediaDark["--focus"]).toBeUndefined();
   });
 });
 

@@ -11,6 +11,7 @@
     "start": "pnpm --filter @keyring-notes/server start",
     "test": "pnpm test:scripts && pnpm --filter @keyring-notes/core test && pnpm --filter @keyring-notes/server test && pnpm --filter @keyring-notes/web test",
     "test:db": "pnpm --filter @keyring-notes/server test:db",
+    "test:screen": "pnpm --filter @keyring-notes/web test:screen",
     "test:scripts": "node --test \"scripts/*.test.mjs\"",
     "typecheck": "pnpm --filter @keyring-notes/core typecheck && pnpm --filter @keyring-notes/server typecheck && pnpm --filter @keyring-notes/web typecheck",
     "keyring": "pnpm --silent --filter @keyring-notes/server keyring",

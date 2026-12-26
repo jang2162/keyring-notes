@@ -5,8 +5,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p licenses",
-    "test": "vitest run"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p licenses && tsc --noEmit -p test-screen",
+    "test": "vitest run",
+    "test:screen": "vitest run --config vitest.screen.config.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.3",
@@ -50,6 +51,7 @@
     "@vitejs/plugin-react": "^6.1.2",
     "emojibase-data": "17.0.0",
     "jsdom": "^31.0.0",
+    "playwright-core": "1.66.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.0.3"

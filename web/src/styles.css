@@ -40,7 +40,6 @@
   --radius-sm: var(--ui-radius-sm); --radius: var(--ui-radius); --radius-md: var(--ui-radius-lg); --radius-lg: var(--ui-radius-lg);
   /* 그림자는 떠 있는 창에만 */
   --shadow: var(--ui-shadow-overlay);
-  --focus: 0 0 0 2px var(--ui-bg), 0 0 0 4px var(--ui-focus);
   --font-sans: var(--ui-font);
   --font-serif: "Iowan Old Style", "Apple Myungjo", "Noto Serif KR", Georgia, serif;
   --font-mono: var(--ui-font-mono);
@@ -245,7 +244,6 @@ button:disabled { color: var(--ui-muted); cursor: default; }
 .admin-body h4 { margin: 20px 0 8px; }
 /* 오픈 소스 라이선스 고지: 한 줄짜리 긴 문단(BSD 전문 등)이 가로로 넘치지 않게. 묶음마다 따로 그리고 화면 밖 묶음은 레이아웃을 건너뛴다(Licenses.tsx) */
 .licenses-text { background: var(--ui-sunken); border-radius: var(--radius); }
-.licenses-text:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
 .licenses-block { margin: 0; padding: 8px 10px; font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; content-visibility: auto; contain-intrinsic-size: auto 600px; }
 .inline-form { display: flex; gap: 8px; margin: 10px 0; }
 .inline-form input { flex: 1; }
@@ -402,7 +400,6 @@ button:disabled { color: var(--ui-muted); cursor: default; }
 .kw-head { display: flex; justify-content: flex-end; min-height: 0; }
 .kw-raw-button { font: inherit; font-size: var(--fs-xs); color: var(--ui-muted); background: none; border: none; padding: 0 var(--sp-1); cursor: pointer; border-radius: var(--radius-sm); }
 .kw-raw-button:hover { color: var(--ui-accent-text); background: var(--ui-hover); }
-.kw-raw-button:focus-visible { outline: none; box-shadow: var(--focus); }
 /* iframe 위젯(frame/mountFrame.ts). 전체 화면은 감싸개를 top layer(popover)로 — iframe 을 DOM 에서 옮기면 문서가 다시 불린다.
    Popover API 가 없는 엔진은 .kw-fixed 겹침으로 대신한다. .kw-fixed 는 창이 기준이고 맨 위여야 하므로, 조상에 contain 이나
    쌓임 맥락(z-index)을 걸면 그동안 풀어야 한다(.preview-pane 의 contain 규칙, .cm-scroller:has(.kw-fixed) 규칙) */
@@ -411,7 +408,6 @@ button:disabled { color: var(--ui-muted); cursor: default; }
 .kw-frame-bar { display: flex; justify-content: flex-end; }
 .kw-fullscreen-button { font: inherit; font-size: var(--fs-xs); color: var(--ui-muted); background: none; border: none; padding: 0 var(--sp-1); cursor: pointer; border-radius: var(--radius-sm); }
 .kw-fullscreen-button:hover { color: var(--ui-accent-text); background: var(--ui-hover); }
-.kw-fullscreen-button:focus-visible { outline: none; box-shadow: var(--focus); }
 .kw-frame-wrap:popover-open, .kw-frame-wrap.kw-fixed { position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: var(--sp-2); border: none; background: var(--ui-bg); z-index: 1000; }
 .kw-frame-wrap:popover-open .kw-frame, .kw-frame-wrap.kw-fixed .kw-frame { flex: 1; min-height: 0; }
 .kw-notice { margin: var(--sp-1) 0; padding: var(--sp-1) var(--sp-3); font-size: var(--fs-sm); color: var(--ui-muted); border: 1px dashed var(--ui-border); border-radius: var(--radius); background: var(--ui-sunken); word-break: break-all; }
@@ -422,13 +418,11 @@ button:disabled { color: var(--ui-muted); cursor: default; }
 /* 오류 줄 옆 「설치」·「마켓에서 보기」(받은 위젯) */
 .kw-error-action { font: inherit; font-size: var(--fs-xs); color: var(--ui-accent-text); background: var(--ui-bg); border: 1px solid var(--ui-border); padding: 0 var(--sp-2); border-radius: var(--radius-sm); cursor: pointer; }
 .kw-error-action:hover { background: var(--ui-hover); }
-.kw-error-action:focus-visible { outline: none; box-shadow: var(--focus); }
 .kw-raw { margin: 0; padding: var(--sp-2) var(--sp-3); font-family: var(--font-mono); font-size: var(--fs-sm); white-space: pre-wrap; word-break: break-all; color: var(--ui-fg); background: var(--ui-sunken); border-radius: 0 0 var(--radius) var(--radius); }
 /* 내장 위젯 D-day(widgets/inline/dday.ts). 색은 테마 토큰만 — 밝은·어두운이 토큰으로 갈린다 */
 .kw-dday [hidden] { display: none !important; }
 .kw-dday-view { display: inline-flex; align-items: baseline; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); border: 1px solid var(--ui-border); border-radius: var(--radius); background: var(--ui-sunken); color: var(--ui-fg); font: inherit; cursor: pointer; }
 .kw-dday-view:hover { border-color: var(--ui-accent); }
-.kw-dday-view:focus-visible { outline: none; box-shadow: var(--focus); }
 .kw-dday-static { cursor: default; }
 .kw-dday-static:hover { border-color: var(--ui-border); }
 .kw-dday-name { color: var(--ui-muted); }
@@ -550,11 +544,15 @@ button:disabled { color: var(--ui-muted); cursor: default; }
    작업 화면(사용성 개선): 레일 · 왼쪽 패널 · 가운데(탭·문서 머리·본문·옆 칸) · 오른쪽 패널 · 상태 표시줄
    ════════════════════════════════════════════════════════════════ */
 body { font-size: var(--fs-base); }
-:focus-visible { outline: none; box-shadow: var(--focus); }
+/* 포커스 링은 요소의 안쪽에 그린다(docs/guides/ui.md 「포커스 링」). 바깥에 그리면 스크롤 상자가 옆을 자른다.
+   scroll-margin 은 포커스를 받아 끌려온 요소가 스크롤 상자의 끝에 붙어, 바깥에 그리는 부품의 링이 잘리지 않게 한다 */
+:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; scroll-margin: 8px; }
+/* 안쪽 여백이 없는 글과 체크박스는 링이 글자를 덮으므로 바깥에 둔다. 새로 더할 때는 둘레에 3px 이 있는지 본다 */
+:is(.markdown-body, .backlinks, .widget) a:focus-visible, .field-cell:focus-visible, input:is(.task, .cm-lp-task):focus-visible { outline-offset: 1px; }
 /* 기본 placeholder 색(#757575)은 다크에서 3.5~3.8:1 — 토큰으로 맞춘다 */
 ::placeholder { color: var(--ui-muted); opacity: 1; }
-button:focus-visible { box-shadow: var(--focus); }
-input:focus-visible, select:focus-visible, textarea:focus-visible { box-shadow: none; border-color: var(--ui-focus); outline: none; }
+/* 입력칸은 테두리가 링을 대신한다. 부품의 스위치·체크박스는 숨은 input 옆에 부품이 링을 그린다 */
+input:not(.task, .cm-lp-task):focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--ui-focus); outline: none; }
 kbd { font-family: var(--font-sans); font-size: var(--fs-xs); padding: 1px 5px; border: 1px solid var(--ui-border); border-bottom-width: 2px; border-radius: var(--radius-sm); background: var(--ui-sunken); color: var(--ui-muted); white-space: nowrap; }
 body.resizing { cursor: col-resize; user-select: none; }
 /* 레일의 아이콘 + 글자 단추(ui.tsx). 글이 없으면 @develma/ui 의 IconButton 이다 */
@@ -709,7 +707,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .tab-label { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tab-dirty { width: 7px; height: 7px; border-radius: 50%; background: var(--ui-accent); flex-shrink: 0; }
 .tab-close { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 24px; height: 24px; padding: 0 !important; border-radius: var(--radius-sm) !important; opacity: 0.55; }
-.tab:hover .tab-close, .tab.on .tab-close { opacity: 1; }
+.tab:hover .tab-close, .tab.on .tab-close, .tab-close:focus-visible { opacity: 1; }
 .tab-close:hover { background: var(--ui-hover) !important; }
 .tab-new { align-self: center; margin-bottom: 2px; }
 /* 문서 머리: 경로 › 제목 · 보기 전환 · ⋯ */
@@ -1120,7 +1118,7 @@ h1.inline-title.static .doc-icon { font-size: var(--fs-title); width: auto; }
 .attachments-view { display: flex; flex-direction: column; min-height: 0; flex: 1; padding: 0 var(--sp-2) var(--sp-4); }
 .attachments-list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; }
 .attachment-item { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: var(--radius); cursor: grab; }
-.attachment-item:hover, .attachment-item:focus-visible { background: var(--ui-hover); outline: none; }
+.attachment-item:hover, .attachment-item:focus-visible { background: var(--ui-hover); }
 .attachment-thumb { flex-shrink: 0; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); background: var(--ui-sunken); border: 1px solid var(--ui-border); color: var(--ui-muted); overflow: hidden; }
 .attachment-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .attachment-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }

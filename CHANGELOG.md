@@ -4,6 +4,10 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ## [Unreleased]
 
+### Fixed
+
+- The keyboard focus ring is no longer cut off at the edges of the Files panel, search results, tabs and the bottom bar. Task checkboxes now show it too.
+
 ## [0.16.0] - 2026-12-26
 
 ### Before you update a server
