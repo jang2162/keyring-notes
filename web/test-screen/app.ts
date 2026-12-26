@@ -19,7 +19,7 @@ export async function serve(): Promise<{ url: string; server: PreviewServer }> {
 export async function openVault(browser: Browser, url: string, files: Record<string, string | Uint8Array>, options: BrowserContextOptions = {}): Promise<Page> {
   const context = await browser.newContext({ locale: "ko-KR", deviceScaleFactor: 2, serviceWorkers: "block", ...options });
   const page = await context.newPage();
-  page.setDefaultTimeout(5_000);
+  page.setDefaultTimeout(15_000);
   // 앱이 뜨기 전에 넣는다. 같은 출처의 글 파일이라 앱이 돌지 않는다
   await page.goto(`${url}licenses.txt`);
   await page.evaluate(

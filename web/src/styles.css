@@ -399,6 +399,7 @@ img[data-image="zoom"] { cursor: zoom-in; }
 .image-bar:not(.line) .image-actions { order: -1; flex: 1 0 100%; }
 /* 글자 버튼의 안쪽 여백만큼 당겨 아랫줄의 글과 왼쪽을 맞춘다 */
 .image-bar.rows .image-actions { margin-left: calc(-1 * var(--sp-2)); }
+.image-actions > * { flex: none; }
 .image-bar.icons .image-actions { justify-content: space-evenly; }
 .image-nav { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .image-failed { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }

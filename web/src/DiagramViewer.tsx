@@ -272,16 +272,31 @@ export function openDiagram(html: string) {
 
 /** 막대의 자리. line: 한 줄에 다, rows: 버튼과 크기 글을 두 줄로, icons: 두 줄이고 버튼은 아이콘만 */
 type BarRoom = "line" | "rows" | "icons";
-const barRoom = (width: number): BarRoom => (width >= 1000 ? "line" : width >= 680 ? "rows" : "icons");
+/** 한 줄일 때 버튼 옆의 크기 글과 넘기기에 남기는 폭. 크기 글은 배율에 따라 길이가 바뀌어 재지 않는다 */
+const BESIDE = 400;
 
-function useBarRoom() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [room, setRoom] = useState<BarRoom>("line");
+/**
+ * 글자까지 보이는 버튼들의 폭을 재서 자리를 정한다. 글꼴과 언어마다 달라 폭을 숫자로 정해 두면 넘친다.
+ * names 가 바뀌면 글자를 보인 채로 한 번 그려 다시 잰다. 화면에 나오기 전이라 깜빡이지 않는다
+ */
+function useBarRoom(names: string) {
+  const bar = useRef<HTMLDivElement>(null);
+  const actions = useRef<HTMLSpanElement>(null);
+  const [width, setWidth] = useState(0);
+  const [need, setNeed] = useState<{ names: string; px: number } | null>(null);
+  const known = need?.names === names ? need.px : null;
   useLayoutEffect(() => {
-    const el = ref.current!;
+    if (known !== null) return;
+    const all = [...actions.current!.children];
+    const gap = parseFloat(getComputedStyle(actions.current!).columnGap) || 0;
+    setNeed({ names, px: Math.ceil(all.reduce((sum, el) => sum + el.getBoundingClientRect().width + gap, 0)) });
+  }, [names, known]);
+  useLayoutEffect(() => {
+    const el = bar.current!;
     const page = document.documentElement;
     const measure = () => {
-      setRoom(barRoom(el.clientWidth));
+      const { paddingLeft, paddingRight } = getComputedStyle(el);
+      setWidth(el.clientWidth - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0));
       page.style.setProperty("--image-bar-top", `${Math.max(0, window.innerHeight - el.getBoundingClientRect().top)}px`);
     };
     measure();
@@ -294,7 +309,8 @@ function useBarRoom() {
       page.style.removeProperty("--image-bar-top");
     };
   }, []);
-  return [ref, room] as const;
+  const room: BarRoom = known === null || width >= known + BESIDE ? "line" : width >= known ? "rows" : "icons";
+  return { bar, actions, room };
 }
 
 /** 막대의 버튼. 폭이 바뀌어도 같은 요소라 포커스가 남는다. 꺼져도 까닭(why)을 볼 수 있게 aria 로 막는다 */
@@ -338,8 +354,9 @@ export function ImageViewer({
   const [zoom, setZoom] = useState(1);
   const [failed, setFailed] = useState(false);
   const [, redraw] = useState(0);
-  const [bar, room] = useBarRoom();
   const image = images[Math.min(index, images.length - 1)]!;
+  const items = menu(image).filter((it) => it !== "-");
+  const { bar, actions, room } = useBarRoom(items.map((it) => it.label).join("\n"));
   // 첨부가 바뀌거나(교체·동기화) 기기 볼트가 바이트를 다 읽으면 주소가 달라진다
   const src = image.kind === "vault" ? api.rawUrl(image.path!) : image.src;
   useEffect(() => {
@@ -410,7 +427,11 @@ export function ImageViewer({
         footer={
           <div ref={bar} className={`image-bar ${room}`}>
             <span className="image-facts">{facts}</span>
-            <span className="image-actions">{menu(image).map((it, i) => it !== "-" && <ActionButton key={i} item={it} iconOnly={room === "icons"} />)}</span>
+            <span ref={actions} className="image-actions">
+              {items.map((it, i) => (
+                <ActionButton key={i} item={it} iconOnly={room === "icons"} />
+              ))}
+            </span>
             {images.length > 1 && (
               <span className="image-nav">
                 <IconButton icon={ChevronLeft} label={t("image.prev")} keys="PageUp" disabled={index === 0} onClick={() => go(-1)} />

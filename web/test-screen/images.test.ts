@@ -199,6 +199,38 @@ describe.each(Object.keys(ENGINES) as Engine[])("이미지: %s", (engine) => {
     await page.context().close();
   });
 
+  it.concurrent("창을 좁히고 넓히면 글자가 접혔다 나오고, 어느 폭에서도 버튼은 한 줄이다", async ({ expect }) => {
+    const { page, image } = await open("미리보기");
+    await image("산책길.jpg").click();
+    await actions(page).nth(1).focus();
+    const state = () =>
+      page.locator(".image-actions").evaluate((el) => ({
+        labels: el.textContent !== "",
+        rows: new Set([...el.children].map((e) => Math.round(e.getBoundingClientRect().top))).size,
+        focus: document.activeElement?.getAttribute("aria-label"),
+      }));
+    for (const width of [1280, 1000, 900, 800, 700, 640, 560, 480, 400, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      // 바뀐 폭으로 다시 그린 뒤에 본다
+      if (width === 1280 || width === 400) await expect.poll(async () => (await state()).labels).toBe(width === 1280);
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 50)))));
+      await expect.poll(async () => (await state()).rows).toBe(1);
+      expect((await state()).focus).toBe("마크다운 복사");
+    }
+    // 글꼴이 두 배로 넓어도(다른 OS, 언어 팩) 넘치지 않고 접힌다
+    await page.addStyleTag({ content: ".image-actions button { letter-spacing: 1em; }" });
+    await page.setViewportSize({ width: 700, height: 800 });
+    await page.keyboard.press("PageDown");
+    await page.keyboard.press("PageDown");
+    await page.keyboard.press("PageDown");
+    await page.keyboard.press("PageDown");
+    await page.keyboard.press("PageDown");
+    await expect.poll(() => page.locator(".image-nav").textContent()).toBe("6 / 6");
+    await page.keyboard.press("PageUp");
+    await expect.poll(state).toMatchObject({ labels: false, rows: 1 });
+    await page.context().close();
+  });
+
   it.concurrent.for([390, 1280])("복사 알림이 막대의 버튼을 가리지 않는다: %s px", async (width, { expect }) => {
     const page = await openVault(browser, url, vault, { viewport: { width, height: 800 }, hasTouch: width < 800 });
     await openNote(page, url, NOTE);
@@ -228,10 +260,11 @@ describe.each(Object.keys(ENGINES) as Engine[])("이미지: %s", (engine) => {
     if (!touch) await page.locator('.doc-tools [role="radio"]').last().click();
     await page.locator('.markdown-body img[alt="산책길.jpg"]').filter({ visible: true }).first().click();
     await expect.poll(() => facts(page).textContent()).toContain("640 × 400");
-    // 서버나 데스크톱 앱에서는 버튼이 하나 더 있다(원본 열기, 기본 앱으로 열기). 가장 긴 것을 베껴 다섯으로 잰다
-    await actions(page)
-      .last()
-      .evaluate((el) => el.after(el.cloneNode(true)));
+    // 서버나 데스크톱 앱에서는 버튼이 하나 더 있다(원본 열기, 기본 앱으로 열기). 아이콘만 있을 때 하나를 베껴 다섯으로 잰다
+    if (width < 768)
+      await actions(page)
+        .last()
+        .evaluate((el) => el.after(el.cloneNode(true)));
     const got = await page.locator(".image-bar").evaluate((bar) => {
       const box = (e: Element) => e.getBoundingClientRect();
       const all = [...bar.querySelectorAll("button")];
@@ -250,7 +283,9 @@ describe.each(Object.keys(ENGINES) as Engine[])("이미지: %s", (engine) => {
         labels: bar.querySelector(".image-actions")!.textContent !== "",
       };
     });
-    expect(got).toMatchObject({ count: 7, inside: true, overlap: false, cut: false, actionRows: 1, labels: width >= 768 });
+    // 글자를 보일지는 글꼴의 폭에 달려 있어 768 에서는 묻지 않는다
+    if (width !== 768) expect(got.labels).toBe(width === 1280);
+    expect(got).toMatchObject({ count: width < 768 ? 7 : 6, inside: true, overlap: false, cut: false, actionRows: 1 });
     if (touch && engine === "chromium") expect(got.smallest).toBeGreaterThanOrEqual(40);
     await page.context().close();
   });
