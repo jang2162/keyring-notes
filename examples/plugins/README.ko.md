@@ -1,4 +1,4 @@
-<!-- source: examples/plugins/README.md @ v0.15.1 -->
+<!-- source: examples/plugins/README.md @ v0.16.0 -->
 [English](README.md) | **한국어**
 
 # 위젯 플러그인

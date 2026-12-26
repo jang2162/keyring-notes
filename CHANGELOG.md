@@ -4,6 +4,8 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-26
+
 ### Before you update a server
 
 The server now needs PostgreSQL. Docker Compose starts it for you, and your notes stay in the same files. Change `.env` once, before you update:
@@ -454,7 +456,9 @@ First tagged release.
 - Notes and folders form one tree of nodes, grouped into workspaces.
 - English and Korean interface.
 
-[Unreleased]: https://github.com/jang2162/keyring-notes/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/jang2162/keyring-notes/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/jang2162/keyring-notes/compare/v0.15.1...v0.16.0
+[0.15.1]: https://github.com/jang2162/keyring-notes/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/jang2162/keyring-notes/compare/v0.14.1...v0.15.0
 [0.14.1]: https://github.com/jang2162/keyring-notes/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/jang2162/keyring-notes/compare/v0.13.2...v0.14.0
