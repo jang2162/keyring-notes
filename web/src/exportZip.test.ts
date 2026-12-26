@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { exportNodeZip, gathered } from "./exportZip";
+import { exportNodeZip } from "./exportZip";
+import { gathered } from "./saveFile";
 
 const env = vi.hoisted(() => ({
   tauri: false,

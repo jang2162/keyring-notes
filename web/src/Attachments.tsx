@@ -1,9 +1,11 @@
 import { contextMenuPoint, SearchInput, Text } from "@develma/ui";
 import { File, FileImage, FileText, FileType, Plus, Upload } from "lucide-react";
-import { useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { choseongWords, foldTitle } from "@keyring-notes/core";
 import { api } from "./api";
 import { t } from "./i18n";
+import { IMAGE_RE, vaultImage } from "./imageRef";
+import { imageMenu } from "./images";
 import { TitleMatcher } from "./titleMatch";
 import { tipProps } from "./Tooltip";
 import type { TreeActions } from "./Tree";
@@ -12,21 +14,23 @@ import { Menu, type MenuEntry } from "./ui";
 /** 패널 메뉴가 쓰는 트리 동작(같은 함수를 받아 확인창·휴지통·되돌리기를 트리와 똑같이 탄다) */
 export type AttachmentMenuActions = Pick<TreeActions, "openAttachment" | "replace" | "remove">;
 
+/** 첨부 메뉴의 앞부분: 이미지면 이미지의 동작, 아니면 「열기」. 「파일」 패널과 트리가 함께 쓴다 */
+export const openEntries = (path: string, open: () => void, inFiles: boolean): MenuEntry[] =>
+  IMAGE_RE.test(path) ? imageMenu(vaultImage(path), { open, inFiles }) : [{ label: t("common.open"), run: open }];
+
 /**
- * 「파일」 패널 항목의 오른쪽 클릭 메뉴. 트리의 파일 줄 메뉴와 같은 이름·순서에서 열기·내용 바꾸기·삭제만 둔다
+ * 「파일」 패널 항목의 오른쪽 클릭 메뉴. 트리의 파일 줄 메뉴와 같은 이름·순서에서 열기(이미지는 이미지 메뉴)·내용 바꾸기·삭제만 둔다
  * (이름 바꾸기·옮기기·경로 복사는 트리에서)
  */
 export function attachmentMenu(path: string, a: AttachmentMenuActions): MenuEntry[] {
   return [
-    { label: t("common.open"), run: () => a.openAttachment(path) },
+    ...openEntries(path, () => a.openAttachment(path), true),
     "-",
     { label: t("file.replace"), run: () => a.replace(path) },
     "-",
     { label: t("common.delete"), danger: true, run: () => a.remove(path, "file") },
   ];
 }
-
-const IMAGE_RE = /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)$/i;
 
 function KindIcon({ path }: { path: string }) {
   const props = { size: 18, strokeWidth: 1.5, "aria-hidden": true } as const;
@@ -48,6 +52,7 @@ export function AttachmentList({
   onInsert,
   onUpload,
   actions,
+  reveal,
 }: {
   /** 보일 첨부 경로(범위는 부르는 쪽이 정한다) */
   paths: string[];
@@ -60,6 +65,8 @@ export function AttachmentList({
   onUpload?: (files: File[]) => void;
   /** 항목 메뉴(오른쪽 클릭·메뉴 키)의 동작 — 트리의 actions 를 그대로 넘긴다. 없으면 메뉴를 띄우지 않는다 */
   actions?: AttachmentMenuActions;
+  /** 이 첨부의 줄로 가서 포커스를 준다(이미지 메뉴의 「파일 목록에서 보기」). 부를 때마다 새 객체 */
+  reveal?: { path: string } | null;
 }) {
   const [q, setQ] = useState("");
   const [menu, setMenu] = useState<{ x: number; y: number; path: string } | null>(null);
@@ -88,6 +95,23 @@ export function AttachmentList({
     ];
   }, [paths, q]);
 
+  const list = useRef<HTMLUListElement>(null);
+  const [wanted, setWanted] = useState<string | null>(null);
+  useEffect(() => {
+    if (!reveal) return;
+    setQ("");
+    setWanted(reveal.path);
+  }, [reveal]);
+  // 거르던 글을 지워 줄이 그려진 뒤에 간다
+  useEffect(() => {
+    const at = wanted === null || q !== "" ? -1 : shown.indexOf(wanted);
+    if (at < 0) return;
+    setWanted(null);
+    const row = list.current?.children[at]?.querySelector<HTMLElement>(".attachment-item");
+    row?.scrollIntoView({ block: "center" });
+    row?.focus({ preventScroll: true });
+  }, [wanted, q, shown]);
+
   return (
     <div className="attachments-view">
       {paths.length > 0 && (
@@ -101,7 +125,7 @@ export function AttachmentList({
           onChange={(e) => setQ(e.target.value)}
         />
       )}
-      <ul className="attachments-list">
+      <ul className="attachments-list" ref={list}>
         {shown.map((p) => {
           const name = p.split("/").pop()!;
           const folder = p.slice(0, -name.length - 1);
@@ -112,6 +136,7 @@ export function AttachmentList({
                 role="button"
                 tabIndex={0}
                 draggable
+                data-press-menu
                 {...tipProps({ label: t("attach.itemTip", { name }) })}
                 onDragStart={(e) => {
                   e.dataTransfer.effectAllowed = "copy";

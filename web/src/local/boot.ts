@@ -1,6 +1,7 @@
-import { isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { LocalVault, type FileStore } from "@keyring-notes/core";
 import { setLocalBackend } from "../api";
+import { setImageOpener } from "../imageActions";
 import { openBrowserStore } from "./browserStore";
 import { createLocalApi } from "./localApi";
 import { defaultDeviceName, SyncController } from "./syncController";
@@ -78,11 +79,13 @@ export async function startLocal(): Promise<LocalContext> {
   if (app) {
     const { TauriStore } = await import("./tauriStore");
     vaultDir = storage()?.getItem(DIR_KEY) || (await defaultVaultDir());
-    store = new TauriStore(vaultDir);
+    const files = new TauriStore(vaultDir);
+    store = files;
     // 앱의 요청은 Rust 쪽 HTTP로 보내 CORS·혼합 콘텐츠·모바일 평문 HTTP 제한을 피한다
     const http = await import("@tauri-apps/plugin-http");
     fetchFn = http.fetch as typeof fetch;
     if (!isMobile()) {
+      setImageOpener((path) => invoke("open_image", { path: files.abs(path) }));
       chooseFolder = async () => {
         const { open } = await import("@tauri-apps/plugin-dialog");
         const dir = await open({ directory: true, title: t("app.pickVault") });

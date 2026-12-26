@@ -380,7 +380,24 @@ button:disabled { color: var(--ui-muted); cursor: default; }
 /* 다이어그램 확대 창(DiagramViewer.tsx): 끌기·확대는 스크립트가 하므로 브라우저의 스크롤·확대를 끈다 */
 .diagram-stage { flex: 1; min-height: 0; position: relative; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .diagram-stage:active { cursor: grabbing; }
-.diagram-stage svg { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.diagram-stage :is(svg, img) { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+/* 이미지: 누르면 크게 보기(images.tsx) */
+img[data-image="zoom"] { cursor: zoom-in; }
+@media (pointer: coarse) { img[data-image], .img-wrap img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } }
+/* 편집기의 이미지에 얹는 「크게 보기」. 터치에는 올려 두는 일이 없어 늘 보인다 */
+.img-wrap { position: relative; display: inline-block; max-width: 100%; vertical-align: middle; }
+/* 우클릭하면 WebKit 이 이미지를 골라 파랗게 칠한다 */
+.img-wrap img { -webkit-user-select: none; user-select: none; }
+.img-open { position: absolute; top: 6px; right: 6px; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--ui-border); border-radius: var(--radius); background: var(--ui-popover); color: var(--ui-fg); opacity: 0; }
+.img-wrap:hover > .img-open, .img-open:focus-visible { opacity: 1; }
+@media (hover: none) { .img-open { opacity: 1; } }
+@media (pointer: coarse) { .img-open::after { content: ""; position: absolute; inset: -8px; } }
+.image-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 40px; padding: 4px var(--sp-3); padding-bottom: max(4px, env(safe-area-inset-bottom)); border-top: 1px solid var(--ui-border); color: var(--ui-muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.image-nav { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.image-failed { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.zoom-steps { display: contents; }
+/* 휴대폰은 두 손가락으로 확대한다. 이름이 보일 자리를 남긴다 */
+@media (max-width: 640px) and (pointer: coarse) { .zoom-steps { display: none; } }
 /* [TOC] 목차(toc.ts). 미리보기·Live Preview 공통 */
 .markdown-body .toc { margin: 12px 0; padding: 8px 12px; border: 1px solid var(--ui-border); border-radius: var(--radius); background: var(--ui-sunken); }
 .markdown-body .toc ul { margin: 0; padding: 0; list-style: none; }
@@ -837,7 +854,6 @@ button.status-item:hover { background: var(--ui-hover); color: var(--ui-fg); bor
 .key-actions { width: 80px; text-align: right; white-space: nowrap; }
 .keys-dialog .key-actions { display: none; }
 /* 첨부 보기 */
-.file-viewer-img { max-width: 100%; max-height: 70vh; object-fit: contain; align-self: center; background: repeating-conic-gradient(var(--ui-sunken) 0 25%, var(--ui-bg) 0 50%) 0 0 / 16px 16px; border-radius: var(--radius); }
 /* 좁은 화면 하단 바(BottomBar.tsx): 파일 · 검색 · ＋ · 탭 · 더 보기. 배경은 theme-color 와 같은 --bg(themeColor.ts) 라 시스템 하단 영역과 이어진다 */
 .bottom-bar { display: none; }
 .bar-cell { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 44px; min-height: 44px; padding: 4px 0; border: none; border-radius: 0; background: transparent; color: var(--ui-muted); }

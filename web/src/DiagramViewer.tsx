@@ -1,13 +1,25 @@
-import { useEffect, useLayoutEffect, useRef, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
-import { t } from "./i18n";
+import { ChevronLeft, ChevronRight, createLucideIcon, Ellipsis, Maximize, ZoomIn, ZoomOut } from "lucide-react";
+import { Text } from "@develma/ui";
+import { api } from "./api";
+import { fmtBytes, t } from "./i18n";
+import { imageSize, readable } from "./imageActions";
+import type { ImageRef } from "./imageRef";
 import { Modal } from "./Modal";
-import { IconButton } from "./ui";
+import { IconButton, Menu, type MenuEntry } from "./ui";
 import { fitView, keepInside, wheelFactor, zoomAt, zoomLimits, type Size, type View } from "./zoomView";
 
 const STEP = 1.25;
 const PAN = 60;
+
+/** 「1:1」 아이콘. lucide 에 없어 같은 틀(24칸, 선)로 그린다 */
+const OneToOne = createLucideIcon("one-to-one", [
+  ["path", { d: "M5 8l2-1v10", key: "a" }],
+  ["path", { d: "M17 8l2-1v10", key: "b" }],
+  ["path", { d: "M12 10v.01", key: "c" }],
+  ["path", { d: "M12 14v.01", key: "d" }],
+]);
 
 /**
  * 같은 그림이 본문에도 있으므로 id 를 바꾼 사본을 쓴다. Mermaid 의 스타일과 화살촉은 svg 의 id 로 묶여 있어,
@@ -27,7 +39,7 @@ function naturalSize(svg: SVGSVGElement): Size {
 }
 
 /**
- * 이 창이 들을 키인가. 이 창 위에도 명령 팔레트·빠른 열기가 뜨므로 그 입력칸에 치는 글자는 가로채지 않는다.
+ * 이 창이 들을 키인가. 이 창 위에도 메뉴·명령 팔레트·빠른 열기가 뜨므로 그 입력칸에 치는 글자는 가로채지 않는다.
  * 팔레트를 닫으면 포커스가 body 로 빠진다 — 위에 뜬 것이 없으면 그때도 듣는다
  */
 function ownsKey(box: Element, target: Node): boolean {
@@ -38,10 +50,37 @@ function ownsKey(box: Element, target: Node): boolean {
   return !others.some((el) => !box.contains(el) && box.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
 }
 
-/** html: 정화를 지난 다이어그램(enhance.ts) */
-function DiagramViewer({ html, onClose }: { html: string; onClose: () => void }) {
+type Drawing = SVGSVGElement | HTMLImageElement;
+
+/**
+ * 확대 창의 틀: 맞춤·확대·끌기. 다이어그램과 이미지가 함께 쓴다.
+ * draw 는 무대에 그린 그림을 place 로 알린다. 이미지는 크기를 받은 뒤에 알리므로 그때까지 숨는다
+ */
+function ZoomViewer({
+  title,
+  label,
+  draw,
+  onClose,
+  onKey,
+  onZoom,
+  maxFit,
+  tools,
+  footer,
+}: {
+  title: ReactNode;
+  label: string;
+  draw: (place: (el: Drawing | null, size: Size) => void) => ReactNode;
+  onClose: () => void;
+  /** 틀보다 먼저 듣는다. 처리했으면 true. fitted: 맞춤이라 옮길 것이 없다 */
+  onKey?: (key: string, fitted: boolean) => boolean;
+  onZoom?: (k: number) => void;
+  /** 작은 그림을 맞춤으로 키우는 한도 */
+  maxFit?: number;
+  tools?: ReactNode;
+  footer?: ReactNode;
+}) {
   const stage = useRef<HTMLDivElement>(null);
-  const svg = useRef<SVGSVGElement | null>(null);
+  const drawing = useRef<Drawing | null>(null);
   const content = useRef<Size>({ w: 1, h: 1 });
   const view = useRef<View>({ x: 0, y: 0, k: 1 });
   /** 맞춤인 동안은 창 크기를 따라간다. 사람이 움직이면 풀린다 */
@@ -49,14 +88,15 @@ function DiagramViewer({ html, onClose }: { html: string; onClose: () => void })
   const pointers = useRef(new Map<number, { x: number; y: number }>());
 
   const room = (): Size => ({ w: stage.current?.clientWidth || 1, h: stage.current?.clientHeight || 1 });
-  // 배율을 transform 이 아니라 svg 의 크기로 준다 — WebKit 은 transform 으로 키운 그림을 흐리게 둘 때가 있다
+  // 배율을 transform 이 아니라 그림의 크기로 준다 — WebKit 은 transform 으로 키운 그림을 흐리게 둘 때가 있다
   const show = (v: View) => {
     view.current = v;
-    const el = svg.current;
+    const el = drawing.current;
     if (!el) return;
     el.style.width = `${content.current.w * v.k}px`;
     el.style.height = `${content.current.h * v.k}px`;
     el.style.transform = `translate(${v.x}px, ${v.y}px)`;
+    onZoom?.(v.k);
   };
   const move = (v: View) => {
     fitted.current = false;
@@ -64,11 +104,22 @@ function DiagramViewer({ html, onClose }: { html: string; onClose: () => void })
   };
   const fit = () => {
     fitted.current = true;
-    show(fitView(room(), content.current));
+    show(fitView(room(), content.current, maxFit));
   };
   const zoom = (factor: number, p?: { x: number; y: number }) => {
     const r = room();
     move(zoomAt(view.current, factor, p ?? { x: r.w / 2, y: r.h / 2 }, zoomLimits(r, content.current)));
+  };
+  /** 그림의 1px 을 화면의 1px 로 */
+  const original = () => {
+    const r = room();
+    move({ x: (r.w - content.current.w) / 2, y: (r.h - content.current.h) / 2, k: 1 });
+  };
+  const place = (el: Drawing | null, size: Size) => {
+    drawing.current = el;
+    content.current = size;
+    if (el) el.style.maxWidth = "none";
+    fit();
   };
   const at = (e: { clientX: number; clientY: number }) => {
     const r = stage.current!.getBoundingClientRect();
@@ -77,17 +128,11 @@ function DiagramViewer({ html, onClose }: { html: string; onClose: () => void })
 
   useLayoutEffect(() => {
     const el = stage.current!;
-    svg.current = el.querySelector("svg");
-    if (svg.current) {
-      content.current = naturalSize(svg.current);
-      svg.current.style.maxWidth = "none";
-    }
-    fit();
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => (fitted.current ? fit() : move(view.current)));
     ro?.observe(el);
     return () => ro?.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [html]);
+  }, []);
 
   // 휠은 React 가 passive 로 달아 막을 수 없으므로 직접 단다
   useEffect(() => {
@@ -143,12 +188,14 @@ function DiagramViewer({ html, onClose }: { html: string; onClose: () => void })
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     const box = stage.current?.closest(".diagram-viewer");
     if (!box || !ownsKey(box, e.target as Node)) return;
+    if (onKey?.(e.key, fitted.current)) return e.preventDefault();
     const pan = (dx: number, dy: number) => move({ ...view.current, x: view.current.x + dx, y: view.current.y + dy });
     const keys: Record<string, () => void> = {
       "+": () => zoom(STEP),
       "=": () => zoom(STEP),
       "-": () => zoom(1 / STEP),
       "0": fit,
+      "1": original,
       ArrowLeft: () => pan(PAN, 0),
       ArrowRight: () => pan(-PAN, 0),
       ArrowUp: () => pan(0, PAN),
@@ -170,16 +217,21 @@ function DiagramViewer({ html, onClose }: { html: string; onClose: () => void })
 
   return (
     <Modal
-      title={t("diagram.title")}
+      title={title}
+      label={label}
       onClose={onClose}
       maximizable
       className="diagram-viewer"
       flush
       head={
         <>
-          <IconButton icon={ZoomOut} label={t("diagram.zoomOut")} keys="-" onClick={() => zoom(1 / STEP)} />
-          <IconButton icon={ZoomIn} label={t("diagram.zoomIn")} keys="+" onClick={() => zoom(STEP)} />
+          <span className="zoom-steps">
+            <IconButton icon={ZoomOut} label={t("diagram.zoomOut")} keys="-" onClick={() => zoom(1 / STEP)} />
+            <IconButton icon={ZoomIn} label={t("diagram.zoomIn")} keys="+" onClick={() => zoom(STEP)} />
+          </span>
           <IconButton icon={Maximize} label={t("diagram.fit")} keys="0" onClick={fit} />
+          <IconButton icon={OneToOne} label={t("diagram.original")} keys="1" onClick={original} />
+          {tools}
         </>
       }
     >
@@ -187,19 +239,155 @@ function DiagramViewer({ html, onClose }: { html: string; onClose: () => void })
         ref={stage}
         className="diagram-stage"
         role="group"
-        aria-label={t("diagram.title")}
+        aria-label={label}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
-        dangerouslySetInnerHTML={{ __html: html }}
-      />
+      >
+        {draw(place)}
+      </div>
+      {footer}
     </Modal>
   );
+}
+
+/** html: 정화를 지난 다이어그램(enhance.ts) */
+function Diagram({ html, place }: { html: string; place: (el: Drawing | null, size: Size) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const svg = box.current!.querySelector("svg");
+    place(svg, svg ? naturalSize(svg) : { w: 1, h: 1 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [html]);
+  return <div ref={box} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 /** 다이어그램을 확대 창으로 연다. 그림은 React 밖(미리보기 HTML·편집기 위젯)에 있어 창마다 따로 뿌리를 만든다 */
 export function openDiagram(html: string) {
   const root = createRoot(document.createElement("div"));
-  root.render(<DiagramViewer html={withOwnIds(html)} onClose={() => root.unmount()} />);
+  const own = withOwnIds(html);
+  root.render(
+    <ZoomViewer title={t("diagram.title")} label={t("diagram.title")} draw={(place) => <Diagram html={own} place={place} />} onClose={() => root.unmount()} />,
+  );
+}
+
+/**
+ * 이미지를 확대 창으로. images 는 같은 노트의 이미지이고 앞뒤로 넘긴다.
+ * SVG 도 언제나 <img> 로만 그린다 — 문서로 열면 노트를 쓴 사람의 스크립트가 돈다
+ */
+export function ImageViewer({
+  images,
+  start = 0,
+  menu,
+  onClose,
+}: {
+  images: readonly ImageRef[];
+  start?: number;
+  menu: (image: ImageRef) => MenuEntry[];
+  onClose: () => void;
+}) {
+  const [index, setIndex] = useState(start);
+  const [size, setSize] = useState<Size | null>(null);
+  const [bytes, setBytes] = useState<number | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [failed, setFailed] = useState(false);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number; alignEnd: true } | null>(null);
+  const [, redraw] = useState(0);
+  const image = images[Math.min(index, images.length - 1)]!;
+  // 첨부가 바뀌거나(교체·동기화) 기기 볼트가 바이트를 다 읽으면 주소가 달라진다
+  const src = image.kind === "vault" ? api.rawUrl(image.path!) : image.src;
+  useEffect(() => {
+    const on = () => redraw((n) => n + 1);
+    window.addEventListener("keyring:asset-loaded", on);
+    return () => window.removeEventListener("keyring:asset-loaded", on);
+  }, []);
+  useEffect(() => {
+    setSize(null);
+    setFailed(false);
+    setBytes(null);
+    if (!readable(image)) return;
+    let alive = true;
+    imageSize(image).then(
+      (n) => alive && setBytes(n),
+      () => undefined,
+    );
+    return () => void (alive = false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src]);
+
+  const go = (by: number) => {
+    const next = index + by;
+    if (next < 0 || next >= images.length) return false;
+    setIndex(next);
+    return true;
+  };
+  const onKey = (key: string, fitted: boolean) => {
+    if (images.length < 2) return false;
+    const by = key === "PageDown" || (fitted && key === "ArrowRight") ? 1 : key === "PageUp" || (fitted && key === "ArrowLeft") ? -1 : 0;
+    return by !== 0 && (go(by), true);
+  };
+  const facts = [size && `${size.w} × ${size.h}`, bytes !== null && fmtBytes(bytes), size && `${Math.round(zoom * 100)}%`].filter(Boolean).join(" · ");
+
+  return (
+    <>
+      <ZoomViewer
+        title={image.name}
+        label={image.name}
+        maxFit={1}
+        onClose={onClose}
+        onKey={onKey}
+        onZoom={setZoom}
+        tools={
+          <IconButton
+            icon={Ellipsis}
+            label={t("image.menu")}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setMenuAt({ x: r.right, y: r.bottom + 4, alignEnd: true });
+            }}
+          />
+        }
+        draw={(place) =>
+          failed ? (
+            <Text as="p" color="muted" className="image-failed">
+              {t("image.loadFailed")}
+            </Text>
+          ) : (
+            <img
+              key={src}
+              src={src}
+              alt={image.alt || image.name}
+              draggable={false}
+              data-image="open"
+              style={{ visibility: size ? undefined : "hidden" }}
+              onLoad={(e) => {
+                const el = e.currentTarget;
+                // 크기를 적지 않은 SVG 는 0 으로 주는 브라우저가 있다
+                const natural = { w: el.naturalWidth || 300, h: el.naturalHeight || 150 };
+                place(el, natural);
+                setSize(natural);
+              }}
+              onError={() => !src.startsWith("data:,") && setFailed(true)}
+            />
+          )
+        }
+        footer={
+          <div className="image-bar">
+            <span className="image-facts">{facts}</span>
+            {images.length > 1 && (
+              <span className="image-nav">
+                <IconButton icon={ChevronLeft} label={t("image.prev")} keys="PageUp" disabled={index === 0} onClick={() => go(-1)} />
+                <span aria-live="polite">
+                  {index + 1} / {images.length}
+                </span>
+                <IconButton icon={ChevronRight} label={t("image.next")} keys="PageDown" disabled={index === images.length - 1} onClick={() => go(1)} />
+              </span>
+            )}
+          </div>
+        }
+      />
+      {menuAt && <Menu at={menuAt} label={t("image.menu")} items={menu(image)} onClose={() => setMenuAt(null)} />}
+    </>
+  );
 }

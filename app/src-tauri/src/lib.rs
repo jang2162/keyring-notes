@@ -1,5 +1,5 @@
 //! Keyring Notes 앱 셸. 화면(web)과 로컬 볼트·동기화(packages/core)는 모두 TypeScript이고,
-//! 여기서는 파일·폴더 선택·HTTP 플러그인과 데스크톱 업데이터, 창 닫기 지킴, macOS 메뉴, 마켓 네이티브 받기(market.rs)만 등록한다.
+//! 여기서는 파일·폴더 선택·HTTP 플러그인과 데스크톱 업데이터, 창 닫기 지킴, macOS 메뉴, 마켓 네이티브 받기(market.rs), 이미지를 기본 앱으로 열기(open_image.rs)만 등록한다.
 //! 권한 범위는 capabilities/default.json. 업데이터는 웹뷰에 권한을 주지 않고 앱 명령으로만 연다(app_update.rs).
 
 #[cfg(desktop)]
@@ -9,6 +9,8 @@ mod close_guard;
 #[cfg(target_os = "macos")]
 mod macos_language;
 mod market;
+#[cfg(desktop)]
+mod open_image;
 
 /// 개발 실행(devUrl 을 여는 빌드)의 프로세스 이름. 번들이 아닌 실행은 macOS 가 웹뷰 저장소를 식별자가 아니라 이 이름으로 둔다
 /// (`~/Library/WebKit/<이름>`). 배포 앱이나 사람이 쓰던 저장소와 섞이면 시험으로 띄운 앱이 사람의 볼트를 열고 사람의 서버에 동기화한다.

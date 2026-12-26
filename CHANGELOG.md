@@ -4,7 +4,14 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ## [Unreleased]
 
+### Added
+
+- Click an image to view it full size, zoom, and move through the note's images. While editing, use the button on the image.
+- A menu on every image: copy the image, copy its Markdown, download it, show it in Files, or open it in the default app (desktop). Right-click, or press and hold on a phone. [Details](docs/manual/en/how-to/edit-notes.md#enlarge-copy-or-download-an-image)
+
 ### Fixed
+
+- In a browser vault without a server, images in Live Preview no longer stay blank until the note is redrawn.
 
 - The keyboard focus ring is no longer cut off at the edges of the Files panel, search results, tabs and the bottom bar. Task checkboxes now show it too.
 

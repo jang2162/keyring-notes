@@ -8,6 +8,7 @@ import { drawnBlocks } from "./drawnBlocks";
 import { enhance } from "./enhance";
 import { t } from "./i18n";
 import type { LiveRenderContext } from "./liveBlocks";
+import { pressesImageMenu } from "./images";
 import { frontmatterEnd } from "./liveSyntax";
 import { renderInlineMarkdown } from "./markdown";
 import { movesNote } from "./notePath";
@@ -198,6 +199,7 @@ class TableWidget extends WidgetType {
       attachHandles(view, wrap);
     }
     wrap.addEventListener("mousedown", (e) => {
+      if (pressesImageMenu(e)) return e.preventDefault();
       const target = e.target as HTMLElement;
       const a = target.closest<HTMLAnchorElement>("a[data-wikilink], a[href]");
       const ctx = this.getCtx();

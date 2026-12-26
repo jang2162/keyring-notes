@@ -186,6 +186,7 @@ import {
 import { DocIcon, IconLookup, IconPicker } from "./IconPicker";
 import { getFolds, moveFolds, onFoldsChange, resolveFolds } from "./folds";
 import { FileViewer } from "./Aside";
+import { ImageLayer } from "./images";
 import { fmtDateTime, fmtNumber, language, missingPack, t, timeAgo, useLang } from "./i18n";
 import {
   createDataFile,
@@ -583,6 +584,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   const newVersion = useAvailableUpdate();
   const [keysOpen, setKeysOpen] = useState(false);
   const [fileView, setFileView] = useState<string | null>(null);
+  /** 「파일」 패널에서 찾아갈 첨부(이미지 메뉴의 「파일 목록에서 보기」) */
+  const [revealFile, setRevealFile] = useState<{ path: string } | null>(null);
   const [printJob, setPrintJob] = useState<PrintJob | null>(null);
   const [docMenu, setDocMenu] = useState<{ x: number; y: number; alignEnd?: boolean; held: MenuHeld } | null>(null);
   /** 탭 오른쪽 클릭 메뉴 */
@@ -4121,6 +4124,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
             onInsert={canInsert ? (p) => editorHandle.current?.insertText(embedText(p), { keepSelection: true, ownLine: true }) : undefined}
             onUpload={ws ? (files) => void uploadFiles(files, undefined, allWs ? wsOfPath(doc?.path) : ws) : undefined}
             actions={treeActions}
+            reveal={revealFile}
           />
         </>
       )}
@@ -5027,6 +5031,17 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
             }}
           />
         )}
+        <ImageLayer
+          embedText={embedText}
+          copyText={copyText}
+          canReveal={(p) => attachmentPaths.includes(p)}
+          reveal={(p) => {
+            leaveForPanel();
+            setPrefs(narrow() ? { leftView: "attachments" } : { leftOpen: true, leftView: "attachments" });
+            if (narrow()) setDrawer("left");
+            setRevealFile({ path: p });
+          }}
+        />
         {fileView && <FileViewer path={fileView} onClose={() => setFileView(null)} />}
         {iconPick && (
           <IconPicker

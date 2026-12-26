@@ -18,8 +18,8 @@ const MAX_FIT = 2;
 const KEEP = 48;
 
 /** 그림 전체가 보이게, 가운데로 */
-export function fitView(stage: Size, content: Size): View {
-  const k = Math.max(0.001, Math.min((stage.w - PAD * 2) / content.w, (stage.h - PAD * 2) / content.h, MAX_FIT));
+export function fitView(stage: Size, content: Size, maxFit = MAX_FIT): View {
+  const k = Math.max(0.001, Math.min((stage.w - PAD * 2) / content.w, (stage.h - PAD * 2) / content.h, maxFit));
   return { x: (stage.w - content.w * k) / 2, y: (stage.h - content.h * k) / 2, k };
 }
 

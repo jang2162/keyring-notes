@@ -102,6 +102,21 @@ Write `[TOC]` alone in its own paragraph. The preview and Live Preview show the 
 - In an embedded note, `[TOC]` lists the headings of that note. When only part of a note is embedded, a heading outside that part opens the note.
 - To show the text `[TOC]` itself, write `\[TOC]`.
 
+## Enlarge, copy or download an image
+
+Click an image in the preview to open it in a window. While you edit, clicking an image shows its source, so use the button in the image's top right corner instead. An image inside a link opens the link; use the menu to enlarge it.
+
+- Zoom with the wheel, a pinch or `+` and `-`. `0` fits the image to the window and `1` shows it at its actual size.
+- Drag to move around. Use `Page Up` and `Page Down`, or `←` and `→` while the image fits, to go through the note's images.
+
+Right-click an image for its menu, also in the Files panel and the tree. On a phone, press and hold. With the keyboard, press `Shift+F10`.
+
+- **Copy image** always copies a PNG. For an animated image it is the first frame, and an SVG is drawn at twice its size.
+- **Download** saves the original file. The desktop app asks where to save it.
+- **Show in Files** goes to the image in the Files panel.
+- **Open in default app** is in the desktop app. It isn't offered for SVG files, which can contain scripts.
+- **Copy image** and **Download** are off for images from other websites. Use **Copy image address**. Copying also needs HTTPS or `localhost`.
+
 ## Enlarge a diagram
 
 Click **Enlarge** above a Mermaid diagram to open it in a window.

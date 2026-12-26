@@ -2,10 +2,12 @@ import { Glyph } from "./Glyph";
 import { Button, Text, ToggleButton } from "@develma/ui";
 import type { TrashItem } from "@keyring-notes/core";
 import { ChevronRight, File, FileText, FolderClosed, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, appMode } from "./api";
 import { ErrorAlert } from "./forms";
 import { fmtDateTime, t } from "./i18n";
+import { IMAGE_RE } from "./imageRef";
+import { markImages, zoomable } from "./images";
 import { renderMarkdown, type LinkResolver } from "./markdown";
 import { Modal } from "./Modal";
 import { RenderBoundary } from "./RenderBoundary";
@@ -13,7 +15,6 @@ import { errorText, toast, toastError } from "./toast";
 import { parentOf, stemOf } from "./Tree";
 import { trashHeadName, trashOthers } from "./trashView";
 
-const IMAGE_RE = /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)$/i;
 const isNote = (p: string) => /\.md$/i.test(p);
 
 /** 되살린 뒤 열 노트: 노드 노트, 없으면 처음 되살린 노트(만든 경로) */
@@ -24,13 +25,17 @@ function headTarget(item: TrashItem, restored: [string, string][]): [string, str
 
 /** 지운 노트의 읽기 전용 미리보기. 그리다 던지면 감싼 RenderBoundary 가 받는다 — TrashPanel 이 직접 그리면 창이 통째로 내려간다 */
 function TrashPreview({ content, path, resolver }: { content: string; path: string; resolver: LinkResolver }) {
+  const { html } = useMemo(() => renderMarkdown(content, { resolver, docPath: path, docId: "trash" }), [content, resolver, path]);
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => markImages(body.current!), [html]);
   return (
     <div
+      ref={body}
       className="markdown-body trash-preview"
       aria-label={t("trash.preview")}
       // 읽기 전용: 미리보기 안의 링크로 다른 곳으로 가지 않는다
       onClickCapture={(e) => (e.target as HTMLElement).closest("a") && e.preventDefault()}
-      dangerouslySetInnerHTML={{ __html: renderMarkdown(content, { resolver, docPath: path, docId: "trash" }).html }}
+      dangerouslySetInnerHTML={{ __html: html }}
     />
   );
 }
@@ -195,7 +200,7 @@ export function TrashPanel({
                     )}
                     {open && !isNote(open.path) ? (
                       imageUrl ? (
-                        <img className="trash-image" src={imageUrl} alt={stemOf(open.path)} />
+                        <img className="trash-image" src={imageUrl} alt={stemOf(open.path)} {...zoomable(stemOf(open.path))} />
                       ) : (
                         <Text as="p" color="muted">
                           {open.path}

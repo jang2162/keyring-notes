@@ -6,6 +6,7 @@ import { safeDecode } from "./safeDecode";
 import { t } from "./i18n";
 import { paintCode, pieceCache } from "./codeHighlight";
 import { openDiagram, withOwnIds } from "./DiagramViewer";
+import { addOpenButtons, markImages } from "./images";
 
 /**
  * 미리보기를 그린 뒤 채우는 것들: 수식(KaTeX), 다이어그램(Mermaid), 문서 임베드(![[문서]]).
@@ -23,6 +24,8 @@ export interface EnhanceContext {
   print?: boolean;
   /** 늦게 끝나는 일(불러오기·그리기)을 하나씩 건넨다. 실패해도 이행하고, 임베드 안의 일은 그 임베드가 끝나기 전에 건넨다 */
   track?: (work: Promise<unknown>) => void;
+  /** 편집기 안의 그림: 누르면 커서가 가므로 이미지에 「크게 보기」 버튼을 따로 단다 */
+  editing?: boolean;
 }
 
 const MAX_EMBED_DEPTH = 3;
@@ -230,6 +233,7 @@ export function enhance(root: HTMLElement, ctx: EnhanceContext, parentAlive?: ()
   }
 
   paintCodes(root, alive, track);
+  if (!ctx.print) (ctx.editing ? addOpenButtons : markImages)(root);
 
   return () => {
     live = false;

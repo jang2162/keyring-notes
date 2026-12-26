@@ -14,16 +14,32 @@ const spies = () => ({ openAttachment: vi.fn(), replace: vi.fn(), remove: vi.fn(
 beforeEach(() => setLanguage("en"));
 
 describe("「파일」 패널 항목 메뉴", () => {
-  it("열기 · 내용 바꾸기… · 삭제(danger) 순서, 트리의 파일 줄 메뉴와 같은 이름", () => {
-    const items = attachmentMenu(PATH, spies());
-    expect(items.map((it) => (it === "-" ? "-" : it.label))).toEqual([t("common.open"), "-", t("file.replace"), "-", t("common.delete")]);
-    const del = items.at(-1);
+  const labels = (path: string) => attachmentMenu(path, spies()).map((it) => (it === "-" ? "-" : it.label));
+
+  it("이미지가 아니면 열기 · 내용 바꾸기… · 삭제(danger)", () => {
+    expect(labels("W/표.pdf")).toEqual([t("common.open"), "-", t("file.replace"), "-", t("common.delete")]);
+    const del = attachmentMenu(PATH, spies()).at(-1);
     expect(del !== "-" && del?.danger).toBe(true);
+  });
+
+  it("이미지는 열기 자리에 이미지의 동작이 온다", () => {
+    expect(labels(PATH)).toEqual([
+      t("diagram.open"),
+      "-",
+      t("image.copy"),
+      t("image.download"),
+      "-",
+      t("file.openOriginal"),
+      "-",
+      t("file.replace"),
+      "-",
+      t("common.delete"),
+    ]);
   });
 
   it('각 항목은 트리 동작을 그 경로로 부른다(삭제는 remove(path, "file"))', () => {
     const a = spies();
-    for (const it of attachmentMenu(PATH, a)) if (it !== "-") it.run();
+    for (const it of attachmentMenu(PATH, a)) if (it !== "-" && [t("diagram.open"), t("file.replace"), t("common.delete")].includes(it.label)) it.run();
     expect(a.openAttachment).toHaveBeenCalledWith(PATH);
     expect(a.replace).toHaveBeenCalledWith(PATH);
     expect(a.remove).toHaveBeenCalledWith(PATH, "file");

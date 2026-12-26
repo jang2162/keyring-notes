@@ -16,7 +16,8 @@ export class TauriStore implements FileStore {
     this.sep = sep();
   }
 
-  private abs(rel: string): string {
+  /** 볼트 안의 경로를 이 기기의 절대 경로로 */
+  abs(rel: string): string {
     return this.root.replace(/[\\/]+$/, "") + this.sep + rel.split("/").join(this.sep);
   }
 

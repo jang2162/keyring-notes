@@ -675,6 +675,15 @@ const remoteApi = {
   rawUrl: (path: string) => versioned(`${ORG_API}/files/raw?path=${q(path)}`, path),
   /** 휴지통의 지운 첨부 바이트(그림 미리보기). 기기 볼트는 첨부를 휴지통에 남기지 않아 null */
   trashRawUrl: (id: string, path: string): string | null => `${ORG_API}/trash-items/raw?id=${enc(id)}&path=${q(path)}`,
+  /** 그려진 주소(rawUrl·trashRawUrl 이 준 것)가 가리키는 첨부. 그 밖의 주소는 null */
+  imageAt: (src: string): { path: string; trash: boolean } | null => {
+    const url = URL.canParse(src, location.href) ? new URL(src, location.href) : null;
+    const path = url?.searchParams.get("path");
+    if (!url || !path || url.origin !== location.origin) return null;
+    const trash = url.pathname === ORG_API + "/trash-items/raw";
+    if (!trash && url.pathname !== ORG_API + "/files/raw") return null;
+    return { path, trash };
+  },
   /** 첨부 파일 내용(PDF 보기) */
   readBytes: async (path: string): Promise<Uint8Array> => {
     const res = await fetch(`${ORG_API}/files/raw?path=${q(path)}`, { credentials: "same-origin" });

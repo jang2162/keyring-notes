@@ -32,6 +32,9 @@ const serverOnly = (what: string) => async (): Promise<never> => {
  */
 export function createLocalApi(vault: LocalVault): VaultApi {
   const blobUrls = new Map<string, string>();
+  /** 준 주소 → 경로(imageAt) */
+  const given = new Map<string, string>();
+  const give = (url: string, path: string) => (given.set(url, path), url);
   const loading = new Set<string>();
   /** 내용이 바뀐 첨부의 옛 blob URL: 새 것을 읽으면 이미 그려진 그림을 바꿔 끼운다 */
   const stale = new Map<string, string>();
@@ -41,6 +44,7 @@ export function createLocalApi(vault: LocalVault): VaultApi {
       const u = blobUrls.get(p);
       if (u) {
         URL.revokeObjectURL(u);
+        given.delete(u);
         stale.set(p, u);
       }
       blobUrls.delete(p);
@@ -49,10 +53,13 @@ export function createLocalApi(vault: LocalVault): VaultApi {
     bumpRawVersion(files, (p) => (vault.fileUrl(p) ? rawUrl(p) : (stale.get(p) ?? "")));
   });
 
+  /** 읽을 때까지의 빈 그림(printReady.ts 의 NOT_READ_YET). 뒤의 경로로 어느 첨부인지 안다 */
+  const pending = (path: string) => `data:,#${encodeURIComponent(path)}`;
+
   /** 첨부 표시 URL: 앱은 파일 URL(asset 프로토콜), 브라우저는 읽어서 blob URL을 만든 뒤 다시 그리게 알린다. */
   const rawUrl = (path: string): string => {
     const direct = vault.fileUrl(path);
-    if (direct) return versioned(direct, path);
+    if (direct) return give(versioned(direct, path), path);
     const cached = blobUrls.get(path);
     if (cached) return cached;
     if (!loading.has(path)) {
@@ -62,16 +69,18 @@ export function createLocalApi(vault: LocalVault): VaultApi {
         .then((data) => {
           const type = /\.svg$/i.test(path) ? "image/svg+xml" : /\.pdf$/i.test(path) ? "application/pdf" : "";
           const url = URL.createObjectURL(new Blob([data as Uint8Array<ArrayBuffer>], type ? { type } : {}));
-          blobUrls.set(path, url);
+          blobUrls.set(path, give(url, path));
           const old = stale.get(path);
           if (old) swapImageSrc(old, url);
+          // 편집기의 위젯은 원문이 같으면 다시 그리지 않아 빈 그림이 남는다
+          swapImageSrc(pending(path), url);
           stale.delete(path);
           window.dispatchEvent(new Event("keyring:asset-loaded"));
         })
         .catch(() => undefined)
         .finally(() => loading.delete(path));
     }
-    return "data:,";
+    return give(pending(path), path);
   };
 
   const local: VaultApi = {
@@ -142,6 +151,10 @@ export function createLocalApi(vault: LocalVault): VaultApi {
     rawUrl,
     // 기기 볼트의 휴지통은 첨부를 담지 않는다
     trashRawUrl: () => null,
+    imageAt: (src) => {
+      const path = given.get(src);
+      return path === undefined ? null : { path, trash: false };
+    },
     readBytes: (path) => wrap(() => vault.readBytes(path)),
   };
   return local;

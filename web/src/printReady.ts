@@ -5,14 +5,14 @@ export const PRINT_LIMIT_MS = 20_000;
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-/** 기기 볼트의 그림은 바이트를 읽을 때까지 이 주소다(localApi.ts 의 rawUrl) — 빈 주소라 img.complete 는 참이다 */
+/** 기기 볼트의 그림은 바이트를 읽을 때까지 이렇게 시작하는 주소다(localApi.ts 의 rawUrl) — 빈 주소라 img.complete 는 참이다 */
 const NOT_READ_YET = "data:,";
 
 /** 아직 그리는 중인 자리. 임베드한 노트 안의 위젯은 그리지 않으므로 치지 않는다(enhance.ts 의 fillEmbed) */
 export function unfinished(root: HTMLElement): HTMLElement | null {
   const widgets = root.querySelectorAll<HTMLElement>('.widget-slot:empty, .widget-loading, .kw-slot:not([aria-busy]), [aria-busy="true"]');
   for (const el of widgets) if (!el.closest(".note-embed")) return el;
-  for (const img of root.querySelectorAll("img")) if (!img.complete || img.getAttribute("src") === NOT_READ_YET) return img;
+  for (const img of root.querySelectorAll("img")) if (!img.complete || img.getAttribute("src")?.startsWith(NOT_READ_YET)) return img;
   return null;
 }
 

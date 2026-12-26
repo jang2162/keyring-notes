@@ -2,6 +2,7 @@ import { syntaxTree } from "@codemirror/language";
 import { StateField, type ChangeDesc, type EditorState, type Extension, type Range, type Text, type Transaction } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { enhance } from "./enhance";
+import { pressesImageMenu, registerEditorImages, withOpenButton } from "./images";
 import { encodeSource, referenceKey, renderMarkdown, vaultRelative, type LinkResolver } from "./markdown";
 import { api } from "./api";
 import { t } from "./i18n";
@@ -57,7 +58,7 @@ export function paintBlock(el: HTMLElement, src: string, ctx: LiveRenderContext,
     el.innerHTML = renderMarkdown(src, { resolver: ctx.resolver, docPath: ctx.docPath, hideFrontmatter: true, docId: "lp" }).html;
     // 위젯·할 일 체크는 원문을 고치는 것이라 여기서는 하지 않는다
     for (const box of el.querySelectorAll<HTMLInputElement>("input.task")) box.disabled = true;
-    enhance(el, { resolver: ctx.resolver, docPath: ctx.docPath }, alive);
+    enhance(el, { resolver: ctx.resolver, docPath: ctx.docPath, editing: true }, alive);
   } catch (e) {
     console.error("keyring: live preview block failed", e);
     el.textContent = src;
@@ -90,6 +91,7 @@ class BlockWidget extends WidgetType {
     }
     paintBlock(el, this.src, ctx, () => el.isConnected || !view.dom.isConnected);
     el.addEventListener("mousedown", (e) => {
+      if (pressesImageMenu(e)) return e.preventDefault();
       // 그림 위의 「크게 보기」(enhance.ts)는 단추가 처리한다. 포커스를 옮기지 않아 닫으면 편집기로 돌아온다
       if ((e.target as HTMLElement).closest(".mermaid-open")) return e.preventDefault();
       const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[data-wikilink], a[href]");
@@ -666,7 +668,9 @@ class InlineImage extends WidgetType {
     img.src = this.url;
     img.alt = this.alt;
     if (this.width) img.width = Number(this.width);
-    return img;
+    const el = withOpenButton(img);
+    el.addEventListener("mousedown", (e) => pressesImageMenu(e) && e.preventDefault());
+    return el;
   }
 }
 
@@ -821,6 +825,7 @@ function inlinePlugin(getCtx: GetCtx) {
     class {
       decorations: DecorationSet;
       constructor(view: EditorView) {
+        registerEditorImages(view, getCtx);
         this.decorations = buildInline(view, getCtx);
       }
       update(u: ViewUpdate) {

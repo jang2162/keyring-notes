@@ -17,6 +17,7 @@ import { stripMd, type ChildSort, type VaultNode } from "@keyring-notes/core";
 import type { Held, MenuHeld } from "./heldNode";
 import type { Prefs } from "./prefs";
 import { Menu, type MenuEntry, type MenuItem } from "./ui";
+import { openEntries } from "./Attachments";
 import { t } from "./i18n";
 import { childSortMenu, edgeDrop, shownChildren } from "./childSortUi";
 import { useViewedVersion, viewedSnapshot } from "./viewed";
@@ -369,7 +370,7 @@ export const Tree = forwardRef<
     if (r.kind === "attachments") return [];
     if (r.kind === "file")
       return [
-        { label: t("common.open"), run: () => actions.openAttachment(r.path) },
+        ...openEntries(r.path, () => actions.openAttachment(r.path), false),
         "-",
         { label: t("file.replace"), disabled: rowFixed(r), run: () => actions.replace(r.path) },
         { label: t("common.rename"), keys: "F2", disabled: rowFixed(r), run: () => setRenaming(r.path, "file") },

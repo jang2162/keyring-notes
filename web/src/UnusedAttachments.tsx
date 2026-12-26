@@ -6,11 +6,11 @@ import { useEffect, useRef, useState } from "react";
 import { api, appMode } from "./api";
 import { confirmDialog } from "./dialog";
 import { fmtBytes, fmtDate, t } from "./i18n";
+import { IMAGE_RE } from "./imageRef";
+import { zoomable } from "./images";
 import { offline } from "./offline";
 import { errorText, toast, toastError } from "./toast";
 import { parentOf } from "./Tree";
-
-const IMAGE_RE = /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)$/i;
 
 /** 보이는 줄만 그림을 부른다 — 기기 볼트는 주소를 만들려고 파일을 통째로 읽는다 */
 function Thumb({ path }: { path: string }) {
@@ -205,7 +205,7 @@ export function UnusedAttachments({
                       </Text>
                     </button>
                   </div>
-                  {preview === i.path && <img className="trash-image" src={api.rawUrl(i.path)} alt={name} />}
+                  {preview === i.path && <img className="trash-image" src={api.rawUrl(i.path)} alt={name} {...zoomable(name)} />}
                 </li>
               );
             })}

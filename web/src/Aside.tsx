@@ -1,13 +1,16 @@
 import { Button, Text } from "@develma/ui";
 import { ExternalLink } from "lucide-react";
 import { api } from "./api";
+import { ImageViewer } from "./DiagramViewer";
 import { Glyph } from "./Glyph";
+import { IMAGE_RE, vaultImage } from "./imageRef";
+import { imageMenu } from "./images";
 import { Modal } from "./Modal";
 import { t } from "./i18n";
 
-/** 첨부 보기: 이미지는 앱 안에서, 그 밖은 원본 열기 */
+/** 첨부 보기: 이미지는 확대 창에서, 그 밖은 원본 열기 */
 export function FileViewer({ path, onClose }: { path: string; onClose: () => void }) {
-  const image = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(path);
+  if (IMAGE_RE.test(path)) return <ImageViewer images={[vaultImage(path)]} menu={(image) => imageMenu(image, { leave: onClose })} onClose={onClose} />;
   const name = path.split("/").pop()!;
   return (
     <Modal
@@ -23,7 +26,7 @@ export function FileViewer({ path, onClose }: { path: string; onClose: () => voi
       <Text as="p" color="muted">
         {path}
       </Text>
-      {image ? <img className="file-viewer-img" src={api.rawUrl(path)} alt={name} /> : <Text as="p">{t("file.noPreview")}</Text>}
+      <Text as="p">{t("file.noPreview")}</Text>
     </Modal>
   );
 }
