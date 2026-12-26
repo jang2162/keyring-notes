@@ -93,13 +93,16 @@ describe.each(Object.keys(ENGINES) as Engine[])("이미지: %s", (engine) => {
     const root = page.locator(mode === "편집" ? ".cm-editor" : ".preview-pane .markdown-body");
     const image = (name: string) => root.locator(`img[alt="${name}"]`).first();
     await image("산책길.jpg").waitFor();
+    // 다 읽은 뒤에 시작한다. 읽는 중인 이미지의 주소는 `data:,` 다
+    await root.locator('img[src^="data:,"]').first().waitFor({ state: "detached" });
     return { page, root, image };
   };
 
   it.concurrent("누르면 크게 보고, 앞뒤로 넘기고, 닫으면 포커스와 스크롤이 돌아온다", async ({ expect }) => {
     const { page, image } = await open("미리보기");
     const target = image("책갈피.svg");
-    await target.scrollIntoViewIfNeeded();
+    // 첨부를 읽을 때마다 본문을 다시 그려 이미지가 새 요소가 된다. hover 는 요소가 바뀌면 다시 찾는다(scrollIntoViewIfNeeded 는 그대로 떨어진다)
+    await target.hover();
     const scroll = () => page.locator(".pane:has(.preview-pane)").evaluateAll((all) => all.map((e) => e.scrollTop));
     const before = await scroll();
     await target.click();
