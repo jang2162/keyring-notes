@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { ChevronLeft, ChevronRight, createLucideIcon, Ellipsis, Maximize, ZoomIn, ZoomOut } from "lucide-react";
-import { Text } from "@develma/ui";
+import { ChevronLeft, ChevronRight, createLucideIcon, Maximize, ZoomIn, ZoomOut } from "lucide-react";
+import { Button, Text } from "@develma/ui";
 import { api } from "./api";
 import { fmtBytes, t } from "./i18n";
 import { imageSize, readable } from "./imageActions";
 import type { ImageRef } from "./imageRef";
 import { Modal } from "./Modal";
-import { IconButton, Menu, type MenuEntry } from "./ui";
+import { tipProps } from "./Tooltip";
+import { IconButton, type MenuEntry, type MenuItem } from "./ui";
 import { fitView, keepInside, wheelFactor, zoomAt, zoomLimits, type Size, type View } from "./zoomView";
 
 const STEP = 1.25;
@@ -64,7 +65,6 @@ function ZoomViewer({
   onKey,
   onZoom,
   maxFit,
-  tools,
   footer,
 }: {
   title: ReactNode;
@@ -76,7 +76,6 @@ function ZoomViewer({
   onZoom?: (k: number) => void;
   /** 작은 그림을 맞춤으로 키우는 한도 */
   maxFit?: number;
-  tools?: ReactNode;
   footer?: ReactNode;
 }) {
   const stage = useRef<HTMLDivElement>(null);
@@ -231,7 +230,6 @@ function ZoomViewer({
           </span>
           <IconButton icon={Maximize} label={t("diagram.fit")} keys="0" onClick={fit} />
           <IconButton icon={OneToOne} label={t("diagram.original")} keys="1" onClick={original} />
-          {tools}
         </>
       }
     >
@@ -272,6 +270,53 @@ export function openDiagram(html: string) {
   );
 }
 
+/** 막대의 자리. line: 한 줄에 다, rows: 버튼과 크기 글을 두 줄로, icons: 두 줄이고 버튼은 아이콘만 */
+type BarRoom = "line" | "rows" | "icons";
+const barRoom = (width: number): BarRoom => (width >= 1000 ? "line" : width >= 680 ? "rows" : "icons");
+
+function useBarRoom() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<BarRoom>("line");
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const page = document.documentElement;
+    const measure = () => {
+      setRoom(barRoom(el.clientWidth));
+      page.style.setProperty("--image-bar-top", `${Math.max(0, window.innerHeight - el.getBoundingClientRect().top)}px`);
+    };
+    measure();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    ro?.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", measure);
+      page.style.removeProperty("--image-bar-top");
+    };
+  }, []);
+  return [ref, room] as const;
+}
+
+/** 막대의 버튼. 폭이 바뀌어도 같은 요소라 포커스가 남는다. 꺼져도 까닭(why)을 볼 수 있게 aria 로 막는다 */
+function ActionButton({ item, iconOnly }: { item: MenuItem; iconOnly: boolean }) {
+  const Icon = item.glyph;
+  const tip = iconOnly || item.disabled ? tipProps({ label: item.label, why: item.disabled ? item.why : undefined, side: "top" }) : {};
+  return (
+    <Button
+      color="neutral"
+      buttonStyle="plain"
+      sizing={iconOnly ? "square" : "compact"}
+      startIcon={Icon && <Icon size={18} strokeWidth={1.75} aria-hidden />}
+      label={iconOnly ? undefined : item.label}
+      aria-label={item.label}
+      disabled={item.disabled}
+      disabledMode="aria"
+      onClick={item.run}
+      {...tip}
+    />
+  );
+}
+
 /**
  * 이미지를 확대 창으로. images 는 같은 노트의 이미지이고 앞뒤로 넘긴다.
  * SVG 도 언제나 <img> 로만 그린다 — 문서로 열면 노트를 쓴 사람의 스크립트가 돈다
@@ -292,8 +337,8 @@ export function ImageViewer({
   const [bytes, setBytes] = useState<number | null>(null);
   const [zoom, setZoom] = useState(1);
   const [failed, setFailed] = useState(false);
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number; alignEnd: true } | null>(null);
   const [, redraw] = useState(0);
+  const [bar, room] = useBarRoom();
   const image = images[Math.min(index, images.length - 1)]!;
   // 첨부가 바뀌거나(교체·동기화) 기기 볼트가 바이트를 다 읽으면 주소가 달라진다
   const src = image.kind === "vault" ? api.rawUrl(image.path!) : image.src;
@@ -338,16 +383,6 @@ export function ImageViewer({
         onClose={onClose}
         onKey={onKey}
         onZoom={setZoom}
-        tools={
-          <IconButton
-            icon={Ellipsis}
-            label={t("image.menu")}
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              setMenuAt({ x: r.right, y: r.bottom + 4, alignEnd: true });
-            }}
-          />
-        }
         draw={(place) =>
           failed ? (
             <Text as="p" color="muted" className="image-failed">
@@ -373,8 +408,9 @@ export function ImageViewer({
           )
         }
         footer={
-          <div className="image-bar">
+          <div ref={bar} className={`image-bar ${room}`}>
             <span className="image-facts">{facts}</span>
+            <span className="image-actions">{menu(image).map((it, i) => it !== "-" && <ActionButton key={i} item={it} iconOnly={room === "icons"} />)}</span>
             {images.length > 1 && (
               <span className="image-nav">
                 <IconButton icon={ChevronLeft} label={t("image.prev")} keys="PageUp" disabled={index === 0} onClick={() => go(-1)} />
@@ -387,7 +423,6 @@ export function ImageViewer({
           </div>
         }
       />
-      {menuAt && <Menu at={menuAt} label={t("image.menu")} items={menu(image)} onClose={() => setMenuAt(null)} />}
     </>
   );
 }

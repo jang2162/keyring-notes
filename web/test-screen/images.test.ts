@@ -66,6 +66,7 @@ afterAll(async () => {
 // 메뉴의 틀도 역할이 dialog 다
 const dialog = (page: Page) => page.locator(".diagram-viewer");
 const facts = (page: Page) => page.locator(".image-facts");
+const actions = (page: Page) => page.locator(".image-actions button");
 const item = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
 /** 크게 보기, 이미지 복사 …. 꺼진 것에는 - 를 붙인다 */
 const items = (page: Page) =>
@@ -152,6 +153,105 @@ describe.each(Object.keys(ENGINES) as Engine[])("이미지: %s", (engine) => {
     expect(await items(page)).toEqual(["크게 보기", "-이미지 복사", "이미지 주소 복사", "-다운로드"]);
     // WebKit 은 우클릭한 이미지를 골라 파랗게 칠한다
     expect(await page.evaluate(() => getSelection()!.rangeCount)).toBe(0);
+    await page.context().close();
+  });
+
+  it.concurrent.for<[string, string[]]>([
+    ["산책길.jpg", ["이미지 복사", "마크다운 복사", "다운로드", "파일 목록에서 보기"]],
+    ["바깥", ["-이미지 복사", "이미지 주소 복사", "-다운로드"]],
+  ])("크게 보기 창의 막대가 메뉴와 같다: %s", async ([name, want], { expect }) => {
+    const { page, image } = await open("미리보기");
+    await image(name).click({ button: "right" });
+    await item(page, "크게 보기").waitFor();
+    expect(await items(page)).toEqual(["크게 보기", ...want]);
+    await item(page, "크게 보기").click();
+    await actions(page).first().waitFor();
+    expect(
+      await actions(page).evaluateAll((all) => all.map((e) => (e.getAttribute("aria-disabled") === "true" ? "-" : "") + e.getAttribute("aria-label"))),
+    ).toEqual(want);
+    expect(await dialog(page).getByRole("button", { name: "이미지 메뉴" }).count()).toBe(0);
+    if (name === "바깥") {
+      await actions(page).first().hover();
+      await page.locator(".tooltip", { hasText: "다른 웹사이트의 이미지에는 쓸 수 없습니다." }).waitFor();
+    }
+    await page.context().close();
+  });
+
+  it.concurrent("막대의 버튼에 선 채로 넘기고, 순서대로 Tab 이 가고, 「파일 목록에서 보기」 는 창을 닫고 간다", async ({ expect }) => {
+    const { page, image } = await open("미리보기");
+    await image("산책길.jpg").click();
+    await actions(page).first().focus();
+    const at = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => page.locator(".image-nav").textContent()).toBe("2 / 6");
+    expect(await at()).toBe("이미지 복사");
+    // Safari 처럼 WebKit 도 Tab 이 버튼에 서는지 함께 본다
+    const seen = [];
+    for (let i = 0; i < 5; i++) {
+      await page.keyboard.press("Tab");
+      seen.push(await at());
+    }
+    expect(seen).toEqual(["마크다운 복사", "다운로드", "파일 목록에서 보기", "이전 이미지", "다음 이미지"]);
+    await actions(page).nth(3).focus();
+    await page.keyboard.press("Enter");
+    await dialog(page).waitFor({ state: "detached" });
+    await page.locator(".attachment-item:focus", { hasText: "배치도.png" }).waitFor();
+    await page.context().close();
+  });
+
+  it.concurrent.for([390, 1280])("복사 알림이 막대의 버튼을 가리지 않는다: %s px", async (width, { expect }) => {
+    const page = await openVault(browser, url, vault, { viewport: { width, height: 800 }, hasTouch: width < 800 });
+    await openNote(page, url, NOTE);
+    if (width > 800) await page.locator('.doc-tools [role="radio"]').last().click();
+    await page.locator('.markdown-body img[alt="산책길.jpg"]').filter({ visible: true }).first().click();
+    await actions(page).first().waitFor();
+    // 이 컴퓨터의 클립보드에 쓰지 않는다
+    await page.evaluate(() => (navigator.clipboard.write = async () => undefined));
+    await actions(page).first().click();
+    const toast = page.locator(".app-toasts").getByText("이미지를 복사했습니다.").first();
+    await toast.waitFor();
+    const bar = (await page.locator(".image-bar").boundingBox())!;
+    await expect.poll(async () => ((b) => b!.y + b!.height)(await toast.boundingBox())).toBeLessThanOrEqual(bar.y);
+    await page.context().close();
+  });
+
+  const sizes = [360, 390, 768, 1280].flatMap((width) => (["ko-KR", "en-US"] as const).map((locale) => ({ width, locale })));
+  it.concurrent.for(sizes)("막대가 $width px, $locale 에서 넘치거나 겹치지 않는다", async ({ width, locale }, { expect }) => {
+    const touch = width < 800;
+    const page = await openVault(browser, url, vault, {
+      viewport: { width, height: 800 },
+      hasTouch: touch,
+      locale,
+      colorScheme: width === 390 || width === 1280 ? "dark" : "light",
+    });
+    await openNote(page, url, NOTE);
+    if (!touch) await page.locator('.doc-tools [role="radio"]').last().click();
+    await page.locator('.markdown-body img[alt="산책길.jpg"]').filter({ visible: true }).first().click();
+    await expect.poll(() => facts(page).textContent()).toContain("640 × 400");
+    // 서버나 데스크톱 앱에서는 버튼이 하나 더 있다(원본 열기, 기본 앱으로 열기). 가장 긴 것을 베껴 다섯으로 잰다
+    await actions(page)
+      .last()
+      .evaluate((el) => el.after(el.cloneNode(true)));
+    const got = await page.locator(".image-bar").evaluate((bar) => {
+      const box = (e: Element) => e.getBoundingClientRect();
+      const all = [...bar.querySelectorAll("button")];
+      const parts = [...all, bar.querySelector(".image-facts")!].map(box);
+      const outer = box(bar);
+      return {
+        count: all.length,
+        inside:
+          outer.right <= innerWidth &&
+          outer.bottom <= innerHeight &&
+          parts.every((r) => r.left >= outer.left && r.right <= outer.right && r.top >= outer.top && r.bottom <= outer.bottom),
+        overlap: parts.some((a, i) => parts.some((b, j) => i < j && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)),
+        cut: all.some((e) => e.scrollWidth > e.clientWidth + 1),
+        actionRows: new Set([...bar.querySelectorAll(".image-actions button")].map((e) => Math.round(box(e).top))).size,
+        smallest: Math.min(...all.flatMap((e) => [box(e).width, box(e).height])),
+        labels: bar.querySelector(".image-actions")!.textContent !== "",
+      };
+    });
+    expect(got).toMatchObject({ count: 7, inside: true, overlap: false, cut: false, actionRows: 1, labels: width >= 768 });
+    if (touch && engine === "chromium") expect(got.smallest).toBeGreaterThanOrEqual(40);
     await page.context().close();
   });
 

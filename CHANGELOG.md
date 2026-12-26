@@ -7,7 +7,7 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 ### Added
 
 - Click an image to view it full size, zoom, and move through the note's images. While editing, use the button on the image.
-- A menu on every image: copy the image, copy its Markdown, download it, show it in Files, or open it in the default app (desktop). Right-click, or press and hold on a phone. [Details](docs/manual/en/how-to/edit-notes.md#enlarge-copy-or-download-an-image)
+- Buttons at the bottom of the full-size view and a menu on every image: copy the image, copy its Markdown, download it, show it in Files, or open it in the default app (desktop). Right-click, or press and hold on a phone. [Details](docs/manual/en/how-to/edit-notes.md#enlarge-copy-or-download-an-image)
 
 ### Fixed
 

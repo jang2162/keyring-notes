@@ -89,6 +89,10 @@ body:has(.shell.focus-mode) .app-toasts,
 body:has(.shell.kb-up) .app-toasts {
   bottom: env(safe-area-inset-bottom);
 }
+/* 크게 보기 창에서는 막대의 버튼을 가리지 않게 그 위에(DiagramViewer.tsx 의 useBarRoom 이 잰다) */
+body:has(.image-bar) .app-toasts {
+  bottom: var(--image-bar-top, 0px);
+}
 /* 메뉴의 아이콘 자리. 이모지·글자도 같은 폭에 둔다 */
 .menu-lead {
   display: inline-flex;

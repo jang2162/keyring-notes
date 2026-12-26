@@ -109,7 +109,9 @@ Click an image in the preview to open it in a window. While you edit, clicking a
 - Zoom with the wheel, a pinch or `+` and `-`. `0` fits the image to the window and `1` shows it at its actual size.
 - Drag to move around. Use `Page Up` and `Page Down`, or `←` and `→` while the image fits, to go through the note's images.
 
-Right-click an image for its menu, also in the Files panel and the tree. On a phone, press and hold. With the keyboard, press `Shift+F10`.
+The buttons at the bottom of the window copy, download or locate the image. On a narrow screen they show only icons. Point at a button that is off, or press and hold it, to see why.
+
+You can do the same without opening the window. Right-click an image for its menu, also in the Files panel and the tree. On a phone, press and hold. With the keyboard, press `Shift+F10`.
 
 - **Copy image** always copies a PNG. For an animated image it is the first frame, and an SVG is drawn at twice its size.
 - **Download** saves the original file. The desktop app asks where to save it.

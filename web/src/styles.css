@@ -392,7 +392,14 @@ img[data-image="zoom"] { cursor: zoom-in; }
 .img-wrap:hover > .img-open, .img-open:focus-visible { opacity: 1; }
 @media (hover: none) { .img-open { opacity: 1; } }
 @media (pointer: coarse) { .img-open::after { content: ""; position: absolute; inset: -8px; } }
-.image-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 40px; padding: 4px var(--sp-3); padding-bottom: max(4px, env(safe-area-inset-bottom)); border-top: 1px solid var(--ui-border); color: var(--ui-muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.image-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); min-height: 40px; padding: 4px var(--sp-3); padding-bottom: max(4px, env(safe-area-inset-bottom)); border-top: 1px solid var(--ui-border); color: var(--ui-muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+/* 하는 일의 버튼. 좁으면 첫 줄을 다 쓰고 크기 글과 넘기기가 아랫줄로 간다(useBarRoom). 언어 팩의 긴 이름은 줄을 바꾼다 */
+.image-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); min-width: 0; }
+.image-bar.line .image-actions { margin-left: auto; }
+.image-bar:not(.line) .image-actions { order: -1; flex: 1 0 100%; }
+/* 글자 버튼의 안쪽 여백만큼 당겨 아랫줄의 글과 왼쪽을 맞춘다 */
+.image-bar.rows .image-actions { margin-left: calc(-1 * var(--sp-2)); }
+.image-bar.icons .image-actions { justify-content: space-evenly; }
 .image-nav { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .image-failed { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 .zoom-steps { display: contents; }

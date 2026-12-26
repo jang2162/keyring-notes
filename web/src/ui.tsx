@@ -115,6 +115,10 @@ export interface MenuItem {
   run: () => void;
   danger?: boolean;
   disabled?: boolean;
+  /** 꺼진 까닭. 같은 항목을 버튼으로 그리는 자리의 툴팁에 나온다(크게 보기 창의 막대) */
+  why?: string;
+  /** 같은 항목을 버튼으로 그릴 때의 아이콘. 메뉴에는 나오지 않는다 */
+  glyph?: LucideIcon;
 }
 export type MenuEntry = MenuItem | "-";
 

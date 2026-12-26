@@ -9,6 +9,7 @@ const VAULT = {
   "책방.md": "# 책방\n",
   [NOTE]: "# 독서 모임\n\n## 준비\n\n- [ ] 안내문 붙이기\n\n자리는 [[행사 공간]]입니다.\n\n모임 모임\n",
   "책방/행사 공간.md": "# 행사 공간\n\n[[독서 모임]]\n",
+  "책방/사진.md": "# 사진\n\n![[안내문.png]]\n",
   "책방/독서 모임/안내문.png": PNG,
   "책방/독서 모임/배치도.png": PNG,
 };
@@ -99,6 +100,26 @@ const scenes: Scene[] = [
     },
   },
   { name: "탭", go: async (page) => page.locator(".tab-name").first() },
+  {
+    name: "크게 보기 창의 막대",
+    go: async (page) => {
+      await press(page, "파일");
+      await page
+        .getByRole("button", { name: /안내문\.png/ })
+        .first()
+        .click();
+      return page.locator(".image-actions button").first();
+    },
+  },
+  {
+    name: "휴대폰의 크게 보기 창의 막대",
+    phone: true,
+    go: async (page) => {
+      await page.goto(`${url}?local#/${encodeURIComponent("책방/사진.md")}`);
+      await page.locator(".markdown-body img[data-image]").filter({ visible: true }).first().click();
+      return page.locator(".image-actions button").last();
+    },
+  },
   { name: "휴대폰의 하단 바", phone: true, go: async (page) => page.locator(".bar-cell").first() },
   { name: "휴대폰의 미리보기 접기 단추", phone: true, go: async (page) => page.locator(".pv-fold").first() },
   { name: "휴대폰의 할 일 체크박스", phone: true, go: async (page) => page.locator("input.task").first() },

@@ -1,6 +1,7 @@
 import { contextMenuPoint } from "@develma/ui";
 import { isTauri } from "@tauri-apps/api/core";
 import { EditorView } from "@codemirror/view";
+import { AppWindow, Code, Copy, Download, ExternalLink, Link, LocateFixed } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { appMode } from "./api";
 import { ImageViewer } from "./DiagramViewer";
@@ -136,29 +137,54 @@ const opensOriginal = (image: ImageRef) =>
   // 서버의 첨부 주소만. 기기 볼트의 blob: 주소는 앱과 출처가 같고, SVG 는 문서로 열면 스크립트가 돈다
   !isTauri() && !appMode.local && image.path !== null && !/\.svg$/i.test(image.name);
 
-/** 이미지 메뉴. open: 「크게 보기」(이미 크게 보는 중이면 없다), inFiles: 「파일」 패널의 줄이다 */
+/** 복사가 꺼진 까닭 */
+const noCopy = () => (window.isSecureContext ? t("image.whyBrowser") : t("image.whyInsecure"));
+
+/** 이미지 메뉴이자 크게 보기 창의 막대. 무엇이 나오고 꺼지는지는 여기서만 정한다. open: 「크게 보기」(이미 크게 보는 중이면 없다), inFiles: 「파일」 패널의 줄이다 */
 export function imageMenu(image: ImageRef, o: { open?: () => void; inFiles?: boolean; leave?: () => void } = {}): MenuEntry[] {
   const { path } = image;
   const vault = image.kind === "vault" ? path : null;
   const items: MenuEntry[] = [];
   if (o.open) items.push({ label: t("diagram.open"), run: o.open }, "-");
-  items.push({ label: t("image.copy"), disabled: !readable(image) || !canCopyImage(), run: () => void copyImage(image) });
+  const remote = !readable(image);
+  items.push({
+    label: t("image.copy"),
+    glyph: Copy,
+    disabled: remote || !canCopyImage(),
+    why: remote ? t("image.whyRemote") : noCopy(),
+    run: () => void copyImage(image),
+  });
   if (vault !== null && host)
-    items.push({ label: t("image.copyMarkdown"), disabled: !navigator.clipboard, run: () => void host!.copyText(host!.embedText(vault), "link") });
-  if (image.kind === "remote") items.push({ label: t("image.copyUrl"), disabled: !navigator.clipboard, run: () => void host?.copyText(image.src, "link") });
-  items.push({ label: t("image.download"), disabled: !readable(image), run: () => void downloadImage(image) });
+    items.push({
+      label: t("image.copyMarkdown"),
+      glyph: Code,
+      disabled: !navigator.clipboard,
+      why: noCopy(),
+      run: () => void host!.copyText(host!.embedText(vault), "link"),
+    });
+  if (image.kind === "remote")
+    items.push({
+      label: t("image.copyUrl"),
+      glyph: Link,
+      disabled: !navigator.clipboard,
+      why: noCopy(),
+      run: () => void host?.copyText(image.src, "link"),
+    });
+  items.push({ label: t("image.download"), glyph: Download, disabled: remote, why: t("image.whyRemote"), run: () => void downloadImage(image) });
   const more: MenuEntry[] = [];
   if (vault !== null && host && !o.inFiles)
     more.push({
       label: t("image.reveal"),
+      glyph: LocateFixed,
       disabled: !host.canReveal(vault),
+      why: t("image.whyUnlisted"),
       run: () => {
         o.leave?.();
         host!.reveal(vault);
       },
     });
-  if (canOpenInApp(image)) more.push({ label: t("image.openInApp"), run: () => void openInApp(image) });
-  if (opensOriginal(image)) more.push({ label: t("file.openOriginal"), run: () => void window.open(image.src, "_blank", "noreferrer") });
+  if (canOpenInApp(image)) more.push({ label: t("image.openInApp"), glyph: AppWindow, run: () => void openInApp(image) });
+  if (opensOriginal(image)) more.push({ label: t("file.openOriginal"), glyph: ExternalLink, run: () => void window.open(image.src, "_blank", "noreferrer") });
   return more.length ? [...items, "-", ...more] : items;
 }
 
