@@ -16,7 +16,7 @@ From then on, changes that **agents** write under those folders are not applied 
 2. Read the diff. If the two versions differ too much to compare line by line, the whole old text is shown as removed and the whole new text as added.
 3. Click **Approve** to commit the change under the agent's name, with you as approver in the commit body. Or reject it, with a reason if you like. You can't approve a proposal after you reject it. If you locked the note after the proposal, unlock it before you approve.
 
-Permission and conflict checks run when the agent submits. If the note changed in the meantime, the proposal is marked as changed since, and approval is rejected as a conflict.
+Permission and conflict checks run when the agent submits. If the note changed in the meantime, the proposal is marked as changed since, and approval is rejected as a conflict. A note whose `edited` time is all that changed, such as one moved away and back, doesn't count as changed.
 
 Approval checks permissions again, with the agent's current permission. This applies to every agent, including the ones you created. So after you narrow an agent's rules, approving its older proposals can be rejected. If the agent no longer exists, approval is rejected with "The agent that made the proposal no longer exists". This also happens when the agent was an issued token deleted with its issuer. You can still reject such a proposal.
 

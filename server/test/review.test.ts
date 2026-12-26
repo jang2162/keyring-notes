@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { withoutEdited } from "@keyring-notes/core";
 import { createApp } from "../src/app.js";
 import { BackupService } from "../src/backup.js";
@@ -10,7 +10,7 @@ import type { Ingestor } from "../src/ingest.js";
 import type { NoteIndex } from "../src/noteindex.js";
 import { ReviewQueue } from "../src/review.js";
 import { ScopedVault } from "../src/scoped.js";
-import { hashContent, type Vault } from "../src/vault.js";
+import { ConflictError, hashContent, type Vault } from "../src/vault.js";
 import type { Wiki } from "../src/wiki.js";
 import { agentPrincipal, openVault, ownerPrincipal, tempDir } from "./helpers.js";
 
@@ -46,6 +46,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   index.close();
   await cleanup();
 });
@@ -56,14 +57,122 @@ const git = (...args: string[]) =>
   }).trim();
 
 describe("변경 검토 대기열", () => {
+  /** 노트를 옮기면 수정 시각(edited)이 초 단위로 새로 적힌다. 시험이 1초 안에 끝나면 그 길을 지나지 않으므로 시계를 넘긴다 */
+  const later = () => vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 90_000 });
+  const RATE = "업무/경제/wiki/금리.md";
+  const FX = "업무/경제/wiki/환율.md";
+  const away = async (from = RATE) => {
+    later();
+    const to = from.replace("업무/경제/", "업무/메모/");
+    await owner.move(from, to, (await owner.read(from)).hash);
+    later();
+    await owner.move(to, from, (await owner.read(to)).hash);
+  };
+  const stale = async () => (await review.list({ status: "pending" }))[0]!.stale;
+
   it("wiki 폴더의 노트가 토픽 밖에 있으면 승인할 수 없고, 폴더를 도로 옮기면 승인된다", async () => {
-    const cur = await owner.read("업무/경제/wiki/금리.md");
-    const r = await agent.write("업무/경제/wiki/금리.md", "# 금리\n고친 설명\n", cur.hash);
-    await owner.move("업무/경제/wiki/금리.md", "업무/메모/wiki/금리.md", cur.hash);
+    const cur = await owner.read(RATE);
+    const r = await agent.write(RATE, "# 금리\n고친 설명\n", cur.hash);
+    later();
+    await owner.move(RATE, "업무/메모/wiki/금리.md", cur.hash);
+    expect(await stale()).toBe(true);
     await expect(review.approve(r.pending!.proposal, "me")).rejects.toThrow();
+    later();
     await owner.moveNode("업무/메모/wiki", "업무/경제/wiki");
+    expect((await owner.read(RATE)).hash).not.toBe(cur.hash);
+    expect(await stale()).toBe(false);
     await review.approve(r.pending!.proposal, "me");
-    expect((await owner.read("업무/경제/wiki/금리.md")).content).toContain("고친 설명");
+    expect((await owner.read(RATE)).content).toContain("고친 설명");
+  });
+
+  describe("제안 뒤에 수정 시각만 새로 적힌 노트", () => {
+    beforeEach(() => owner.batch([{ op: "write", path: FX, content: "# 환율\n원래 환율\n", baseHash: null }]));
+    const hashes = async () => [(await owner.read(RATE)).hash, (await owner.read(FX)).hash] as const;
+
+    it("여러 노트를 한꺼번에 바꾸는 제안: 하나라도 정말 바뀌었으면 전체를 거절한다", async () => {
+      const [a, b] = await hashes();
+      const ops = [
+        { op: "edit", path: RATE, edits: [{ oldText: "원래 설명", newText: "고친 설명" }], baseHash: a },
+        { op: "write", path: FX, content: "# 환율\n고친 환율\n", baseHash: b },
+      ] as Parameters<typeof agent.batch>[0];
+      const first = (await agent.batch(ops)).pending!.proposal;
+      const second = (await agent.batch(ops)).pending!.proposal;
+      await away();
+      await away(FX);
+      await review.approve(first, "me");
+      expect((await owner.read(RATE)).content).toContain("고친 설명");
+      expect((await owner.read(FX)).content).toContain("고친 환율");
+      // 이제 두 노트가 정말 바뀌었다
+      expect(await stale()).toBe(true);
+      await expect(review.approve(second, "me")).rejects.toThrow(ConflictError);
+    });
+
+    it("하나는 시각만, 하나는 본문이 바뀌었으면 아무것도 바꾸지 않는다", async () => {
+      const [a, b] = await hashes();
+      const { pending } = await agent.batch([
+        { op: "write", path: RATE, content: "# 금리\n고친 설명\n", baseHash: a },
+        { op: "write", path: FX, content: "# 환율\n고친 환율\n", baseHash: b },
+      ]);
+      await away();
+      await owner.write(FX, "# 환율\n사람이 고침\n", (await owner.read(FX)).hash);
+      const before = await hashes();
+      expect(await stale()).toBe(true);
+      await expect(review.approve(pending!.proposal, "me")).rejects.toThrow(ConflictError);
+      expect(await hashes()).toEqual(before);
+    });
+
+    it("이름을 바꾸고 이어 고치는 제안", async () => {
+      const [a] = await hashes();
+      const { pending } = await agent.batch([
+        { op: "move", from: RATE, to: "업무/경제/wiki/기준 금리.md", baseHash: a },
+        { op: "edit", path: "업무/경제/wiki/기준 금리.md", edits: [{ oldText: "원래 설명", newText: "고친 설명" }], baseHash: a },
+      ] as Parameters<typeof agent.batch>[0]);
+      await away();
+      expect(await stale()).toBe(false);
+      await review.approve(pending!.proposal, "me");
+      expect((await owner.read("업무/경제/wiki/기준 금리.md")).content).toContain("고친 설명");
+      await expect(owner.read(RATE)).rejects.toThrow();
+    });
+
+    it("지우는 제안", async () => {
+      const [a, b] = await hashes();
+      const kept = (await agent.batch([{ op: "delete", path: FX, baseHash: b }])).pending!.proposal;
+      const gone = (await agent.batch([{ op: "delete", path: RATE, baseHash: a }])).pending!.proposal;
+      await away();
+      await review.approve(gone, "me");
+      await expect(owner.read(RATE)).rejects.toThrow();
+      await owner.write(FX, "# 환율\n사람이 고침\n", b);
+      await expect(review.approve(kept, "me")).rejects.toThrow(ConflictError);
+      expect((await owner.read(FX)).content).toContain("사람이 고침");
+    });
+
+    it("그 자리에 같은 글의 다른 노트가 있어도 제 노트의 해시로 견준다", async () => {
+      later();
+      const same = "# 같은 글\n";
+      await owner.batch(["가", "나"].map((n) => ({ op: "write" as const, path: `업무/경제/wiki/${n}.md`, content: same, baseHash: null })));
+      const { hash } = await owner.read("업무/경제/wiki/가.md");
+      expect((await owner.read("업무/경제/wiki/나.md")).hash).toBe(hash);
+      const { pending } = await agent.batch(
+        ["가", "나"].map((n) => ({ op: "write" as const, path: `업무/경제/wiki/${n}.md`, content: `# ${n}\n`, baseHash: hash })),
+      );
+      await away("업무/경제/wiki/가.md");
+      await review.approve(pending!.proposal, "me");
+      expect((await owner.read("업무/경제/wiki/나.md")).content).toContain("# 나");
+    });
+
+    it("견준 뒤 쓰기 전에 바뀌면 거절한다", async () => {
+      const [a] = await hashes();
+      const { pending } = await agent.write(RATE, "# 금리\n고친 설명\n", a);
+      await away();
+      const batch = vault.batch.bind(vault);
+      vi.spyOn(vault, "batch").mockImplementationOnce(async (...args) => {
+        await owner.write(RATE, "# 금리\n그사이 사람이 고침\n", (await owner.read(RATE)).hash);
+        return batch(...args);
+      });
+      await expect(review.approve(pending!.proposal, "me")).rejects.toThrow(ConflictError);
+      expect((await owner.read(RATE)).content).toContain("그사이 사람이 고침");
+      expect((await review.get(pending!.proposal)).status).toBe("pending");
+    });
   });
 
   it("검토 대상 경로에 에이전트가 쓰면 바로 반영하지 않고 제안으로 쌓는다", async () => {

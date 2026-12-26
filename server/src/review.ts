@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { editedStamp, isTextAttachment } from "@keyring-notes/core";
+import { editedStamp, isTextAttachment, stampedOnly } from "@keyring-notes/core";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { atLeast, covers, foldPath } from "./access.js";
@@ -57,6 +57,20 @@ const KEEP_DECIDED_DAYS = 30;
 export function underReview(rel: string, reviewPaths: string[]): boolean {
   const target = foldPath(rel);
   return reviewPaths.some((p) => covers(foldPath(p.replace(/^\/+|\/+$/g, "")), target));
+}
+
+/** 시각만 새로 적힌 노트에 대한 연산의 baseHash 를 지금 해시로. 앞 연산이 옮긴 노트는 새 경로로 따라간다 */
+function rebased(ops: Op[], stamped: Map<string, { before: string; now: string }>): Op[] {
+  const at = new Map(stamped);
+  return ops.map((op) => {
+    const from = normalizeVaultPath(op.op === "move" ? op.from : op.path);
+    const s = at.get(from);
+    if (op.op === "move") {
+      at.delete(from);
+      if (s) at.set(normalizeVaultPath(op.to), s);
+    }
+    return s && op.baseHash === s.before ? { ...op, baseHash: s.now } : op;
+  });
 }
 
 export class ReviewQueue {
@@ -139,20 +153,29 @@ export class ReviewQueue {
     }
   }
 
-  private async currentHash(rel: string): Promise<string | null> {
-    try {
-      return hashContent(await readFile(path.join(this.vault.root, rel)));
-    } catch {
-      return null;
+  /**
+   * 제안 때 본 파일이 지금도 그대로인가. 바뀌었으면 null, 그대로면 수정 시각(edited)만 새로 적힌 노트의 제안 때 해시와 지금 해시.
+   * 노트를 옮겼다 도로 옮기면 시각만 달라진다 — 승인은 사람이 본 내용에 묶이고, 시각은 그 내용이 아니다.
+   * 해시는 견준 그 바이트의 것이다. 견준 뒤에 바뀌면 쓰는 순간의 확인(Vault.batch)이 거절한다
+   */
+  private async unchanged(p: Proposal): Promise<Map<string, { before: string; now: string }> | null> {
+    const stamped = new Map<string, { before: string; now: string }>();
+    for (const f of p.preview) {
+      const data = await readFile(path.join(this.vault.root, f.path)).catch(() => null);
+      const now = data && hashContent(data);
+      if (now === f.beforeHash) continue;
+      if (!data || !now || f.before === null || f.beforeHash === null) return null;
+      // 글로 옮기며 달라지는 바이트(UTF-8 이 아닌 것)가 있으면 견줄 수 없다
+      const text = data.toString("utf8");
+      if (hashContent(f.before) !== f.beforeHash || hashContent(text) !== now || !stampedOnly(f.path, f.before, text)) return null;
+      stamped.set(f.path, { before: f.beforeHash, now });
     }
+    return stamped;
   }
 
   async summarize(p: Proposal): Promise<ProposalSummary> {
     const { ops: _ops, preview, ...rest } = p;
-    let stale = false;
-    if (p.status === "pending") {
-      for (const f of preview) if ((await this.currentHash(f.path)) !== f.beforeHash) stale = true;
-    }
+    const stale = p.status === "pending" && (await this.unchanged(p)) === null;
     return {
       ...rest,
       stale,
@@ -256,12 +279,13 @@ export class ReviewQueue {
       else ops.push(op);
     }
     checkOpLevels(ops, level);
+    const stamped = await this.unchanged(p);
     // 링크 갱신은 승인 시점의 내용으로 다시 계산하되, 제안 때와 같은 범위(그 에이전트가 볼 수 있는 경로, 미리보기에 보인 문서)로만
     const links = p.links?.enabled
       ? { enabled: true, fullPaths: true, only: new Set(p.links.paths), canSee: (rel: string) => atLeast(level(rel), "read") }
       : { enabled: false };
     const res = await this.vault.batch(
-      ops,
+      stamped?.size ? rebased(ops, stamped) : ops,
       { name: p.agent, email: p.agentEmail },
       // 승인해 적용하는 것도 에이전트의 쓰기다 — 승인한 때의 시각을 적는다
       {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignEdited, EDITED_FIELD, editedOf, editedStamp, merge3, parseFrontmatter, stampEdited, withoutEdited } from "../src/index.js";
+import { alignEdited, EDITED_FIELD, editedOf, editedStamp, merge3, parseFrontmatter, stampedOnly, stampEdited, withoutEdited } from "../src/index.js";
 
 const T = "2026-10-30T09:12:33Z";
 
@@ -145,5 +145,39 @@ describe("alignEdited", () => {
     const a = doc(T2, "x", "y");
     const [, a2] = alignEdited(base, a, doc(T1, "x", "y"));
     expect(a2).toBe(a);
+  });
+});
+
+describe("stampedOnly: 시각만 새로 적힌 것인가", () => {
+  const LATER = "2027-01-01T00:00:00Z";
+  const note = (edited: string, rest = "title: 금리\n") => `---\n${rest}${edited}---\n본문\n`;
+  const was = note(`edited: ${T}\n`);
+
+  it.each([
+    ["같은 글", was, was, true],
+    ["값만 늦어졌다", was, note(`edited: ${LATER}\n`), true],
+    ["없던 노트에 생겼다", note(""), note(`edited: ${T}\n`), true],
+    ["프런트매터가 없던 노트에 생겼다", "본문\n", `---\nedited: ${T}\n---\n본문\n`, true],
+    ["줄 끝의 주석은 남는다", note(`edited: ${T} # 자동\n`), note(`edited: ${LATER} # 자동\n`), true],
+    ["CRLF", was.replaceAll("\n", "\r\n"), note(`edited: ${LATER}\n`).replaceAll("\n", "\r\n"), true],
+    ["본문이 바뀌었다", was, note(`edited: ${LATER}\n`).replace("본문", "글"), false],
+    ["다른 속성이 바뀌었다", was, note(`edited: ${LATER}\n`, "title: 환율\n"), false],
+    ["시각이 지워졌다", was, note(""), false],
+    ["시각이 옛것으로 돌아갔다", note(`edited: ${LATER}\n`), was, false],
+    ["시각이 아닌 값이 됐다", was, note("edited: 어제\n"), false],
+    ["날짜만 적혔다", was, note("edited: 2027-01-01\n"), false],
+    ["따옴표가 붙었다", was, note(`edited: "${LATER}"\n`), false],
+    ["주석이 붙었다", was, note(`edited: ${LATER} # 손으로\n`), false],
+    ["줄의 자리가 바뀌었다", was, `---\nedited: ${LATER}\ntitle: 금리\n---\n본문\n`, false],
+    ["없던 노트의 맨 앞에 생겼다", note(""), `---\nedited: ${LATER}\ntitle: 금리\n---\n본문\n`, false],
+    ["프런트매터가 깨졌다", was, note(`edited: ${LATER}\n`, "title: [금리\n"), false],
+    ["깨진 채로 시각만 다르다", note(`edited: ${T}\n`, "title: [금리\n"), note(`edited: ${LATER}\n`, "title: [금리\n"), false],
+    ["줄 끝이 바뀌었다", was, note(`edited: ${LATER}\n`).replaceAll("\n", "\r\n"), false],
+  ])("%s", (_name, before, now, same) => {
+    expect(stampedOnly("A.md", before, now)).toBe(same);
+  });
+
+  it("노트가 아니면 글자까지 같아야 한다", () => {
+    expect(stampedOnly("a.txt", was, note(`edited: ${LATER}\n`))).toBe(false);
   });
 });

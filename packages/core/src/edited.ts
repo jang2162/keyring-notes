@@ -98,6 +98,21 @@ export function stampEdited(path: string, content: string, stamp: string): strin
   return setEdited(content, stamp);
 }
 
+const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+
+/**
+ * now 가 before 에 쓰기 계층이 시각만 새로 적은 것인가(stampEdited 의 결과와 글자까지 같은가). 사람이 본 내용이 그대로인지 볼 때 쓴다.
+ * sameExceptEdited 와 달리 edited 가 지워지거나 되돌아간 것, 그 줄의 자리·따옴표·주석이 달라진 것은 바뀐 것으로 본다. 깨진 프런트매터에는
+ * 시각을 적지 못하므로 글자까지 같을 때만 같다
+ */
+export function stampedOnly(path: string, before: string, now: string): boolean {
+  if (before === now) return true;
+  const stamp = parseFrontmatter(now).data?.[EDITED_FIELD];
+  if (typeof stamp !== "string" || !STAMP.test(stamp) || stampEdited(path, before, stamp) !== now) return false;
+  const was = editedOf(parseFrontmatter(before).data);
+  return was === null || was <= Date.parse(stamp);
+}
+
 /**
  * 3방향 병합 전에 세 판의 edited 를 셋 중 가장 늦은 값으로 맞춘다. 양쪽이 각자 시각 줄을 바꾸면 같은 줄을 다르게 고친
  * 것이 되어 다른 문단을 고친 동시 편집까지 충돌 사본이 되기 때문이다. 이미 그 값인 판은 글자 그대로 둔다.
