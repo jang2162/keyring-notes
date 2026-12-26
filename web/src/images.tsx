@@ -60,7 +60,8 @@ export function withOpenButton(img: HTMLImageElement): HTMLElement {
 
 export function addOpenButtons(root: HTMLElement) {
   for (const img of root.querySelectorAll<HTMLImageElement>("img:not([data-image])")) {
-    if (img.closest("a, .img-wrap")) continue;
+    // 표의 칸은 좁고 누르면 칸을 고친다. 메뉴로 크게 본다
+    if (img.closest("a, .img-wrap, .cm-lp-table")) continue;
     withOpenButton(img);
   }
 }

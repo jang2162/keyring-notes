@@ -11,8 +11,8 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ### Fixed
 
+- Live Preview no longer shows images and embedded notes as links after the page is reloaded.
 - In a browser vault without a server, images in Live Preview no longer stay blank until the note is redrawn.
-
 - The keyboard focus ring is no longer cut off at the edges of the Files panel, search results, tabs and the bottom bar. Task checkboxes now show it too.
 
 ## [0.16.0] - 2026-12-26

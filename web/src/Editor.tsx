@@ -24,6 +24,7 @@ import { foldAllParsed, foldedLineNumbers, foldLevel, foldMemory, parseView } fr
 import { CODE_FOLD_MIN_LINES, onFoldsChange } from "./folds";
 import { t } from "./i18n";
 import { lineNumberGutter } from "./lineSelect";
+import { linkRedraw } from "./liveLinks";
 import { notePathChanged } from "./notePath";
 import { diffChange, mirrorSpec, outgoingChanges } from "./mirror";
 import {
@@ -638,6 +639,25 @@ export function Editor({
   useEffect(() => {
     viewRef.current?.dispatch({ effects: notePathChanged.of(null) });
   }, [notePath]);
+
+  // 새 파일 목록: 이미지·임베드·링크의 답이 달라진 것만 다시 그린다. 노트가 목록보다 먼저 열리면 이미지가 링크로 그려져 있다
+  const files = renderContext?.()?.resolver;
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const apply = () => {
+      const view = viewRef.current;
+      if (!view || !files) return;
+      const redraw = linkRedraw(view, files);
+      if (!redraw) return;
+      // 조합 중인 글자 옆의 DOM 을 바꾸면 글자가 끊긴다
+      if (isComposing(view) || activeCell(view)?.composing()) return void (timer = setTimeout(apply, 100));
+      const { keepPlace } = callbacks.current;
+      if (keepPlace) keepPlace(() => (redraw(), { to: (a) => a, text: view.state.doc }));
+      else redraw();
+    };
+    apply();
+    return () => clearTimeout(timer);
+  }, [files]);
 
   // 편집 중 렌더링 켜고 끄기(에디터를 다시 만들지 않는다)
   useEffect(() => {

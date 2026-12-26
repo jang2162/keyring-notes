@@ -391,7 +391,7 @@ class CellPlugin {
     const wrap = c.td.closest<HTMLElement>(".cm-lp-table");
     const m = wrap?.isConnected ? tableAtDOM(this.main, wrap) : null;
     const row = m && rowOf(m, c.ref.row);
-    paintCell(c.td, row?.cells[c.ref.col]?.raw ?? "", this.getCtx());
+    paintCell(c.td, row?.cells[c.ref.col]?.raw ?? "", this.getCtx(), this.getCtx);
     if (focusMain || hadFocus) this.main.focus();
   }
 

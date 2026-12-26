@@ -11,6 +11,7 @@ import type { LiveRenderContext } from "./liveBlocks";
 import { pressesImageMenu } from "./images";
 import { frontmatterEnd } from "./liveSyntax";
 import { renderInlineMarkdown } from "./markdown";
+import { forgetDrawn, LinkAnswers, noteDrawn } from "./liveLinks";
 import { movesNote } from "./notePath";
 import { cellEditing } from "./cellEditor";
 import { applyAction, colMenu, dropIndex, rowMenu, type MenuAction, type TableAction } from "./tableMenu";
@@ -257,13 +258,13 @@ class TableWidget extends WidgetType {
         if (cell.dataset.col !== String(c)) cell.dataset.col = String(c);
         if (cell.style.textAlign !== align) cell.style.textAlign = align;
         if (cell.classList.contains("cm-lp-cell-editing") || (samePath && cell.dataset.raw === raw)) continue;
-        paintCell(cell, raw, ctx);
+        paintCell(cell, raw, ctx, this.getCtx);
         painted = true;
       }
     });
     const ctx2 = ctx;
     try {
-      if (painted && ctx2) enhance(table, { resolver: ctx2.resolver, docPath: ctx2.docPath }, () => wrap.isConnected || !view.dom.isConnected);
+      if (painted && ctx2) enhance(table, { resolver: ctx2.resolver, docPath: ctx2.docPath, editing: true }, () => wrap.isConnected || !view.dom.isConnected);
     } catch (e) {
       // 칸은 이미 그려져 있다 — 수식·그림 자리만 원문으로 남는다(liveBlocks.ts 의 paintBlock 이 왜 막는지 적는다)
       console.error("keyring: live preview table failed", e);
@@ -507,14 +508,24 @@ function attachHandles(view: EditorView, wrap: HTMLElement) {
 }
 
 /** 칸을 그린 HTML 로(칸 원문은 data-raw 에 두어 같으면 다시 그리지 않는다) */
-export function paintCell(td: HTMLElement, raw: string, ctx: LiveRenderContext | null) {
+export function paintCell(td: HTMLElement, raw: string, ctx: LiveRenderContext | null, getCtx?: GetCtx) {
   td.dataset.raw = raw;
+  forgetDrawn(td);
   if (!ctx) {
     td.textContent = cellText(raw);
     return;
   }
+  // 목록에서 온 답이 달라지면 이 칸만 다시 그린다(liveLinks.ts). 고치는 중인 칸은 닫을 때 새 목록으로 그린다
+  const answers = new LinkAnswers();
+  if (getCtx)
+    noteDrawn(td, answers, () => {
+      if (td.classList.contains("cm-lp-cell-editing")) return;
+      paintCell(td, raw, getCtx(), getCtx);
+      const now = getCtx();
+      if (now) enhance(td, { resolver: now.resolver, docPath: now.docPath, editing: true }, () => td.isConnected);
+    });
   try {
-    td.innerHTML = renderInlineMarkdown(cellText(raw), { resolver: ctx.resolver, docPath: ctx.docPath });
+    td.innerHTML = renderInlineMarkdown(cellText(raw), { resolver: answers.noting(ctx.resolver), docPath: ctx.docPath });
   } catch (e) {
     // 렌더러가 던지면 그 칸만 원문 글자로 — 위젯이 던지면 화면이 통째로 내려간다(liveBlocks.ts 의 paintBlock)
     console.error("keyring: live preview table cell failed", e);

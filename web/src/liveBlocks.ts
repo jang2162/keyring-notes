@@ -13,6 +13,7 @@ import { readMarks, scanMarks, shownHeadings, updateMarks, type TocMark, type Tr
 import { tocTarget } from "./anchorTarget";
 import { matchChunks, topChunks, type TopChunk } from "./treeChunks";
 import { drawnBlocks } from "./drawnBlocks";
+import { changesLinks, inlineAnswers, LinkAnswers, noteDrawn } from "./liveLinks";
 import { movesNote } from "./notePath";
 import { inlineImageUrl, isCommentBlock } from "./liveImage";
 import { widgetBlockAt, widgetBlockOfNode, widgetEditField } from "./widgets/blockEdit";
@@ -53,17 +54,45 @@ function activeLines(state: EditorState): Set<number> {
  * 위젯의 toDOM 이 던지면 편집기가 그리다 멈추고, 예외가 편집기를 만든 React effect 를 타고 루트까지 올라가 화면이 통째로 내려간다.
  * 그 노트의 탭이 배치에 남아 새로 고쳐도 다시 죽는다 — 표 칸(tableWidget.ts 의 paintCell)과 줄 안 수식도 같은 이유로 막는다
  */
-export function paintBlock(el: HTMLElement, src: string, ctx: LiveRenderContext, alive: () => boolean) {
+export function paintBlock(el: HTMLElement, src: string, ctx: LiveRenderContext, alive: () => boolean, track?: (work: Promise<unknown>) => void) {
   try {
     el.innerHTML = renderMarkdown(src, { resolver: ctx.resolver, docPath: ctx.docPath, hideFrontmatter: true, docId: "lp" }).html;
     // 위젯·할 일 체크는 원문을 고치는 것이라 여기서는 하지 않는다
     for (const box of el.querySelectorAll<HTMLInputElement>("input.task")) box.disabled = true;
-    enhance(el, { resolver: ctx.resolver, docPath: ctx.docPath, editing: true }, alive);
+    enhance(el, { resolver: ctx.resolver, docPath: ctx.docPath, editing: true, track }, alive);
   } catch (e) {
     console.error("keyring: live preview block failed", e);
     el.textContent = src;
     el.classList.add("cm-lp-failed");
   }
+}
+
+/** 파일 목록에서 온 답이 달라지면 그 자리에서 다시 그린다(liveLinks.ts). 사람이 펴고 접은 콜아웃은 그대로 둔다 */
+function paintLinked(el: HTMLElement, src: string, getCtx: GetCtx, alive: () => boolean) {
+  const paint = (track?: (work: Promise<unknown>) => void) => {
+    const ctx = getCtx();
+    if (!ctx) return;
+    const answers = new LinkAnswers();
+    noteDrawn(el, answers, redraw);
+    paintBlock(el, src, { ...ctx, resolver: answers.noting(ctx.resolver) }, alive, track);
+  };
+  const redraw = () => {
+    const open = [...el.querySelectorAll("details")].map((d) => d.open);
+    const restore = () => {
+      const now = el.querySelectorAll("details");
+      if (now.length === open.length) now.forEach((d, i) => (d.open = open[i]!));
+    };
+    const works: Promise<unknown>[] = [];
+    paint((work) => works.push(work));
+    restore();
+    // 임베드한 노트의 콜아웃은 내용을 읽은 뒤에 생긴다. 임베드 안의 일은 그 임베드가 끝나기 전에 works 에 들어온다
+    if (works.length)
+      void (async () => {
+        for (let i = 0; i < works.length; i++) await works[i]!.catch(() => undefined);
+        restore();
+      })();
+  };
+  paint();
 }
 
 /** 미리보기 렌더러로 그린 블록. 같은 원문이면 다시 그리지 않는다 */
@@ -89,7 +118,7 @@ class BlockWidget extends WidgetType {
       el.textContent = this.src;
       return el;
     }
-    paintBlock(el, this.src, ctx, () => el.isConnected || !view.dom.isConnected);
+    paintLinked(el, this.src, this.getCtx, () => el.isConnected || !view.dom.isConnected);
     el.addEventListener("mousedown", (e) => {
       if (pressesImageMenu(e)) return e.preventDefault();
       // 그림 위의 「크게 보기」(enhance.ts)는 단추가 처리한다. 포커스를 옮기지 않아 닫으면 편집기로 돌아온다
@@ -722,8 +751,11 @@ const hide = Decoration.replace({});
 const footnoteLine = Decoration.line({ class: "cm-lp-footnote" });
 
 function buildInline(view: EditorView, getCtx: GetCtx): DecorationSet {
-  const ctx = getCtx();
-  if (!ctx) return Decoration.none;
+  const now = getCtx();
+  if (!now) return Decoration.none;
+  const answers = new LinkAnswers();
+  inlineAnswers.set(view, answers);
+  const ctx = { ...now, resolver: answers.noting(now.resolver) };
   const { state } = view;
   const active = activeLines(state);
   const items: Range<Decoration>[] = [];
@@ -829,7 +861,13 @@ function inlinePlugin(getCtx: GetCtx) {
         this.decorations = buildInline(view, getCtx);
       }
       update(u: ViewUpdate) {
-        if (u.docChanged || u.viewportChanged || u.selectionSet || u.transactions.some(movesNote) || syntaxTree(u.state) !== syntaxTree(u.startState))
+        if (
+          u.docChanged ||
+          u.viewportChanged ||
+          u.selectionSet ||
+          u.transactions.some((tr) => movesNote(tr) || changesLinks(tr)) ||
+          syntaxTree(u.state) !== syntaxTree(u.startState)
+        )
           this.decorations = buildInline(u.view, getCtx);
       }
     },
