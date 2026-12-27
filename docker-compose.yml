@@ -4,14 +4,14 @@
 #
 # 처음 실행하면 로그에 설정 코드가 나온다: docker compose logs keyring
 # 설정은 .env 파일에 둔다(.env.example 참고). POSTGRES_PASSWORD 는 꼭 있어야 한다.
-# 노트·이력·설정은 keyring 의 /data 에 파일로 있고, PostgreSQL 에는 서버의 것(지금은 마이그레이션 기록)만 있다.
+# 노트·이력·설정은 keyring 의 /data 에 파일로 있고, PostgreSQL 에는 마이그레이션 기록과 링크로 공유한 노트의 목록만 있다.
 # 웹 서버(리버스 프록시)는 이 저장소가 제공하지 않는다. 서버용 설정은 compose.override.yaml 에 쓴다(docs/manual/en/how-to/deploy-with-docker.md).
 # 이 파일을 고칠 때 지킬 규칙(같은 커밋에서 고칠 자리, 빈 값 넘기는 방식)은 docs/guides/deploy-docker.md.
 # 이미지는 레지스트리에서 받지 않고 이 저장소 코드로 빌드한다(up 할 때마다).
 # 함께 든 SeaweedFS 를 S3 로 쓰려면 .env 에 COMPOSE_PROFILES=s3 (쓰던 S3 를 쓰면 켜지 않는다).
 #
 # DB 로그인은 둘이다. migrate·grant 는 슈퍼유저(postgres), 서버는 권한이 적은 keyring_app 이다. 서버가 슈퍼유저로 접속하면
-# 나중에 생길 조직 테이블의 격리(RLS)가 걸리지 않는다. 비밀번호는 주소에 끼우지 않는다 — `@`·`/`·`#` 이 주소를 깬다.
+# 조직 테이블(공유한 노트의 목록)의 격리(RLS)가 걸리지 않는다. 비밀번호는 주소에 끼우지 않는다 — `@`·`/`·`#` 이 주소를 깬다.
 # 비밀번호 변수는 하나다(POSTGRES_PASSWORD).
 x-owner-db: &owner-db
   DATABASE_URL: postgres://postgres@keyring-db:5432/keyring

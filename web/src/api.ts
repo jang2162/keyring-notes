@@ -435,6 +435,8 @@ export interface ShareInfo {
   title: string;
   /** `/s/…`. 서버가 키를 잃었으면 null */
   address: string | null;
+  /** PUBLIC_URL 까지 붙인 전체 주소. 서버에 그 설정이 없으면 null */
+  url: string | null;
   pinned: boolean;
   pinnedAt: string | null;
   access: "link" | "password";

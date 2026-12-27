@@ -1,11 +1,11 @@
 import { Alert, Button, Checkbox, CopyField, Field, NativeSelect, PasswordInput, SettingsGroup, SettingsRow, Switch, Text } from "@develma/ui";
 import { useEffect, useId, useMemo, useState } from "react";
-import { shares as api, type ShareInfo, type ShareNote, type SharePreview } from "./api";
+import { ApiError, shares as api, type ShareInfo, type ShareNote, type SharePreview } from "./api";
 import { confirmDialog } from "./dialog";
 import { ErrorAlert } from "./forms";
 import { fmtBytes, fmtDate, t } from "./i18n";
 import { Modal } from "./Modal";
-import { loadShares } from "./shareList";
+import { dropShares, loadShares, urlOf } from "./shareList";
 import { errorText, toast } from "./toast";
 
 const DAYS = [1, 7, 30] as const;
@@ -22,6 +22,18 @@ const makePassword = () => {
 const privateHost = (h: string) =>
   /(^|\.)localhost$|^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)|\.(local|internal|ts\.net)$/.test(h);
 
+/** 중지하고, 실패했으면 까닭을 돌려준다. 서버에 이미 없는 공유는 닫힌 것이다 */
+async function stopShare(s: ShareInfo): Promise<string | null> {
+  try {
+    await api.stop(s.id);
+  } catch (e) {
+    if (!(e instanceof ApiError && e.key === "share_missing")) return errorText(e);
+  }
+  dropShares((x) => x.id === s.id);
+  void loadShares().catch(() => undefined);
+  return null;
+}
+
 export function ShareDialog({ path, title, onClose }: { path: string; title: string; onClose: () => void }) {
   const [info, setInfo] = useState<SharePreview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,16 +49,18 @@ export function ShareDialog({ path, title, onClose }: { path: string; title: str
   const passwordHint = useId();
   const share = info?.share ?? null;
 
-  const load = async () => {
-    const p = await api.preview(path);
-    setInfo(p);
-    const s = p.share;
+  const show = (s: ShareInfo | null) => {
     if (!s) return;
     setPinned(s.pinned);
     setWithKids(s.notes.length > 1);
     setPicked(new Set(s.notes.filter((n) => n !== path)));
     setAccess(s.access);
     setDays(s.expiresAt && !s.expired ? "keep" : "none");
+  };
+  const load = async () => {
+    const p = await api.preview(path);
+    setInfo(p);
+    show(p.share);
   };
   useEffect(() => {
     load().catch((e) => setError(errorText(e)));
@@ -74,15 +88,21 @@ export function ShareDialog({ path, title, onClose }: { path: string; title: str
     share.notes.some((n) => !chosen.has(n));
   const missing = access === "password" && !(share?.access === "password" && password === "") && password.length < 8;
 
-  const run = async (work: () => Promise<unknown>, done?: string) => {
+  /** 바꾼 뒤 창과 목록을 새로 받는다. 받지 못해도 바꾼 것은 된 것이라, 서버가 돌려준 공유를 먼저 보이고 따로 알린다 */
+  const run = async (work: () => Promise<ShareInfo>, done?: string) => {
     setBusy(true);
     setError(null);
     try {
-      await work();
-      await Promise.all([load(), loadShares()]);
-      if (done) toast(done);
+      const saved = await work();
+      setInfo((i) => i && { ...i, share: saved });
+      show(saved);
+      const failed = (await Promise.allSettled([load(), loadShares()])).find((x) => x.status === "rejected");
+      if (failed) setError(t("share.savedNotLoaded", { message: errorText(failed.reason) }));
+      else if (done) toast(done);
     } catch (e) {
       setError(errorText(e));
+      // 앞서 보낸 것의 답만 받지 못했거나 다른 창에서 공유했다. 있는 공유를 보인다
+      if (e instanceof ApiError && e.key === "share_exists") await load().catch(() => undefined);
     } finally {
       setBusy(false);
     }
@@ -97,17 +117,22 @@ export function ShareDialog({ path, title, onClose }: { path: string; title: str
   });
   const save = () =>
     run(async () => {
-      if (share) await api.save(share.id, input());
-      else await api.create(input());
+      const saved = share ? await api.save(share.id, input()) : await api.create(input());
       if (access === "password" && password) setJustSet(password);
       setPassword("");
+      return saved;
     });
   const stop = async () => {
     if (!share || !(await confirmDialog(`${t("share.stopAsk")}\n${t("share.stopAskHint")}`, t("share.stop"), { danger: true }))) return;
-    await run(() => api.stop(share.id));
-    onClose();
+    setBusy(true);
+    setError(null);
+    const failed = await stopShare(share);
+    setBusy(false);
+    // 실패하면 링크가 열려 있을 수 있다. 창을 닫지 않는다
+    if (failed) setError(failed);
+    else onClose();
   };
-  const address = share?.address ? `${info?.base || location.origin}${share.address}` : null;
+  const address = share && urlOf(share);
   const host = new URL(info?.base || location.origin).hostname;
 
   return (
@@ -326,21 +351,31 @@ const Left = ({ title, items }: { title: string; items: string[] }) =>
 export function SharesView({ onOpen }: { onOpen?: (path: string) => void }) {
   const [list, setList] = useState<ShareInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const load = () => loadShares().then(setList, (e) => setError(errorText(e)));
+  // 중지하지 못한 까닭이 먼저다. 뒤이어 받지 못한 오류로 덮지 않는다
+  const load = () => loadShares().then(setList, (e) => setError((was) => was ?? errorText(e)));
   useEffect(() => void load(), []);
   const stop = async (s: ShareInfo) => {
     if (!(await confirmDialog(`${t("share.stopAsk")}\n${t("share.stopAskHint")}`, t("share.stop"), { danger: true }))) return;
-    await api.stop(s.id).catch((e) => setError(errorText(e)));
+    setError(await stopShare(s));
     await load();
   };
   const stopAll = async () => {
     if (!(await confirmDialog(`${t("share.stopAllAsk", { count: list!.length })}\n${t("share.stopAskHint")}`, t("share.stopAll"), { danger: true }))) return;
-    await api.stopAll().catch((e) => setError(errorText(e)));
+    setError(null);
+    await api.stopAll().then(
+      () => dropShares(() => true),
+      (e) => setError(errorText(e)),
+    );
     await load();
   };
-  if (error) return <ErrorAlert onClose={() => setError(null)}>{error}</ErrorAlert>;
-  if (!list) return <Text color="muted">{t("common.loading")}</Text>;
-  if (list.length === 0) return <Text color="muted">{t("share.none")}</Text>;
+  const copy = (url: string) =>
+    navigator.clipboard.writeText(url).then(
+      () => toast(t("common.copied")),
+      () => toast(t("common.copyFailed"), { kind: "error" }),
+    );
+  const problem = error && <ErrorAlert onClose={() => setError(null)}>{error}</ErrorAlert>;
+  if (!list) return problem || <Text color="muted">{t("common.loading")}</Text>;
+  if (list.length === 0) return problem || <Text color="muted">{t("share.none")}</Text>;
   const state = (s: ShareInfo) =>
     s.expired
       ? t("share.expired")
@@ -351,6 +386,7 @@ export function SharesView({ onOpen }: { onOpen?: (path: string) => void }) {
           : t("share.untilNone");
   return (
     <div className="shares-view">
+      {problem}
       <ul className="shares-list">
         {list.map((s) => (
           <li key={s.id}>
@@ -384,11 +420,7 @@ export function SharesView({ onOpen }: { onOpen?: (path: string) => void }) {
             </div>
             <div className="shares-actions">
               {s.address && !s.expired && (
-                <Button
-                  size="sm"
-                  color="neutral"
-                  onClick={() => void navigator.clipboard.writeText(location.origin + s.address).then(() => toast(t("common.copied")))}
-                >
+                <Button size="sm" color="neutral" onClick={() => void copy(urlOf(s)!)}>
                   {t("share.copyAddress")}
                 </Button>
               )}

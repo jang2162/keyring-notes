@@ -1516,6 +1516,7 @@
   "share.repin": "현재 버전으로 다시 고정",
   "share.repinned": "현재 버전으로 고정했습니다",
   "share.resume": "다시 공유",
+  "share.savedNotLoaded": "저장했지만 최신 상태를 불러오지 못했습니다. {message}",
   "share.start": "공유 시작",
   "share.stop": "공유 중지",
   "share.stopAll": "모두 중지",

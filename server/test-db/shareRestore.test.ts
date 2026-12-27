@@ -1,5 +1,5 @@
 import { createTestPool } from "@sillplate/testing";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { KIDS, makeSite, ORG, ROOT, shareDb, type Site } from "./shareHelpers.js";
@@ -98,6 +98,18 @@ describe("복원과 되돌리기", () => {
     await s.start();
     expect((await s.get(live.address)).status).toBe(404);
     expect((await s.list())[0]).toMatchObject({ paused: "restored" });
+  });
+
+  it("닫은 기록을 적지 못하면 알리고, 적힐 때까지 다시 해 본다. 그동안에도 닫혀 있다", async () => {
+    const a = await s.share("작업실/커피.md");
+    expect(a.url).toBeNull();
+    const file = path.join(s.paths.shares, "closed");
+    await mkdir(file);
+    expect((await s.request("POST", `/shares/${a.id}/stop`, {})).status).toBe(500);
+    expect((await s.get(a.address)).status).toBe(404);
+    await rm(file, { recursive: true });
+    await expect.poll(() => readFile(file, "utf8").catch(() => ""), { timeout: 12_000 }).toMatch(/^[0-9a-f]{64}\n$/);
+    await expect.poll(async () => (await db.query("SELECT 1 FROM public.shares")).length).toBe(0);
   });
 
   it("DB 만 옛 덤프로 되돌려도 닫은 링크는 열리지 않는다", async () => {

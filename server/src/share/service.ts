@@ -479,6 +479,8 @@ export class ShareService {
       title: titleOf(s.root ?? notes[0]!.path),
       /** 키를 잃은 서버에서는 주소를 다시 보일 수 없다 */
       address: sha256(token) === s.hash ? `/s/${token}` : null,
+      /** 바깥에 줄 전체 주소. PUBLIC_URL 이 없으면 null 이고, 화면이 자기 주소를 붙인다 */
+      url: sha256(token) === s.hash && this.d.base ? `${this.d.base}/s/${token}` : null,
       pinned: s.pinned,
       pinnedAt: s.pinnedAt?.toISOString() ?? null,
       access: s.password ? ("password" as const) : ("link" as const),
@@ -692,7 +694,13 @@ export class ShareService {
     });
   private async end(shares: Share[]): Promise<void> {
     for (const s of shares) this.drop(s);
-    for (const s of shares) await this.d.files.addClosed(s.hash);
+    try {
+      for (const s of shares) await this.d.files.addClosed(s.hash);
+    } catch (e) {
+      // 지금은 닫혔지만 닫은 기록이 없다. 다시 켜면 열릴 수 있으니 알리고, 적힐 때까지 다시 해 본다
+      this.flushSoon();
+      throw e;
+    }
     await this.flush().catch(() => this.flushSoon());
   }
 

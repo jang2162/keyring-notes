@@ -224,7 +224,7 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | GET · PUT | `proposals/settings` | `{reviewPaths}` | 검토 대상 폴더(소유자) | `/api/review/settings` |
 | GET | `proposals` · `proposals/:id` | `?status=pending` | 제안 목록 / diff 포함 상세(소유자) | `/api/review` · `/api/review/:id` |
 | POST | `proposals/:id/approve` · `proposals/:id/reject` | `{reason?}` | 승인 / 거절(소유자). 승인할 때 에이전트의 지금 권한으로 다시 확인합니다 | `/api/review/:id/approve` · `/api/review/:id/reject` |
-| GET | `shares` | | [공유한 노트](how-to/share-notes.md) → `[{id, path, title, address, pinned, pinnedAt, access, expiresAt, expired, paused, notes, differs, added, exists, createdAt}]`. `address` 는 `/s/` 로 시작합니다. `shares` 주소는 모두 브라우저의 로그인만 받습니다. 에이전트와 기기의 토큰은 403 입니다 | |
+| GET | `shares` | | [공유한 노트](how-to/share-notes.md) → `[{id, path, title, address, url, pinned, pinnedAt, access, expiresAt, expired, paused, notes, differs, added, exists, createdAt}]`. `address` 는 `/s/` 로 시작하고, `url` 은 전체 주소입니다(`PUBLIC_URL` 이 없으면 `null`). `shares` 주소는 모두 브라우저의 로그인만 받습니다. 에이전트와 기기의 토큰은 403 입니다 | |
 | GET | `shares/preview` | `?path=` | 이 노트를 공유하면 보이는 것: `notes[{path, title, depth, broken, files, links, hiddenLinks, hiddenEmbeds, external, widgets}]`, `agents`, `share` | |
 | POST | `shares` | `{path, notes, pinned, access, password?, days?}` | 노트 공유. `notes` 는 함께 공유할 하위 노트, `access` 는 `link` 나 `password`, `days` 는 `1`·`7`·`30`·`null`(중지할 때까지) | |
 | PUT | `shares/:id` | `POST shares` 와 같음 | 공유 변경. 멈춘 공유는 다시 열립니다. `password` 나 `days` 를 빼면 지금 값을 유지합니다. 노트를 더하지 않으면 고정한 내용은 그대로입니다 | |

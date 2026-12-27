@@ -28,6 +28,12 @@ export async function loadShares(): Promise<ShareInfo[]> {
     throw e;
   }
 }
+/** 중지한 것을 목록에서 바로 뺀다. 목록을 다시 받지 못해도 「공유 중」 으로 남지 않게 한다 */
+export const dropShares = (gone: (s: ShareInfo) => boolean): void => set({ ...known, list: known.list.filter((s) => !gone(s)) });
+
+/** 사람에게 줄 주소. 공유 창과 목록이 같은 것을 쓴다 — 사설 주소로 접속했어도 바깥에서 열리는 주소를 준다 */
+export const urlOf = (s: ShareInfo): string | null => s.url ?? (s.address && location.origin + s.address);
+
 export const useShares = (): Known =>
   useSyncExternalStore(
     (fn) => (subs.add(fn), () => subs.delete(fn)),

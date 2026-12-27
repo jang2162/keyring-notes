@@ -5,6 +5,7 @@
 vault
 config
 backups
+shares
 docs
 *.log
 Dockerfile

@@ -8,6 +8,7 @@ const share = (o: Partial<ShareInfo>): ShareInfo => ({
   path: "W/a.md",
   title: "a",
   address: "/s/x",
+  url: null,
   pinned: false,
   pinnedAt: null,
   access: "link",

@@ -1559,6 +1559,7 @@
   "share.repin": "Pin current version",
   "share.repinned": "Pinned to the current version",
   "share.resume": "Share again",
+  "share.savedNotLoaded": "Saved, but the latest state couldn't be loaded. {message}",
   "share.start": "Start sharing",
   "share.stop": "Stop sharing",
   "share.stopAll": "Stop all",
