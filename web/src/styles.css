@@ -1202,3 +1202,26 @@ h1.inline-title.static .doc-icon { font-size: var(--fs-title); width: auto; }
   html.printing .print-stage { position: static; overflow: visible; opacity: 1; }
   html.printing .print-sheet { position: static; width: auto; }
 }
+
+/* ── 공유 ── */
+.share-chip span { white-space: nowrap; }
+.share-dialog { display: grid; gap: 16px; }
+.share-dialog > :first-child[hidden] { display: none; }
+.share-password { display: flex; gap: 6px; }
+.share-out h3 { margin: 0 0 6px; font-size: inherit; font-weight: 600; }
+.share-notes, .share-files, .shares-list { list-style: none; margin: 0; padding: 0; }
+.share-notes { max-height: 260px; overflow-y: auto; margin-bottom: 10px; }
+.share-notes > li { padding-block: 3px; }
+.share-root { font-weight: 500; }
+.share-files { padding-inline-start: 24px; color: var(--ui-muted); font-size: var(--fs-sm, 12px); }
+.share-files span { margin-inline-start: 4px; }
+.share-left { margin: 2px 0; color: var(--ui-muted); font-size: var(--fs-sm, 12px); }
+.share-stop { margin-inline-end: auto; }
+.shares-view { display: grid; gap: 16px; justify-items: start; }
+.shares-list { width: 100%; }
+.shares-list > li { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--ui-border); }
+.shares-list p { margin: 2px 0 0; }
+.shares-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.share-open { font: inherit; font-weight: 500; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; text-align: start; }
+.share-open:hover:not(:disabled) { text-decoration: underline; }
+@media (max-width: 800px) { .share-chip span { display: none; } .shares-list > li { align-items: flex-start; flex-direction: column; } }

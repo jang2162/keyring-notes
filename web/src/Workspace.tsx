@@ -75,12 +75,16 @@ import {
   ChevronsUpDown,
   Maximize2,
   X,
+  Share2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api, ApiError, appMode, isOwnRev, onOwnWrite, review, type CommitInfo, type FileState, type SearchHit, type SourcesInfo, type TreeNode } from "./api";
 import type { EditorHandle, LinkCandidate } from "./Editor";
 import { LintPanel, ReviewPanel } from "./Curation";
 import { TrashPanel } from "./Trash";
+import { ShareDialog } from "./Share";
+import { canOpenShare, openShare, takeShareNote } from "./shareLink";
+import { loadShares, sharesUnder, useShares } from "./shareList";
 import { GraphView } from "./Graph";
 import { IngestDialog } from "./Ingest";
 import { invalidateWidgets } from "./Widget";
@@ -417,6 +421,22 @@ interface Turn {
   focused: string;
 }
 
+/** 방금 쓴 노트가 서버에 없을 수 있어 먼저 동기화한다. 브라우저는 누른 자리에서 바로 열지 않으면 새 창을 막는다 */
+async function shareInBrowser(server: string, path: string): Promise<void> {
+  const synced = localContext!.sync.run();
+  try {
+    if (localContext!.kind === "app") {
+      await synced;
+      const { lastError } = localContext!.sync.get();
+      if (lastError) return void toast(lastError, { kind: "error" });
+    }
+    await openShare(server, path);
+  } catch (e) {
+    console.error("keyring: open share window failed", e);
+    toast(t("share.openFailed"), { kind: "error" });
+  }
+}
+
 /** 「더 보기」 항목의 아이콘(레일과 같은 것) */
 const MORE_ICONS: Record<MoreEntryId, LucideIcon> = {
   daily: CalendarDays,
@@ -543,6 +563,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   const [lintOpen, setLintOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
+  /** 공유 창을 연 노트 */
+  const [shareFor, setShareFor] = useState<string | null>(takeShareNote);
+  const sharing = useShares().on;
   const [graphOpen, setGraphOpen] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
   const [outboxCount, setOutboxCount] = useState(0);
@@ -632,6 +655,16 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   /** 브라우저 로컬 볼트의 첨부(blob URL)가 준비되면 올려 미리보기를 다시 그린다 */
   const [assetVersion, setAssetVersion] = useState(0);
   const syncStatus = useSyncStatus(localContext);
+  const shareServer = local && canOpenShare() ? syncStatus?.settings?.server : undefined;
+  /** 공유 창을 연다. 기기 볼트에서는 연결한 서버의 공유 창을 브라우저로 연다. 공유할 수 없는 화면이면 null */
+  const shareNote: ((path: string) => void) | null = local
+    ? shareServer
+      ? (path) => void shareInBrowser(shareServer, path)
+      : null
+    : sharing
+      ? setShareFor
+      : null;
+  const canShare = (d: { virtual?: boolean; generated?: boolean }) => !d.virtual && !d.generated && online;
 
   // ── 워크스페이스: 볼트 루트 노드. 트리·빠른 열기·검색·태그·그래프·홈을 지금 워크스페이스로 좁힌다
   const wsNames = useMemo(() => orderWorkspaces(shared, workspacesOf(tree)), [shared, tree]);
@@ -922,7 +955,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       .catch(() => undefined);
   }, [vaultVersion, scope]);
 
-  // 검토 대기 수: 볼트가 바뀔 때와 1분마다
+  // 검토 대기 수와 공유한 노트: 볼트가 바뀔 때와 1분마다
   useEffect(() => {
     if (local) return;
     const loadCount = () =>
@@ -930,8 +963,13 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         .list("pending")
         .then((l) => setPendingCount(l.length))
         .catch(() => undefined);
-    void loadCount();
-    const timer = setInterval(loadCount, 60_000);
+    const refresh = () => {
+      void loadCount();
+      // 다른 창에서 공유하거나 중지한 것, 만료와 복원으로 닫힌 것을 따라간다
+      void loadShares().catch(() => undefined);
+    };
+    refresh();
+    const timer = setInterval(refresh, 60_000);
     return () => clearInterval(timer);
   }, [vaultVersion]);
 
@@ -2623,7 +2661,10 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         counts.attachments > 0 && t("trash.attachments", { count: counts.attachments }),
       ].filter(Boolean);
       const message = inside.length ? t("node.deleteAskInside", { name, inside: inside.join(", ") }) : t("node.deleteAsk", { name });
-      if (await confirmDialog(`${message}\n${node}`, t("common.delete"), { ready: held.ready, danger: true })) await removeNode(node, held, { menu });
+      const shared = sharesUnder(node);
+      const note = [shared.live && t("share.deleteLive"), shared.pinned && t("share.deletePinned")].filter(Boolean).join(" ");
+      if (await confirmDialog(`${message}\n${node}${note ? `\n\n${note}` : ""}`, t("common.delete"), { ready: held.ready, danger: true }))
+        await removeNode(node, held, { menu });
     });
   };
 
@@ -3458,6 +3499,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           { id: "copy-path", group: g.doc, label: t("tree.copyPath"), run: () => void copyText(doc.path, "path") },
           { id: "copy-link", group: g.doc, label: t("tree.copyLink"), run: () => void copyText(`[[${linkTo(doc.path)}]]`, "link") },
           ...(canPrint() && !doc.virtual ? [{ id: "print", group: g.doc, label: t("cmd.print"), run: printNote }] : []),
+          ...(shareNote && canShare(doc)
+            ? [{ id: "share", group: g.doc, label: local ? t("share.menuBrowser") : t("share.menu"), run: () => shareNote(doc.path) }]
+            : []),
           { id: "export-zip", group: g.doc, label: t("tree.exportZip"), run: () => void exportZip(stripMd(doc.path)) },
           {
             id: "reveal",
@@ -4352,6 +4396,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         { label: t("tree.copyPath"), run: () => void copyText(doc.path, "path") },
         { label: t("tree.copyLink"), icon: Link, run: () => void copyText(`[[${linkTo(doc.path)}]]`, "link") },
         { label: t("panel.history"), icon: History, run: () => toggleRight("history") },
+        ...(shareNote
+          ? [{ label: local ? t("share.menuBrowser") : t("share.menu"), icon: Share2, disabled: !canShare(doc), run: () => shareNote(doc.path) }]
+          : []),
         "-",
         ...(canPrint() ? [{ label: t("cmd.print"), icon: Printer, disabled: doc.virtual, run: printNote }] : []),
         { label: t("tree.exportZip"), icon: FileArchive, run: () => void exportZip(docNode) },
@@ -4582,6 +4629,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     rollback,
     setMode: (pane, m) => setLayout((l) => setPaneMode(l, pane, m)),
     setCursor: (pane, c) => setCursors((cs) => (cs[pane]?.line === c.line && cs[pane]?.col === c.col ? cs : { ...cs, [pane]: c })),
+    share: local ? null : shareNote,
     setDocMenu: (at) => setDocMenu(docRef.current && { ...at, held: holdMenu(stripMd(docRef.current.path)) }),
     dailyStep,
     openDaily: (offset, w) => void openDaily(offset, w),
@@ -4986,6 +5034,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           />
         )}
 
+        {shareFor && <ShareDialog path={shareFor} title={stemOf(shareFor)} onClose={() => setShareFor(null)} />}
         {settings && (
           <SettingsModal
             section={settings}

@@ -7,7 +7,7 @@ import { Banner, Button, Segment, SegmentedControl, ToggleButton } from "@develm
 import { Glyph } from "./Glyph";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type MutableRefObject, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, Columns2, Ellipsis, Eye, ListTree, Lock, Pencil, SlidersHorizontal, SmilePlus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Columns2, Ellipsis, Eye, ListTree, Lock, Pencil, Share2, SlidersHorizontal, SmilePlus } from "lucide-react";
 import type { ChangeSet } from "@codemirror/state";
 import { dailyOfPath, friendlyDate, parseFrontmatter, stripMd, workspaceOf, type DailyLookup, type DailyNote } from "@keyring-notes/core";
 import { anchorElement, anchorLine, tocTarget, type LinkAnchor } from "./anchorTarget";
@@ -29,6 +29,7 @@ import { previewFoldSource, previewPlan, usePreviewSource } from "./previewSourc
 import { RenderBoundary } from "./RenderBoundary";
 import { RevisionDiff, type RevisionCompare } from "./RevisionDiff";
 import { safeDecode } from "@keyring-notes/markdown";
+import { shareOf, stateOf, useShares } from "./shareList";
 import { formatCombo } from "./shortcuts";
 import { tipProps } from "./Tooltip";
 import { crumbNodes } from "./topbar";
@@ -138,6 +139,8 @@ export interface PaneContext {
   rollback: (pane: string) => Promise<void>;
   setMode: (pane: string, m: ViewMode) => void;
   setCursor: (pane: string, c: { line: number; col: number }) => void;
+  /** 공유 창을 연다. 이 화면에서 공유할 수 없으면(기기 볼트) null */
+  share: ((path: string) => void) | null;
   setDocMenu: (at: { x: number; y: number; alignEnd?: boolean }) => void;
   dailyStep: (dir: -1 | 1) => void;
   /** w: 그 워크스페이스로(없으면 보기에 따라 — 모든 워크스페이스 보기는 고른다) */
@@ -474,6 +477,8 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
   const docDaily: DailyNote | null = dailyOfPath(doc.path, ctx.daily);
   const { propCount, icon: docIcon } = useMemo(() => docMeta(doc.draft), [doc.draft]);
   const lockNote = ctx.lockOf(doc.path);
+  const shares = useShares();
+  const shared = ctx.share ? shareOf(shares.list, doc.path) : null;
   // 위젯을 고치던 중에 잠기면 그 고침이 초안에 들어간 뒤에 읽기 전용으로 그린다. 편집기는 스스로 기다린다(Editor.tsx)
   const readOnly = doc.generated || (lockNote !== null && !handle.current?.widgetEdit());
   const shownMode = shownModeOf(mode, { revision: !!revision, narrow: ctx.narrow });
@@ -702,6 +707,18 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
           </span>
         )}
         <div className="doc-tools">
+          {shared && (
+            <Button
+              size="sm"
+              color="neutral"
+              className="share-chip"
+              onClick={() => ctx.share?.(shared.path)}
+              {...tipProps({ label: shared.path === doc.path ? stateOf(shared) : t("share.with", { state: stateOf(shared), name: shared.title }) })}
+            >
+              <Glyph of={Share2} />
+              <span>{stateOf(shared)}</span>
+            </Button>
+          )}
           <Segmented
             label={t("doc.view")}
             value={shownMode}

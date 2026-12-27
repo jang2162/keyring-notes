@@ -64,6 +64,7 @@ function fakeServer(notes: Map<string, string>) {
         s.changes.push(`${init.method} ${pathname} ${body?.path ?? body?.from}`);
       await s.before?.(pathname, init?.method ?? "GET");
       const locked = [...notes].filter(([p, c]) => setLocked(c, true) === c && p).map(([p]) => p);
+      if (pathname === "/api/v1/orgs/default/shares") return json({ data: [], nextCursor: null });
       if (pathname === "/api/v1/orgs/default/nodes/tree") {
         const dir = (path: string): object => {
           const names = new Set([...notes.keys()].filter((p) => p.startsWith(`${path}/`)).map((p) => p.slice(path.length + 1).split("/")[0]));

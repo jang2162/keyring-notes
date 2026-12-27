@@ -107,6 +107,8 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET" || url.origin !== location.origin) return;
   // 데이터·플러그인·MCP는 늘 네트워크로
   if (url.pathname.startsWith("/api/") || url.pathname === "/mcp" || url.pathname.startsWith("/plugins/")) return;
+  // 공유한 노트는 로그인하지 않은 사람의 화면이다. 앱의 화면으로 바꾸거나 캐시에 남기지 않는다
+  if (url.pathname.startsWith("/s/")) return;
   if (req.mode === "navigate") {
     // 화면은 네트워크 우선, 끊기면 캐시한 index
     e.respondWith(

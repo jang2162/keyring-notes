@@ -43,6 +43,12 @@ describe("cleanHtml", () => {
     expect(clean('<img src="no.png">')).toBe('<span class="omitted">없음</span>');
   });
 
+  it("표의 정렬만 style 에서 옮긴다", () => {
+    const cell = (style: string) => clean(`<table><tbody><tr><td style="${style}">1</td></tr></tbody></table>`);
+    expect(cell("text-align:right")).toContain('<td align="right">1</td>');
+    expect(cell("text-align:right;background:url(https://e/)")).toContain("<td>1</td>");
+  });
+
   it("우리 자리의 이름을 모르면 끼우지 못한다", () => {
     expect(clean('<kn-slot data-i="SLOT-0"></kn-slot>')).toBe("<!--SLOT-0-->");
     expect(clean('<kn-slot data-i="0"></kn-slot><kn-slot data-i="OTHER-0"></kn-slot><!--SLOT-0-->')).toBe("");

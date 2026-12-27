@@ -429,6 +429,71 @@ export const automation = {
   run: (id: string) => request<{ delivery: DeliveryInfo | null; job: JobInfo }>("POST", `${ORG_API}/automations/jobs/${enc(id)}/run`, {}),
 };
 
+export interface ShareInfo {
+  id: string;
+  path: string;
+  title: string;
+  /** `/s/…`. 서버가 키를 잃었으면 null */
+  address: string | null;
+  pinned: boolean;
+  pinnedAt: string | null;
+  access: "link" | "password";
+  expiresAt: string | null;
+  expired: boolean;
+  /** 멈춘 까닭: 백업에서 복원함, 앞 버전의 서버에서 에이전트가 고침 */
+  paused: "restored" | "agent" | null;
+  /** 공유한 노트. 맨 앞이 path 다 */
+  notes: string[];
+  /** 고정한 내용이 지금 노트와 다르다 */
+  differs: boolean;
+  /** 공유한 뒤에 생긴 하위 노트 */
+  added: string[];
+  /** 노트가 있는가. 고정한 공유는 노트를 지워도 남는다 */
+  exists: boolean;
+}
+export interface ShareNote {
+  path: string;
+  title: string;
+  depth: number;
+  /** 너무 커서 보일 수 없다 */
+  broken: boolean;
+  /** location: 촬영 위치가 든 사진 */
+  files: { path: string; size: number; location: boolean }[];
+  links: string[];
+  hiddenLinks: string[];
+  hiddenEmbeds: string[];
+  external: string[];
+  widgets: number;
+}
+export interface SharePreview {
+  path: string;
+  notes: ShareNote[];
+  /** 이 노트를 고칠 수 있는 에이전트의 수 */
+  agents: number;
+  /** 연결한 앱의 수 */
+  devices: number;
+  base: string | null;
+  share: ShareInfo | null;
+}
+export interface ShareInput {
+  path: string;
+  notes: string[];
+  pinned: boolean;
+  access: "link" | "password";
+  password?: string;
+  days?: number | null;
+}
+/** 링크로 공유. 브라우저에 로그인한 사람만 쓴다 */
+export const shares = {
+  list: () => list<ShareInfo>("GET", `${ORG_API}/shares`),
+  preview: (path: string) => request<SharePreview>("GET", `${ORG_API}/shares/preview?path=${encodeURIComponent(path)}`),
+  create: (b: ShareInput) => request<ShareInfo>("POST", `${ORG_API}/shares`, b),
+  save: (id: string, b: ShareInput) => request<ShareInfo>("PUT", `${ORG_API}/shares/${id}`, b),
+  pin: (id: string, b: ShareInput) => request<ShareInfo>("POST", `${ORG_API}/shares/${id}/pin`, b),
+  stop: (id: string) => request<{ ok: true }>("POST", `${ORG_API}/shares/${id}/stop`, {}),
+  stopAll: () => request<{ ok: true }>("POST", `${ORG_API}/shares/stop-all`, {}),
+};
+
 export const admin = {
   status: () => request<AdminStatus>("GET", "/api/admin/status"),
   /** 서버·CLI 언어(null = LANG)와 에이전트 언어 */

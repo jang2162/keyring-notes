@@ -750,7 +750,7 @@ function SectionBody({
     case "about":
       return <AboutSettings query={query} />;
     default:
-      return <ServerSettings section={id} folders={folders} />;
+      return <ServerSettings section={id} folders={folders} onOpen={onOpen} />;
   }
 }
 

@@ -2,6 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { LocalVault, type FileStore } from "@keyring-notes/core";
 import { setLocalBackend } from "../api";
 import { setImageOpener } from "../imageActions";
+import { desktopShareOpener, setShareOpener } from "../shareLink";
 import { openBrowserStore } from "./browserStore";
 import { createLocalApi } from "./localApi";
 import { defaultDeviceName, SyncController } from "./syncController";
@@ -86,6 +87,7 @@ export async function startLocal(): Promise<LocalContext> {
     fetchFn = http.fetch as typeof fetch;
     if (!isMobile()) {
       setImageOpener((path) => invoke("open_image", { path: files.abs(path) }));
+      setShareOpener(desktopShareOpener);
       chooseFolder = async () => {
         const { open } = await import("@tauri-apps/plugin-dialog");
         const dir = await open({ directory: true, title: t("app.pickVault") });

@@ -10,6 +10,7 @@ import { startLocal, wantsLocal } from "./local/boot";
 import { hasOwnNotes, syncSetupRedirect } from "./local/mode";
 import { startMarket } from "./market/start";
 import { browserEnv, watchUpdates } from "./pwaUpdate";
+import { readShareAddress } from "./shareLink";
 import { SOLO } from "./soloWindow";
 import { registerThemeKind } from "./theme/marketThemes";
 import { watchTrafficLights } from "./windowChrome";
@@ -37,7 +38,9 @@ async function boot() {
         .catch((e) => console.warn("service worker registration failed", e));
     });
   }
-  if (await wantsLocal()) {
+  const toLocal = await wantsLocal();
+  readShareAddress(location, history);
+  if (toLocal) {
     try {
       const ctx = await startLocal();
       // 비밀번호만 넣으면 되게: 동기화 화면은 서버 주소(이 출처)·기기 이름을 채워 둔다(Sync.tsx)

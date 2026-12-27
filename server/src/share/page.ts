@@ -33,7 +33,7 @@ export function passwordHtml(lang: Lang, action: string, error?: { key: "wrong" 
     lang,
     text(lang, "ask"),
     `<div class="single"><main><h1>${text(lang, "ask")}</h1><form method="post" action="${action}"><label for="p">${text(lang, "password")}</label>` +
-      `<input id="p" name="password" type="password" autocomplete="off" required autofocus${error ? ' aria-invalid="true" aria-describedby="e"' : ""}>` +
+      `<input id="p" name="password" type="password" autocomplete="off" required${error ? ' aria-invalid="true" aria-describedby="e"' : ""}>` +
       `${wrong}<button>${text(lang, "open")}</button></form></main></div>`,
   );
 }

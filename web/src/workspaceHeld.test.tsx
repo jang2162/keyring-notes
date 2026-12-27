@@ -86,6 +86,7 @@ function fakeServer(notes: Map<string, string>) {
         for (const o of body.operations) notes.set(o.path, o.content);
         return json({ files: [] });
       }
+      if (pathname === "/api/v1/orgs/default/shares") return json({ data: [], nextCursor: null });
       if (pathname === "/api/v1/orgs/default/nodes/tree") {
         const dir = (path: string): object => {
           const names = new Set([...notes.keys()].filter((p) => p.startsWith(`${path}/`)).map((p) => p.slice(path.length + 1).split("/")[0]));

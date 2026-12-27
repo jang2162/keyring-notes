@@ -76,6 +76,10 @@ describe("브라우저 상태로 모드 정하기", () => {
     expect(await readMode(env({ stored: "local" }))).toEqual({ local: true, remember: null });
   });
 
+  it("공유 창으로 연 주소(?share)는 로컬을 골랐어도 서버 모드로 열고 기억하지 않는다", async () => {
+    expect(await readMode(env({ search: "?share", stored: "local", installed: true }))).toEqual({ local: false, remember: null });
+  });
+
   it("기억한 server 는 설치한 웹 앱에서도 서버 모드", async () => {
     expect((await readMode(env({ stored: "server", installed: true }))).local).toBe(false);
   });

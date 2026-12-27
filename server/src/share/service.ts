@@ -11,6 +11,7 @@ import type { ScopedVault } from "../scoped.js";
 import { ConflictError, KeyedError, NotFoundError, type ChangeDetail, type Vault } from "../vault.js";
 import type { Wiki } from "../wiki.js";
 import type { ShareFiles } from "./files.js";
+import { hasLocation } from "./location.js";
 import { notesOf, SharePages } from "./pages.js";
 import { MAX_NOTE, Renderer } from "./renderer.js";
 import type { ShareReport } from "./render.js";
@@ -39,6 +40,8 @@ export interface OpenPage {
 
 export const MAX_NOTES = 500;
 const DAY_MS = 86400_000;
+/** 촬영 위치를 볼 파일의 크기 */
+const MAX_PHOTO = 64_000_000;
 const RETRY_MS = 5000;
 /** 비밀번호를 입력한 뒤 다시 묻지 않는 시간 */
 export const PASS_HOURS = 12;
@@ -429,7 +432,9 @@ export class ShareService {
       const files = [];
       for (const [, p] of r?.files ?? []) {
         const data = (await this.d.vault.openRaw(p).catch(() => null))?.data;
-        files.push({ path: p, size: !data ? 0 : data instanceof Uint8Array ? data.byteLength : data.size });
+        const size = !data ? 0 : data instanceof Uint8Array ? data.byteLength : data.size;
+        const location = size > 0 && size <= MAX_PHOTO && hasLocation(p, data instanceof Uint8Array ? data : (await this.d.vault.readRaw(p)).data);
+        files.push({ path: p, size, location });
       }
       notes.push({
         path: n.path,
@@ -452,7 +457,7 @@ export class ShareService {
       return policy && nodes.some((n) => atLeast(policy.level(n.path), "append"));
     }).length;
     const share = [...this.shares.values()].find((s) => s.root === input);
-    return { path: input, notes, agents, base: this.d.base, share: share ? await this.describe(share) : null };
+    return { path: input, notes, agents, devices: config.get().devices.length, base: this.d.base, share: share ? await this.describe(share) : null };
   }
 
   async describe(s: Share, tree?: VaultNode[]) {

@@ -90,6 +90,9 @@ export function cleanHtml(html: string, c: Cleaner): string | null {
         continue;
       }
       const kept = n.attrs.filter((a) => ATTRS.has(a.name));
+      // 마크다운 표의 정렬은 style 로 온다
+      const align = /^text-align:(left|center|right)$/.exec(attr("style") ?? "")?.[1];
+      if (align && (n.tagName === "th" || n.tagName === "td")) kept.push({ name: "align", value: align });
       const names = (attr("class") ?? "").split(/\s+/).filter((x) => CLASS.test(x));
       const id = attr("id");
       if (n.tagName === "a") {

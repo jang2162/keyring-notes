@@ -33,7 +33,7 @@ import {
   TextInput,
 } from "@develma/ui";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { Activity, Archive, Bot, Download, MonitorSmartphone, Shield, Workflow, X } from "lucide-react";
+import { Activity, Archive, Bot, Download, MonitorSmartphone, Shield, Workflow, X, Share2 } from "lucide-react";
 import {
   admin,
   automation,
@@ -55,6 +55,7 @@ import { agentGroups, issuedNames, unconfirmedRemoved } from "./agentGroups";
 import { fmtBytes, fmtDate, fmtDateTime, fmtNumber, t } from "./i18n";
 import { chooseDialog, confirmDialog } from "./dialog";
 import { ErrorAlert, NoteAlert, Password } from "./forms";
+import { SharesView } from "./Share";
 import { useCloseGuard } from "./Modal";
 import { errorText } from "./toast";
 
@@ -110,6 +111,7 @@ function withCode(text: string, codes: Record<string, string>): ReactNode {
 export const SERVER_SECTIONS = [
   { id: "server-status", label: "server.section.status", icon: Activity, keywords: "server.section.statusKeywords" },
   { id: "server-agents", label: "server.section.agents", icon: Bot, keywords: "server.section.agentsKeywords" },
+  { id: "server-shares", label: "server.section.shares", icon: Share2, keywords: "server.section.sharesKeywords" },
   { id: "server-devices", label: "server.section.devices", icon: MonitorSmartphone, keywords: "server.section.devicesKeywords" },
   { id: "server-backups", label: "server.section.backups", icon: Archive, keywords: "server.section.backupsKeywords" },
   { id: "server-automation", label: "server.section.automation", icon: Workflow, keywords: "server.section.automationKeywords" },
@@ -118,12 +120,14 @@ export const SERVER_SECTIONS = [
 ] as const;
 export type ServerSection = (typeof SERVER_SECTIONS)[number]["id"];
 
-export function ServerSettings({ section, folders }: { section: ServerSection; folders: string[] }) {
+export function ServerSettings({ section, folders, onOpen }: { section: ServerSection; folders: string[]; onOpen?: (path: string) => void }) {
   switch (section) {
     case "server-status":
       return <StatusView />;
     case "server-agents":
       return <AgentsView folders={folders} />;
+    case "server-shares":
+      return <SharesView onOpen={onOpen} />;
     case "server-devices":
       return <DevicesView />;
     case "server-backups":

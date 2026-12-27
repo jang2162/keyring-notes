@@ -147,3 +147,17 @@ describe("sw.js", () => {
     expect(w.puts).toEqual([["keyring-shell-b0005", "/assets/katex-a.js"]]);
   });
 });
+
+describe("공유한 노트의 화면", () => {
+  it("가로채지 않는다. 앱의 화면으로 바뀌거나 캐시에 남지 않는다", async () => {
+    const fetch = vi.fn(async () => new Response(""));
+    const w = loadWorker("b", [], { fetch });
+    const ask = (path: string, mode: string) => w.fire("fetch", { request: { method: "GET", url: `http://localhost${path}`, mode } });
+    for (const mode of ["navigate", "no-cors"]) await ask("/s/TOKEN", mode);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(w.puts).toEqual([]);
+    // 앱의 화면은 전처럼 받는다
+    await ask("/", "navigate");
+    expect(fetch).toHaveBeenCalled();
+  });
+});

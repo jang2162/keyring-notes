@@ -37,7 +37,7 @@ const csp = (...extra: string[]) =>
   ["default-src 'none'", "style-src 'self' 'unsafe-inline'", "font-src 'self'", "base-uri 'none'", "frame-ancestors 'none'", ...extra].join("; ");
 const html = (c: Context, status: 200 | 401 | 404 | 429, body: string, policy: string, extra: Record<string, string> = {}) =>
   c.body(body, status, { ...COMMON, "content-type": "text/html; charset=utf-8", "content-security-policy": policy, ...extra });
-const gone = (c: Context) => html(c, 404, goneHtml(langOf(c)), csp("sandbox"));
+const gone = (c: Context) => html(c, 404, goneHtml(langOf(c)), csp("img-src data:", "sandbox"));
 
 /** 이미지로 보일 수 있는 첨부. 나머지는 내려받는다 */
 const IMAGE: Record<string, string> = {
@@ -65,7 +65,7 @@ export function mountShare(app: Hono<ApiEnv>, shares: ShareService | null, secur
     status: 200 | 401 | 429 = 200,
     error?: Parameters<typeof passwordHtml>[2],
     extra?: Record<string, string>,
-  ) => html(c, status, passwordHtml(langOf(c), address, error), csp("form-action 'self'", "sandbox allow-forms"), extra);
+  ) => html(c, status, passwordHtml(langOf(c), address, error), csp("img-src data:", "form-action 'self'", "sandbox allow-forms"), extra);
 
   const guard = (work: (c: Context) => Promise<Response>) => async (c: Context) => {
     try {

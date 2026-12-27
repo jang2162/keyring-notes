@@ -11,6 +11,8 @@ mod macos_language;
 mod market;
 #[cfg(desktop)]
 mod open_image;
+#[cfg(desktop)]
+mod open_share;
 
 /// 개발 실행(devUrl 을 여는 빌드)의 프로세스 이름. 번들이 아닌 실행은 macOS 가 웹뷰 저장소를 식별자가 아니라 이 이름으로 둔다
 /// (`~/Library/WebKit/<이름>`). 배포 앱이나 사람이 쓰던 저장소와 섞이면 시험으로 띄운 앱이 사람의 볼트를 열고 사람의 서버에 동기화한다.
