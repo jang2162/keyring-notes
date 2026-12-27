@@ -168,6 +168,11 @@ describe("DB", () => {
         const input = { path: ROOT, notes: [], pinned: true, access: "link" };
         expect((await other.request(at ? "POST" : "PUT", `/shares/${a.id}${at}`, input)).status, at).toBe(404);
       }
+      // 다시 켜서 DB 에서 읽어도 자기 것뿐이다
+      await other.stop();
+      await other.start();
+      expect((await other.list()).map((x: { id: string }) => x.id)).toEqual([b.id]);
+      expect((await other.get(a.address)).status).toBe(404);
       await other.ok("POST", "/shares/stop-all", {});
       expect((await s.get(a.address)).status).toBe(200);
       // 조직을 정하지 않으면 한 행도 안 보이고, 남의 조직으로는 쓰지 못한다

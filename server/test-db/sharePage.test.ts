@@ -219,18 +219,16 @@ describe("비밀번호", () => {
       all.push(await s.share(`작업실/표적 ${i}.md`, [], { access: "password", password: PASSWORD }));
     }
     const flood = all.flatMap((a) => Array.from({ length: 10 }, (_, i) => s.enter(a.address, `틀림 ${i}`)));
-    const at = performance.now();
+    // 공유의 줄이 가득 차 넘치기 시작한 뒤에 로그인한다. 줄이 하나면 로그인도 429 다
+    await new Promise<void>((full) => flood.forEach((f) => void f.then((r) => r.status === 429 && full())));
     const login = await s.org.app.request("/api/auth/login", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ password: "correct horse" }),
     });
-    const took = performance.now() - at;
     expect(login.status).toBe(200);
-    // 줄이 하나였으면 앞에 밀린 스무 번을 기다린다
-    let left = 0;
-    await Promise.all(flood.map((f) => Promise.race([f.then(() => 0), Promise.resolve(1)]).then((n) => (left += n))));
-    expect(left, `login took ${took.toFixed(0)}ms`).toBeGreaterThan(0);
+    const before = await Promise.race([Promise.all(flood).then(() => "다 끝난 뒤"), Promise.resolve("기다리지 않고")]);
+    expect(before).toBe("기다리지 않고");
     await Promise.all(flood);
   });
 });
