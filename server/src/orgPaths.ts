@@ -18,7 +18,7 @@ import { StartError } from "./startError.js";
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 /** 조직마다 나뉘는 폴더. `<DATA>/plugins` 는 운영자가 넣는 인스턴스의 것이라 여기 없다 */
-export const ORG_FOLDERS = ["vault", "config", "backups", "packages"] as const;
+export const ORG_FOLDERS = ["vault", "config", "backups", "packages", "shares"] as const;
 export type OrgFolder = (typeof ORG_FOLDERS)[number];
 
 /** 폴더 이름이 되므로 UUID 만 받는다 */
@@ -30,7 +30,7 @@ function checkOrgId(orgId: string): string {
 export const orgDir = (data: string, orgId: string): string => path.join(data, "orgs", checkOrgId(orgId));
 
 /** 직접 자리를 정하지 않은 폴더. 직접 정한 것은 어느 자리를 쓸지 고르는 데도 옮기는 데도 넣지 않는다 */
-export const managedFolders = (env: PathEnv): OrgFolder[] => ORG_FOLDERS.filter((f) => env[f] === undefined);
+export const managedFolders = (env: PathEnv): OrgFolder[] => ORG_FOLDERS.filter((f) => f === "shares" || env[f] === undefined);
 
 function inFolder(base: string, env: PathEnv): OrgPaths {
   const vault = env.vault ?? path.join(base, "vault");
@@ -40,6 +40,7 @@ function inFolder(base: string, env: PathEnv): OrgPaths {
     backups: env.backups ?? path.join(base, "backups"),
     index: env.index ?? path.join(vault, ".keyring", "index.db"),
     packages: env.packages ?? path.join(base, "packages"),
+    shares: path.join(base, "shares"),
   };
 }
 

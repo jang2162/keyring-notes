@@ -28,6 +28,7 @@ const expected: Record<string, Expected> = {
   DEPLOYMENT_MODE: "mode",
   MIGRATE_ON_START: "strictFlag",
   KEYRING_UPDATE_URL: "url",
+  KEYRING_SHARING: "flag",
   KEYRING_SCHEDULER: "flag",
   KEYRING_BACKUP_SCHEDULER: "flag",
   KEYRING_FETCH_ALLOW_PRIVATE: "flag",
@@ -72,6 +73,7 @@ const service = z.object({
   KEYRING_ALLOWED_HOSTS: field(text(), "받을 호스트 이름(쉼표 구분)"),
   KEYRING_LANG: field(text(), "서버 언어"),
   KEYRING_UPDATE_URL: field(httpUrl().optional(), "업데이트 확인 주소"),
+  KEYRING_SHARING: env(flag().default(true), { description: "링크로 노트 공유", public: "sharing" }),
   KEYRING_SCHEDULER: field(flag().default(true), "정기 작업"),
   KEYRING_BACKUP_SCHEDULER: field(flag().default(true), "자동 백업"),
   KEYRING_FETCH_ALLOW_PRIVATE: field(flag().default(false), "URL 수집의 사설 주소 허용"),
@@ -144,6 +146,8 @@ export interface ServerEnv {
   /** 없으면 플러그인을 쓰지 않는다 */
   pluginsDir?: string;
   webDist: string;
+  /** 링크로 공유하는 기능 전체. 끄면 이미 보낸 링크도 열리지 않는다 */
+  sharing: boolean;
   scheduler: boolean;
   backupScheduler: boolean;
   fetchAllowPrivate: boolean;
@@ -265,6 +269,7 @@ export function loadEnv(raw: Raw, warn: (message: string) => void = () => undefi
     // 플러그인은 앱과 같은 출처에서 소유자의 권한으로 돈다. 그 사람이 볼 수 있는 모든 조직에 닿는다
     pluginsDir: cloud ? undefined : (abs(v.KEYRING_PLUGINS_DIR) ?? path.join(data ?? repoRoot, "plugins")),
     webDist: abs(v.KEYRING_WEB_DIST) ?? path.join(repoRoot, "web/dist"),
+    sharing: v.KEYRING_SHARING,
     scheduler: v.KEYRING_SCHEDULER,
     backupScheduler: v.KEYRING_BACKUP_SCHEDULER,
     fetchAllowPrivate: v.KEYRING_FETCH_ALLOW_PRIVATE,

@@ -6,6 +6,7 @@ import { Automation } from "./automation.js";
 import { BackupService } from "./backup.js";
 import { BlobStore } from "./blobs.js";
 import { ConfigStore } from "./config.js";
+import { openStore } from "./db.js";
 import { SemanticIndex } from "./embeddings.js";
 import type { ServerEnv } from "./env.js";
 import { ChangeFeed } from "./events.js";
@@ -17,6 +18,9 @@ import { ReviewQueue } from "./review.js";
 import { S3Client, type S3Config } from "./s3.js";
 import { S3Crypto } from "./s3crypto.js";
 import { ScopedVault } from "./scoped.js";
+import { ShareFiles } from "./share/files.js";
+import { ShareService } from "./share/service.js";
+import { ShareStore } from "./share/store.js";
 import { Vault } from "./vault.js";
 import { mountWebApp } from "./webApp.js";
 import { Wiki } from "./wiki.js";
@@ -28,6 +32,8 @@ export interface OrgPaths {
   backups: string;
   index: string;
   packages: string;
+  /** 링크로 공유한 것의 키와 고정한 내용 */
+  shares: string;
 }
 
 export interface OrgOptions {
@@ -140,6 +146,26 @@ export async function openOrg({ id, paths, s3: s3Config, env, log = console.log 
   );
   if (env.scheduler) automation.start();
 
+  const shares = env.sharing
+    ? new ShareService({
+        store: new ShareStore(openStore(env.databaseUrl), id),
+        files: new ShareFiles(paths.shares),
+        vault,
+        wiki,
+        config,
+        owner: () => new ScopedVault(vault, config.ownerPrincipal(), index, wiki, review),
+        base: env.publicUrl ?? null,
+      })
+    : null;
+  if (shares) {
+    review.sharing = shares;
+    vault.onChange((changed, detail) => shares.onChange(changed, detail));
+    vault.onAnnounce((change) => void shares.onAnnounce(change).catch((e) => console.error(e)));
+    backups.around = { before: () => shares.beforeRestore(), after: () => shares.afterRestore() };
+    // DB 에 닿지 못해도 노트는 연다. 공유는 다음 요청에서 다시 읽는다
+    await shares.ready().catch(() => undefined);
+  }
+
   const { publicUrl, allowedHosts, updateUrl, pluginsDir } = env;
   const app = createApp({
     pluginsDir,
@@ -154,6 +180,7 @@ export async function openOrg({ id, paths, s3: s3Config, env, log = console.log 
     setupCode,
     market,
     feed,
+    shares,
   });
   mountWebApp(app, env.webDist, publicUrl);
 
@@ -171,10 +198,12 @@ export async function openOrg({ id, paths, s3: s3Config, env, log = console.log 
     // 묶어 둔 doc.changed는 기다리지 않고 지금 보낸다
     automation.flushDocs(true);
     feed.close();
+    // 색인보다 먼저 닫는다. 하던 일이 색인을 읽는다
+    await shares?.close();
     await vault.maintenance(async () => index.close());
   };
 
-  return { id, paths, app, config, vault, index, wiki, review, backups, automation, market, feed, setupCode, readiness, close };
+  return { id, paths, app, config, vault, index, wiki, review, backups, automation, market, feed, shares, setupCode, readiness, close };
 }
 
 /** 열린 조직들. 처음 부를 때 열고, 같은 조직을 동시에 불러도 한 번만 연다 */

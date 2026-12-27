@@ -24,6 +24,8 @@ import { ConflictError, ForbiddenError, KeyedError, NotFoundError, type Op, type
 import { serverText } from "./lang.js";
 import { llmsTxt } from "./llmsTxt.js";
 import { BROWSER_COOKIE, BROWSER_DAYS, issueBrowser, knownBrowser, LoginLimiter, PASSWORD_LIMIT, SETUP_LIMIT, TooManyAttemptsError } from "./loginLimit.js";
+import { mountShare } from "./share/routes.js";
+import type { ShareInput, ShareService } from "./share/service.js";
 import { ApiRoutes, list, type ApiContext, type ApiEnv } from "./v1.js";
 
 const MIME: Record<string, string> = {
@@ -61,6 +63,8 @@ export interface AppOptions {
   market?: MarketCache;
   /** 볼트 변경 알림(없으면 /api/events 는 404) */
   feed?: ChangeFeed;
+  /** 링크로 공유(없으면 꺼진 서버다) */
+  shares?: ShareService | null;
 }
 
 /** 앱 페이지에 거는 보안 헤더. 첨부 파일(/api/raw)은 자기 CSP(sandbox)를 따로 건다. */
@@ -160,7 +164,7 @@ function isHttps(c: Context): boolean {
   return new URL(c.req.url).protocol === "https:" || c.req.header("x-forwarded-proto") === "https";
 }
 
-export function createApp({ vault, index, config, wiki, ingestor, admin, setupCode, review, semantic, pluginsDir, market, feed }: AppOptions) {
+export function createApp({ vault, index, config, wiki, ingestor, admin, setupCode, review, semantic, pluginsDir, market, feed, shares = null }: AppOptions) {
   const app = new Hono<Env>();
   const limiter = new LoginLimiter();
   const passkeys = new PasskeyService(config, admin.publicUrl);
@@ -181,7 +185,7 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     if (!h.has("content-security-policy")) h.set("content-security-policy", APP_CSP);
     h.set("x-content-type-options", "nosniff");
     h.set("x-frame-options", "DENY");
-    h.set("referrer-policy", "same-origin");
+    if (!h.has("referrer-policy")) h.set("referrer-policy", "same-origin");
     h.set("permissions-policy", "camera=(), microphone=(), geolocation=()");
     if (c.req.path.startsWith("/api/")) h.set("cache-control", h.get("cache-control") ?? "no-store");
   });
@@ -855,9 +859,35 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     );
   });
 
+  // ── 링크로 공유: 브라우저에 로그인한 사람만. 에이전트와 앱(기기)의 토큰으로는 볼 수도 바꿀 수도 없다 ──
+  const person = (p: Principal) => {
+    if (p.kind !== "owner" || p.device) throw new ForbiddenError("share_person_only");
+    if (!shares) throw new NotFoundError("share_off");
+  };
+  const share = (method: "get" | "post" | "put", at: string, run: (s: ShareService, c: ApiContext) => Promise<Response>) =>
+    routes.add(method, null, { to: `shares${at}`, guard: person }, (c) => run(shares!, c));
+  const shareInput = async (c: ApiContext): Promise<ShareInput> => {
+    const b = (await c.req.json()) as Record<string, unknown> | null;
+    if (!Array.isArray(b?.notes)) throw new PathError("array_required", { field: "notes" });
+    if (typeof b.pinned !== "boolean") throw new PathError("field_required", { field: "pinned" });
+    if (b.access !== "link" && b.access !== "password") throw new PathError("field_required", { field: "access" });
+    if (b.password !== undefined && typeof b.password !== "string") throw new PathError("field_required", { field: "password" });
+    if (b.days !== undefined && b.days !== null && b.days !== 1 && b.days !== 7 && b.days !== 30) throw new PathError("field_required", { field: "days" });
+    return { path: requirePath(b.path), notes: b.notes.map(requirePath), pinned: b.pinned, access: b.access, password: b.password, days: b.days };
+  };
+  const idOf = (c: ApiContext): string => c.req.param("id")!;
+  share("get", "", async (s, c) => list(c, "shares", await s.list()));
+  share("get", "/preview", async (s, c) => c.json(await s.preview(requirePath(c.req.query("path")))));
+  share("post", "", async (s, c) => c.json(await s.save(await shareInput(c)), 201));
+  share("post", "/stop-all", async (s, c) => (await s.stopAll(), c.json({ ok: true })));
+  share("put", "/:id", async (s, c) => c.json(await s.save(await shareInput(c), idOf(c))));
+  share("post", "/:id/pin", async (s, c) => c.json(await s.save({ ...(await shareInput(c)), pinned: true }, idOf(c), true)));
+  share("post", "/:id/stop", async (s, c) => (await s.stop(idOf(c)), c.json({ ok: true })));
+
   api.route("/admin", adminRoutes({ vault, index, wiki, config, ...admin, passkeys, limiter }, routes));
 
   routes.mount(app);
   app.route("/api", api);
+  mountShare(app, shares, secureCookies);
   return app;
 }

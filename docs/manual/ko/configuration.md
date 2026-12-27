@@ -28,6 +28,7 @@
 | `KEYRING_UPDATE_URL` | URL | GitHub `releases/latest` | 업데이트 확인 주소. 빈 값이면 확인하지 않습니다 |
 | `KEYRING_BACKUP_SCHEDULER` | `0`·`1` | `1` | `0` 이면 자동 백업을 끕니다 |
 | `KEYRING_SCHEDULER` | `0`·`1` | `1` | `0` 이면 정기 작업(웹훅)을 끕니다 |
+| `KEYRING_SHARING` | `0`·`1` | `1` | `0` 이면 [링크로 노트 공유](how-to/share-notes.md)를 끕니다. 이미 보낸 링크도 열리지 않고 메뉴가 사라집니다. 다시 켜면 열립니다 |
 | `KEYRING_FETCH_ALLOW_PRIVATE` | `0`·`1` | (없음) | `1` 이면 URL 수집이 사내 위키 같은 사설·루프백 주소에도 닿습니다. 서버 측 요청 위조(SSRF)를 막으려고 기본은 막혀 있습니다 |
 | `KEYRING_MARKET_ALLOW_HTTP` | `0`·`1` | (없음) | `1` 이면 서버가 마켓플레이스 저장소를 암호화하지 않은 `http:` 로도 받습니다. 볼트의 공통 설정을 고칠 수 있는 사람이 서버에 암호화하지 않은 주소를 받게 할 수 있게 됩니다 |
 | `KEYRING_MARKET_ALLOW_PRIVATE` | `0`·`1` | (없음) | `1` 이면 서버가 집 안 저장소 같은 사설·루프백 주소의 마켓플레이스 저장소에서도 받습니다. 볼트의 공통 설정을 고칠 수 있는 사람이 서버를 내부망으로 보낼 수 있게 됩니다. `KEYRING_FETCH_ALLOW_PRIVATE` 와 따로입니다 |
@@ -79,7 +80,7 @@
 - `PUBLIC_URL`, `KEYRING_ALLOWED_HOSTS`, `KEYRING_FETCH_ALLOW_PRIVATE`, `KEYRING_MARKET_ALLOW_HTTP`, `KEYRING_MARKET_ALLOW_PRIVATE`, `KEYRING_WEBHOOK_ALLOW_PRIVATE`
 - 위 표의 모든 `KEYRING_S3_*` 변수
 - `KEYRING_EMBED_URL`, `KEYRING_EMBED_MODEL`, `KEYRING_EMBED_KEY`
-- `KEYRING_SCHEDULER`, `KEYRING_BACKUP_SCHEDULER`
+- `KEYRING_SCHEDULER`, `KEYRING_BACKUP_SCHEDULER`, `KEYRING_SHARING`
 - `KEYRING_UPDATE_URL`, `KEYRING_LANG`(빈 값과 없는 값의 뜻이 달라서 `.env` 에 있을 때만 넘깁니다)
 - `TZ`
 

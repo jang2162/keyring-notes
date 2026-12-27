@@ -224,6 +224,12 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | GET · PUT | `proposals/settings` | `{reviewPaths}` | 검토 대상 폴더(소유자) | `/api/review/settings` |
 | GET | `proposals` · `proposals/:id` | `?status=pending` | 제안 목록 / diff 포함 상세(소유자) | `/api/review` · `/api/review/:id` |
 | POST | `proposals/:id/approve` · `proposals/:id/reject` | `{reason?}` | 승인 / 거절(소유자). 승인할 때 에이전트의 지금 권한으로 다시 확인합니다 | `/api/review/:id/approve` · `/api/review/:id/reject` |
+| GET | `shares` | | [공유한 노트](how-to/share-notes.md) → `[{id, path, title, address, pinned, pinnedAt, access, expiresAt, expired, paused, notes, differs, added, exists, createdAt}]`. `address` 는 `/s/` 로 시작합니다. `shares` 주소는 모두 브라우저의 로그인만 받습니다. 에이전트와 기기의 토큰은 403 입니다 | |
+| GET | `shares/preview` | `?path=` | 이 노트를 공유하면 보이는 것: `notes[{path, title, depth, broken, files, links, hiddenLinks, hiddenEmbeds, external, widgets}]`, `agents`, `share` | |
+| POST | `shares` | `{path, notes, pinned, access, password?, days?}` | 노트 공유. `notes` 는 함께 공유할 하위 노트, `access` 는 `link` 나 `password`, `days` 는 `1`·`7`·`30`·`null`(중지할 때까지) | |
+| PUT | `shares/:id` | `POST shares` 와 같음 | 공유 변경. 멈춘 공유는 다시 열립니다. `password` 나 `days` 를 빼면 지금 값을 유지합니다. 노트를 더하지 않으면 고정한 내용은 그대로입니다 | |
+| POST | `shares/:id/pin` | `POST shares` 와 같음 | 같은 주소에 지금 내용을 고정 | |
+| POST | `shares/:id/stop` · `shares/stop-all` | `{}` | 공유 중지. 그 주소는 다시 열리지 않습니다 | |
 | GET | `sync-manifests/current` |  | 동기화용 파일 목록 `{files: [{path, hash, size}]}`. 소유자와 기기. 서버가 만드는 위키 index·log 는 뺍니다 | `/api/sync/manifest` |
 | GET | `events` |  | 변경 알림(Server-Sent Events). 이어지면 `hello`(`{rev}`, 지금 커밋), 커밋 뒤에 `change`(`{revs, paths, all?}`), 25초마다 `ping` 을 보냅니다. `all: true` 면 경로가 너무 많거나 알 수 없어 싣지 않은 것입니다. 이어진 변경은 모아서 보냅니다. 한 세션은 연결을 네 개까지 가집니다. 다섯째가 이어지면 가장 오래된 연결에 `full` 을 보내고 닫으며, 그 연결은 스스로 다시 잇지 않아야 합니다. 세션이 끝나거나 비밀번호를 바꾸거나 기기를 끊어도 연결을 닫습니다. 소유자와 기기. 에이전트는 403 `events_owner_only` | `/api/events` |
 | POST | `files/states` | `{paths}`(500개까지) | 노트나 첨부마다 지금 해시 → `data[{path, hash, movedTo?, locked?}]`. `hash: null` 은 파일이 없다는 뜻입니다. Keyring Notes 에서 옮긴 파일이면 `movedTo` 가 새 경로입니다. `locked` 는 잠근 노트입니다(이 노트나 상위 노트). 소유자와 기기 | `/api/file/state` |
@@ -504,6 +510,7 @@ marketplace:
 | `vault/.keyring-app/` | 데스크톱·모바일 앱 메타데이터: 변경 기록(`journal.jsonl`), 내용 스냅샷(`objects/`), 동기화 기준점(`sync.json`) |
 | `config/keyring.json` | 파일 권한 0600. 비밀번호는 scrypt 해시, 토큰은 sha256 해시, 패스키는 공개 키만 |
 | `packages/@<scope>/<name>/<version>/` | 받은 마켓플레이스 패키지. 잠금의 sha256 과 대조한 것입니다(`KEYRING_PACKAGES_DIR`). 캐시라서 지우면 서버가 잠금에 있는 패키지를 다시 받습니다 |
+| `shares/` | 처음 노트를 공유할 때 생깁니다. 공유 주소를 만드는 키(`key`), 닫은 주소의 해시(`closed`), 공유가 마지막으로 본 커밋(`seen`), 고정한 내용(`blobs/`). 백업에는 들어가지 않습니다. 공유의 목록은 PostgreSQL 에 있고 노트의 경로가 들어 있습니다 |
 
 점으로 시작하는 폴더(`.obsidian`, `.trash`, `.history`)는 트리에서 숨기고 API 로 닿을 수 없습니다.
 

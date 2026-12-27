@@ -4,7 +4,7 @@ import type { StateBlock, StateCore, StateInline, Token } from "markdown-it";
 import footnote from "markdown-it-footnote";
 import mark from "markdown-it-mark";
 import { frontmatterBlock, KEYRING_WIDGET_LANG } from "@keyring-notes/core";
-import { headingName, tocEntries, type TocEntry } from "./toc.js";
+import { headingName, tocEntries, type LinkText, type TocEntry } from "./toc.js";
 
 export type MarkdownIt = InstanceType<typeof MarkdownItClass>;
 
@@ -386,10 +386,10 @@ export const tocLinkText = (token: Token) => {
   return token.type === "wikiembed" && /^\d+$/.test(meta.alias ?? "") ? meta.target : wikiLabel(meta);
 };
 /** 노트 전체의 제목(줄 번호는 노트 전체 기준). body 는 프런트매터와 주석을 뗀 본문이다 */
-export function headingsOf(md: MarkdownIt, body: string, lineOffset: number, env: unknown): TocEntry[] {
+export function headingsOf(md: MarkdownIt, body: string, lineOffset: number, env: unknown, linkText: LinkText = tocLinkText): TocEntry[] {
   // markdown-it 은 Token 을 규칙의 state 로만 준다
   const TokenCtor = new md.core.State("", md, {}).Token;
-  return tocEntries(md.parse(body, env as Record<string, unknown>), lineOffset, TokenCtor, tocLinkText);
+  return tocEntries(md.parse(body, env as Record<string, unknown>), lineOffset, TokenCtor, linkText);
 }
 
 /** 프런트매터를 뗀 본문과 그 앞의 줄 수 */

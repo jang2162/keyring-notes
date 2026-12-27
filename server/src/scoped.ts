@@ -731,7 +731,16 @@ export class ScopedVault {
     if (!Array.isArray(ops)) throw new PathError("field_required", { field: "operations" });
     const level = (rel: string) => this.level(rel);
     checkOpLevels(ops, level);
-    const guard = opGuard(level);
+    const allowed = opGuard(level);
+    const { review } = this;
+    // 검토하지 않고 바로 쓰는 에이전트: 검토 대상인지 본 뒤 쓰기 직전까지 그 노트가 공유됐을 수 있다. 다시 해 보면 검토로 간다
+    const direct =
+      this.principal.kind === "agent" && review?.sharing
+        ? (action: Action, rel: string) => {
+            allowed(action, rel);
+            if (review.sharing?.goesOut([rel])) throw new ConflictError(null, "conflict_path", { path: rel });
+          }
+        : allowed;
     const links = this.linkOptions(opts.updateLinks !== false);
     // 잠긴 노트: 기기 토큰의 쓰기는 기기 볼트가 이미 판정한 것이라 막지 않는다(막으면 그 기기의 동기화가 멈춘다)
     const lock: LockRole = this.principal.kind === "agent" ? "agent" : this.principal.device ? "device" : "person";
@@ -745,7 +754,7 @@ export class ScopedVault {
       const hasMove = ops.some((op) => op.op === "move");
       if (this.review.needsReview(touched) || (hasMove && this.review.enabled())) {
         // 이동이면 링크 갱신으로 바뀌는 문서까지 보고 검토 대상인지 정한다(그래서 이동은 늘 먼저 dry run)
-        const dry = await this.vault.batch(ops, this.author, { message, guard, dryRun: true, links, edited, lock, nodes });
+        const dry = await this.vault.batch(ops, this.author, { message, guard: allowed, dryRun: true, links, edited, lock, nodes });
         if (this.review.needsReview([...touched, ...dry.files.map((f) => f.path)])) {
           if (!dry.preview || dry.preview.length === 0) return { rev: null, files: dry.files, linksUpdated: [], linkCount: 0, linksLeft: dry.linksLeft };
           const proposal = await this.review.create(this.author, ops, message, dry.preview, { enabled: links.enabled !== false, paths: dry.linksUpdated });
@@ -761,13 +770,13 @@ export class ScopedVault {
         }
         // 검토 대상이 아니면 바로 적용하되, 링크 갱신은 방금 본 문서로만(그 사이 검토 대상 문서가 끼어들지 않게)
         const only = new Set(dry.linksUpdated);
-        const res = await this.vault.batch(ops, this.author, { message, guard, links: { ...links, only }, edited, lock, nodes });
+        const res = await this.vault.batch(ops, this.author, { message, guard: direct, links: { ...links, only }, edited, lock, nodes });
         return { ...res, linksLeft: [...new Set([...dry.linksLeft, ...res.linksLeft])] };
       }
     }
     // 자동 저장 묶기는 사람(소유자)의 웹 편집에만: 에이전트 쓰기는 하나하나 이력에 남긴다
     const coalesce = opts.coalesce === true && this.principal.kind === "owner";
-    return this.vault.batch(ops, this.author, { message, guard, links, coalesce, edited, lock, nodes });
+    return this.vault.batch(ops, this.author, { message, guard: direct, links, coalesce, edited, lock, nodes });
   }
 
   /** 에이전트가 자기 제안의 처리 결과를 확인할 때. */

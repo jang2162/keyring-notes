@@ -247,6 +247,20 @@ export class GitHistory {
     return at;
   }
 
+  /**
+   * from 뒤의 커밋마다 쓴 사람과 바뀐 경로([상태, 경로]. 옮긴 것은 지움과 만듦). from 에서 이어진 이력이 아니면(백업에서 복원함,
+   * 모르는 커밋) null
+   */
+  async since(from: string, to: string): Promise<{ email: string; files: string[][] }[] | null> {
+    if (from === to) return [];
+    if (!/^[0-9a-f]{40,64}$/.test(from)) return null;
+    if ((await this.run(["merge-base", "--is-ancestor", from, to], { allowFail: true })).code !== 0) return null;
+    const { stdout } = await this.run(["log", `--format=%H${FIELD}%ae`, `${from}..${to}`]);
+    const emails = new Map(stdout.split("\n").flatMap((l) => (l ? [l.split(FIELD) as [string, string]] : [])));
+    const files = await this.changedPaths([...emails.keys()], false);
+    return [...emails].map(([rev, email]) => ({ email, files: files.get(rev) ?? [] }));
+  }
+
   /** 이미 스테이징된 변경만 커밋한다(없으면 null). */
   async commitStaged(message: string, author: Author): Promise<string | null> {
     const diff = await this.run(["diff", "--cached", "--quiet"], { allowFail: true });

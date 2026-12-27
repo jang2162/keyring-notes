@@ -12,6 +12,8 @@ export interface VaultChange {
   rev: string | null;
   /** 바뀐 경로. 어디가 바뀌었는지 모르면(백업 복원) null */
   paths: string[] | null;
+  /** 서버 밖에서 바뀐 것을 커밋했다. Vault.onChange 는 이것을 듣지 않는다 */
+  outside?: true;
 }
 
 interface Client {

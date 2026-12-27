@@ -170,6 +170,13 @@ interface LockCache {
 }
 const lockCache = (listings: Listings = new Map()): LockCache => ({ listings, folded: new Map(), seen: new Map() });
 
+/** 이 서버의 쓰기 하나가 남긴 것. moves 는 옛 경로 → 새 경로, gone 은 없어진 경로(옮겨 간 옛 경로도) */
+export interface ChangeDetail {
+  moves: ReadonlyMap<string, string>;
+  gone: ReadonlySet<string>;
+}
+type ChangeListener = (paths: string[], detail: ChangeDetail) => Promise<void> | void;
+
 /** 자동 저장을 한 커밋으로 묶는 최대 시간(묶음의 첫 저장부터) */
 export const COALESCE_WINDOW_MS = 10 * 60 * 1000;
 
@@ -189,7 +196,7 @@ export class Vault {
   readonly git: GitHistory;
   private queue: Promise<unknown> = Promise.resolve();
   private realRoot = "";
-  private listeners: ((paths: string[]) => Promise<void> | void)[] = [];
+  private listeners: ChangeListener[] = [];
   private watchers: ((change: VaultChange) => void)[] = [];
   /**
    * 커밋 직전에 부른다(첨부를 S3에 올리고 이력에서 빼는 등). 바뀐 경로(볼트 전체면 undefined)를 받아
@@ -338,7 +345,7 @@ export class Vault {
     this.amendable = null;
     return this.exclusive(async () => {
       const rev = await this.commitChanges(this.text().commit.outside, SYSTEM_AUTHOR);
-      if (rev && this.watchers.length > 0) this.announce({ rev, paths: await this.git.pathsOf(rev).catch(() => null) });
+      if (rev && this.watchers.length > 0) this.announce({ rev, paths: await this.git.pathsOf(rev).catch(() => null), outside: true });
       return rev;
     });
   }
@@ -361,7 +368,7 @@ export class Vault {
   }
 
   /** 변경이 커밋된 직후(다음 쓰기보다 먼저) 바뀐 경로 목록으로 호출된다. 인덱스 갱신용. */
-  onChange(fn: (paths: string[]) => Promise<void> | void): void {
+  onChange(fn: ChangeListener): void {
     this.listeners.push(fn);
   }
 
@@ -468,7 +475,7 @@ export class Vault {
   }
 
   /** 볼트의 모든 파일 경로(점 폴더 제외, 첨부 포함). */
-  private async allFiles(): Promise<string[]> {
+  async allFiles(): Promise<string[]> {
     const out: string[] = [];
     const walk = (nodes: TreeNode[]) => {
       for (const n of nodes) {
@@ -936,9 +943,13 @@ export class Vault {
         const rev = await this.commitOrAmend(body, author, changed, verbs, opts.coalesce === true && !opts.message);
         this.noteChange(changed.map(([rel]) => rel));
         if (changed.some(([rel]) => !rel.includes("/"))) this.refreshRoots();
+        const detail = { moves, gone: new Set(changed.filter(([, s]) => s.hash === null).map(([rel]) => rel)) };
         for (const fn of this.listeners) {
           try {
-            await fn(changed.map(([rel]) => rel));
+            await fn(
+              changed.map(([rel]) => rel),
+              detail,
+            );
           } catch (err) {
             console.error(serverText("server.log.change_listener_failed"), err);
           }

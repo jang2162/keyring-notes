@@ -8,6 +8,7 @@ dist/
 .env
 /plugins/
 /market-cache/
+/shares/
 
 # 에이전트 전달 문서와 세션 스크래치
 .superpowers/

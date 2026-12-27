@@ -38,6 +38,7 @@ describe("기본 조직의 자리", () => {
       backups: path.join(own(), "backups"),
       index: path.join(own(), "vault/.keyring/index.db"),
       packages: path.join(own(), "packages"),
+      shares: path.join(own(), "shares"),
     });
   });
 
@@ -49,6 +50,7 @@ describe("기본 조직의 자리", () => {
       backups: path.join(data, "backups"),
       index: path.join(data, "vault/.keyring/index.db"),
       packages: path.join(data, "packages"),
+      shares: path.join(data, "shares"),
     });
   });
 

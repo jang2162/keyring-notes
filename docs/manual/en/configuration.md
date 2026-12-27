@@ -27,6 +27,7 @@ Set these in the environment of `pnpm start`, or in `.env` when you use Docker C
 | `KEYRING_UPDATE_URL` | URL | GitHub `releases/latest` | Update check URL. An empty value turns the check off |
 | `KEYRING_BACKUP_SCHEDULER` | `0` or `1` | `1` | `0` turns off automatic backups |
 | `KEYRING_SCHEDULER` | `0` or `1` | `1` | `0` turns off scheduled jobs (webhooks) |
+| `KEYRING_SHARING` | `0` or `1` | `1` | `0` turns off [sharing notes with a link](how-to/share-notes.md). Links you already sent stop opening, and the menu disappears. Turning it back on opens them again |
 | `KEYRING_FETCH_ALLOW_PRIVATE` | `0` or `1` | (none) | `1` lets URL collection reach private and loopback addresses, such as an internal wiki. Blocked by default to prevent server-side request forgery (SSRF) |
 | `KEYRING_MARKET_ALLOW_HTTP` | `0` or `1` | (none) | `1` lets the server download marketplace repositories over plain `http:`. Anyone who can edit the vault's shared settings can then make the server fetch unencrypted addresses |
 | `KEYRING_MARKET_ALLOW_PRIVATE` | `0` or `1` | (none) | `1` lets the server download marketplace repositories from private and loopback addresses, such as a repository on your home network. Anyone who can edit the vault's shared settings can then point the server at your internal network. Separate from `KEYRING_FETCH_ALLOW_PRIVATE` |
@@ -78,7 +79,7 @@ Only keys listed under `environment:` in `docker-compose.yml` reach the containe
 - `PUBLIC_URL`, `KEYRING_ALLOWED_HOSTS`, `KEYRING_FETCH_ALLOW_PRIVATE`, `KEYRING_MARKET_ALLOW_HTTP`, `KEYRING_MARKET_ALLOW_PRIVATE`, `KEYRING_WEBHOOK_ALLOW_PRIVATE`
 - every `KEYRING_S3_*` variable in the table above
 - `KEYRING_EMBED_URL`, `KEYRING_EMBED_MODEL`, `KEYRING_EMBED_KEY`
-- `KEYRING_SCHEDULER`, `KEYRING_BACKUP_SCHEDULER`
+- `KEYRING_SCHEDULER`, `KEYRING_BACKUP_SCHEDULER`, `KEYRING_SHARING`
 - `KEYRING_UPDATE_URL`, `KEYRING_LANG` (passed only when they appear in `.env`, because an empty value means something different from no value)
 - `TZ`
 

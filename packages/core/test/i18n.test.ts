@@ -46,6 +46,8 @@ describe("메시지 묶음", () => {
       "error.issue_limit",
       "error.ops_too_many",
       "error.s3_key_short",
+      "error.share_password",
+      "error.share_too_many",
       "links.leftMore", // 이름을 다 적지 못할 만큼 많을 때만
       "lint.d.stale", // 기준(1일 이상)을 넘긴 날 수
       "pwa.unsavedMore",

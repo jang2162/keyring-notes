@@ -56,9 +56,14 @@ COPY package.json ./
 COPY packages/core/package.json packages/core/
 COPY --from=deps /app/packages/core/node_modules packages/core/node_modules
 COPY --from=build /app/packages/core/dist packages/core/dist
+COPY packages/markdown/package.json packages/markdown/
+COPY --from=deps /app/packages/markdown/node_modules packages/markdown/node_modules
+COPY --from=build /app/packages/markdown/dist packages/markdown/dist
 COPY server/package.json server/
 COPY --from=deps /app/server/node_modules server/node_modules
 COPY --from=build /app/server/dist server/dist
+COPY server/migrations server/migrations
+COPY server/assets server/assets
 COPY --from=build /app/web/dist web/dist
 COPY examples examples
 COPY --chmod=755 docker/keyring /usr/local/bin/keyring

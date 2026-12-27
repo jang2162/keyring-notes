@@ -35,6 +35,7 @@ const pathsOf = (id: string) => {
     backups: path.join(dir, "backups"),
     index: path.join(dir, "vault/.keyring/index.db"),
     packages: path.join(dir, "packages"),
+    shares: path.join(dir, "shares"),
   };
 };
 const call = (org: OrgRuntime, who: Record<string, string>, url: string, method = "GET", body?: unknown) =>
@@ -199,6 +200,7 @@ describe("cloud 에서 소유자에게 보이는 것", () => {
         backups: path.join(base, "backups"),
         index: path.join(base, "i.db"),
         packages: path.join(base, "p"),
+        shares: path.join(base, "s"),
       };
       const org = await openOrg({ id: A, paths, s3: env.s3, env, log: () => undefined });
       try {

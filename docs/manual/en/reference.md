@@ -223,6 +223,12 @@ The addresses in this table are under `/api/v1/orgs/default/`. For example, `fil
 | GET · PUT | `proposals/settings` | `{reviewPaths}` | Review target folders (owner) | `/api/review/settings` |
 | GET | `proposals` · `proposals/:id` | `?status=pending` | Proposal list / details with diff (owner) | `/api/review` · `/api/review/:id` |
 | POST | `proposals/:id/approve` · `proposals/:id/reject` | `{reason?}` | Approve / reject (owner). Approval checks the agent's current permission again | `/api/review/:id/approve` · `/api/review/:id/reject` |
+| GET | `shares` | | [Shared notes](how-to/share-notes.md) → `[{id, path, title, address, pinned, pinnedAt, access, expiresAt, expired, paused, notes, differs, added, exists, createdAt}]`. `address` starts with `/s/`. All `shares` endpoints accept only a browser sign-in: agent and device tokens get 403 | |
+| GET | `shares/preview` | `?path=` | What sharing this note would show: `notes[{path, title, depth, broken, files, links, hiddenLinks, hiddenEmbeds, external, widgets}]`, `agents`, `share` | |
+| POST | `shares` | `{path, notes, pinned, access, password?, days?}` | Share a note. `notes` lists the sub-notes to include, `access` is `link` or `password`, and `days` is `1`, `7`, `30`, or `null` (until you stop) | |
+| PUT | `shares/:id` | same as `POST shares` | Change a share, and reopen a paused one. Omit `password` or `days` to keep the current value. Pinned content stays unless you add notes | |
+| POST | `shares/:id/pin` | same as `POST shares` | Pin the current content at the same address | |
+| POST | `shares/:id/stop` · `shares/stop-all` | `{}` | Stop sharing. The address never opens again | |
 | GET | `sync-manifests/current` |  | File list for sync, `{files: [{path, hash, size}]}`. Owner and devices. Leaves out the server-generated wiki index and log | `/api/sync/manifest` |
 | GET | `events` |  | Change feed as Server-Sent Events. `hello` (`{rev}`, the current commit) when connected, `change` (`{revs, paths, all?}`) after commits, `ping` every 25 seconds. With `all: true` the paths are left out, because there were too many or they are not known. Changes that follow each other are sent together. A session can hold four connections. When a fifth opens, the oldest receives `full` and is closed, and it should not reconnect by itself. The connection also closes when the session ends, the password changes or the device is removed. Owner and devices. Agents get 403 `events_owner_only` | `/api/events` |
 | POST | `files/states` | `{paths}` (up to 500) | The current hash of each note or attachment → `data[{path, hash, movedTo?, locked?}]`. `hash: null` means the file is gone. `movedTo` is its new path if it was moved through Keyring Notes. `locked` is the note that holds the lock: this one or one above it. Owner and devices | `/api/file/state` |
@@ -503,6 +509,7 @@ The search index and the wiki index and log are not included, because the server
 | `vault/.keyring-app/` | Desktop and mobile app metadata: change journal (`journal.jsonl`), content snapshots (`objects/`) and sync baseline (`sync.json`) |
 | `config/keyring.json` | File mode 0600. Passwords as scrypt hashes, tokens as sha256 hashes, passkeys as public keys only |
 | `packages/@<scope>/<name>/<version>/` | Downloaded marketplace packages, checked against the lock's sha256 (`KEYRING_PACKAGES_DIR`). A cache: delete it and the server downloads the locked packages again |
+| `shares/` | Created when you first share a note. The key that makes shared addresses (`key`), the hashes of closed addresses (`closed`), the last commit sharing has seen (`seen`), and pinned content (`blobs/`). Not in backups. The list of shares is in PostgreSQL and includes note paths |
 
 Folders whose names start with a dot (`.obsidian`, `.trash`, `.history`) are hidden from the tree and cannot be reached through the API.
 

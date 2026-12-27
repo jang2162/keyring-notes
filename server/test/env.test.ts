@@ -227,8 +227,8 @@ describe("환경 변수", () => {
 
   it("process.env 는 정해진 곳에서만 읽는다", () => {
     const allowed = ["cli.ts", "git.ts", "lang.ts", "serve.ts", "version.ts"];
-    const readers = readdirSync(path.join(root, "server/src")).filter((f) =>
-      /process\.env\b/.test(read(`server/src/${f}`).replace(/^\s*(\/\/|\*|\/\*).*$/gm, "")),
+    const readers = readdirSync(path.join(root, "server/src"), { recursive: true, encoding: "utf8" }).filter(
+      (f) => f.endsWith(".ts") && /process\.env\b/.test(read(`server/src/${f}`).replace(/^\s*(\/\/|\*|\/\*).*$/gm, "")),
     );
     expect(readers.filter((f) => !allowed.includes(f))).toEqual([]);
   });

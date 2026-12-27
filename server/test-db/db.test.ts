@@ -150,8 +150,11 @@ describe("서버", () => {
       };
       expect(await get("/health")).toMatchObject({ status: 200 });
       expect(await get("/api/health")).toEqual({ status: 200, body: { ok: true } });
-      expect(await get("/ready")).toMatchObject({ status: 200, body: { checks: { db: "ok", migrations: "ok", vault: "ok", index: "ok" } } });
-      expect(await get("/api/config")).toEqual({ status: 200, body: { deploymentMode: "selfhost", publicUrl: "https://notes.example.com" } });
+      expect(await get("/ready")).toMatchObject({
+        status: 200,
+        body: { checks: { db: "ok", migrations: "ok", app_migrations: "ok", vault: "ok", index: "ok" } },
+      });
+      expect(await get("/api/config")).toEqual({ status: 200, body: { deploymentMode: "selfhost", publicUrl: "https://notes.example.com", sharing: true } });
       // 안쪽의 오류 모양은 그대로다
       expect(await get("/api/tree")).toMatchObject({ status: 401, body: { error: "unauthorized", code: "login_required" } });
 

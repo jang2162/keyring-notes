@@ -106,6 +106,8 @@ export class BackupService {
   blobs: BlobStore | null = null;
   /** S3에 올리기 전 암호화(KEYRING_S3_ENCRYPTION_KEY). 없으면 그대로 올린다 */
   crypto: CryptoProvider | null = null;
+  /** 복원의 앞뒤에 부른다. before 는 볼트를 바꾸기 전에, after 는 실패했어도(공유를 멈추고 푼다 — ShareService) */
+  around: { before: () => Promise<void>; after: () => Promise<void> } | null = null;
   lastRemoteError: string | null = null;
   lastRemoteUpload: string | null = null;
 
@@ -319,6 +321,7 @@ export class BackupService {
         const config = opts.restoreConfig && manifest.includesConfig ? await this.readConfig(path.join(stage, "config.json")) : null;
 
         const pre = hasHead ? await this.createNow("pre-restore", { includeConfig: true }) : null;
+        await this.around?.before();
         const result = await this.vault.maintenance(async () => {
           const previousHead = await this.vault.git.head();
           const previousRef = previousHead ? `refs/keyring/before-restore-${stamp()}` : null;
@@ -338,6 +341,7 @@ export class BackupService {
           configRestored = true;
         }
         await this.afterRestore();
+        await this.around?.after();
         return {
           restoredHead: manifest.head,
           previousHead: result.previousHead,
@@ -346,6 +350,9 @@ export class BackupService {
           configRestored,
           attachments,
         };
+      } catch (e) {
+        await this.around?.after();
+        throw e;
       } finally {
         await rm(stage, { recursive: true, force: true });
       }

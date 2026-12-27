@@ -35,7 +35,14 @@ beforeAll(async () => {
   const at = (p: string) => path.join(t.dir, p);
   org = await openOrg({
     id: DEFAULT_ORG_ID,
-    paths: { vault: at("vault"), config: at("config/keyring.json"), backups: at("backups"), index: at("index.db"), packages: at("packages") },
+    paths: {
+      vault: at("vault"),
+      config: at("config/keyring.json"),
+      backups: at("backups"),
+      index: at("index.db"),
+      packages: at("packages"),
+      shares: at("shares"),
+    },
     s3: null,
     env,
     log: () => undefined,

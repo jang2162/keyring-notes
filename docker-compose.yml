@@ -100,6 +100,7 @@ services:
       KEYRING_EMBED_URL: ${KEYRING_EMBED_URL:-}
       KEYRING_EMBED_MODEL: ${KEYRING_EMBED_MODEL:-}
       KEYRING_EMBED_KEY: ${KEYRING_EMBED_KEY:-}
+      KEYRING_SHARING: ${KEYRING_SHARING:-}
       KEYRING_SCHEDULER: ${KEYRING_SCHEDULER:-}
       KEYRING_BACKUP_SCHEDULER: ${KEYRING_BACKUP_SCHEDULER:-}
       # 값 없이 적은 둘은 .env 에 없으면 컨테이너에 넘기지 않는다. 서버가 빈 값을 「없음」과 다르게 읽기 때문이다:

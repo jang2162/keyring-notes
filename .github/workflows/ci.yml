@@ -75,6 +75,9 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # 링크로 공유한 화면은 로그인하지 않은 누구나 연다. 나쁜 노트를 세 엔진으로 열어 본다
+      - run: pnpm --filter @keyring-notes/server exec playwright-core install --with-deps chromium webkit firefox
+
       - run: pnpm test:db
 
   # 운영자가 받는 그대로 띄운다: 이미지 빌드, migrate, grant, 서버

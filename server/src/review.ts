@@ -89,13 +89,17 @@ export class ReviewQueue {
     this.listeners.push(fn);
   }
 
-  /** 검토 대상 경로가 하나라도 설정되어 있는지 */
+  /** 링크로 공유해 바깥에 바로 보이는 것(ShareService). 에이전트가 고치면 사람이 보기 전에 나가므로 검토 대상이다 */
+  sharing: { anyOut: () => boolean; goesOut: (paths: readonly string[]) => boolean } | null = null;
+
+  /** 검토 대상 경로가 하나라도 있는지 */
   enabled(): boolean {
-    return this.config.get().reviewPaths.length > 0;
+    return this.config.get().reviewPaths.length > 0 || (this.sharing?.anyOut() ?? false);
   }
 
   needsReview(paths: string[]): boolean {
     const reviewPaths = this.config.get().reviewPaths;
+    if (this.sharing?.goesOut(paths)) return true;
     return reviewPaths.length > 0 && paths.some((p) => underReview(p, reviewPaths));
   }
 

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch --conditions=keyring-source --disable-warning=ExperimentalWarning src/index.ts",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/assets.mjs",
     "start": "node --disable-warning=ExperimentalWarning dist/index.js",
     "test": "vitest run",
     "test:db": "vitest run --config vitest.db.config.ts",
@@ -15,6 +15,7 @@
   "dependencies": {
     "@hono/node-server": "^2.1.8",
     "@keyring-notes/core": "workspace:*",
+    "@keyring-notes/markdown": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@mozilla/readability": "^0.6.0",
     "@sillplate/config": "0.2.0",
@@ -22,7 +23,10 @@
     "@sillplate/http": "0.2.1",
     "@simplewebauthn/server": "^13.3.3",
     "hono": "^4.13.18",
+    "katex": "^0.16.47",
+    "kysely": "0.29.10",
     "linkedom": "^0.18.13",
+    "parse5": "^8.1.1",
     "tar": "^7.5.22",
     "turndown": "^7.2.4",
     "turndown-plugin-gfm": "^1.0.2",
@@ -34,6 +38,9 @@
     "@sillplate/testing": "0.1.2",
     "@types/node": "^26.6.4",
     "@types/turndown": "^5.0.6",
+    "markdown-it": "^15.0.3",
+    "mermaid": "^11.17.2",
+    "playwright-core": "1.66.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.0.3"

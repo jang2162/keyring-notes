@@ -74,12 +74,16 @@ export class ApiRoutes {
     private open: (c: Context) => ScopedVault | null,
   ) {}
 
-  add(method: Method, path: string, target: string | RouteTarget, handler: Handler): void {
+  /** path 가 null 이면 옛 주소를 만들지 않는다. 새로 만드는 API 는 그렇게 한다 */
+  add(method: Method, path: string | null, target: string | RouteTarget, handler: Handler): void {
     const { to, upload = false, maxMb = 10, guard } = typeof target === "string" ? { to: target } : target;
     const guarded: Handler = (c) => {
       guard?.(c.var.scoped.principal);
       return handler(c);
     };
+    const [resource, ...rest] = to.split("/");
+    this.resource(resource).on(method.toUpperCase(), `/${rest.join("/")}`, bodyRule(upload, maxMb), guarded);
+    if (path === null) return;
     if (upload || maxMb !== 10) this.bodies.set(`/api${path}`, { upload, maxMb });
     this.legacy.on(method.toUpperCase(), path, async (c) => {
       const successor = to.replace(/:(\w+)/g, (_, name: string) => encodeURIComponent(c.req.param(name) ?? ""));
@@ -90,8 +94,6 @@ export class ApiRoutes {
       for (const [k, v] of Object.entries(headers)) res.headers.set(k, v);
       return res;
     });
-    const [resource, ...rest] = to.split("/");
-    this.resource(resource).on(method.toUpperCase(), `/${rest.join("/")}`, bodyRule(upload, maxMb), guarded);
   }
 
   private resource(name: string): Hono<ApiEnv> {
