@@ -35,7 +35,16 @@ The login screen then shows **Log in with a passkey**. Password login stays avai
 
 - A passkey is bound to the host name it was registered on. A passkey registered on `notes.example.com` cannot be used through an IP address or another name.
 - Browsers allow passkeys only on https addresses and `localhost`.
-- The server stores only public keys and checks a signature over a one-time challenge (valid for 5 minutes) at each login. Requests whose origin differs from the accepted host are rejected. So is a signature counter that goes backwards, which may mean a cloned authenticator. Repeated failures slow responses down, as with passwords.
+- The server stores only public keys and checks a signature over a one-time challenge (valid for 5 minutes) at each login. Requests whose origin differs from the accepted host are rejected. So is a signature counter that goes backwards, which may mean a cloned authenticator.
+
+## If password login is blocked
+
+The server compares at most 10 wrong passwords in 15 minutes. After that, password login answers "Too many wrong attempts" and shows how long to wait. The correct password is not accepted during that time either.
+
+- A browser that has logged in before is counted separately, so attempts from elsewhere don't block it. Changing the password resets this.
+- Passkey login, open sessions, connected apps and agent tokens keep working.
+- Changing the password in **Security** has its own count of 10.
+- Restarting the server clears the counts.
 
 ## Next steps
 

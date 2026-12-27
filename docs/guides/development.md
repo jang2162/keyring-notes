@@ -34,6 +34,7 @@
 - 볼트 하나는 한 프로세스만 연다(`server/src/orgLock.ts`). 쓰기 순서를 지키는 것이 `Vault` 안의 큐뿐이다.
 - 환경 변수는 `server/src/env.ts` 의 스키마에 적고, 다른 파일은 `process.env` 를 읽지 않는다. 이름은 하나만 쓴다(`docs/guides/deploy-docker.md` 「환경 변수의 이름은 하나만 쓴다」).
 - **PostgreSQL 에는 core(`@sillplate/db`)의 것만 있다**(`server/src/db.ts`). 노트·이력·설정은 파일이다. 서버는 설정 → DB → 볼트 잠금 → 볼트 순서로 열고(`serve`), 앞의 것이 실패하면 볼트에 손대지 않는다. 돌고 있는 동안 DB 가 끊겨도 노트는 읽고 쓴다.
+- **비밀번호와 설정 코드를 비교하는 자리는 `LoginLimiter.check` 를 지난다**(`server/src/loginLimit.ts`). 세는 방법과 칸을 나누는 기준은 그 파일의 머리말에 있다. 비교하는 자리를 새로 만들면 다른 자리의 한도를 채우지 않게 칸을 따로 준다.
 - git 자식 프로세스에는 `gitEnv` 가 고른 환경 변수만 넘긴다. 서버의 비밀이 git 이 부르는 것까지 내려가지 않게 하려는 것이다.
 
 ## 개발 모드

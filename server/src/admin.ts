@@ -23,6 +23,7 @@ import {
   type ConfigStore,
   type WebhookConfig,
 } from "./config.js";
+import { PASSWORD_LIMIT, type LoginLimiter } from "./loginLimit.js";
 import type { NoteIndex } from "./noteindex.js";
 import { PathError } from "./paths.js";
 import { ForbiddenError, KeyedError, NotFoundError, type Vault } from "./vault.js";
@@ -55,6 +56,8 @@ export interface AdminDeps {
   blobs?: BlobStore | null;
   /** 소유자 패스키(로그인은 /api/auth/passkey/*, 등록·삭제는 여기) */
   passkeys?: PasskeyService;
+  /** 비밀번호를 비교하는 횟수의 한도 */
+  limiter: LoginLimiter;
 }
 
 const startedAt = new Date();
@@ -290,7 +293,11 @@ export function adminRoutes(deps: AdminDeps, routes: ApiRoutes) {
   // ── 비밀번호 변경 ──
   admin.post("/password", async (c) => {
     const { current, next } = await c.req.json();
-    if (typeof current !== "string" || !config.checkPassword(current)) throw new ForbiddenError("wrong_current_password");
+    // 로그인한 사람만 오는 자리라 로그인 화면과 따로 센다. 로그인하지 않은 쪽이 이 한도를 채우지 못한다
+    const ok =
+      typeof current === "string" &&
+      (await deps.limiter.check({ bucket: "change", max: PASSWORD_LIMIT, signal: c.req.raw.signal, compare: () => config.checkPassword(current) }));
+    if (!ok) throw new ForbiddenError("wrong_current_password");
     if (typeof next !== "string" || next.length < 8) throw new PathError("password_short");
     config.setPassword(next);
     // 다른 기기의 세션은 모두 끊고, 지금 쓰는 브라우저에는 새 세션을 준다.

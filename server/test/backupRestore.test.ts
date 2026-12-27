@@ -218,14 +218,14 @@ describe("백업의 설정 파일", () => {
     ["객체가 아닌 설정", []],
   ])("%s: 노트를 바꾸기 전에 거부한다", async (_name, config) => {
     await refused(server, await craft([], { config }), "config.restore_invalid", { restoreConfig: true });
-    expect(server.config.checkPassword("correct horse")).toBe(true);
+    expect(await server.config.checkPassword("correct horse")).toBe(true);
   });
 
   it("해시 길이가 0 인 비밀번호 해시는 설정 파일에 있어도 통과시키지 않는다", async () => {
     server.config.update((c) => {
       c.owner.passwordHash = "scrypt$16384$8$1$AAAA$";
     });
-    expect(server.config.checkPassword("아무거나")).toBe(false);
+    expect(await server.config.checkPassword("아무거나")).toBe(false);
   });
 
   it("설정 자리의 링크는 따라가지 않는다", async () => {
@@ -263,12 +263,12 @@ describe("이미 만든 백업", () => {
     expect(await server.owner.history("노트/a.md")).toHaveLength(2);
     expect(await readFile(path.join(server.vault.root, "노트/그림.png"))).toEqual(Buffer.from([1, 2, 3]));
     expect(await readFile(path.join(server.vault.root, ".obsidian/app.json"), "utf8")).toBe("{}");
-    expect(server.config.checkPassword("fixture password")).toBe(true);
+    expect(await server.config.checkPassword("fixture password")).toBe(true);
     expect(server.config.get().agents.map((a) => a.name)).toEqual(["wiki-agent"]);
     expect(server.config.get().devices).toHaveLength(1);
     await server.backups.restore(r.preRestoreBackup!, { restoreConfig: true });
     expect(withoutEdited((await server.owner.read("노트/a.md")).content)).toBe("# A\n원래 내용\n");
-    expect(server.config.checkPassword("correct horse")).toBe(true);
+    expect(await server.config.checkPassword("correct horse")).toBe(true);
   });
 
   it("점 폴더(.obsidian)와 점 파일이 그대로 돌아온다", async () => {
@@ -314,7 +314,7 @@ describe("로그인 쿠키의 서명 키", () => {
     expect(Object.keys(JSON.parse(text)).filter((k) => /session/i.test(k))).toEqual([]);
     expect(server.config.verifySession(cookie)).toBe(true);
     await server.backups.restore(b.name, { restoreConfig: true });
-    expect(server.config.checkPassword("correct horse")).toBe(true);
+    expect(await server.config.checkPassword("correct horse")).toBe(true);
     expect(server.config.verifySession(cookie)).toBe(false);
     expect(server.config.verifySession(server.config.issueSession().value)).toBe(true);
   });
@@ -324,7 +324,7 @@ describe("로그인 쿠키의 서명 키", () => {
     const { sessionSecret } = JSON.parse(await configIn(b.name));
     expect(sessionSecret).toMatch(/^[0-9a-f]{64}$/);
     await server.backups.restore(b.name, { restoreConfig: true });
-    expect(server.config.checkPassword("fixture password")).toBe(true);
+    expect(await server.config.checkPassword("fixture password")).toBe(true);
     expect(server.config.verifySession(forge(sessionSecret))).toBe(false);
     expect(server.config.get().sessionSecret).not.toBe(sessionSecret);
   });

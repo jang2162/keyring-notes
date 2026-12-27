@@ -23,6 +23,7 @@ import { SyncManifest } from "./sync.js";
 import { ConflictError, ForbiddenError, KeyedError, NotFoundError, type Op, type Vault } from "./vault.js";
 import { serverText } from "./lang.js";
 import { llmsTxt } from "./llmsTxt.js";
+import { BROWSER_COOKIE, BROWSER_DAYS, issueBrowser, knownBrowser, LoginLimiter, PASSWORD_LIMIT, SETUP_LIMIT, TooManyAttemptsError } from "./loginLimit.js";
 import { ApiRoutes, list, type ApiContext, type ApiEnv } from "./v1.js";
 
 const MIME: Record<string, string> = {
@@ -44,7 +45,7 @@ export interface AppOptions {
   wiki: Wiki;
   ingestor: Ingestor;
   /** 관리 콘솔(백업·업데이트·보안 설정). vault·index·wiki·config는 위와 같은 것을 쓴다. */
-  admin: Omit<AdminDeps, "vault" | "index" | "wiki" | "config">;
+  admin: Omit<AdminDeps, "vault" | "index" | "wiki" | "config" | "limiter">;
   /**
    * 위젯 플러그인 폴더(<이름>.js). 볼트 밖에 두며 API·에이전트로는 쓸 수 없다.
    * 플러그인은 브라우저에서 소유자 권한으로 돌아가므로 믿을 수 있는 코드만 넣는다.
@@ -159,26 +160,9 @@ function isHttps(c: Context): boolean {
   return new URL(c.req.url).protocol === "https:" || c.req.header("x-forwarded-proto") === "https";
 }
 
-/** 로그인 실패가 이어지면 응답을 늦춰 비밀번호 대입을 어렵게 한다. */
-class LoginThrottle {
-  private failures = 0;
-  private last = 0;
-  delayMs(now = Date.now()): number {
-    if (now - this.last > 15 * 60_000) this.failures = 0;
-    return Math.min(30_000, this.failures === 0 ? 0 : 500 * 2 ** (this.failures - 1));
-  }
-  fail() {
-    this.failures++;
-    this.last = Date.now();
-  }
-  reset() {
-    this.failures = 0;
-  }
-}
-
 export function createApp({ vault, index, config, wiki, ingestor, admin, setupCode, review, semantic, pluginsDir, market, feed }: AppOptions) {
   const app = new Hono<Env>();
-  const throttle = new LoginThrottle();
+  const limiter = new LoginLimiter();
   const passkeys = new PasskeyService(config, admin.publicUrl);
   const secureCookies = (c: Context) => isHttps(c) || (admin.publicUrl ?? "").startsWith("https:");
   const allowedHosts = admin.allowedHosts?.map((h) => h.toLowerCase());
@@ -225,7 +209,7 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
   /** 오류 응답: error(종류)·code(메시지 키 error.<code>)·params(끼워 넣을 값)·message(서버 언어의 글). 화면은 code로 번역한다 */
   const fail = (
     c: Context,
-    status: 400 | 401 | 403 | 404 | 409 | 415 | 500,
+    status: 400 | 401 | 403 | 404 | 409 | 415 | 429 | 500,
     error: string,
     code: string,
     params: Record<string, string | number> = {},
@@ -234,6 +218,10 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
   const keyed = (err: KeyedError) => ({ code: err.code, params: err.params as Record<string, string | number> });
 
   app.onError((err, c) => {
+    if (err instanceof TooManyAttemptsError) {
+      c.header("retry-after", String(err.retryAfter));
+      return fail(c, 429, "too_many_attempts", err.code, keyed(err).params);
+    }
     if (err instanceof ConflictError) return fail(c, 409, "conflict", err.code, keyed(err).params, { currentHash: err.currentHash });
     if (err instanceof NotFoundError) return fail(c, 404, "not_found", err.code, keyed(err).params);
     if (err instanceof ForbiddenError) return fail(c, 403, "forbidden", err.code, keyed(err).params);
@@ -315,8 +303,23 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
   });
 
   // ── 로그인 ──
+  /** 로그인한 브라우저를 적어 두어, 다음 로그인에서 비밀번호의 한도를 따로 센다(loginLimit.ts) */
+  const rememberBrowser = (c: Context) => {
+    const key = config.get().sessionKey;
+    if (key === null || knownBrowser(key, getCookie(c, BROWSER_COOKIE)) !== null) return;
+    setCookie(c, BROWSER_COOKIE, issueBrowser(key), {
+      httpOnly: true,
+      sameSite: "Strict",
+      secure: secureCookies(c),
+      path: "/api/auth",
+      maxAge: BROWSER_DAYS * 86400,
+    });
+  };
+
   api.get("/auth/status", (c) => {
     const p = principalOf(c);
+    // 이 표가 생기기 전부터 로그인해 있던 브라우저와, 비밀번호를 바꿔 표가 풀린 브라우저
+    if (config.verifySession(getCookie(c, SESSION_COOKIE))) rememberBrowser(c);
     return c.json({
       authenticated: p !== null,
       principal: p ? { name: p.name, kind: p.kind } : null,
@@ -332,44 +335,38 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     });
   });
 
-  api.post("/auth/login", async (c) => {
-    const { password } = await c.req.json();
-    const wait = throttle.delayMs();
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    if (typeof password !== "string" || !config.checkPassword(password)) {
-      throttle.fail();
-      return fail(c, 401, "unauthorized", "wrong_password");
-    }
-    throttle.reset();
-    const s = config.issueSession();
-    setCookie(c, SESSION_COOKIE, s.value, {
-      httpOnly: true,
-      sameSite: "Strict",
-      secure: secureCookies(c),
-      path: "/",
-      maxAge: s.maxAge,
-    });
-    return c.json({ ok: true });
-  });
-
-  // 패스키 로그인: 서버가 낸 일회용 도전값에 인증기가 서명하면 비밀번호와 같은 세션을 준다
-  api.post("/auth/passkey/options", async (c) => {
-    const wait = throttle.delayMs();
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    return c.json(await passkeys.authenticationOptions(passkeys.origin(c.req.header("origin"), new URL(c.req.url).host, c.req.header("x-forwarded-host"))));
-  });
-  api.post("/auth/passkey/login", async (c) => {
-    const { id, response } = await c.req.json();
-    const wait = throttle.delayMs();
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    if (!(await passkeys.verifyAuthentication(id, response))) {
-      throttle.fail();
-      return fail(c, 401, "unauthorized", "passkey_failed");
-    }
-    throttle.reset();
+  const signIn = (c: Context) => {
     const s = config.issueSession();
     setCookie(c, SESSION_COOKIE, s.value, { httpOnly: true, sameSite: "Strict", secure: secureCookies(c), path: "/", maxAge: s.maxAge });
+    rememberBrowser(c);
     return c.json({ ok: true });
+  };
+  const passwordOk = async (c: Context, password: unknown): Promise<boolean> => {
+    if (typeof password !== "string") return false;
+    const browser = knownBrowser(config.get().sessionKey, getCookie(c, BROWSER_COOKIE));
+    return limiter.check({
+      bucket: browser === null ? "password" : `password:${browser}`,
+      max: PASSWORD_LIMIT,
+      signal: c.req.raw.signal,
+      compare: () => config.checkPassword(password),
+    });
+  };
+
+  api.post("/auth/login", async (c) => {
+    const { password } = await c.req.json();
+    if (!(await passwordOk(c, password))) return fail(c, 401, "unauthorized", "wrong_password");
+    return signIn(c);
+  });
+
+  // 패스키 로그인: 서버가 낸 일회용 도전값에 인증기가 서명하면 비밀번호와 같은 세션을 준다. 서명은 맞혀 볼 수 있는 값이 아니라 횟수를
+  // 세지 않는다 — 비밀번호의 한도가 찬 동안에도 주인이 들어오는 길이다
+  api.post("/auth/passkey/options", async (c) =>
+    c.json(await passkeys.authenticationOptions(passkeys.origin(c.req.header("origin"), new URL(c.req.url).host, c.req.header("x-forwarded-host")))),
+  );
+  api.post("/auth/passkey/login", async (c) => {
+    const { id, response } = await c.req.json();
+    if (!(await passkeys.verifyAuthentication(id, response))) return fail(c, 401, "unauthorized", "passkey_failed");
+    return signIn(c);
   });
 
   // 처음 설치: 비밀번호가 아직 없을 때만, 서버 로그에 찍힌 일회용 코드로 웹에서 비밀번호를 정한다.
@@ -379,32 +376,33 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     if (config.get().owner.passwordHash !== null || !expected) {
       return fail(c, 403, "forbidden", "already_set_up");
     }
-    const wait = throttle.delayMs();
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     const norm = (v: string) => v.replace(/[^0-9a-z]/gi, "").toUpperCase();
     const given = Buffer.from(typeof code === "string" ? norm(code) : "");
     const want = Buffer.from(norm(expected));
-    if (given.length !== want.length || !timingSafeEqual(given, want)) {
-      throttle.fail();
+    const compare = () => given.length === want.length && timingSafeEqual(given, want);
+    if (!(await limiter.check({ bucket: "setup", max: SETUP_LIMIT, signal: c.req.raw.signal, compare }))) {
       return fail(c, 401, "unauthorized", "wrong_setup_code");
     }
     if (typeof password !== "string" || password.length < 8) throw new PathError("password_short");
+    // 차례를 기다리는 동안 다른 요청이 먼저 정했을 수 있다
+    if (config.get().owner.passwordHash !== null) return fail(c, 403, "forbidden", "already_set_up");
     config.setPassword(password);
-    const s = config.issueSession();
-    setCookie(c, SESSION_COOKIE, s.value, { httpOnly: true, sameSite: "Strict", secure: secureCookies(c), path: "/", maxAge: s.maxAge });
-    return c.json({ ok: true });
+    return signIn(c);
   });
 
   // 앱(데스크톱·모바일) 연결: 비밀번호로 이 기기용 토큰을 받는다. 관리 콘솔에서 기기별로 끊을 수 있다.
   api.post("/auth/device", async (c) => {
     const { password, name } = await c.req.json();
-    const wait = throttle.delayMs();
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    if (typeof password !== "string" || !config.checkPassword(password)) {
-      throttle.fail();
-      return fail(c, 401, "unauthorized", "wrong_password");
+    let ok: boolean;
+    try {
+      ok = await passwordOk(c, password);
+    } catch (e) {
+      if (!(e instanceof TooManyAttemptsError)) throw e;
+      // 앱은 서버보다 오래된 버전일 수 있고, 모르는 코드는 글로 바꾸지 못한다. 코드 없이 글만 보내면 어느 버전이든 그대로 보인다
+      c.header("retry-after", String(e.retryAfter));
+      return c.json({ error: "too_many_attempts", message: serverText(`error.${e.code}`, e.params as Record<string, number>) }, 429);
     }
-    throttle.reset();
+    if (!ok) return fail(c, 401, "unauthorized", "wrong_password");
     let device: string;
     try {
       device = validDeviceName(name);
@@ -857,7 +855,7 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     );
   });
 
-  api.route("/admin", adminRoutes({ vault, index, wiki, config, ...admin, passkeys }, routes));
+  api.route("/admin", adminRoutes({ vault, index, wiki, config, ...admin, passkeys, limiter }, routes));
 
   routes.mount(app);
   app.route("/api", api);

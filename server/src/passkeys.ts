@@ -23,6 +23,7 @@ import { PathError } from "./paths.js";
  * 요청의 Origin이 그 요청을 받은 호스트(또는 PUBLIC_URL)와 같을 때만 받는다.
  */
 const CHALLENGE_TTL = 5 * 60_000;
+const MAX_PENDING = 10_000;
 
 interface Pending {
   kind: "register" | "login";
@@ -60,7 +61,8 @@ export class PasskeyService {
   private remember(p: Omit<Pending, "expires">): string {
     const now = Date.now();
     for (const [k, v] of this.pending) if (v.expires < now) this.pending.delete(k);
-    if (this.pending.size > 200) throw new PathError("passkey_busy");
+    // 넘치면 새 요청을 거절하지 않고 가장 오래된 것을 버린다. 도전값은 로그인하지 않은 쪽도 받으므로, 거절하면 주인의 로그인이 걸린다
+    if (this.pending.size >= MAX_PENDING) this.pending.delete(this.pending.keys().next().value!);
     const id = randomBytes(16).toString("base64url");
     this.pending.set(id, { ...p, expires: now + CHALLENGE_TTL });
     return id;

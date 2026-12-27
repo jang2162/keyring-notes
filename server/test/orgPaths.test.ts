@@ -174,7 +174,7 @@ describe("data relocate", () => {
     const org = await open();
     expect(org.paths.vault).toBe(path.join(own(), "vault"));
     expect((await org.vault.read("W/a.md")).content).toContain("# A");
-    expect(org.config.checkPassword("correct horse")).toBe(true);
+    expect(await org.config.checkPassword("correct horse")).toBe(true);
     expect(await org.backups.list()).toHaveLength(1);
     await org.close();
   });

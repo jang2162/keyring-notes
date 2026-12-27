@@ -117,7 +117,7 @@ describe("백업", () => {
       expect(withoutEdited((await other.owner.read("노트/a.md")).content)).toBe("# A\n원래 내용\n");
       expect((await other.owner.search("원래 내용")).map((h) => h.path)).toEqual(["노트/a.md"]);
       expect([...other.wiki.topics]).toEqual(["업무/경제"]);
-      expect(other.config.checkPassword("correct horse")).toBe(true);
+      expect(await other.config.checkPassword("correct horse")).toBe(true);
     } finally {
       other.index.close();
     }

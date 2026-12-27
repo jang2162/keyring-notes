@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scrypt, scryptSync, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { PathError } from "@keyring-notes/core";
@@ -388,9 +388,10 @@ export class ConfigStore {
     return rest;
   }
 
-  checkPassword(password: string): boolean {
+  /** 부르는 쪽은 LoginLimiter 를 지난다(loginLimit.ts) */
+  async checkPassword(password: string): Promise<boolean> {
     const h = this.get().owner.passwordHash;
-    return h !== null && verifyPassword(password, h);
+    return h !== null && (await verifyPassword(password, h));
   }
 
   issueSession(now = Date.now()): { value: string; maxAge: number } {
@@ -666,7 +667,12 @@ function parsePasswordHash(stored: string): { salt: Buffer; hash: Buffer } | nul
   return hash.length === 32 ? { salt: Buffer.from(m[1], "base64url"), hash } : null;
 }
 
-export function verifyPassword(password: string, stored: string): boolean {
+/** 비교하는 동안 다른 요청을 세우지 않게 스레드 풀에서 계산한다 */
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const known = parsePasswordHash(stored);
-  return known !== null && timingSafeEqual(scryptSync(password, known.salt, 32, { N: 16384, r: 8, p: 1 }), known.hash);
+  if (known === null) return false;
+  const got = await new Promise<Buffer>((resolve, reject) =>
+    scrypt(password, known.salt, 32, { N: 16384, r: 8, p: 1 }, (err, key) => (err ? reject(err) : resolve(key))),
+  );
+  return timingSafeEqual(got, known.hash);
 }

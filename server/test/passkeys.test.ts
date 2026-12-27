@@ -149,6 +149,17 @@ describe("패스키", () => {
     expect((await req("/api/auth/passkey/login", { body: { id, response: auth.login(options, ORIGIN) } })).status).toBe(400);
   });
 
+  it("비밀번호의 한도가 차고 다른 쪽이 도전값을 많이 받아 가도 패스키로 로그인한다", async () => {
+    const auth = new SoftAuthenticator();
+    await registerKey(auth);
+    const mine = await (await req("/api/auth/passkey/options", { body: {} })).json();
+    for (let i = 0; i < 12; i++) await req("/api/auth/login", { body: { password: "틀림" } });
+    for (let i = 0; i < 300; i++) expect((await req("/api/auth/passkey/options", { body: {} })).status).toBe(200);
+    const res = await req("/api/auth/passkey/login", { body: { id: mine.id, response: auth.login(mine.options, ORIGIN) } });
+    expect(res.status).toBe(200);
+    expect(res.headers.getSetCookie().some((c) => c.startsWith("keyring_browser="))).toBe(true);
+  });
+
   it("다른 키·다른 주소·되돌아간 서명 횟수는 거부한다", async () => {
     const auth = new SoftAuthenticator();
     await registerKey(auth);
