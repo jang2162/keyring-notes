@@ -4,6 +4,16 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ## [Unreleased]
 
+### Changed
+
+- Server: `/ready` reports the app's own migrations under `migrations`. The separate `app_migrations` entry is gone. The status codes are the same.
+- Server: `keyring grant-app-login` says what to do when the login does not exist.
+
+### Fixed
+
+- Server: the log no longer shows note paths or other stored values when the database refuses a write, or the database address when it cannot connect. Error codes, constraint names and stack traces are still there.
+- Server: `/favicon.ico` returned a web page instead of an icon.
+
 ## [0.18.0] - 2026-12-27
 
 ### Upgrade notes
