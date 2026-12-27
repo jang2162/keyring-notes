@@ -4,31 +4,35 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ## [Unreleased]
 
-### Added
-
-- Share a note with a link. People without an account can read it in a browser. Choose whether to pin the current version, which sub-notes to include, whether to ask for a password, and for how long. The window lists everything readers will see before you start. Settings → **Shared notes** lists what you share and stops it. [Share notes with a link](docs/manual/en/how-to/share-notes.md)
-- While a note is shared and not pinned, agent changes to it and to the attachments it shows wait for your approval.
-- Server: `KEYRING_SHARING=0` turns sharing off for the whole server.
-- Desktop app: share a note from the app when it syncs with a server. Confirm once in your browser by checking that both show the same number. The app doesn't ask again until you quit it, for up to 12 hours. With a server older than 0.18.0-preview.3, the menu opens the window in your browser instead. [Share from the desktop app](docs/manual/en/how-to/share-notes.md#share-from-the-desktop-app)
+## [0.18.0] - 2026-12-27
 
 ### Upgrade notes
 
-- Server: this version adds the first tables of its own to PostgreSQL. With the bundled Compose file they are created when you update. With your own PostgreSQL, run `keyring migrate`.
+- Server: this version adds the first tables of its own to PostgreSQL. With the bundled Compose file they are created when you update. With your own PostgreSQL, run `keyring migrate` first. No settings change from 0.16.0 or later.
 - If your reverse proxy asks for its own login, exclude `/s/` so that shared links open. [Details](docs/manual/en/how-to/deploy-with-docker.md#let-shared-links-through-the-proxy)
+- The server and the desktop app can be updated in any order. To share from the app, update both.
+
+### Added
+
+- Share a note with a link. People without an account can read it in a browser. Choose whether to pin the current version, which sub-notes to include, whether to ask for a password, and for how long. The window lists everything readers will see before you start. Settings → **Shared notes** lists what you share and stops it. [Share notes with a link](docs/manual/en/how-to/share-notes.md)
+- Desktop app: share a note from the app when it syncs with a server. Confirm once in your browser by checking that both show the same number. The app doesn't ask again until you quit it, for up to 12 hours. With a server older than 0.18.0, the menu says **Share in browser** instead. [Share from the desktop app](docs/manual/en/how-to/share-notes.md#share-from-the-desktop-app)
+- While a note is shared and not pinned, agent changes to it and to the attachments it shows wait for your approval.
+- Server: `KEYRING_SHARING=0` turns sharing off for the whole server.
 
 ### Changed
 
-- Desktop app: renaming or moving a note is synced as a move, not as a delete and a new note. A shared note keeps its address.
 - Quick open (`Ctrl/Cmd+O`) lists the notes you opened most recently first. Open tabs no longer come first. They have a light background and a bar on the left instead, here and on the home screen.
+- Desktop app: renaming or moving a note is synced as a move, not as a delete and a new note. A shared note keeps its address.
+- If you made a language pack: 142 messages are new and one (`home.inTab`) was removed. Until you translate the new ones they show in the pack's base language, then in English. In Settings → **Language**, use **Download missing keys only**, translate the file and import it into the pack.
 
 ### Fixed
 
-- Reloading with split panes no longer counts the restored notes as just opened, except the one in the address. This keeps the order of recent notes and of **Last opened** in the tree.
-- Desktop app: if the app quits unexpectedly while it is saving, sync keeps sending your changes the next time you open it. Deleted notes no longer come back, and edited notes no longer get needless conflict copies.
 - Desktop app: if the app quits while it is moving or renaming a note, the note is no longer lost. The new file is written before the old one is removed, so at worst you see both. If the move fails, for example because the disk is full, everything stays where it was.
+- Desktop app: if the app quits unexpectedly while it is saving, sync keeps sending your changes the next time you open it. Deleted notes no longer come back, and edited notes no longer get needless conflict copies.
 - Desktop app: on disks that ignore case, such as the macOS default, two server notes whose names differ only in case no longer overwrite each other. The app keeps one and skips the other.
-- Server: moves and batch writes also write the new files before removing the old ones.
 - Desktop app: if you change the update channel while an update is downloading, the version from the earlier channel is no longer installed. The app checks the new channel instead.
+- Server: moves and batch writes also write the new files before removing the old ones.
+- Reloading with split panes no longer counts the restored notes as just opened, except the one in the address. This keeps the order of recent notes and of **Last opened** in the tree.
 
 ## [0.17.1] - 2026-12-27
 
@@ -504,7 +508,8 @@ First tagged release.
 - Notes and folders form one tree of nodes, grouped into workspaces.
 - English and Korean interface.
 
-[Unreleased]: https://github.com/jang2162/keyring-notes/compare/v0.17.1...HEAD
+[Unreleased]: https://github.com/jang2162/keyring-notes/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/jang2162/keyring-notes/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/jang2162/keyring-notes/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/jang2162/keyring-notes/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/jang2162/keyring-notes/compare/v0.15.1...v0.16.0

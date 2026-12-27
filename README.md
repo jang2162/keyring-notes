@@ -25,8 +25,8 @@ Most notes apps keep your notes in their own format, and give an AI agent either
 ## Features
 
 - Edit plain Markdown in the browser or the desktop app, with every change kept in Git history.
-- Give each AI agent a token limited to the folders and permission levels you choose.
-- Review agent edits before they reach the vault.
+- Give each AI agent a token limited to the folders and permission levels you choose, and review its edits before they reach the vault.
+- [Share a note with a link](docs/manual/en/how-to/share-notes.md) that people can read without an account.
 - Collect web pages and PDFs into an LLM Wiki that agents maintain, with cited sources.
 - Turn notes into live tables, kanban boards and charts with widget blocks.
 - Use the desktop app without a server, and sync with your server when you want.
