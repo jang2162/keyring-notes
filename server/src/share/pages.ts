@@ -8,7 +8,18 @@ import type { DailySource, Ref, Rendered } from "./worker.js";
 /** 기억하는 HTML 의 합(글자 수). 넘으면 오래된 것부터 버리고 다시 그린다 */
 const MAX_HTML = 64_000_000;
 
+export interface Page {
+  /** 이 화면을 그린 공유 */
+  share: Share;
+  item: Item;
+  rendered: Rendered;
+  /** 아직 그 공유가 지금의 것인가 */
+  fresh: () => boolean;
+}
+
 interface Entry {
+  /** 이것으로 그렸다. 지금의 공유와 다르면 쓰지 않는다 */
+  share: Share;
   /** 그리는 중이거나 그린 것. 노트가 없으면 null */
   result: Promise<Rendered | null>;
   /** 그리기가 끝났다 */
@@ -39,6 +50,8 @@ export class SharePages {
     private vault: Vault,
     private files: ShareFiles,
     private renderer: Renderer,
+    /** 지금 등록된 공유 */
+    private current: (id: string) => Share | undefined,
     /** 공유마다 다른 주소와 비밀 */
     private address: (s: Share) => { base: string; secret: string; suffix: string },
   ) {}
@@ -69,19 +82,30 @@ export class SharePages {
     return this.listing;
   }
 
-  /** 노트 하나. 노트가 없으면 null. 그리는 사이에 바뀌었으면 다시 그린다 */
-  async page(s: Share, item: Item): Promise<Rendered | null> {
-    let last: Rendered | null = null;
-    for (let tries = 0; tries < 5; tries++) {
-      if (!s.links) await this.list();
+  /**
+   * 지금 등록된 공유의 노트 하나. 공유나 노트가 없으면 null.
+   *
+   * **옛 Share 로 그린 것은 기억하지도 내보내지도 않는다.** 그리는 사이에 하위 노트를 빼거나 고정하거나 옮기면 Share 가 새것으로
+   * 바뀐다. 그때는 지금의 Share 로 다시 그린다. 받은 쪽도 기다린 뒤에는 내보내기 직전에 fresh 를 본다
+   */
+  async page(id: string, pick: (s: Share) => Item | undefined): Promise<Page | null> {
+    for (let tries = 0; ; tries++) {
+      if (!this.current(id)?.links) await this.list();
       await this.settled;
+      const s = this.current(id);
+      const item = s && pick(s);
+      if (!item) return null;
       const key = keyOf(s, item);
       let e = this.cache.get(key);
-      if (!e) this.cache.set(key, (e = this.start(s, item, key)));
-      last = await e.result;
-      if (this.cache.get(key) === e) break;
+      if (e?.share !== s) {
+        this.drop(key);
+        this.cache.set(key, (e = this.start(s, item, key)));
+      }
+      const rendered = await e.result;
+      const same = () => this.current(id) === s;
+      // 같은 공유에서 노트의 글만 계속 바뀌면 몇 번 뒤에는 마지막에 그린 것을 준다
+      if (same() && (this.cache.get(key) === e || tries >= 4)) return rendered && { share: s, item, rendered, fresh: same };
     }
-    return last;
   }
 
   private start(s: Share, item: Item, key: string): Entry {
@@ -95,6 +119,7 @@ export class SharePages {
     const members = notesOf(s).map((i, n): [string, string] => [i.path, n === 0 ? "" : i.key]);
     const job = { path: item.path, members, ...this.address(s), ...(s.links ? { links: s.links } : {}) };
     const e: Entry = {
+      share: s,
       result: this.renderer.render(job, read).then(
         (r) => {
           e.names = new Set(r.refs.flatMap((x) => fileNames(x)));
@@ -187,8 +212,8 @@ export class SharePages {
   mayShow(s: Share, file: string): boolean {
     const name = foldPath(base(file));
     return notesOf(s).some((i) => {
-      const names = this.cache.get(keyOf(s, i))?.names;
-      return !names || names.has(name);
+      const e = this.cache.get(keyOf(s, i));
+      return e?.share !== s || !e.names || e.names.has(name);
     });
   }
 }

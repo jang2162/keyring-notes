@@ -12,7 +12,7 @@ import { ConflictError, KeyedError, NotFoundError, type ChangeDetail, type Vault
 import type { Wiki } from "../wiki.js";
 import type { ShareFiles } from "./files.js";
 import { hasLocation } from "./location.js";
-import { notesOf, SharePages } from "./pages.js";
+import { notesOf, SharePages, type Page } from "./pages.js";
 import { MAX_NOTE, Renderer } from "./renderer.js";
 import type { ShareReport } from "./render.js";
 import type { Item, Share, ShareStore } from "./store.js";
@@ -113,7 +113,13 @@ export class ShareService {
       base: string | null;
     },
   ) {
-    this.pages = new SharePages(d.vault, d.files, this.renderer, (s) => this.address(s));
+    this.pages = new SharePages(
+      d.vault,
+      d.files,
+      this.renderer,
+      (id) => this.shares.get(id),
+      (s) => this.address(s),
+    );
   }
 
   // ── 켜고 끄기 ──
@@ -379,17 +385,17 @@ export class ShareService {
     if (this.warming) return;
     this.warming = (async () => {
       for (const { id } of this.live()) {
-        for (let n = 0; ; n++) {
-          const s = this.shares.get(id);
-          const item = s && !s.pinned && notesOf(s)[n];
-          if (!item || this.stopped) break;
-          await this.pages.page(s, item);
-        }
+        for (let n = 0; !this.stopped; n++) if (!(await this.pages.page(id, (s) => (s.pinned ? undefined : notesOf(s)[n]))) && !this.hasNote(id, n)) break;
       }
     })()
       .catch((e) => console.error("share render failed", e))
       .finally(() => (this.warming = null));
   }
+
+  private hasNote = (id: string, n: number): boolean => {
+    const s = this.shares.get(id);
+    return !!s && !s.pinned && n < notesOf(s).length;
+  };
 
   // ── 무엇이 나가는가 ──
 
@@ -695,36 +701,33 @@ export class ShareService {
     }
   }
 
-  /** 기다리는 사이에 닫혔거나 비밀번호가 바뀌었을 수 있다. 내보내기 직전에 본다 */
-  private stillOpen(s: Share): Share | null {
-    const now = this.shares.get(s.id);
-    return now && this.isOpen(now) && now.passwordRev === s.passwordRev && now.password === s.password ? now : null;
-  }
+  /**
+   * 내보내기 직전에 본다. 기다리는 사이에 중지, 만료, 멈춤, 비밀번호나 목록의 변경이 있었을 수 있다. asked 는 요청이 들어올 때
+   * 비밀번호를 확인한 공유다
+   */
+  private mayLeave = (p: Page, asked: Share): boolean =>
+    p.fresh() && this.isOpen(p.share) && p.share.password === asked.password && p.share.passwordRev === asked.passwordRev;
 
   /** key 가 null 이면 맨 위 노트 */
-  async page(s: Share, key: string | null): Promise<OpenPage | null> {
-    const itemOf = (x: Share) => notesOf(x).find((i, n) => (key === null ? n === 0 : n > 0 && i.key === key));
-    const item = itemOf(s);
-    const r = item ? await this.pages.page(s, item) : null;
-    const now = this.stillOpen(s);
-    const still = now && itemOf(now);
-    return r && still ? { share: now, item: still, notes: notesOf(now), html: r.html } : null;
+  async page(asked: Share, key: string | null): Promise<OpenPage | null> {
+    const p = await this.pages.page(asked.id, (s) => notesOf(s).find((i, n) => (key === null ? n === 0 : n > 0 && i.key === key)));
+    return p && this.mayLeave(p, asked) ? { share: p.share, item: p.item, notes: notesOf(p.share), html: p.rendered.html } : null;
   }
 
   /** 공유한 노트가 보이는 첨부 */
-  async file(s: Share, key: string): Promise<{ path: string; data: Uint8Array | ZipSource } | null> {
-    for (const item of notesOf(s)) {
-      const found = (await this.pages.page(s, item))?.files.find(([k]) => k === key);
-      if (!found) continue;
-      const [, p] = found;
-      const blob = s.items.find((i) => i.kind === "file" && i.path === p)?.blob;
-      const data = s.pinned
+  async file(asked: Share, key: string): Promise<{ path: string; data: Uint8Array | ZipSource } | null> {
+    for (const { key: note } of notesOf(asked)) {
+      const p = await this.pages.page(asked.id, (s) => notesOf(s).find((i) => i.key === note));
+      const at = p?.rendered.files.find(([k]) => k === key)?.[1];
+      if (!p || at === undefined) continue;
+      const blob = p.share.items.find((i) => i.kind === "file" && i.path === at)?.blob;
+      const data = p.share.pinned
         ? blob && (await this.d.files.source(blob))
-        : await this.d.vault.openRaw(p).then(
+        : await this.d.vault.openRaw(at).then(
             (r) => r.data,
             () => null,
           );
-      return data && this.stillOpen(s) ? { path: p, data } : null;
+      return data && this.mayLeave(p, asked) ? { path: at, data } : null;
     }
     return null;
   }
