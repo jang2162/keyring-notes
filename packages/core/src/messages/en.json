@@ -1703,6 +1703,7 @@
   "update.available": "New version: {version}. Current version: {current}",
   "update.availableShort": "New version {version}",
   "update.busy": "An update is already being installed. Quit again when it finishes.",
+  "update.channelChanged": "The update wasn't installed because you changed the channel. Checking the new channel.",
   "update.checkFailed": "Couldn't check for updates: {message}",
   "update.checking": "Checking…",
   "update.downloading": "Downloading… {percent}%",

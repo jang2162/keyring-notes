@@ -4,6 +4,10 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ## [Unreleased]
 
+### Fixed
+
+- Desktop app: if you change the update channel while an update is downloading, the version from the earlier channel is no longer installed. The app checks the new channel instead.
+
 ## [0.17.1] - 2026-12-27
 
 The desktop app is the same as 0.17.0. The change is in the server.

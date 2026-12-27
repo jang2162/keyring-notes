@@ -9,6 +9,7 @@ import { getPrefs, usePrefs } from "./prefs";
 import { errorText, toast } from "./toast";
 import {
   availableUpdate,
+  ChannelChangedError,
   checkOnChannel,
   DOWNLOAD_TIMEOUT_MS,
   installAndQuit,
@@ -41,14 +42,28 @@ export function checkForUpdate(): Promise<Update | null> {
   return checkOnChannel(
     () => getPrefs().updateChannel,
     async (channel) => {
-      const [{ invoke }, { Update }] = await Promise.all([import("@tauri-apps/api/core"), import("@tauri-apps/plugin-updater")]);
+      const [{ Channel, invoke, Resource }, { Update }] = await Promise.all([import("@tauri-apps/api/core"), import("@tauri-apps/plugin-updater")]);
       const found = await invoke<ConstructorParameters<typeof Update>[0] | null>("update_check", { channel });
       if (!found) return null;
       const update = new Update(found);
-      // 웹뷰에는 플러그인의 설치 권한이 없다. 설치도 앱 명령으로 한다(app/src-tauri/src/app_update.rs)
-      update.downloadAndInstall = async (onEvent, options) => {
-        const { Channel } = await import("@tauri-apps/api/core");
-        await invoke("update_install", { rid: update.rid, onEvent: new Channel(onEvent), timeout: options?.timeout ?? DOWNLOAD_TIMEOUT_MS });
+      // 웹뷰에는 플러그인의 받기·설치 권한이 없다. 앱 명령으로 한다(app/src-tauri/src/app_update.rs)
+      let bytes: InstanceType<typeof Resource> | null = null;
+      update.download = async (onEvent, options) => {
+        const args = { rid: update.rid, onEvent: new Channel(onEvent), timeout: options?.timeout ?? DOWNLOAD_TIMEOUT_MS };
+        bytes = new Resource(await invoke<number>("update_download", args));
+      };
+      update.install = async () => {
+        const rid = bytes?.rid;
+        // 앱이 가져가며 놓는다
+        bytes = null;
+        await invoke("update_install", { rid });
+      };
+      const close = update.close.bind(update);
+      update.close = async () => {
+        const held = bytes;
+        bytes = null;
+        await held?.close();
+        await close();
       };
       return update;
     },
@@ -88,6 +103,26 @@ export function showUpdate(u: Update | null) {
   for (const l of listeners) l(u);
 }
 
+/** 채널이 바뀌었다. 앞 채널에서 찾은 것을 버리고 새 채널에서 다시 확인한다 */
+const recheck = () =>
+  onChannelChange({
+    busy: installBusy,
+    drop: () => {
+      showUpdate(null);
+      available.set(null);
+    },
+    check: checkForUpdate,
+    onFound: available.set,
+    onFailed: (e) => toast(t("update.checkFailed", { message: updateErrorText(e) }), { kind: "error" }),
+  });
+
+/** 받는 동안 채널이 바뀌어 설치하지 않았다. 창은 닫히고 알림만 남는다 */
+function dropForChannel(update: Update) {
+  if (update !== available.get()) void update.close().catch(() => undefined);
+  toast(t("update.channelChanged"), { kind: "info" });
+  void recheck();
+}
+
 /** 앱 맨 위에 하나 둔다: 실행 때 한 번 확인해 찾은 것을 상태로 두고, 대화상자와 Quit 앞의 물음을 띄운다 */
 export function UpdateChecker() {
   const [update, setUpdate] = useState<Update | null>(found);
@@ -112,16 +147,7 @@ export function UpdateChecker() {
     if (checkedChannel.current === updateChannel) return;
     checkedChannel.current = updateChannel;
     if (!updatesSupported()) return;
-    void onChannelChange({
-      busy: installBusy,
-      drop: () => {
-        showUpdate(null);
-        available.set(null);
-      },
-      check: checkForUpdate,
-      onFound: available.set,
-      onFailed: (e) => toast(t("update.checkFailed", { message: updateErrorText(e) }), { kind: "error" }),
-    });
+    void recheck();
   }, [updateChannel]);
   useEffect(() => {
     if (!updatesSupported()) return;
@@ -187,6 +213,7 @@ function UpdateDialog({ update, onClose }: { update: Update; onClose: () => void
       );
       setState({ phase: "installed" });
     } catch (e) {
+      if (e instanceof ChannelChangedError) return dropForChannel(update);
       setState({ phase: "error", message: installError(e) });
     }
   };
@@ -268,10 +295,12 @@ function QuitUpdateDialog({ update, onClose }: { update: Update; onClose: () => 
   const [state, setState] = useState<QuitPhase>({ phase: "ask" });
   const busy = state.phase === "download" || state.phase === "install";
 
-  const cancel = () => {
-    if (busy) return;
+  const cancelQuit = () => {
     onClose();
     void quitAskDone(false);
+  };
+  const cancel = () => {
+    if (!busy) cancelQuit();
   };
   // 물음을 먼저 닫는다: 이 창에 저장 안 한 변경이 있으면 Quit 차례가 그 물음을 띄운다
   const quit = () => {
@@ -298,6 +327,11 @@ function QuitUpdateDialog({ update, onClose }: { update: Update; onClose: () => 
         },
       );
     } catch (e) {
+      // 묻던 새 버전이 없어졌다. 끄지 않고 알린다. 다시 끄면 새로 찾은 것이 있을 때만 묻는다
+      if (e instanceof ChannelChangedError) {
+        cancelQuit();
+        return dropForChannel(update);
+      }
       setState({ phase: "error", message: installError(e) });
     }
   };

@@ -23,6 +23,9 @@ export async function startupCheck<U>(opts: {
   }
 }
 
+/** 찾은 업데이트가 지금 채널의 것인가. checkOnChannel 이 찾은 채널을 붙여 둔다 */
+const onItsChannel = new WeakMap<object, () => boolean>();
+
 /**
  * 지금 채널에서 확인한다. 채널은 묻기 직전에 읽고, 기다리는 사이 바뀌었으면 그 답(실패도)을 버리고 다시 묻는다 —
  * 먼저 시작한 확인이 늦게 끝나 앞 채널의 버전을 남기지 않게
@@ -32,7 +35,10 @@ export async function checkOnChannel<C, U extends { close: () => Promise<void> }
     const c = channel();
     try {
       const u = await ask(c);
-      if (channel() === c) return u;
+      if (channel() === c) {
+        if (u) onItsChannel.set(u, () => channel() === c);
+        return u;
+      }
       void u?.close().catch(() => undefined);
     } catch (e) {
       if (channel() === c) throw e;
@@ -40,7 +46,10 @@ export async function checkOnChannel<C, U extends { close: () => Promise<void> }
   }
 }
 
-/** 채널을 바꿨다: 앞 채널에서 찾아 둔 것을 버리고 바로 다시 확인한다. 받거나 설치하는 중이면 그대로 둔다 */
+/**
+ * 채널을 바꿨다: 앞 채널에서 찾아 둔 것을 버리고 바로 다시 확인한다. 받거나 설치하는 중이면 그대로 둔다 — 받는 중이던 것은
+ * 설치하기 직전에 ChannelChangedError 가 되고, 그때 화면이 이것을 다시 부른다
+ */
 export async function onChannelChange<U>(o: {
   busy: () => boolean;
   drop: () => void;
@@ -89,16 +98,41 @@ export class InstallBusyError extends Error {
   }
 }
 
+/** 찾은 뒤에 채널이 바뀌어 설치하지 않았다. 실패가 아니다 */
+export class ChannelChangedError extends Error {
+  constructor() {
+    super("The update channel changed before the update was installed");
+  }
+}
+
 let installing: Promise<void> | null = null;
 
 /** 받기·설치가 진행 중인가 */
 export const installBusy = (): boolean => installing !== null;
 
-/** 받기·설치는 한 번에 하나만. 진행 중이면 InstallBusyError(downloadAndInstall 을 부르지 않는다) */
-async function downloadAndInstallOnce(update: Pick<Update, "downloadAndInstall">, onProgress: Parameters<Update["downloadAndInstall"]>[0]) {
+type Installable = Pick<Update, "download" | "install">;
+type OnProgress = Parameters<Update["download"]>[0];
+
+/**
+ * 받기·설치는 한 번에 하나만. 진행 중이면 InstallBusyError(받지 않는다). 설치 직전에 채널을 견줘, 찾은 때와 다르면 설치하지 않는다.
+ * 설치가 시작된 뒤에 바뀐 것은 끝까지 한다
+ */
+async function downloadAndInstallOnce(update: Installable, onProgress: OnProgress) {
   if (installing) throw new InstallBusyError();
-  // 서명 검증은 플러그인이 설치 전에 한다(tauri.conf.json 의 pubkey)
-  const run = update.downloadAndInstall(onProgress, { timeout: DOWNLOAD_TIMEOUT_MS });
+  const sameChannel = () => {
+    if (onItsChannel.get(update)?.() === false) throw new ChannelChangedError();
+  };
+  const run = (async () => {
+    sameChannel();
+    try {
+      // 서명 검증은 플러그인이 받은 뒤와 설치 전에 한다(tauri.conf.json 의 pubkey)
+      await update.download(onProgress, { timeout: DOWNLOAD_TIMEOUT_MS });
+    } finally {
+      // 받기가 실패했어도 앞 채널의 실패는 알리지 않는다
+      sameChannel();
+    }
+    await update.install();
+  })();
   installing = run;
   try {
     await run;
@@ -113,8 +147,8 @@ async function downloadAndInstallOnce(update: Pick<Update, "downloadAndInstall">
  * 다 닫히면 앱이 다시 시작하므로 돌아오지 않는다. 누가 닫지 않기로 하면 "cancelled"(업데이트는 설치된 채 다음 실행 때 적용된다)
  */
 export async function installAndRestart(
-  update: Pick<Update, "downloadAndInstall">,
-  onProgress: Parameters<Update["downloadAndInstall"]>[0],
+  update: Installable,
+  onProgress: OnProgress,
   onRestart: () => void,
   restart: () => Promise<"cancelled"> = restartAfterClosing,
 ): Promise<"cancelled"> {
@@ -128,8 +162,8 @@ export async function installAndRestart(
  * 끄는 길은 Quit 차례다(창마다 저장 안 한 변경을 묻는다). 누가 닫지 않기로 하면 업데이트는 설치된 채 남는다
  */
 export async function installAndQuit(
-  update: Pick<Update, "downloadAndInstall">,
-  onProgress: Parameters<Update["downloadAndInstall"]>[0],
+  update: Installable,
+  onProgress: OnProgress,
   onInstalled: () => void,
   quit: () => Promise<void> = quitAfterClosing,
 ): Promise<void> {
