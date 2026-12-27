@@ -7,3 +7,8 @@ enabled = true
 
 [agents.claude]
 output_path = "AGENTS.md"
+
+[mcp_servers.capturebound]
+type = "stdio"
+command = "pnpm"
+args = ["exec", "capturebound-mcp"]

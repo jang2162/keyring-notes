@@ -1,0 +1,195 @@
+import { mkdir, rm } from "node:fs/promises";
+import path from "node:path";
+import { chromium, type Browser, type BrowserContextOptions, type Page } from "playwright-core";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { makeSite, shareDb, type Site } from "./shareHelpers.js";
+
+/**
+ * 웹 화면과 공유 화면을 찍어 `temp/captures/` 에 둔다. 폴더 안의 경로가 Capturebound 의 화면 키다(docs/guides/captures.md).
+ *
+ * 코드가 같으면 그림도 같아야 한다. 조금이라도 다르면 고치지 않은 화면이 새 버전으로 올라간다. 그래서 시계를 세우고, 포트를 열지 않고 요청을
+ * 앱에 바로 넘기고, 무작위인 공유 주소는 정해진 글로 바꿔 보인다. **자료는 모두 지어낸 것이다. 올린 캡처는 지울 수 없다.**
+ */
+const OUT = path.resolve(import.meta.dirname, "../../temp/captures");
+const ORIGIN = "https://notes.example.com";
+const NOW = Date.parse("2026-03-10T01:00:00Z");
+const PROFILES: Record<string, BrowserContextOptions> = {
+  "desktop-1440": { viewport: { width: 1440, height: 900 } },
+  "mobile-390": { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true },
+};
+
+const TRIP = "모임/봄 소풍.md";
+const NOTES: Record<string, string> = {
+  [TRIP]: `토요일 아침 10시에 공원 정문에서 만납니다. 비가 오면 [[모임/봄 소풍/비 오는 날|실내 계획]]으로 바꿉니다.
+
+## 할 일
+
+- [x] 돗자리 빌리기
+- [ ] 도시락 나누기
+- [ ] 사진 담당 정하기
+
+## 가져올 것
+
+| 물건 | 맡은 사람 |
+| --- | --- |
+| 돗자리 | 하늘 |
+| 보온병 | 바다 |
+
+> [!tip] 가는 길
+> 정류장에서 내려 강을 따라 5분 걸으면 됩니다.
+`,
+  "모임/봄 소풍/비 오는 날.md": "도서관 1층 모임방을 씁니다. 오후 3시까지 쓸 수 있습니다.\n",
+  "모임/봄 소풍/지난 소풍.md": "작년에는 호수 쪽으로 갔습니다.\n",
+  "모임/독서 모임.md": "이번 달 책은 아직 정하지 않았습니다.\n",
+  "살림/장보기.md": "- [ ] 쌀\n- [ ] 달걀\n",
+};
+/** 무작위인 공유 주소 대신 보일 글. 길이가 같다 */
+const SHOWN = "example-address-not-a-real-link0";
+
+async function open(browser: Browser, s: Site, options: BrowserContextOptions, signedIn: boolean, tokens: string[]): Promise<Page> {
+  const context = await browser.newContext({
+    ...options,
+    baseURL: ORIGIN,
+    locale: "ko-KR",
+    timezoneId: "Asia/Seoul",
+    reducedMotion: "reduce",
+    serviceWorkers: "block",
+  });
+  await context.route("**/*", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== ORIGIN) return route.abort();
+    // 끝나지 않는 응답이다. 답하지 않고 두면 화면은 이어진 것으로 본다
+    if (url.pathname === "/api/events") return;
+    const res = await s.org.app.request(request.url(), {
+      method: request.method(),
+      headers: { ...request.headers(), ...(signedIn ? { cookie: s.cookie } : {}) },
+      body: request.postDataBuffer() as BodyInit | null,
+    });
+    const raw = Buffer.from(await res.arrayBuffer());
+    const json = res.headers.get("content-type")?.includes("json");
+    const body = json ? tokens.reduce((text, t) => text.replaceAll(t, SHOWN), raw.toString("utf8")) : raw;
+    await route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body });
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(15_000);
+  // page.clock 을 쓰지 않는다. requestAnimationFrame 까지 바꿔, 휴대폰에서 창(React Aria 의 모달)이 보이지 않은 채 남는다
+  await page.addInitScript((now) => {
+    const Real = Date;
+    globalThis.Date = class extends Real {
+      constructor(...a: [] | [number]) {
+        super(...((a.length > 0 ? a : [now]) as [number]));
+      }
+      static override now = () => now;
+    } as DateConstructor;
+  }, NOW);
+  return page;
+}
+
+async function openNote(page: Page) {
+  await page.goto(`/#/${encodeURIComponent(TRIP)}`);
+  await page.locator(".cm-content, .markdown-body").filter({ hasText: "공원 정문" }).filter({ visible: true }).first().waitFor();
+}
+async function openShare(page: Page) {
+  await openNote(page);
+  await page.getByRole("button", { name: "노트 메뉴", exact: true }).first().click();
+  // 휴대폰에서는 메뉴의 덮개가 누르는 자리를 가린다고 Playwright 가 본다
+  await page.getByRole("menuitem", { name: "공유", exact: true }).press("Enter");
+  await page.getByRole("dialog").getByText("공유되는 내용").waitFor();
+  await shown(page);
+}
+
+/** 화면 키와 여는 길. **키는 한 번 올리면 바꾸지 않는다.** 보이는 이름은 capturebound.yaml 에 적는다 */
+type Shot = [key: string, open: (page: Page) => Promise<void>];
+const SIGNED_IN: Shot[] = [
+  ["note", openNote],
+  ["share", openShare],
+  [
+    "settings",
+    async (page) => {
+      await openNote(page);
+      await page.keyboard.press("ControlOrMeta+,");
+      await page.getByText("테마", { exact: true }).filter({ visible: true }).first().waitFor();
+      await shown(page);
+    },
+  ],
+];
+const heading = (page: Page) => page.getByRole("heading", { level: 1 }).waitFor();
+const PUBLIC = (link: string, locked: string): Shot[] => [
+  ["login", async (page) => (await page.goto("/"), await page.locator("input[type=password]").waitFor())],
+  ["public/note", async (page) => (await page.goto(link), await heading(page))],
+  ["public/password", async (page) => (await page.goto(locked), await heading(page))],
+  ["public/gone", async (page) => (await page.goto(`/s/${"A".repeat(32)}`), await heading(page))],
+];
+
+/** 창이 보인다. `waitFor` 는 투명한 것도 보인다고 한다 */
+const shown = (page: Page) =>
+  expect
+    .poll(() => page.getByRole("dialog").evaluate((d) => d.checkVisibility({ opacityProperty: true }) && d.getAnimations({ subtree: true }).length === 0))
+    .toBe(true);
+
+/** 글꼴과 그림이 다 오고 움직임이 멎은 뒤에 찍는다. 긴 화면은 창을 그 길이로 늘린다 */
+async function snap(page: Page, key: string, profile: string) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(Array.from(document.images, (image) => image.decode().catch(() => undefined)));
+  });
+  const { width, height } = page.viewportSize()!;
+  const full = await page.evaluate(() => document.documentElement.scrollHeight);
+  if (full > height) await page.setViewportSize({ width, height: full });
+  // 늦게 자리를 잡는 것(트리의 열림, 편집기의 표)을 기다린다. 두 번 이어서 같으면 멎은 것이다
+  let last: Buffer | null = null;
+  await expect
+    .poll(
+      async () => {
+        const next = await page.screenshot({ animations: "disabled", caret: "hide" });
+        const same = last !== null && next.equals(last);
+        last = next;
+        return same;
+      },
+      { interval: 300, timeout: 10_000 },
+    )
+    .toBe(true);
+  const file = path.join(OUT, `${key}~${profile}.png`);
+  await mkdir(path.dirname(file), { recursive: true });
+  await page.screenshot({ path: file, animations: "disabled", caret: "hide" });
+}
+
+test("captures", async () => {
+  await rm(OUT, { recursive: true, force: true });
+  process.env.GIT_AUTHOR_DATE = process.env.GIT_COMMITTER_DATE = new Date(NOW - 3600_000).toISOString();
+  const db = await shareDb();
+  vi.useFakeTimers({ toFake: ["Date"], now: NOW - 3600_000 });
+  onTestFinished(() => void vi.useRealTimers());
+  const s = await makeSite(db.url, { notes: NOTES });
+  onTestFinished(() => s.cleanup());
+  // 주소를 정한 서버로 다시 연다. 공유 창이 그 주소를 보인다
+  await s.stop();
+  await s.start({ PUBLIC_URL: ORIGIN });
+  vi.setSystemTime(NOW);
+  // 바뀐 자리만 다시 그리면 그림이 오는 순서에 따라 가장자리의 색이 달라진다
+  const browser = await chromium.launch({ args: ["--disable-partial-raster", "--num-raster-threads=1", "--disable-gpu"] });
+  onTestFinished(() => browser.close());
+
+  const take = (shots: Shot[], signedIn: boolean, tokens: string[]) =>
+    Promise.all(
+      Object.entries(PROFILES).map(async ([profile, options]) => {
+        for (const [key, go] of shots) {
+          const page = await open(browser, s, options, signedIn, tokens);
+          await go(page);
+          await snap(page, key, profile);
+          await page.context().close();
+        }
+      }),
+    );
+  // 공유하기 전의 화면부터 찍는다
+  await take(SIGNED_IN, true, []);
+  const link: string = (await s.share(TRIP, ["모임/봄 소풍/비 오는 날.md"], { days: 7 })).address;
+  const locked: string = (await s.share("모임/독서 모임.md", [], { access: "password", password: "지어낸-비밀번호-1" })).address;
+  await take(
+    [["share@shared", openShare]],
+    true,
+    [link, locked].map((a) => a.split("/").pop()!),
+  );
+  await take(PUBLIC(link, locked), false, []);
+});

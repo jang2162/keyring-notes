@@ -19,6 +19,9 @@ dist/
 # Orca 개인용 이슈 명령(docs/guideline/base/orca/SETUP.md)
 /.orca/issue-command
 
+# 화면 캡처(docs/guides/captures.md)와 받은 피드백
+/temp/
+
 # Playwright MCP 페이지 스냅샷과 스크린샷
 /.playwright-mcp/
 
@@ -36,6 +39,7 @@ dist/
 /.claude/skills
 /.codex/config.toml
 /.codex/config.toml.bak
+/.mcp.json.bak
 /.opencode/skills
 /AGENTS.md
 /AGENTS.md.bak
