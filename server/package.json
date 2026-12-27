@@ -18,9 +18,9 @@
     "@keyring-notes/markdown": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@mozilla/readability": "^0.6.0",
-    "@sillplate/config": "0.2.0",
-    "@sillplate/db": "0.2.0",
-    "@sillplate/http": "0.2.1",
+    "@sillplate/config": "0.3.1",
+    "@sillplate/db": "0.2.2",
+    "@sillplate/http": "0.2.3",
     "@simplewebauthn/server": "^13.3.3",
     "hono": "^4.13.18",
     "katex": "^0.16.47",
@@ -35,7 +35,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@sillplate/testing": "0.1.2",
+    "@sillplate/testing": "0.1.4",
     "@types/node": "^26.6.4",
     "@types/turndown": "^5.0.6",
     "markdown-it": "^15.0.3",

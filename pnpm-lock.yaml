@@ -99,14 +99,14 @@ importers:
         specifier: ^0.6.0
         version: 0.6.0
       '@sillplate/config':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.3.1
+        version: 0.3.1
       '@sillplate/db':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.2.2
+        version: 0.2.2
       '@sillplate/http':
-        specifier: 0.2.1
-        version: 0.2.1(hono@4.13.18)
+        specifier: 0.2.3
+        version: 0.2.3(hono@4.13.18)
       '@simplewebauthn/server':
         specifier: ^13.3.3
         version: 13.3.3
@@ -145,8 +145,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@sillplate/testing':
-        specifier: 0.1.2
-        version: 0.1.2(bare-buffer@3.7.4)
+        specifier: 0.1.4
+        version: 0.1.4(bare-buffer@3.7.4)
       '@types/node':
         specifier: ^26.6.4
         version: 26.6.4
@@ -651,6 +651,12 @@ packages:
     peerDependenciesMeta:
       '@noble/hashes':
         optional: true
+
+  '@fastify/forwarded@3.1.2':
+    resolution: {integrity: sha512-89WiRG+hW3VQSfCwg4Hb8b43PeyEX15K5+lEfsZ4EUth/FyOjS/lv8HsVuswUNXWiSnxMGNouE/fq/0w3VumHQ==}
+
+  '@fastify/proxy-addr@5.1.3':
+    resolution: {integrity: sha512-ptgIgB+abBNTs5lsKNvFaKMCauPaTOE6ZIjxJr3FxCLehmYQQKYGg4srwwNICR9QQlFrYw59jWAo+i9GalVCaw==}
 
   '@floating-ui/core@1.8.0':
     resolution: {integrity: sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ==}
@@ -1618,16 +1624,16 @@ packages:
   '@rolldown/pluginutils@1.1.0':
     resolution: {integrity: sha512-K+NU2HDCEem4sClgHH4ZZXwdJeNFkJo+hRk479DIwdIviAPN2hFJH1KHHwg8CxHQXvi0M5XY4deTXINfIiSG6w==}
 
-  '@sillplate/config@0.2.0':
-    resolution: {integrity: sha512-yYsY4fKuIffY3mCFZfz/i2HT2Yb24fkuPkyGxLhohgFVI15tFzgcWumeM6V6X2P3Wyc+oW/0fPGfOn9EBXAUNQ==}
+  '@sillplate/config@0.3.1':
+    resolution: {integrity: sha512-lPro+VPLkYZHRxZRzNN1/c2hqQvjEJtB5gBskMWpO5U0Y+J4s1Fajv0kbBCjWjzxgqeSOBZtb0uf4Gva5rMs1A==}
     engines: {node: '>=24'}
 
-  '@sillplate/db@0.2.0':
-    resolution: {integrity: sha512-bBIW/m5Sb3xzjnn+W5cRp9gFceut8oRHy1SwuyDQy0q0Xd2x2yY+N4JkErGM8f7CA6ol2h60EnSklKpNFqsTOA==}
+  '@sillplate/db@0.2.2':
+    resolution: {integrity: sha512-bSU+YYwOZc5OQ6+RWcMV0GbgObwcTOhpsE2aB88nyArtn2MH9CX4XpTW4n/epP1wr+GCB2/YDD0ImTKNoDNirQ==}
     engines: {node: '>=24'}
 
-  '@sillplate/http@0.2.1':
-    resolution: {integrity: sha512-6BCuzdP8qjvah0tzGEkAy/FQqy1QMSCnJcNQQssnWnRHJN5TUK3CLrl9oCpbuYiPEF59JcVNuudLpZhWUJj5vQ==}
+  '@sillplate/http@0.2.3':
+    resolution: {integrity: sha512-1j23EcRg+CoI66atBsICpIHfQOpEJKste94+8hTbM5F1AfcfTRpBE+QH2cuKaLrHh7mZSkdqT0LJJtbwm8SO1w==}
     engines: {node: '>=24'}
     peerDependencies:
       fastify: ^5.0.0
@@ -1638,8 +1644,8 @@ packages:
       hono:
         optional: true
 
-  '@sillplate/testing@0.1.2':
-    resolution: {integrity: sha512-urdU1YGgJhByyjV1qjdXgENVyRzHhmAT7J8Xzq2PU3w5uBwMejVHWYQajbXdEnc5WBERVkndTD9aR/NpCE4iyg==}
+  '@sillplate/testing@0.1.4':
+    resolution: {integrity: sha512-G6MTehS0t0R6PxZarWaEHxj9N6G7SamWqjqqdG1C5SdtcYPfo9dlZriOUOpQmvmTt8rZD1mu2iJYjluKZd3/wA==}
     engines: {node: '>=24'}
 
   '@simplewebauthn/browser@13.3.0':
@@ -2849,6 +2855,10 @@ packages:
   ipaddr.js@1.9.1:
     resolution: {integrity: sha512-0KI/607xoxSToH7GjN1FfSbLoU0+btTicjsQSWQlh/hZykN8KpmMf7uYwPW3R+akZ6R/w18ZlXSHBYXiYUPO3g==}
     engines: {node: '>= 0.10'}
+
+  ipaddr.js@2.5.0:
+    resolution: {integrity: sha512-aq+t5NAc+cS6rZQQVWC2x98CPqGtKKTMDd4Gaodv0wShnItdKg/51djkGJ1hqH+Oy0ivDftCbSLCQob8zso01w==}
+    engines: {node: '>= 10'}
 
   is-alphabetical@2.0.1:
     resolution: {integrity: sha512-FWyyY60MeTNyeSRpkM2Iry0G9hpr7/9kD40mD/cGQEuilcZYS4okz8SN2Q6rLCJ8gbCt6fN+rC+6tMGS99LaxQ==}
@@ -4503,6 +4513,13 @@ snapshots:
 
   '@exodus/bytes@1.16.0': {}
 
+  '@fastify/forwarded@3.1.2': {}
+
+  '@fastify/proxy-addr@5.1.3':
+    dependencies:
+      '@fastify/forwarded': 3.1.2
+      ipaddr.js: 2.5.0
+
   '@floating-ui/core@1.8.0':
     dependencies:
       '@floating-ui/utils': 0.2.12
@@ -5359,13 +5376,13 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.0': {}
 
-  '@sillplate/config@0.2.0':
+  '@sillplate/config@0.3.1':
     dependencies:
       zod: 4.6.7
 
-  '@sillplate/db@0.2.0':
+  '@sillplate/db@0.2.2':
     dependencies:
-      '@sillplate/config': 0.2.0
+      '@sillplate/config': 0.3.1
       '@types/pg': 8.23.1
       kysely: 0.29.10
       pg: 8.23.1
@@ -5373,13 +5390,14 @@ snapshots:
     transitivePeerDependencies:
       - pg-native
 
-  '@sillplate/http@0.2.1(hono@4.13.18)':
+  '@sillplate/http@0.2.3(hono@4.13.18)':
     dependencies:
+      '@fastify/proxy-addr': 5.1.3
       uuid: 14.0.3
     optionalDependencies:
       hono: 4.13.18
 
-  '@sillplate/testing@0.1.2(bare-buffer@3.7.4)':
+  '@sillplate/testing@0.1.4(bare-buffer@3.7.4)':
     dependencies:
       '@testcontainers/postgresql': 12.2.3(bare-buffer@3.7.4)
       '@types/pg': 8.23.1
@@ -6573,6 +6591,8 @@ snapshots:
   ip-address@10.7.6: {}
 
   ipaddr.js@1.9.1: {}
+
+  ipaddr.js@2.5.0: {}
 
   is-alphabetical@2.0.1: {}
 
