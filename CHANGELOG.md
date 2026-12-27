@@ -4,6 +4,14 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-27
+
+The desktop app is the same as 0.17.0. The change is in the server.
+
+### Security
+
+- Server: password login now compares at most 10 wrong passwords in 15 minutes, and then answers how long to wait. Browsers that have logged in before are counted separately. Passkeys, open sessions, connected apps and agent tokens are not affected. Changing the password and the first-run setup code have their own limits. Updating is recommended for servers reachable from the internet. [If password login is blocked](docs/manual/en/how-to/manage-the-server.md#if-password-login-is-blocked)
+
 ## [0.17.0] - 2026-12-27
 
 ### Added
@@ -470,7 +478,8 @@ First tagged release.
 - Notes and folders form one tree of nodes, grouped into workspaces.
 - English and Korean interface.
 
-[Unreleased]: https://github.com/jang2162/keyring-notes/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/jang2162/keyring-notes/compare/v0.17.1...HEAD
+[0.17.1]: https://github.com/jang2162/keyring-notes/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/jang2162/keyring-notes/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/jang2162/keyring-notes/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/jang2162/keyring-notes/compare/v0.15.0...v0.15.1
