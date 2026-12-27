@@ -33,6 +33,7 @@
 - **앱과 서버의 버전은 다를 수 있다.** 기기 동기화와 마켓은 새 주소가 없는 서버를 만나면 옛 주소를 쓴다(core 의 `orgApi.ts`). 웹 화면은 서버와 함께 나가므로 새 주소만 부른다. 변경 알림(`/api/events`)만 옛 주소를 쓴다. 운영자의 프록시에 이 주소로 버퍼링과 시간 제한을 푼 설정이 있을 수 있어서다.
 - **`DEPLOYMENT_MODE=cloud` 는 소유자가 운영자가 아닌 서버다**(`env.ts` 의 `cloud`). 소유자가 서버의 내부망이나 다른 조직에 닿는 길을 닫고 서버의 사정을 보이지 않는다. 관리 화면에 서버의 경로·주소·오류 글을 새로 내보내면 `admin.ts` 의 `cloud` 갈래에도 적는다. 로그인이 아직 소유자 한 명이라 여러 고객에게 열 수 없다.
 - 볼트 하나는 한 프로세스만 연다(`server/src/orgLock.ts`). 쓰기 순서를 지키는 것이 `Vault` 안의 큐뿐이다.
+- **콘솔에 오류를 남길 때는 `errorText`·`errorLine` 을 지난다**(`server/src/logText.ts`). `console.error(e)` 는 PostgreSQL 오류의 `detail` 까지 찍어 노트의 경로와 DB 주소가 로그에 남는다. `server/test-db/logValues.test.ts` 가 본다.
 - 환경 변수는 `server/src/env.ts` 의 스키마에 적고, 다른 파일은 `process.env` 를 읽지 않는다. 이름은 하나만 쓴다(`docs/guides/deploy-docker.md` 「환경 변수의 이름은 하나만 쓴다」).
 - **PostgreSQL 에는 core(`@sillplate/db`)의 것과 공유의 목록만 있다**(`server/src/db.ts`, `server/migrations/`). 노트·이력·설정은 파일이다. 마이그레이션은 새 파일로만 더한다. 적용한 파일을 고치면 서버가 멈춘다. 조직의 데이터가 든 테이블에는 `org_id` 와 `core.enable_tenant_rls` 를 두고 `withTenant` 로만 읽고 쓴다. 서버는 설정 → DB → 볼트 잠금 → 볼트 순서로 열고(`serve`), 앞의 것이 실패하면 볼트에 손대지 않는다. 돌고 있는 동안 DB 가 끊겨도 노트는 읽고 쓴다.
 - **비밀번호와 설정 코드를 비교하는 자리는 `LoginLimiter.check` 를 지난다**(`server/src/loginLimit.ts`). 세는 방법과 칸을 나누는 기준은 그 파일의 머리말에 있다. 비교하는 자리를 새로 만들면 다른 자리의 한도를 채우지 않게 칸을 따로 준다.

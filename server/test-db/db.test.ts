@@ -1,4 +1,4 @@
-import { createTestAppLogin, createTestDatabase, createTestPool } from "@sillplate/testing";
+import { createTestAppLogin, createTestDatabase, createTestPool, findUnprotectedTables } from "@sillplate/testing";
 import { execFileSync } from "node:child_process";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -72,18 +72,24 @@ describe("migrate", () => {
     }
     await expect(connect("p@ss/1#'x\\")).rejects.toThrow(/password authentication failed/);
     await query(`DROP OWNED BY ${login}; DROP ROLE ${login}`);
-    expect((await cli(["grant-app-login", login], { DATABASE_URL: url })).code).toBe(1);
+    expect(await cli(["grant-app-login", login], { DATABASE_URL: url })).toMatchObject({ code: 1, out: expect.stringContaining("There is no database login") });
   });
 
   it("조직 데이터인데 행 수준 보안이 없는 테이블을 찾아낸다", async () => {
     await cli(["migrate"], { DATABASE_URL: url });
-    const unprotected = () =>
-      query(`SELECT c.table_name FROM information_schema.columns c
-        WHERE c.table_schema = 'public' AND c.column_name = 'org_id' AND NOT EXISTS (
-          SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.table_name AND p.policyname = 'tenant_isolation')`);
-    expect(await unprotected()).toEqual([]);
-    await query("CREATE TABLE public.leaky (org_id uuid NOT NULL)");
-    expect(await unprotected()).toEqual([{ table_name: "leaky" }]);
+    const pool = createTestPool({ connectionString: url });
+    try {
+      const unprotected = () => findUnprotectedTables(pool, { withoutOrg: ["keyring_migrations"] });
+      expect(await unprotected()).toEqual([]);
+      await pool.query("CREATE TABLE public.leaky (org_id uuid NOT NULL); CREATE TABLE public.lost (id uuid)");
+      expect(await unprotected()).toEqual([expect.stringMatching(/^leaky: RLS/), expect.stringMatching(/^lost: org_id/)]);
+    } finally {
+      await pool.end();
+    }
+    // 위의 검사는 비어 있을 수 있는 org_id 를 보지 않는다. 그런 행은 어느 조직에도 보이지 않는다
+    expect(
+      await query("SELECT table_name FROM information_schema.columns WHERE column_name = 'org_id' AND table_schema = 'public' AND is_nullable = 'YES'"),
+    ).toEqual([]);
   });
 });
 
@@ -171,7 +177,7 @@ describe("서버", () => {
       expect(await get("/api/health")).toEqual({ status: 200, body: { ok: true } });
       expect(await get("/ready")).toMatchObject({
         status: 200,
-        body: { checks: { db: "ok", migrations: "ok", app_migrations: "ok", vault: "ok", index: "ok" } },
+        body: { checks: { db: "ok", migrations: "ok", vault: "ok", index: "ok" } },
       });
       expect(await get("/api/config")).toEqual({ status: 200, body: { deploymentMode: "selfhost", publicUrl: "https://notes.example.com", sharing: true } });
       // 안쪽의 오류 모양은 그대로다

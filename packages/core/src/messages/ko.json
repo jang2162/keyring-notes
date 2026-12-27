@@ -291,6 +291,7 @@
   "cli.error": "오류: {message}",
   "cli.grant_usage": "사용법: agent grant <이름> <경로> <{levels}>",
   "cli.granted_login": "데이터베이스 권한을 부여했습니다: {name}",
+  "cli.login_missing": "데이터베이스에 {name} 로그인이 없습니다. 먼저 만들거나, PGPASSWORD를 설정하고 다시 실행하세요.",
   "cli.migrate_ahead": "더 새로운 버전이 적용한 마이그레이션이 있습니다: {names}. 이 버전은 실행할 수 있지만 이 데이터베이스를 마이그레이션할 수 없습니다.",
   "cli.migrate_nothing": "데이터베이스가 최신입니다.",
   "cli.migrate_status": "모드: {mode}\n적용: {applied}\n남음: {pending}",

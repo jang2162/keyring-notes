@@ -300,6 +300,7 @@
   "cli.error": "Error: {message}",
   "cli.grant_usage": "Usage: agent grant <name> <path> <{levels}>",
   "cli.granted_login": "{name} can now be used by the server.",
+  "cli.login_missing": "There is no database login named {name}. Create it first, or set PGPASSWORD and run this again.",
   "cli.migrate_ahead": "Applied by a newer version: {names}. This version can run, but it cannot migrate this database.",
   "cli.migrate_nothing": "The database is up to date.",
   "cli.migrate_status": "Mode: {mode}\nApplied: {applied}\nLeft: {pending}",

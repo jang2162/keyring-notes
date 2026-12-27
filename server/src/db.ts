@@ -1,14 +1,16 @@
-import type { ReadinessCheck } from "@sillplate/http";
 import {
   coreDbSource,
   createDb,
+  createProbeDb,
   dbReadiness,
   getDbMode,
   getMigrationStatus,
+  grantAppLogin as grantLogin,
   MigrationError,
   runMigrations,
   type DbHandle,
   type MigrationStatus,
+  type ReadinessCheck,
   type ServiceMigrator,
 } from "@sillplate/db";
 import { createHash } from "node:crypto";
@@ -51,6 +53,8 @@ async function serviceSteps(q: Queryable): Promise<{ applied: string[]; pending:
   return { applied: [...done.keys()].sort(), pending };
 }
 
+const countPending: ServiceMigrator["pending"] = async ({ pool }) => (await serviceSteps(pool)).pending.length;
+
 /** core 의 마이그레이션 잠금 안에서 돈다(runMigrations) */
 const serviceMigrator = (applied: string[] = []): ServiceMigrator => ({
   name: SERVICE,
@@ -77,7 +81,7 @@ const serviceMigrator = (applied: string[] = []): ServiceMigrator => ({
       client.release();
     }
   },
-  pending: async ({ pool }) => (await serviceSteps(pool)).pending.length,
+  pending: countPending,
 });
 export const MIGRATE_COMMAND = "keyring migrate";
 
@@ -125,18 +129,9 @@ export const migrationStatus = (url: string): Promise<MigrationStatus & { mode: 
  */
 export const grantAppLogin = (url: string, login: string, password?: string): Promise<void> =>
   using(url, async ({ pool }) => {
-    if (password) {
-      const known = await pool.query("SELECT 1 FROM pg_roles WHERE rolname = $1", [login]);
-      // CREATE·ALTER ROLE 은 매개변수를 받지 않는다. 서버가 따옴표를 붙이게 한다
-      const verb = known.rows.length > 0 ? "ALTER" : "CREATE";
-      const { rows } = await pool.query<{ sql: string }>("SELECT format($1, $2::text, $3::text) AS sql", [
-        `${verb} ROLE %I LOGIN PASSWORD %L`,
-        login,
-        password,
-      ]);
-      await pool.query(rows[0].sql);
-    }
-    await pool.query("SELECT core.grant_app_login($1::text::regrole)", [`"${login.replaceAll('"', '""')}"`]);
+    const known = await pool.query("SELECT FROM pg_roles WHERE rolname = $1", [login]);
+    if (!password && known.rowCount === 0) throw new StartError(serverText("cli.login_missing", { name: login }));
+    await grantLogin({ pool, login, password });
   });
 
 /** 닿지 못하거나 남은 마이그레이션이 있으면 던진다. 볼트를 열기 전에 부른다 */
@@ -145,20 +140,10 @@ export async function assertDbReady(url: string): Promise<void> {
   if (pending.length > 0) throw new StartError(serverText("server.db.pending", { count: pending.length, command: MIGRATE_COMMAND }));
 }
 
-/**
- * `/ready` 가 쓰는 연결 하나. DB 가 끊겨도 서버는 계속 돌고, 다시 켜지면 저절로 이어진다.
- * core 는 확인을 2초에 끊으므로 그 전에 포기하고 다음 확인이 새로 연결하게 한다
- */
+/** `/ready` 만 쓰는 연결. DB 가 끊겨도 서버는 계속 돌고, 다시 켜지면 저절로 이어진다 */
 export function openProbe(url: string): { checks: ReadinessCheck[]; close: () => Promise<void> } {
-  const db = createDb({ DATABASE_URL: url, DATABASE_POOL_MAX: 1 }, { onError: () => undefined, connectionTimeoutMs: 1000, queryTimeoutMs: 800 });
-  const own: ReadinessCheck = {
-    name: "app_migrations",
-    check: async () => {
-      const { pending } = await serviceSteps(db.pool);
-      if (pending.length > 0) throw new Error(`pending migrations: ${pending.length}`);
-    },
-  };
-  return { checks: [...dbReadiness(db.pool, SOURCES), own], close: () => db.close() };
+  const { pool, close } = createProbeDb({ DATABASE_URL: url });
+  return { checks: dbReadiness(pool, SOURCES, { service: { pending: countPending } }), close };
 }
 
 /** 공유의 목록(share/store.ts)이 쓰는 연결. 끊겨도 서버는 계속 돌고, 이으면 저절로 이어진다 */

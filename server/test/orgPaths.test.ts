@@ -2,8 +2,9 @@ import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { DEFAULT_ORG_ID } from "@sillplate/config";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PathEnv } from "../src/env.js";
 import { loadEnv } from "../src/env.js";
 import { openOrg } from "../src/org.js";
@@ -104,11 +105,28 @@ describe("다른 조직의 자리", () => {
 });
 
 describe("볼트 잠금", () => {
-  it("한 번에 하나만 잡고, 풀면 다시 잡힌다", () => {
-    const unlock = lockVault(data, 0);
-    expect(() => lockVault(data, 0)).toThrow(StartError);
+  it("한 번에 하나만 잡고, 풀면 다시 잡힌다", async () => {
+    const unlock = await lockVault(data, 0);
+    await expect(lockVault(data, 0)).rejects.toThrow(StartError);
     unlock();
-    lockVault(data, 0)();
+    (await lockVault(data, 0))();
+  });
+
+  it("앞 버전이 쓰던 파일을 잠근다", async () => {
+    const unlock = await lockVault(data, 0);
+    const held = new DatabaseSync(path.join(data, ".keyring/server.lock"));
+    expect(() => held.exec("BEGIN EXCLUSIVE")).toThrow(/locked/);
+    unlock();
+    held.exec("BEGIN EXCLUSIVE");
+    held.close();
+  });
+
+  it("잠금 파일을 쓸 수 없는 곳에서는 알리고 그대로 뜬다", async () => {
+    await make(".keyring/server.lock");
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    (await lockVault(data, 0))();
+    expect(warned).toHaveBeenCalledOnce();
+    warned.mockRestore();
   });
 
   it("다른 프로세스가 쥐고 있으면 못 잡고, 그 프로세스가 강제로 죽으면 풀린다", async () => {
@@ -116,11 +134,11 @@ describe("볼트 잠금", () => {
     const code = `const {DatabaseSync}=require("node:sqlite");const d=new DatabaseSync(process.argv[1]);d.exec("BEGIN EXCLUSIVE");console.log("ok");setInterval(()=>{},1e3)`;
     const child = spawn(process.execPath, ["-e", code, path.join(data, ".keyring/server.lock")], { stdio: ["ignore", "pipe", "ignore"] });
     await new Promise((r) => child.stdout.once("data", r));
-    expect(() => lockVault(data, 0)).toThrow(StartError);
+    await expect(lockVault(data, 0)).rejects.toThrow(StartError);
     const gone = new Promise((r) => child.once("exit", r));
     child.kill("SIGKILL");
     await gone;
-    lockVault(data, 1000)();
+    (await lockVault(data, 1000))();
   });
 });
 
@@ -190,7 +208,7 @@ describe("data relocate", () => {
 
   it("서버가 켜져 있거나 옮길 자리에 무엇이 있으면 옮기지 않는다", async () => {
     await seed();
-    const unlock = lockVault(path.join(data, "vault"));
+    const unlock = await lockVault(path.join(data, "vault"));
     await expect(relocate(env(), { waitMs: 0 })).rejects.toThrow(StartError);
     unlock();
     await make(`orgs/${DEFAULT_ORG_ID}/backups`);

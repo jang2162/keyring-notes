@@ -33,7 +33,7 @@ export async function relocate(env: PathEnv, opts: { undo?: boolean; dryRun?: bo
   for (const m of moves) if ((await stat(m.from)).dev !== dev) throw new StartError(serverText("server.data.mounted", { dir: m.from }));
 
   const vault = env.vault ?? path.join(source, "vault");
-  const unlock = existsSync(vault) ? lockVault(vault, opts.waitMs) : () => undefined;
+  const unlock = existsSync(vault) ? await lockVault(vault, opts.waitMs) : () => undefined;
   const done: Move[] = [];
   try {
     if (opts.dryRun) return moves;
