@@ -96,6 +96,8 @@ export interface SyncState {
 }
 
 const STATE = "sync.json";
+/** STATE 를 덮어쓰다 꺼졌을 때 읽는 것. 먼저 쓴다 */
+const STATE_NEXT = "sync.next.json";
 
 /** 파일 이름에 적는 시각(YYYYMMDD-HHmmss). 이 기기의 시간대다 */
 export function localStamp(at = new Date()): string {
@@ -192,20 +194,26 @@ export class SyncEngine {
   ) {}
 
   async state(): Promise<SyncState> {
-    const raw = await this.vault.store.readMeta(STATE);
-    if (raw) {
+    const read = async (name: string): Promise<SyncState | null | "broken"> => {
+      const raw = await this.vault.store.readMeta(name);
+      if (raw === null) return null;
       try {
-        const s = JSON.parse(raw) as SyncState;
-        if (s.server === this.remote.id && s.base && typeof s.base === "object") return s;
+        return JSON.parse(raw) as SyncState;
       } catch {
-        /* 새로 시작 */
+        return "broken";
       }
-    }
+    };
+    let s = await read(STATE);
+    if (s === "broken") s = await read(STATE_NEXT);
+    if (s && s !== "broken" && s.server === this.remote.id && s.base && typeof s.base === "object") return s;
     return { server: this.remote.id, base: {}, lastSync: null };
   }
 
   private async save(s: SyncState) {
-    await this.vault.store.writeMeta(STATE, JSON.stringify(s));
+    // 제자리에 덮어써서, 쓰다 꺼지면 앞부분만 남는다. 기준점을 잃으면 지운 노트가 돌아오고 고친 노트마다 사본이 생긴다
+    const text = JSON.stringify(s);
+    await this.vault.store.writeMeta(STATE_NEXT, text);
+    await this.vault.store.writeMeta(STATE, text);
   }
 
   /** 이미 도는 중이면 그 결과를 같이 기다린다. */
@@ -362,7 +370,19 @@ export class SyncEngine {
       }
     };
 
+    /** 앞의 동기화가 옮기고 나서 기준점을 적기 전에 꺼졌다. 서버의 새 자리에 그 글이 그대로 있으면 이미 옮긴 것이다 */
+    const adoptMoves = () => {
+      for (const [from, { at: to }] of trails) {
+        const hash = base[from];
+        if (to === null || to === from || !hash || server.has(from) || base[to] || !local.has(to) || server.get(to)?.hash !== hash) continue;
+        agree(to, hash);
+        delete base[from];
+        trails.delete(from);
+      }
+    };
+
     try {
+      adoptMoves();
       if (this.remote.move) {
         // 옮긴 노트가 비운 자리로 다른 노트가 갈 수 있다. 더 옮길 것이 없을 때까지 한다
         for (let moves = toMove(); moves.length > 0; moves = toMove())

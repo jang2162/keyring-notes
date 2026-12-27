@@ -511,7 +511,7 @@ The search index and the wiki index and log are not included, because the server
 | `vault/.history/` | The Git repository (`--git-dir`). The work tree is the vault itself, so no `.git` shows up in other editors |
 | `vault/.keyring/index.db` | SQLite index: body full-text search (FTS5 trigram), tags, links, tasks, frontmatter. Not tracked by Git |
 | `vault/.keyring/tmp/` | New note text while it is being written. The server then swaps it in, so a reader never gets a half-written note. Cleared at startup. Not tracked by Git. Because the file is replaced, its hard links, Finder tags, ACLs, and creation date are not kept |
-| `vault/.keyring-app/` | Desktop and mobile app metadata: change journal (`journal.jsonl`), content snapshots (`objects/`) and sync baseline (`sync.json`) |
+| `vault/.keyring-app/` | Desktop and mobile app metadata: change journal (`journal.jsonl`), content snapshots (`objects/`) and sync baseline (`sync.json`, `sync.next.json`) |
 | `config/keyring.json` | File mode 0600. Passwords as scrypt hashes, tokens as sha256 hashes, passkeys as public keys only |
 | `packages/@<scope>/<name>/<version>/` | Downloaded marketplace packages, checked against the lock's sha256 (`KEYRING_PACKAGES_DIR`). A cache: delete it and the server downloads the locked packages again |
 | `shares/` | Created when you first share a note. The key that makes shared addresses (`key`), the hashes of closed addresses (`closed`), the last commit sharing has seen (`seen`), and pinned content (`blobs/`). Not in backups. The list of shares is in PostgreSQL and includes note paths |

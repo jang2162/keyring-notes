@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConflictError, LocalVault, MemoryStore, SyncEngine } from "../src/index.js";
+import { ConflictError, LocalVault, MemoryStore, SyncEngine, type FileStore, type JournalEntry } from "../src/index.js";
 import { FakeServer } from "./fakeServer.js";
 
 /**
@@ -51,6 +51,45 @@ class SharingServer extends FakeServer {
   }
 }
 
+/**
+ * 디스크(MemoryStore)를 여는 앱 하나. fuse 번째 쓰기에서 꺼진다: 덧붙이거나 덮어쓰던 메타 파일은 앞부분만 남고, 그 뒤로는 아무것도
+ * 하지 못한다. 노트 파일은 쓰기 전에 꺼진 것으로 본다
+ */
+class App implements FileStore {
+  dead = false;
+  fuse = Infinity;
+  cut = 0.5;
+  constructor(private disk: MemoryStore) {}
+  private alive() {
+    if (this.dead) throw new Error("앱이 꺼졌다");
+  }
+  private spend(): boolean {
+    this.alive();
+    return this.fuse-- <= 0 && (this.dead = true);
+  }
+  list = async () => (this.alive(), this.disk.list());
+  read = async (p: string) => (this.alive(), this.disk.read(p));
+  readMeta = async (n: string) => (this.alive(), this.disk.readMeta(n));
+  async write(p: string, d: Uint8Array) {
+    if (this.spend()) this.alive();
+    return this.disk.write(p, d);
+  }
+  async remove(p: string) {
+    if (this.spend()) this.alive();
+    return this.disk.remove(p);
+  }
+  async writeMeta(n: string, text: string) {
+    const last = this.spend();
+    await this.disk.writeMeta(n, last ? text.slice(0, Math.floor(text.length * this.cut)) : text);
+    this.alive();
+  }
+  async appendMeta(n: string, text: string) {
+    const last = this.spend();
+    await this.disk.appendMeta(n, last ? text.slice(0, Math.floor(text.length * this.cut)) : text);
+    this.alive();
+  }
+}
+
 async function start(paths: string[]) {
   const server = new SharingServer();
   let n = 0;
@@ -58,9 +97,10 @@ async function start(paths: string[]) {
   for (const p of paths) await server.put(p, text());
   const store = new MemoryStore();
   const open = async () => {
-    const v = new LocalVault(store, { author: "맥" });
+    const app = new App(store);
+    const v = new LocalVault(app, { author: "맥" });
     await v.open();
-    return { v, sync: new SyncEngine(v, server) };
+    return { app, v, sync: new SyncEngine(v, server) };
   };
   return { server, store, open, text, ...(await open()) };
 }
@@ -68,6 +108,185 @@ const clean = async (sync: SyncEngine) => {
   const r = await sync.run();
   expect([r.pulled, r.pushed, r.deletedLocal, r.deletedRemote, r.conflicts, r.skipped, r.errors].flat()).toEqual([]);
 };
+
+describe("앱이 갑자기 꺼져도 동기화가 이어진다", () => {
+  const torn = '{"id":"깨진","date"';
+  const write = async (v: LocalVault, p: string, more: string) => {
+    const d = await v.read(p);
+    await v.write(p, d.content + more, d.hash);
+  };
+
+  it("기록의 끝이 반만 남아도 밀린 변경을 보내고, 그 뒤의 이동도 따라간다", async () => {
+    const s = await start(["a.md", "b.md"]);
+    await s.sync.run();
+    s.server.share("a.md");
+    await write(s.v, "a.md", "고침\n");
+    await s.store.appendMeta("journal.jsonl", torn);
+    const { v, sync } = await s.open();
+    const r = await sync.run();
+    expect([r.pushed, r.skipped]).toEqual([["a.md"], []]);
+    await clean(sync);
+    await v.moveNode("a", "c");
+    await sync.run();
+    expect([s.server.wrong, [...s.server.shares]]).toEqual([[], [["n0", "c.md"]]]);
+  });
+
+  it.each(["한 번", "잇달아 두 번"])("%s 쓰다 꺼진 동안 옮긴 자리에 만든 새 노트가 옛 링크에 보이지 않는다", async (how) => {
+    const s = await start(["모임.md"]);
+    await s.sync.run();
+    s.server.share("모임.md");
+    // 옮긴 파일은 바뀌었는데 기록은 반만 남는다
+    const appendMeta = s.app.appendMeta.bind(s.app);
+    s.app.appendMeta = async (n, text) => {
+      s.app.fuse = 0;
+      return appendMeta(n, text);
+    };
+    await expect(s.v.moveNode("모임", "지난 모임")).rejects.toThrow();
+    if (how === "잇달아 두 번") await s.store.appendMeta("journal.jsonl", `\n${torn}`);
+    const { v, sync } = await s.open();
+    await v.write("모임.md", s.text("비공개"), null);
+    const r = await sync.run();
+    expect([r.skipped, r.errors, s.server.wrong, [...s.server.shares]]).toEqual([[], [], [], []]);
+    await clean(sync);
+  });
+
+  it("옮기다 꺼지고, 그 자리에 새로 만들다 또 꺼져도 다른 노트로 안다. 휴지통에는 나타나지 않는다", async () => {
+    const s = await start(["모임.md"]);
+    await s.sync.run();
+    s.server.share("모임.md");
+    s.app.fuse = 1; // 옛 파일을 지운 뒤
+    await expect(s.v.moveNode("모임", "지난 모임")).rejects.toThrow();
+    const two = await s.open();
+    two.app.fuse = 2; // 새 파일을 쓴 뒤, 기록을 쓰는 중
+    await expect(two.v.write("모임.md", s.text("비공개"), null)).rejects.toThrow();
+    const { v, sync } = await s.open();
+    expect(v.trash().items).toEqual([]);
+    await sync.run();
+    expect([s.server.wrong, [...s.server.shares]]).toEqual([[], []]);
+    await clean(sync);
+  });
+
+  it("기록의 가운데가 잇달아 깨졌으면 그 너머로 따라가지 않는다", async () => {
+    const s = await start(["모임.md"]);
+    await s.sync.run();
+    s.server.share("모임.md");
+    await s.v.moveNode("모임", "지난 모임");
+    await s.v.write("모임.md", s.text("비공개"), null);
+    await s.v.moveNode("모임", "이번 모임");
+    // 앞의 이동과 만들기를 읽을 수 없다. 남은 것만 보면 공유한 노트가 「이번 모임」 으로 간 것 같다
+    const lines = s.store.meta.get("journal.jsonl")!.split("\n").filter(Boolean);
+    s.store.meta.set("journal.jsonl", [...lines.slice(0, -3), torn, torn, lines.at(-1)!, ""].join("\n"));
+    const { sync } = await s.open();
+    await sync.run();
+    expect([s.server.moved, s.server.wrong, [...s.server.shares]]).toEqual([[], [], []]);
+    await clean(sync);
+  });
+
+  it("기록의 끝이 잇달아 깨졌어도 한 번 동기화한 뒤로는 다시 따라간다", async () => {
+    const s = await start(["모임.md"]);
+    await s.sync.run();
+    s.server.share("모임.md");
+    await s.store.appendMeta("journal.jsonl", `${torn}\n${torn}`);
+    const { v, sync } = await s.open();
+    await sync.run();
+    await v.moveNode("모임", "지난 모임");
+    await sync.run();
+    expect([s.server.wrong, [...s.server.shares]]).toEqual([[], [["n0", "지난 모임.md"]]]);
+  });
+
+  it("기록을 쓰지 못한 채 앱이 계속 떠 있으면 그 너머로 따라가지 않는다", async () => {
+    const s = await start(["모임.md"]);
+    await s.sync.run();
+    s.server.share("모임.md");
+    const appendMeta = s.app.appendMeta.bind(s.app);
+    s.app.appendMeta = async () => {
+      throw new Error("디스크가 찼다");
+    };
+    await expect(s.v.moveNode("모임", "지난 모임")).rejects.toThrow();
+    await expect(s.v.write("모임.md", s.text("비공개"), null)).rejects.toThrow();
+    s.app.appendMeta = appendMeta;
+    await s.v.moveNode("모임", "이번 모임");
+    const r = await s.sync.run();
+    expect([r.skipped, r.errors, s.server.wrong, [...s.server.shares]]).toEqual([[], [], [], []]);
+    await clean(s.sync);
+  });
+
+  it("깨진 줄 뒤에 적은 기록이 다시 열어도 남는다. 열려 있는 사이에 다른 창이 쓰다 꺼진 것도 같다", async () => {
+    const s = await start([]);
+    await s.v.write("a.md", "하나", null);
+    await s.store.appendMeta("journal.jsonl", torn);
+    await s.v.write("b.md", "둘", null);
+    const { v } = await s.open();
+    await s.store.appendMeta("journal.jsonl", torn);
+    await v.write("c.md", "셋", null);
+    const again = await s.open();
+    for (const p of ["a.md", "b.md", "c.md"])
+      expect(
+        again.v.history(p).map((h) => h.author),
+        p,
+      ).toEqual(["맥"]);
+  });
+
+  it("동기화 상태를 쓰다 꺼져도 기준점을 잃지 않는다", async () => {
+    const s = await start(["모임.md", "지울 것.md"]);
+    await s.sync.run();
+    s.server.share("모임.md");
+    // 상태를 쓰는 자리마다 꺼 본다
+    for (let fuse = 0; fuse < 2; fuse++) {
+      const one = await s.open();
+      const save = one.app.writeMeta.bind(one.app);
+      let seen = 0;
+      one.app.writeMeta = async (n, text) => {
+        if (n.startsWith("sync") && seen++ === fuse) one.app.fuse = 0;
+        return save(n, text);
+      };
+      await expect(one.sync.run()).rejects.toThrow("앱이 꺼졌다");
+    }
+    const { v, sync } = await s.open();
+    await v.moveNode("모임", "지난 모임");
+    await v.remove("지울 것.md", (await v.read("지울 것.md")).hash);
+    const r = await sync.run();
+    expect([r.conflicts, r.pulled, [...s.server.files.keys()]]).toEqual([[], [], ["지난 모임.md"]]);
+    expect([s.server.wrong, [...s.server.shares]]).toEqual([[], [["n0", "지난 모임.md"]]]);
+    await clean(sync);
+  });
+
+  it("옮긴 것을 보내고 상태를 쓰기 전에 꺼져도, 다음 동기화가 사본을 만들지 않는다", async () => {
+    const s = await start(["모임.md"]);
+    await s.sync.run();
+    s.server.share("모임.md");
+    await s.v.moveNode("모임", "지난 모임");
+    const { move } = s.server;
+    s.server.move = async (m) => {
+      await move.call(s.server, m);
+      s.app.dead = true;
+      throw new TypeError("fetch failed");
+    };
+    await expect(s.sync.run()).rejects.toThrow();
+    s.server.move = move;
+    const { v, sync } = await s.open();
+    await write(v, "지난 모임.md", "고침\n");
+    const r = await sync.run();
+    expect([r.conflicts, r.pushed]).toEqual([[], ["지난 모임.md"]]);
+    expect([s.server.wrong, [...s.server.shares]]).toEqual([[], [["n0", "지난 모임.md"]]]);
+    await clean(sync);
+  });
+
+  it("노트마다 드는 시간이 기록의 길이에 따라 늘지 않는다", async () => {
+    // 시간 대신 노트를 보낼 때 훑는 기록의 수를 센다
+    const s = await start(["a.md", "b.md", "c.md"]);
+    for (let i = 0; i < 300; i++) await s.v.write("기록.md", `${i}`, i === 0 ? null : (await s.v.read("기록.md")).hash);
+    await s.sync.run();
+    const { mark } = await s.v.snapshotAt();
+    let read = 0;
+    const journal = (s.v as unknown as { journal: JournalEntry[] }).journal;
+    (s.v as unknown as { journal: JournalEntry[] }).journal = new Proxy(journal, {
+      get: (t, k, r) => (typeof k === "string" && /^\d+$/.test(k) && read++, Reflect.get(t, k, r)),
+    });
+    for (const p of ["a.md", "b.md", "c.md"]) expect((await s.v.readSame(p, mark, (await s.v.read(p)).hash))?.path).toBe(p);
+    expect(read).toBeLessThan(30);
+  });
+});
 
 describe("서버의 노트는 언제나 같은 노트다", () => {
   it("옮긴 자리를 다시 만들어 그것도 옮기면, 처음 노트가 처음 옮긴 자리로 간다", async () => {
@@ -195,7 +414,7 @@ describe("서버의 노트는 언제나 같은 노트다", () => {
     await clean(sync);
   });
 
-  it.each(["옛 상태", "잘린 기록", "깨진 줄"])("%s 라 어디까지 보냈는지 모르면 이동으로 보내지 않는다", async (why) => {
+  it.each(["옛 상태", "잘린 기록", "잇달아 깨진 줄"])("%s 이라 어디까지 보냈는지 모르면 이동으로 보내지 않는다", async (why) => {
     const s = await start(["모임.md"]);
     await s.sync.run();
     s.server.share("모임.md");
@@ -204,7 +423,7 @@ describe("서버의 노트는 언제나 같은 노트다", () => {
       s.store.meta.set("sync.json", JSON.stringify({ server, base, lastSync }));
     }
     if (why === "잘린 기록") s.store.meta.set("journal.jsonl", "");
-    if (why === "깨진 줄") s.store.meta.set("journal.jsonl", `${s.store.meta.get("journal.jsonl")}{"id":"x","fi\n`);
+    if (why === "잇달아 깨진 줄") s.store.meta.set("journal.jsonl", `${s.store.meta.get("journal.jsonl")}{"id":"x","fi\n{"id":"y"\n`);
     const { v, sync } = await s.open();
     await v.moveNode("모임", "지난 모임");
     await sync.run();
@@ -286,19 +505,20 @@ describe("서버의 노트는 언제나 같은 노트다", () => {
     // 더 많이 돌릴 때: KEYRING_SYNC_SEEDS=20000
     const { env } = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process;
     const seeds = Number(env.KEYRING_SYNC_SEEDS ?? 400);
-    const total = { moved: 0, open: 0, rolled: 0 };
+    const total = { moved: 0, open: 0, rolled: 0, crashed: 0 };
     for (let seed = 1; seed <= seeds; seed++) await play(seed, total);
     // 시험이 정말로 이동과 공유를 겪었는가
     expect(total.moved).toBeGreaterThan(seeds);
     expect(total.open).toBeGreaterThan(seeds);
     expect(total.rolled).toBeGreaterThan(seeds / 10);
+    expect(total.crashed).toBeGreaterThan(seeds / 2);
   }, 600_000);
 });
 
 /** 자리가 몇 개뿐이라 같은 이름이 자주 겹친다 */
 const PLACES = ["a", "b", "c", "묶음", "묶음/a", "묶음/b"];
 const SPARE = [...PLACES, "d", "e", "묶음/c", "상자/a"];
-async function play(seed: number, total: { moved: number; open: number; rolled: number }) {
+async function play(seed: number, total: { moved: number; open: number; rolled: number; crashed: number }) {
   let x = seed * 2654435761;
   const rnd = (n: number) => {
     x = (Math.imul(x ^ (x >>> 15), 2246822519) + 0x9e3779b9) | 0;
@@ -306,7 +526,7 @@ async function play(seed: number, total: { moved: number; open: number; rolled: 
   };
   const pick = <T>(list: readonly T[]) => list[rnd(list.length)]!;
   const s = await start(["a.md", "b.md", "묶음.md", "묶음/a.md"]);
-  let { v, sync } = s;
+  let { app, v, sync } = s;
   const log: string[] = [];
   const at = (p: string) => `${p}.md`;
   const local = async () => [...(await v.snapshot()).keys()].filter((p) => p.endsWith(".md"));
@@ -351,12 +571,24 @@ async function play(seed: number, total: { moved: number; open: number; rolled: 
         await v.rollback(p, rev.rev, now.hash);
       }
     } else if (kind === 9) {
-      log.push("다시 켬");
-      ({ v, sync } = await s.open());
+      const half = rnd(3) === 0;
+      log.push(half ? "기록의 끝이 반만 남은 채 다시 켬" : "다시 켬");
+      if (half) await s.store.appendMeta("journal.jsonl", '{"id":"깨진","date"');
+      ({ app, v, sync } = await s.open());
     } else await edit();
   };
   /** 규칙에 걸려 못 하는 일(빈 자리, 찬 자리)은 넘어간다 */
   const attempt = (f: () => Promise<void>) => f().catch((e) => void log.push(`  못 함: ${(e as { code?: string }).code ?? e}`));
+  /** 하는 도중 몇 번째 쓰기에서 꺼지고, 다시 켠다 */
+  const crashing = async (f: () => Promise<void>, within: number) => {
+    app.fuse = rnd(within);
+    app.cut = rnd(4) / 3;
+    log.push(`${app.fuse} 번 쓴 뒤 꺼짐`);
+    await f();
+    if (!app.dead) return void (app.fuse = Infinity);
+    total.crashed++;
+    ({ app, v, sync } = await s.open());
+  };
 
   const serverSide = async () => {
     const files = [...s.server.files.keys()];
@@ -374,7 +606,7 @@ async function play(seed: number, total: { moved: number; open: number; rolled: 
   let left = Infinity;
   let during = 0;
   s.server.hook = async () => {
-    if (left-- <= 0) throw new TypeError("fetch failed");
+    if (app.dead || left-- <= 0) throw new TypeError("fetch failed");
     if (during > 0 && rnd(3) === 0) {
       during--;
       await attempt(rnd(4) ? act : serverSide);
@@ -385,7 +617,7 @@ async function play(seed: number, total: { moved: number; open: number; rolled: 
     during = mode === 1 ? 2 : 0;
     log.push(`동기화${mode === 0 ? `(${left} 번 뒤 끊김)` : mode === 1 ? "(사이에 바뀜)" : ""}`);
     await sync.run().catch((e) => {
-      if (!(e instanceof TypeError)) throw e;
+      if (!(e instanceof TypeError) && !app.dead) throw e;
     });
     during = 0;
     for (const p of s.server.files.keys())
@@ -395,13 +627,15 @@ async function play(seed: number, total: { moved: number; open: number; rolled: 
   await run(9);
   for (let i = 0; i < 25; i++) {
     const kind = rnd(10);
-    if (kind < 6) await attempt(act);
+    if (rnd(8) === 0) await (kind < 5 ? crashing(() => attempt(act), 4) : crashing(() => run(9), 12));
+    else if (kind < 6) await attempt(act);
     else if (kind < 7) await attempt(serverSide);
     else await run(rnd(4));
     if (s.server.wrong.length > 0) break;
   }
   if (s.server.wrong.length === 0) {
-    for (let i = 0; i < 4; i++) await run(9);
+    // 바뀌는 것이 없으면 세 번 안에 양쪽이 같아진다
+    for (let i = 0; i < 3; i++) await run(9);
     const r = await sync.run();
     const same = async () => Object.fromEntries((await Promise.all([...(await v.snapshot())].map(async ([p, f]) => [p, f.hash]))) as [string, string][]);
     expect([[r.pushed, r.pulled, r.conflicts, r.errors, r.skipped].flat(), await same()], `seed ${seed}\n${log.join("\n")}`).toEqual([
