@@ -1,6 +1,7 @@
 import MarkdownIt from "markdown-it";
 import { describe, expect, it, vi } from "vitest";
-import { fenceClosedIn, isKeyringFence, keyringSlotHtml, markClosedFences } from "./slot";
+import { fenceClosedIn, isKeyringFence, markClosedFences } from "@keyring-notes/markdown";
+import { keyringSlotHtml } from "./slot";
 
 /** 고치기 전 판정(펜스마다 문서를 나눴다) — 새 판정이 같은 결과를 내는지 대조한다 */
 function fenceClosedBefore(src: string, map: [number, number], markup: string): boolean {

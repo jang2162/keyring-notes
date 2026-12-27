@@ -3,7 +3,7 @@ import { EditorState } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
-import { CODE_ALIASES, findLanguage } from "./codeLanguages";
+import { CODE_ALIASES, findLanguage } from "@keyring-notes/markdown/code";
 import { parsed } from "./parsedState.testkit";
 
 describe("코드 블록 언어 찾기", () => {

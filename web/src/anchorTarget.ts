@@ -1,5 +1,5 @@
+import { bodyOf } from "@keyring-notes/markdown";
 import { blockRange, headings, stripComments } from "@keyring-notes/core";
-import { bodyOf } from "./markdown";
 
 /** 문서 안에서 갈 자리. headingLine 은 같은 이름의 제목을 가르는 줄 번호(목차 링크가 준다) */
 export interface LinkAnchor {

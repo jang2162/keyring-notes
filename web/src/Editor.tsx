@@ -8,7 +8,7 @@ import { Compartment, EditorSelection, EditorState, type ChangeSet, type StateEf
 import { drawSelection, EditorView, highlightActiveLine, keymap, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { useEffect, useRef, type MutableRefObject } from "react";
 import { headingSizes, headingStyle, insertLink, wikilinkSource, wrapSelection } from "./editorCommands";
-import { findLanguage } from "./codeLanguages";
+import { findLanguage } from "@keyring-notes/markdown/code";
 import { activeCell, isComposing } from "./cellEditor";
 import { movedAnchor, syncSpec, type Moved } from "./contentSync";
 import { findBar, findKeymap } from "./findBar";

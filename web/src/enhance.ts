@@ -1,8 +1,8 @@
 import DOMPurify from "dompurify";
 import { blockRange, blockText, section } from "@keyring-notes/core";
 import { api } from "./api";
-import { renderMarkdown, SAFE_URI, splitFrontmatter, type LinkResolver } from "./markdown";
-import { safeDecode } from "./safeDecode";
+import { renderMarkdown, SAFE_URI, type LinkResolver } from "./markdown";
+import { safeDecode, splitFrontmatter } from "@keyring-notes/markdown";
 import { t } from "./i18n";
 import { paintCode, pieceCache } from "./codeHighlight";
 import { openDiagram, withOwnIds } from "./DiagramViewer";

@@ -3,7 +3,7 @@ import { enhance } from "./enhance";
 import type { LiveRenderContext } from "./liveBlocks";
 import { renderTocRows } from "./markdown";
 import { t } from "./i18n";
-import { tocDepths } from "./toc";
+import { tocDepths } from "@keyring-notes/markdown";
 
 /** 편집 중인 글의 제목 하나. name 은 주석과 블록 ID 를 뺀 원문(toc.ts tocName) */
 export interface LiveHeading {

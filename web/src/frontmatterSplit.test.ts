@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
+import { splitFrontmatter } from "@keyring-notes/markdown";
 import { describe, expect, it } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { parseFrontmatter } from "@keyring-notes/core";
 import { docMeta } from "./DocPane";
 import { frontmatterEnd } from "./liveSyntax";
-import { LinkResolver, renderMarkdown, splitFrontmatter } from "./markdown";
+import { LinkResolver, renderMarkdown } from "./markdown";
 
 /**
  * 화면이 프런트매터를 떼는 자리 셋(미리보기 splitFrontmatter, 속성 개수·아이콘 docMeta, Live Preview frontmatterEnd)은

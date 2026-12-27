@@ -1,5 +1,5 @@
 import { SAFE_URI } from "./markdown";
-import { decodedPaths } from "./safeDecode";
+import { decodedPaths } from "@keyring-notes/markdown";
 
 /**
  * 줄 안 마크다운 이미지 ![글](주소) 의 주소를 그릴 URL 로 바꾼다.

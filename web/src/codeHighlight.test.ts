@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { LanguageDescription } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
-import { highlightPieces, pieceCache, type Piece } from "./codeHighlight";
+import { highlightPieces, type Piece } from "@keyring-notes/markdown/code";
+import { pieceCache } from "./codeHighlight";
 
 const join = (pieces: { text: string }[]) => pieces.map((p) => p.text).join("");
 

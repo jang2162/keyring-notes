@@ -3,7 +3,7 @@
  * 부팅이 동기화 화면으로 주소를 바꿔 치운 노트는 그 기록 항목의 history.state(`{ back }`)에 남는다.
  */
 
-import { safeDecode } from "./safeDecode";
+import { safeDecode } from "@keyring-notes/markdown";
 
 /** 설정 화면 주소: 파일 이름에 못 쓰는 ":"로 시작해 문서 경로와 겹치지 않는다 */
 export const SETTINGS_HASH = "#/:settings";

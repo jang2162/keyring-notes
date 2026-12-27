@@ -7,6 +7,7 @@
 | 디렉터리 | 패키지 | 하는 일 |
 | --- | --- | --- |
 | `packages/core` | `@keyring-notes/core` | 마크다운 분석, 위젯 쿼리, 위키 index·log, 정리 점검, 그래프, 데일리 판정, 로컬 볼트와 동기화 엔진, 화면 글(`src/messages/`)·볼트 글(`src/vaultText.ts`). 서버와 앱이 같이 쓴다 |
+| `packages/markdown` | `@keyring-notes/markdown` | 노트를 읽는 markdown-it 규칙(위키링크·콜아웃·수식·블록 ID·목차)과 코드 칠하기. 웹의 미리보기와 서버의 공유 화면이 같이 쓴다. 규칙을 바꾸면 `web/src/markdownFixture.test.ts` 가 미리보기의 차이를 보인다 |
 | `server` | `@keyring-notes/server` | REST API, MCP, 권한 계층, Git 볼트, 백업, 자동화, 관리 CLI |
 | `web` | `@keyring-notes/web` | 웹 화면. 앱도 같은 화면을 쓴다 |
 | `app` | `@keyring-notes/app` | Tauri 2 앱 셸(데스크톱·모바일) |

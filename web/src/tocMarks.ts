@@ -1,7 +1,7 @@
 import { commentSpans, type CommentState } from "@keyring-notes/core";
 import type { ChangeDesc, Text } from "@codemirror/state";
 import type { LiveHeading } from "./liveToc";
-import { tocName } from "./toc";
+import { tocName } from "@keyring-notes/markdown";
 
 /**
  * Live Preview 의 목차가 미리보기와 같은 제목을 보이는 데 필요한 것: 주석(%%…%%)과 각주 정의의 자리.

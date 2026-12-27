@@ -13,6 +13,7 @@ FROM ${NODE_IMAGE} AS build
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/core/package.json packages/core/
+COPY packages/markdown/package.json packages/markdown/
 COPY server/package.json server/
 COPY web/package.json web/
 COPY app/package.json app/
@@ -30,6 +31,7 @@ FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/core/package.json packages/core/
+COPY packages/markdown/package.json packages/markdown/
 COPY server/package.json server/
 COPY web/package.json web/
 COPY app/package.json app/

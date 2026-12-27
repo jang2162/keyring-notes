@@ -1,0 +1,35 @@
+{
+  "name": "@keyring-notes/markdown",
+  "private": true,
+  "description": "노트를 읽는 markdown-it 규칙(위키링크·콜아웃·수식·블록 ID·목차). 웹의 미리보기와 서버의 공유 화면이 같이 쓴다",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "keyring-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./code": {
+      "keyring-source": "./src/code.ts",
+      "types": "./dist/code.d.ts",
+      "default": "./dist/code.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@codemirror/language": "^6.12.4",
+    "@codemirror/language-data": "^6.5.2",
+    "@keyring-notes/core": "workspace:*",
+    "@lezer/highlight": "^1.2.5",
+    "markdown-it": "^15.0.3",
+    "markdown-it-footnote": "^4.0.0",
+    "markdown-it-mark": "^4.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,235 @@
+<pre class="frontmatter">icon: 🌿
+tags: [하나, 둘]
+summary: "[[속성 링크]] 가 든 값"</pre><h1 data-heading="제목 하나" data-line="7" data-lines="7-8">제목 하나 ^top</h1>
+<nav class="toc" aria-label="목차" data-lines="9-10"><ul><li class="toc-d0"><a href="#" class="toc-link" data-wikilink="W/글.md" data-resolved="1" data-heading="제목 하나" data-heading-line="7">제목 하나</a></li><li class="toc-d1"><a href="#" class="toc-link" data-wikilink="W/글.md" data-resolved="1" data-heading="제목 **둘** `코드` [[노트|링크]] $x^2$" data-heading-line="22">제목 <strong>둘</strong> <code>코드</code> <span class="link-name">링크</span> <span class="math" data-tex="x%5E2">x^2</span></a></li><li class="toc-d1"><a href="#" class="toc-link" data-wikilink="W/글.md" data-resolved="1" data-heading="setext 제목" data-heading-line="24">Setext 제목</a></li></ul></nav>
+<p data-lines="11-14">보통 글과 <strong>굵게</strong>, <em>기울임</em>, <s>취소</s>, <mark>하이라이트</mark>, <code>코드</code>, <a href="https://example.com/a?b=1">https://example.com/a?b=1</a> 그리고 줄바꿈<br>
+다음 줄. 위키링크 <a href="#" class="wikilink" data-wikilink="W/노트.md" data-resolved="1">노트</a>, <a href="#" class="wikilink" data-wikilink="W/노트.md" data-resolved="1">별칭</a>, <a href="#" class="wikilink" data-wikilink="W/폴더/노트.md" data-resolved="1" data-heading="제목 둘">폴더/노트 › 제목 둘</a>, <a href="#" class="wikilink" data-wikilink="W/노트.md" data-resolved="1" data-block="block">노트 › block</a>, <a href="#" class="wikilink unresolved" data-wikilink="없는 노트" data-resolved="0">없는 노트</a>, <a href="#" class="wikilink" data-wikilink="W/글.md" data-resolved="1" data-heading="제목 하나">제목 하나</a>.
+마크다운 링크 <a href="#" data-wikilink="W/노트.md" data-resolved="1" class="wikilink mdlink">상대</a>, <a href="#" data-wikilink="W/노트.md" data-resolved="1" class="wikilink mdlink" data-heading="제목 둘">앵커</a>, <a href="#" data-wikilink="W/노트.md" data-resolved="1" class="wikilink mdlink" data-block="block">블록</a>, <a href="https://example.com">바깥</a>, <a href="#" data-wikilink="W/%E9.md" data-resolved="0" class="wikilink mdlink unresolved">깨짐</a>, <a href="#fn1">안</a>.</p>
+<p data-lines="15-16">주석 뒤의 글</p>
+<h2 data-heading="제목 **둘** `코드` [[노트|링크]] $x^2$" data-line="22" data-lines="22-23">제목 <strong>둘</strong> <code>코드</code> <a href="#" class="wikilink" data-wikilink="W/노트.md" data-resolved="1">링크</a> <span class="math" data-tex="x%5E2">x^2</span></h2>
+<h2 data-heading="setext 제목" data-line="24" data-lines="24-26">Setext 제목</h2>
+<p data-lines="27-28"><img src="/api/v1/orgs/default/files/raw?path=W%2F%EA%B7%B8%EB%A6%BC.png" alt="그림.png"> <img src="/api/v1/orgs/default/files/raw?path=W%2F%EA%B7%B8%EB%A6%BC.png" alt="그림.png" width="300"> <img src="/api/v1/orgs/default/files/raw?path=W%2Fimg%2Fa.png" alt="대체"> <a href="#" class="wikilink embed" data-wikilink="W/첨부.pdf" data-resolved="1">↪ 첨부.pdf</a> <a href="#" class="wikilink unresolved" data-wikilink="없는.png" data-resolved="0">↪ 없는.png</a> <img src="https://example.com/x.png" alt="바깥"></p>
+<div class="note-embed" data-embed="W/노트.md"><a href="#" class="wikilink embed" data-wikilink="W/노트.md" data-resolved="1">↪ 노트</a></div><div class="note-embed" data-embed="W/노트.md" data-anchor="제목 둘"><a href="#" class="wikilink embed" data-wikilink="W/노트.md" data-resolved="1" data-heading="제목 둘">↪ 노트</a></div>
+<p data-lines="33-34">글 속의 <a href="#" class="wikilink embed" data-wikilink="W/노트.md" data-resolved="1">↪ 노트</a> 끼워 넣기</p>
+<ul>
+<li data-line="35">목록
+<ul>
+<li data-block="item" data-line="36">겹친 것</li>
+</ul>
+</li>
+<li data-line="37" class="task-item"><input type="checkbox" class="task" data-task-line="37"> 할 일</li>
+<li data-block="done" data-line="38" class="task-item"><input type="checkbox" class="task" data-task-line="38" checked=""> 끝난 일</li>
+</ul>
+<ol>
+<li data-line="39">
+<p data-lines="39-40">번호</p>
+</li>
+<li data-line="40">
+<p data-lines="40-41">둘</p>
+<p data-lines="42-43">안쪽 문단</p>
+</li>
+</ol>
+<blockquote data-line="44">
+<p data-lines="44-46">인용문
+두 줄</p>
+</blockquote>
+<div class="callout callout-blue" data-callout="note" data-line="47"><div class="callout-title">콜아웃 <strong>제목</strong></div><div class="callout-body">
+<p data-lines="47-49">본문 <a href="#" class="wikilink" data-wikilink="W/노트.md" data-resolved="1">노트</a></p>
+<ul>
+<li data-line="49" class="task-item"><input type="checkbox" class="task" data-task-line="49"> 안의 할 일</li>
+</ul>
+</div></div>
+<details class="callout callout-orange" data-callout="warning" open=""><summary class="callout-title">펴진 것</summary><div class="callout-body">
+<p data-lines="51-53">본문</p>
+</div></details>
+<details class="callout callout-yellow" data-callout="faq"><summary class="callout-title">자주 묻는 질문</summary><div class="callout-body">
+<p data-lines="54-56">접힌 것</p>
+</div></details>
+<blockquote data-line="57">
+<p data-lines="57-58">[!모름] 한글 종류</p>
+</blockquote>
+<div class="callout callout-blue" data-callout="custom" data-line="59"><div class="callout-title">custom</div><div class="callout-body">
+<p data-lines="59-61">모르는 종류</p>
+</div></div>
+<table data-block="table" data-line="62" data-lines="62-66">
+<thead>
+<tr>
+<th style="text-align:left">왼쪽</th>
+<th style="text-align:center">가운데</th>
+<th style="text-align:right">오른쪽</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">a</td>
+<td style="text-align:center"><a href="#" class="wikilink" data-wikilink="W/노트.md" data-resolved="1">표 안</a></td>
+<td style="text-align:right"><span class="math" data-tex="1">1</span></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>b</code></td>
+<td style="text-align:center">c</td>
+<td style="text-align:right">d</td>
+</tr>
+</tbody>
+</table>
+<pre><code data-line="69" data-lines="69-72" class="language-ts">const a: number = 1 &lt; 2 ? 1 : 0;
+</code></pre>
+<pre><code data-line="73" data-lines="73-76" class="language-모르는언어">&lt;b&gt;그대로&lt;/b&gt;
+</code></pre>
+<div class="mermaid-slot" data-src="flowchart%20LR%0A%20%20A%20--%3E%20B%0A"><pre><code>flowchart LR
+  A --&gt; B
+</code></pre></div>
+<div class="widget-slot" data-widget="0"></div><div class="kw-slot" data-kw="0" data-kw-line="87"></div><pre data-lines="91-92"><code>들여 쓴 코드
+</code></pre>
+<p data-lines="93-94">인라인 <span class="math" data-tex="a%2Bb">a+b</span> 와 금액 $5 and $6, 한 줄 <span class="math math-display" data-tex="%5Csum_i%20x_i">\sum_i x_i</span> 수식.</p>
+<div class="math math-display" data-tex="%5Cint_0%5E1%20x%5C%2Cdx">\int_0^1 x\,dx</div>
+<div class="math math-display" data-tex="e%20%3D%20mc%5E2">e = mc^2</div>
+<p data-lines="101-102">각주<sup class="footnote-ref"><a href="#fn-d-1" id="fnref-d-1">[1]</a></sup> 와 줄 안 각주<sup class="footnote-ref"><a href="#fn-d-2" id="fnref-d-2">[2]</a></sup>, 또<sup class="footnote-ref"><a href="#fn-d-3" id="fnref-d-3">[3]</a></sup>.</p>
+<div class="x" style="color:red">HTML <b>굵게</b> </div>
+<details><summary>접기</summary>안</details>
+<img src="img/a.png"> <kbd>⌘</kbd> 
+<hr data-lines="112-113">
+<p data-lines="114-115">참조 <a href="#" title="제목" data-wikilink="W/노트.md" data-resolved="1" class="wikilink mdlink">링크</a> 와 <a href="#" title="제목" data-wikilink="W/노트.md" data-resolved="1" class="wikilink mdlink">ref</a>.</p>
+<p data-lines="118-119">مرحبا <a href="#" class="wikilink" data-wikilink="W/노트.md" data-resolved="1">노트</a> עברית</p>
+<pre><code data-line="120" data-lines="120-122" class="language-keyring-widget">{"닫히지": "않음"}
+</code></pre>
+<hr class="footnotes-sep">
+<section class="footnotes">
+<ol class="footnotes-list">
+<li id="fn-d-1" class="footnote-item"><p data-lines="103-104">첫 각주 <a href="#" class="wikilink" data-wikilink="W/노트.md" data-resolved="1">노트</a> <a href="#fnref-d-1" class="footnote-backref">↩︎</a></p>
+</li>
+<li id="fn-d-2" class="footnote-item"><p>안쪽 글 <a href="#fnref-d-2" class="footnote-backref">↩︎</a></p>
+</li>
+<li id="fn-d-3" class="footnote-item"><p data-lines="104-105">둘째 각주</p>
+<p data-lines="106-107">이어진 문단 <a href="#fnref-d-3" class="footnote-backref">↩︎</a></p>
+</li>
+</ol>
+</section>
+
+
+<!-- ──── -->
+
+<h1 data-heading="제목 하나" data-line="47" data-lines="47-48">제목 하나 ^top</h1>
+<nav class="toc" aria-label="목차" data-lines="49-50"><ul><li class="toc-d0"><a href="#" class="toc-link" data-wikilink="W/글.md" data-resolved="1" data-heading="다른 제목" data-heading-line="1">다른 제목</a></li><li class="toc-d1"><a href="#" class="toc-link" data-wikilink="W/글.md" data-resolved="1" data-heading="둘" data-heading-line="3">둘</a></li></ul></nav>
+<p data-lines="51-54">보통 글과 <strong>굵게</strong>, <em>기울임</em>, <s>취소</s>, <mark>하이라이트</mark>, <code>코드</code>, <a href="https://example.com/a?b=1">https://example.com/a?b=1</a> 그리고 줄바꿈<br>
+다음 줄. 위키링크 <a href="#" class="wikilink" data-wikilink="W/노트.md" data-resolved="1">노트</a>, <a href="#" class="wikilink" data-wikilink="W/노트.md" data-resolved="1">별칭</a>, <a href="#" class="wikilink" data-wikilink="W/폴더/노트.md" data-resolved="1" data-heading="제목 둘">폴더/노트 › 제목 둘</a>, <a href="#" class="wikilink" data-wikilink="W/노트.md" data-resolved="1" data-block="block">노트 › block</a>, <a href="#" class="wikilink unresolved" data-wikilink="없는 노트" data-resolved="0">없는 노트</a>, <a href="#" class="wikilink" data-wikilink="W/글.md" data-resolved="1" data-heading="제목 하나">제목 하나</a>.
+마크다운 링크 <a href="#" data-wikilink="W/노트.md" data-resolved="1" class="wikilink mdlink">상대</a>, <a href="#" data-wikilink="W/노트.md" data-resolved="1" class="wikilink mdlink" data-heading="제목 둘">앵커</a>, <a href="#" data-wikilink="W/노트.md" data-resolved="1" class="wikilink mdlink" data-block="block">블록</a>, <a href="https://example.com">바깥</a>, <a href="#" data-wikilink="W/%E9.md" data-resolved="0" class="wikilink mdlink unresolved">깨짐</a>, <a href="#fn1">안</a>.</p>
+<p data-lines="55-56">주석 뒤의 글</p>
+<h2 data-heading="제목 **둘** `코드` [[노트|링크]] $x^2$" data-line="62" data-lines="62-63">제목 <strong>둘</strong> <code>코드</code> <a href="#" class="wikilink" data-wikilink="W/노트.md" data-resolved="1">링크</a> <span class="math" data-tex="x%5E2">x^2</span></h2>
+<h2 data-heading="setext 제목" data-line="64" data-lines="64-66">Setext 제목</h2>
+<p data-lines="67-68"><img src="/api/v1/orgs/default/files/raw?path=W%2F%EA%B7%B8%EB%A6%BC.png" alt="그림.png"> <img src="/api/v1/orgs/default/files/raw?path=W%2F%EA%B7%B8%EB%A6%BC.png" alt="그림.png" width="300"> <img src="/api/v1/orgs/default/files/raw?path=W%2Fimg%2Fa.png" alt="대체"> <a href="#" class="wikilink embed" data-wikilink="W/첨부.pdf" data-resolved="1">↪ 첨부.pdf</a> <a href="#" class="wikilink unresolved" data-wikilink="없는.png" data-resolved="0">↪ 없는.png</a> <img src="https://example.com/x.png" alt="바깥"></p>
+<div class="note-embed" data-embed="W/노트.md"><a href="#" class="wikilink embed" data-wikilink="W/노트.md" data-resolved="1">↪ 노트</a></div><div class="note-embed" data-embed="W/노트.md" data-anchor="제목 둘"><a href="#" class="wikilink embed" data-wikilink="W/노트.md" data-resolved="1" data-heading="제목 둘">↪ 노트</a></div>
+<p data-lines="73-74">글 속의 <a href="#" class="wikilink embed" data-wikilink="W/노트.md" data-resolved="1">↪ 노트</a> 끼워 넣기</p>
+<ul>
+<li data-line="75">목록
+<ul>
+<li data-block="item" data-line="76">겹친 것</li>
+</ul>
+</li>
+<li data-line="77" class="task-item"><input type="checkbox" class="task" data-task-line="77"> 할 일</li>
+<li data-block="done" data-line="78" class="task-item"><input type="checkbox" class="task" data-task-line="78" checked=""> 끝난 일</li>
+</ul>
+<ol>
+<li data-line="79">
+<p data-lines="79-80">번호</p>
+</li>
+<li data-line="80">
+<p data-lines="80-81">둘</p>
+<p data-lines="82-83">안쪽 문단</p>
+</li>
+</ol>
+<blockquote data-line="84">
+<p data-lines="84-86">인용문
+두 줄</p>
+</blockquote>
+<div class="callout callout-blue" data-callout="note" data-line="87"><div class="callout-title">콜아웃 <strong>제목</strong></div><div class="callout-body">
+<p data-lines="87-89">본문 <a href="#" class="wikilink" data-wikilink="W/노트.md" data-resolved="1">노트</a></p>
+<ul>
+<li data-line="89" class="task-item"><input type="checkbox" class="task" data-task-line="89"> 안의 할 일</li>
+</ul>
+</div></div>
+<details class="callout callout-orange" data-callout="warning" open=""><summary class="callout-title">펴진 것</summary><div class="callout-body">
+<p data-lines="91-93">본문</p>
+</div></details>
+<details class="callout callout-yellow" data-callout="faq"><summary class="callout-title">자주 묻는 질문</summary><div class="callout-body">
+<p data-lines="94-96">접힌 것</p>
+</div></details>
+<blockquote data-line="97">
+<p data-lines="97-98">[!모름] 한글 종류</p>
+</blockquote>
+<div class="callout callout-blue" data-callout="custom" data-line="99"><div class="callout-title">custom</div><div class="callout-body">
+<p data-lines="99-101">모르는 종류</p>
+</div></div>
+<table data-block="table" data-line="102" data-lines="102-106">
+<thead>
+<tr>
+<th style="text-align:left">왼쪽</th>
+<th style="text-align:center">가운데</th>
+<th style="text-align:right">오른쪽</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">a</td>
+<td style="text-align:center"><a href="#" class="wikilink" data-wikilink="W/노트.md" data-resolved="1">표 안</a></td>
+<td style="text-align:right"><span class="math" data-tex="1">1</span></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>b</code></td>
+<td style="text-align:center">c</td>
+<td style="text-align:right">d</td>
+</tr>
+</tbody>
+</table>
+<pre><code data-line="109" data-lines="109-112" class="language-ts">const a: number = 1 &lt; 2 ? 1 : 0;
+</code></pre>
+<pre><code data-line="113" data-lines="113-116" class="language-모르는언어">&lt;b&gt;그대로&lt;/b&gt;
+</code></pre>
+<div class="mermaid-slot" data-src="flowchart%20LR%0A%20%20A%20--%3E%20B%0A"><pre><code>flowchart LR
+  A --&gt; B
+</code></pre></div>
+<div class="widget-slot" data-widget="0"></div><div class="kw-slot" data-kw="0" data-kw-line="127"></div><pre data-lines="131-132"><code>들여 쓴 코드
+</code></pre>
+<p data-lines="133-134">인라인 <span class="math" data-tex="a%2Bb">a+b</span> 와 금액 $5 and $6, 한 줄 <span class="math math-display" data-tex="%5Csum_i%20x_i">\sum_i x_i</span> 수식.</p>
+<div class="math math-display" data-tex="%5Cint_0%5E1%20x%5C%2Cdx">\int_0^1 x\,dx</div>
+<div class="math math-display" data-tex="e%20%3D%20mc%5E2">e = mc^2</div>
+<p data-lines="141-142">각주<sup class="footnote-ref"><a href="#fn-e1-1" id="fnref-e1-1">[1]</a></sup> 와 줄 안 각주<sup class="footnote-ref"><a href="#fn-e1-2" id="fnref-e1-2">[2]</a></sup>, 또<sup class="footnote-ref"><a href="#fn-e1-3" id="fnref-e1-3">[3]</a></sup>.</p>
+<div class="x" style="color:red">HTML <b>굵게</b> </div>
+<details><summary>접기</summary>안</details>
+<img src="img/a.png"> <kbd>⌘</kbd> 
+<hr data-lines="152-153">
+<p data-lines="154-155">참조 <a href="#" title="제목" data-wikilink="W/노트.md" data-resolved="1" class="wikilink mdlink">링크</a> 와 <a href="#" title="제목" data-wikilink="W/노트.md" data-resolved="1" class="wikilink mdlink">ref</a>.</p>
+<p data-lines="158-159">مرحبا <a href="#" class="wikilink" data-wikilink="W/노트.md" data-resolved="1">노트</a> עברית</p>
+<pre><code data-line="160" data-lines="160-162" class="language-keyring-widget">{"닫히지": "않음"}
+</code></pre>
+<hr class="footnotes-sep">
+<section class="footnotes">
+<ol class="footnotes-list">
+<li id="fn-e1-1" class="footnote-item"><p data-lines="143-144">첫 각주 <a href="#" class="wikilink" data-wikilink="W/노트.md" data-resolved="1">노트</a> <a href="#fnref-e1-1" class="footnote-backref">↩︎</a></p>
+</li>
+<li id="fn-e1-2" class="footnote-item"><p>안쪽 글 <a href="#fnref-e1-2" class="footnote-backref">↩︎</a></p>
+</li>
+<li id="fn-e1-3" class="footnote-item"><p data-lines="144-145">둘째 각주</p>
+<p data-lines="146-147">이어진 문단 <a href="#fnref-e1-3" class="footnote-backref">↩︎</a></p>
+</li>
+</ol>
+</section>
+
+
+<!-- ──── -->
+
+칸 <strong>안</strong> <a href="#" class="wikilink" data-wikilink="W/노트.md" data-resolved="1" data-heading="제목">별칭</a> <img src="/api/v1/orgs/default/files/raw?path=W%2F%EA%B7%B8%EB%A6%BC.png" alt="그림.png" width="40"> <span class="math" data-tex="x">x</span> <a href="#" data-wikilink="W/노트.md" data-resolved="1" class="wikilink mdlink">상대</a>
+
+<!-- ──── -->
+
+{
+ "widgets": [
+  "type: table\nfrom: 폴더\n"
+ ],
+ "keyringWidgets": [
+  {
+   "body": "{\"widget\":\"dday\",\"v\":1,\"state\":{}}",
+   "line": 87
+  }
+ ]
+}

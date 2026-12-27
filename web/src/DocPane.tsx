@@ -28,7 +28,7 @@ import { selectPreviewBody, takesPreviewSelectAll } from "./previewSelect";
 import { previewFoldSource, previewPlan, usePreviewSource } from "./previewSource";
 import { RenderBoundary } from "./RenderBoundary";
 import { RevisionDiff, type RevisionCompare } from "./RevisionDiff";
-import { safeDecode } from "./safeDecode";
+import { safeDecode } from "@keyring-notes/markdown";
 import { formatCombo } from "./shortcuts";
 import { tipProps } from "./Tooltip";
 import { crumbNodes } from "./topbar";

@@ -3,12 +3,12 @@ import { StateField, type ChangeDesc, type EditorState, type Extension, type Ran
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { enhance } from "./enhance";
 import { pressesImageMenu, registerEditorImages, withOpenButton } from "./images";
-import { encodeSource, referenceKey, renderMarkdown, vaultRelative, type LinkResolver } from "./markdown";
+import { encodeSource, referenceKey, renderMarkdown, type LinkResolver } from "./markdown";
 import { api } from "./api";
 import { t } from "./i18n";
 import { CALLOUT_LINE, frontmatterEnd } from "./liveSyntax";
 import { TocWidget, type LiveHeading } from "./liveToc";
-import { MAX_TOCS, tocName, TOC_TEXT } from "./toc";
+import { MAX_TOCS, tocName, TOC_TEXT, vaultRelative } from "@keyring-notes/markdown";
 import { readMarks, scanMarks, shownHeadings, updateMarks, type TocMark, type TreeHeading } from "./tocMarks";
 import { tocTarget } from "./anchorTarget";
 import { matchChunks, topChunks, type TopChunk } from "./treeChunks";
