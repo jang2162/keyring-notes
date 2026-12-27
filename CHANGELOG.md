@@ -8,6 +8,7 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 - Server: `/ready` reports the app's own migrations under `migrations`. The separate `app_migrations` entry is gone. The status codes are the same.
 - Server: `keyring grant-app-login` says what to do when the login does not exist.
+- Korean: the description of the update channel setting uses the same word for the current version as the rest of the app.
 
 ### Fixed
 

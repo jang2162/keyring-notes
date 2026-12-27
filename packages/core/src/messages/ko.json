@@ -1465,7 +1465,7 @@
   "settings.uiLanguage": "화면 언어",
   "settings.updateAvailableHint": "새 버전: {version}, 현재 버전: {current}",
   "settings.updateChannel": "업데이트 채널",
-  "settings.updateChannelHint": "시험을 선택하면 출시 전 버전도 받습니다. 정식으로 바꾸면 더 높은 정식 버전이 나올 때까지 지금 버전을 사용합니다.",
+  "settings.updateChannelHint": "시험을 선택하면 출시 전 버전도 받습니다. 정식으로 바꾸면 더 높은 정식 버전이 나올 때까지 현재 버전을 사용합니다.",
   "settings.updateChannelPreview": "시험",
   "settings.updateChannelStable": "정식",
   "settings.updateCheck": "업데이트 자동 확인",
