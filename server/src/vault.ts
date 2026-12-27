@@ -918,11 +918,15 @@ export class Vault {
       // 2) 적용: 실패하면 원래 바이트로 되돌린다.
       const written: [string, Slot][] = [];
       try {
-        // 지우기는 모두 쓴 뒤다. 먼저 지우고 꺼지면 옮기던 노트가 사라진 것으로 커밋된다. 지울 파일의 자리에 폴더가 생기는 것만 먼저 지운다
+        // 지우기는 모두 쓴 뒤다. 먼저 지우고 꺼지면 옮기던 노트가 사라진 것으로 커밋된다. 파일과 폴더의 자리가
+        // 바뀌는 것만 먼저 지운다: 지울 파일의 이름으로 폴더가 생기거나, 지울 파일이 든 폴더의 이름으로 파일이 생긴다
         const puts = changed.filter(([, s]) => s.hash !== null);
         const gone = changed.filter(([, s]) => s.hash === null);
-        const inWay = gone.filter(([rel]) => puts.some(([p]) => p.startsWith(`${rel}/`)));
-        for (const [rel, s] of [...inWay, ...puts, ...gone.filter((g) => !inWay.includes(g))]) {
+        const foldersOf = (rel: string) => rel.split("/").map((_, i, parts) => parts.slice(0, i).join("/"));
+        const newFiles = new Set(puts.map(([rel]) => rel));
+        const folders = new Set(puts.flatMap(([rel]) => foldersOf(rel)));
+        const inWay = ([rel]: [string, Slot]) => folders.has(rel) || foldersOf(rel).some((f) => newFiles.has(f));
+        for (const [rel, s] of [...gone.filter(inWay), ...puts, ...gone.filter((g) => !inWay(g))]) {
           written.push([rel, s]);
           if (s.bytes) {
             await mkdir(path.dirname(s.abs), { recursive: true });

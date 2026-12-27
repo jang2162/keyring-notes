@@ -188,6 +188,44 @@ describe("디스크에서 같은 파일이 되는 이름", () => {
   });
 });
 
+/** 진짜 폴더처럼 파일이 든 폴더의 이름으로 쓰거나 파일의 아래에 쓰지 못한다. 비게 된 폴더는 없어진다 */
+class DirStore extends MemoryStore {
+  override write = async (p: string, d: Uint8Array) => {
+    if ([...this.files.keys()].some((k) => k.startsWith(`${p}/`) || p.startsWith(`${k}/`))) throw new Error("폴더와 겹친다");
+    return super.write(p, d);
+  };
+}
+
+describe("파일과 폴더의 이름이 겹칠 때", () => {
+  it.each([
+    ["W/자료/하나", "W/자료"],
+    ["W/자료", "W/자료/하나"],
+  ])("%s 를 %s 로 옮기지 못하고, 첨부는 그대로 있다", async (from, to) => {
+    const store = new DirStore();
+    const v = await open(store);
+    const { hash } = await v.putFile(from, bytes("그림"));
+    await expect(v.move(from, to, hash)).rejects.toThrow("폴더와 겹친다");
+    expect(onDisk(store)).toEqual({ [from]: "그림" });
+    expect([...(await v.snapshot()).keys()]).toEqual([from]);
+  });
+
+  it.each([
+    ["W/자료/하나", "W/자료"],
+    ["W/자료", "W/자료/하나"],
+  ])("서버에서 %s 를 %s 로 옮긴 것은 받는다", async (from, to) => {
+    const server = new FakeServer();
+    await server.put(from, bytes("그림"));
+    const store = new DirStore();
+    const sync = new SyncEngine(await open(store), server);
+    await sync.run();
+    server.files.set(to, server.files.get(from)!);
+    server.files.delete(from);
+    const r = await sync.run();
+    expect([r.pulled, r.deletedLocal, r.skipped, r.errors]).toEqual([[to], [from], [], []]);
+    expect(onDisk(store)).toEqual({ [to]: "그림" });
+  });
+});
+
 it("옛 자리를 지우지 못하면 알리고, 새 자리의 것은 그대로 둔다", async () => {
   const store = new MemoryStore();
   const v = await node(store);

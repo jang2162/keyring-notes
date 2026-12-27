@@ -59,4 +59,22 @@ describe("일괄 쓰기의 순서", () => {
     ]);
     expect(await files()).toEqual(["W/그림/설명.md"]);
   });
+
+  it("폴더에 하나뿐인 첨부를 그 폴더의 이름으로 옮기고, 다시 폴더 안으로 옮길 수 있다", async () => {
+    const list = async () => (await readdir(path.join(root, "W"), { recursive: true })).sort();
+    const { hash } = await me.putAttachment("W/자료/안/하나", new Uint8Array([49]));
+    await me.batch([{ op: "move", from: "W/자료/안/하나", to: "W/자료", baseHash: hash! }]);
+    expect(await list()).toEqual(["자료"]);
+    expect(await readFile(path.join(root, "W/자료"), "utf8")).toBe("1");
+    await me.batch([{ op: "move", from: "W/자료", to: "W/자료/하나", baseHash: hash! }]);
+    expect(await list()).toEqual(["자료", "자료/하나"]);
+  });
+
+  it("폴더에 다른 파일이 남으면 그 이름으로 옮기지 못하고, 모두 제자리에 있다", async () => {
+    const { hash } = await me.putAttachment("W/자료/하나", new Uint8Array([49]));
+    await me.putAttachment("W/자료/둘", new Uint8Array([50]));
+    await expect(me.batch([{ op: "move", from: "W/자료/하나", to: "W/자료", baseHash: hash! }])).rejects.toThrow();
+    expect(await readFile(path.join(root, "W/자료/하나"), "utf8")).toBe("1");
+    expect(await readFile(path.join(root, "W/자료/둘"), "utf8")).toBe("2");
+  });
 });
