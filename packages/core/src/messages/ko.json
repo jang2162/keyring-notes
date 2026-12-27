@@ -1654,7 +1654,6 @@
   "update.available": "새 버전: {version}, 현재 버전: {current}",
   "update.availableShort": "새 버전 {version}",
   "update.busy": "업데이트를 설치하는 중입니다. 끝난 뒤 다시 종료하세요.",
-  "update.channelChanged": "채널을 변경해 업데이트를 설치하지 않았습니다. 변경한 채널에서 다시 확인합니다.",
   "update.checkFailed": "업데이트를 확인하지 못했습니다: {message}",
   "update.checking": "확인하는 중…",
   "update.downloading": "다운로드하는 중… {percent}%",

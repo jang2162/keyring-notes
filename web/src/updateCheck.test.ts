@@ -36,13 +36,13 @@ describe("실행 때 업데이트 확인", () => {
   });
 
   it("켜져 있으면 한 번 확인하고, 찾은 것은 넘기기만 한다(설치는 대화상자에서 고른 뒤)", async () => {
-    const update = { version: "0.9.0", download: vi.fn(), install: vi.fn() };
+    const update = { version: "0.9.0", downloadAndInstall: vi.fn() };
     const check = vi.fn(async () => update);
     const onFound = vi.fn();
     expect(await startupCheck({ enabled: true, supported: true, check, onFound })).toBe("found");
     expect(check).toHaveBeenCalledTimes(1);
     expect(onFound).toHaveBeenCalledWith(update);
-    expect(update.download).not.toHaveBeenCalled();
+    expect(update.downloadAndInstall).not.toHaveBeenCalled();
   });
 
   it("새 버전이 없거나 확인이 실패하면 아무것도 띄우지 않고, 실패는 콘솔에 남긴다", async () => {
@@ -58,15 +58,15 @@ describe("실행 때 업데이트 확인", () => {
 
 describe("업데이트 설치 뒤 다시 시작", () => {
   it("설치한 뒤 창마다 닫기 물음을 거치는 다시 시작을 요청한다", async () => {
-    const update = { download: vi.fn(async () => {}), install: vi.fn(async () => {}) };
+    const update = { downloadAndInstall: vi.fn(async () => {}) };
     const onRestart = vi.fn();
     await installAndRestart(update, () => {}, onRestart);
-    expect(update.download).toHaveBeenCalledOnce();
+    expect(update.downloadAndInstall).toHaveBeenCalledOnce();
     // 확인 때의 15초 제한이 받기에도 걸리지 않게 받기에는 긴 제한을 따로 준다
-    expect(update.download).toHaveBeenCalledWith(expect.any(Function), { timeout: DOWNLOAD_TIMEOUT_MS });
+    expect(update.downloadAndInstall).toHaveBeenCalledWith(expect.any(Function), { timeout: DOWNLOAD_TIMEOUT_MS });
     expect(DOWNLOAD_TIMEOUT_MS).toBeGreaterThanOrEqual(10 * 60_000);
     expect(restartAfterClosing).toHaveBeenCalledOnce();
-    expect(update.install.mock.invocationCallOrder[0]).toBeLessThan(restartAfterClosing.mock.invocationCallOrder[0]);
+    expect(update.downloadAndInstall.mock.invocationCallOrder[0]).toBeLessThan(restartAfterClosing.mock.invocationCallOrder[0]);
     expect(onRestart).toHaveBeenCalledOnce();
   });
 
@@ -74,7 +74,7 @@ describe("업데이트 설치 뒤 다시 시작", () => {
     const restart = vi.fn(async () => "cancelled" as const);
     expect(
       await installAndRestart(
-        { download: async () => {}, install: async () => {} },
+        { downloadAndInstall: async () => {} },
         () => {},
         () => {},
         restart,
@@ -84,7 +84,7 @@ describe("업데이트 설치 뒤 다시 시작", () => {
 
   it("설치가 실패하면 다시 시작을 요청하지 않는다", async () => {
     const restart = vi.fn(async () => "cancelled" as const);
-    const update = { download: async () => Promise.reject(new Error("bad signature")), install: vi.fn(async () => {}) };
+    const update = { downloadAndInstall: async () => Promise.reject(new Error("bad signature")) };
     await expect(
       installAndRestart(
         update,
@@ -101,19 +101,19 @@ describe("업데이트 설치하고 끄기(Quit 앞의 물음)", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("설치한 뒤 다시 시작이 아니라 창마다 닫기 물음을 거치는 Quit 차례를 요청한다", async () => {
-    const update = { download: vi.fn(async () => {}), install: vi.fn(async () => {}) };
+    const update = { downloadAndInstall: vi.fn(async () => {}) };
     const onInstalled = vi.fn();
     await installAndQuit(update, () => {}, onInstalled);
     expect(quitAfterClosing).toHaveBeenCalledOnce();
     expect(restartAfterClosing).not.toHaveBeenCalled();
-    expect(update.install.mock.invocationCallOrder[0]).toBeLessThan(onInstalled.mock.invocationCallOrder[0]);
+    expect(update.downloadAndInstall.mock.invocationCallOrder[0]).toBeLessThan(onInstalled.mock.invocationCallOrder[0]);
     expect(onInstalled.mock.invocationCallOrder[0]).toBeLessThan(quitAfterClosing.mock.invocationCallOrder[0]);
   });
 
   it("설치가 실패하면 끄지 않는다(오류를 보이고 다시 고르게 한다)", async () => {
     const quit = vi.fn(async () => {});
     const onInstalled = vi.fn();
-    const update = { download: async () => Promise.reject(new Error("offline")), install: vi.fn(async () => {}) };
+    const update = { downloadAndInstall: async () => Promise.reject(new Error("offline")) };
     await expect(installAndQuit(update, () => {}, onInstalled, quit)).rejects.toThrow("offline");
     expect(onInstalled).not.toHaveBeenCalled();
     expect(quit).not.toHaveBeenCalled();
@@ -155,9 +155,9 @@ describe("「새 버전이 있다」 상태(알림 점)", () => {
 describe("받기·설치는 한 번에 하나만(설정의 대화상자와 Quit 물음이 겹칠 때)", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("받는 중에 다른 길로 또 설치하면 다시 받지 않고 거절한다", async () => {
+  it("받는 중에 다른 길로 또 설치하면 downloadAndInstall 을 다시 부르지 않고 거절한다", async () => {
     let finish = () => {};
-    const update = { download: vi.fn(() => new Promise<void>((r) => (finish = r))), install: vi.fn(async () => {}) };
+    const update = { downloadAndInstall: vi.fn(() => new Promise<void>((r) => (finish = r))) };
     const first = installAndRestart(
       update,
       () => {},
@@ -166,7 +166,7 @@ describe("받기·설치는 한 번에 하나만(설정의 대화상자와 Quit 
     expect(installBusy()).toBe(true);
     const onInstalled = vi.fn();
     await expect(installAndQuit(update, () => {}, onInstalled)).rejects.toBeInstanceOf(InstallBusyError);
-    expect(update.download).toHaveBeenCalledOnce();
+    expect(update.downloadAndInstall).toHaveBeenCalledOnce();
     expect(onInstalled).not.toHaveBeenCalled();
     expect(quitAfterClosing).not.toHaveBeenCalled();
     finish();
@@ -175,7 +175,7 @@ describe("받기·설치는 한 번에 하나만(설정의 대화상자와 Quit 
   });
 
   it("앞의 설치가 끝나거나 실패하면 다시 설치할 수 있다", async () => {
-    const failing = { download: vi.fn(async () => Promise.reject(new Error("offline"))), install: vi.fn(async () => {}) };
+    const failing = { downloadAndInstall: vi.fn(async () => Promise.reject(new Error("offline"))) };
     await expect(
       installAndQuit(
         failing,
@@ -184,13 +184,13 @@ describe("받기·설치는 한 번에 하나만(설정의 대화상자와 Quit 
       ),
     ).rejects.toThrow("offline");
     expect(installBusy()).toBe(false);
-    const ok = { download: vi.fn(async () => {}), install: vi.fn(async () => {}) };
+    const ok = { downloadAndInstall: vi.fn(async () => {}) };
     await installAndQuit(
       ok,
       () => {},
       () => {},
     );
-    expect(ok.download).toHaveBeenCalledOnce();
+    expect(ok.downloadAndInstall).toHaveBeenCalledOnce();
   });
 });
 

@@ -12,7 +12,7 @@ use std::time::Duration;
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
-use tauri::{Manager, Resource, ResourceId, Url, Webview};
+use tauri::{Manager, ResourceId, Url, Webview};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 const MANIFEST: &str = "latest.json";
@@ -154,21 +154,14 @@ pub enum InstallEvent {
     Finished,
 }
 
-/// 받아서 서명을 확인한 묶음. 설치하기 전에 화면이 채널을 다시 견주는 동안 들고 있는다
-struct Downloaded {
-    update: Update,
-    bytes: Vec<u8>,
-}
-impl Resource for Downloaded {}
-
-/// update_check 가 찾은 것을 받아 서명을 확인한다. 설치하지 않는다. 돌려준 것은 update_install 에 넘기거나, 버릴 때 화면이 놓는다(close)
+/// update_check 가 찾은 것을 받아 서명을 확인하고 설치한다. 다시 시작은 화면이 따로 부른다(close_guard 의 restart_after_closing)
 #[tauri::command]
-pub async fn update_download(
+pub async fn update_install(
     webview: Webview,
     rid: ResourceId,
     on_event: Channel<InstallEvent>,
     timeout: u64,
-) -> Result<ResourceId, String> {
+) -> Result<(), String> {
     allowed(&webview)?;
     let found = webview
         .resources_table()
@@ -177,8 +170,8 @@ pub async fn update_download(
     let mut update = (*found).clone();
     update.timeout = Some(Duration::from_millis(timeout));
     let mut started = false;
-    let bytes = update
-        .download(
+    update
+        .download_and_install(
             |chunk_length, content_length| {
                 if !started {
                     started = true;
@@ -191,22 +184,6 @@ pub async fn update_download(
             },
         )
         .await
-        .map_err(|e| e.to_string())?;
-    Ok(webview.resources_table().add(Downloaded { update, bytes }))
-}
-
-/// 받아 둔 것을 설치한다. 다시 시작은 화면이 따로 부른다(close_guard 의 restart_after_closing)
-#[tauri::command]
-pub async fn update_install(webview: Webview, rid: ResourceId) -> Result<(), String> {
-    allowed(&webview)?;
-    // 실패해도 다시 쓰지 않는다. 다시 시도하면 새로 받는다
-    let downloaded = webview
-        .resources_table()
-        .take::<Downloaded>(rid)
-        .map_err(|e| e.to_string())?;
-    downloaded
-        .update
-        .install(&downloaded.bytes)
         .map_err(|e| e.to_string())
 }
 

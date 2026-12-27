@@ -381,7 +381,6 @@ pub fn install(builder: Builder<Wry>) -> Builder<Wry> {
             quit_ask_ack,
             quit_ask_done,
             crate::app_update::update_check,
-            crate::app_update::update_download,
             crate::app_update::update_install,
             crate::open_image::open_image,
             #[cfg(target_os = "macos")]
