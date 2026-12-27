@@ -97,6 +97,7 @@ import { CreatedNotes, dropFromNav, hasNodeChildren, isBlankNote, openAnywhere }
 import { LinkResolver } from "./markdown";
 import { anchorOf, type LinkAnchor } from "./anchorTarget";
 import { invalidateEmbeds } from "./enhance";
+import { OpenMark } from "./OpenMark";
 import { Palette, type PaletteItem } from "./Palette";
 import { dailyTarget } from "./dailyPick";
 import { dailyLabel, dailySearchLabel } from "./dailyLabel";
@@ -3731,7 +3732,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         display: d ? docLabel(p) : undefined,
         icon: icon ? <DocIcon icon={icon} /> : undefined,
         detail: p.includes("/") ? parentOf(p) : undefined,
-        mark: inTab.has(p) ? t("home.inTab") : undefined,
+        open: inTab.has(p),
         run: (alt: boolean) => void open(p, { newTab: alt }),
       };
     });
@@ -5515,8 +5516,17 @@ export function Home({
             </Heading>
             <List flush>
               {pinned.map((n) => (
-                <ListItem key={n} title={stemOf(n)} onClick={() => onOpenNode(n)}>
-                  {[parentOf(n), tabs.includes(`${n}.md`) && t("home.inTab")].filter(Boolean).join(" · ")}
+                <ListItem
+                  key={n}
+                  title={
+                    <>
+                      {stemOf(n)}
+                      {tabs.includes(`${n}.md`) && <OpenMark />}
+                    </>
+                  }
+                  onClick={() => onOpenNode(n)}
+                >
+                  {parentOf(n)}
                 </ListItem>
               ))}
             </List>
@@ -5529,8 +5539,17 @@ export function Home({
             </Heading>
             <List flush>
               {recent.slice(0, 12).map((p) => (
-                <ListItem key={p} title={stemOf(p)} onClick={() => onOpen(p)}>
-                  {[parentOf(p), tabs.includes(p) && t("home.inTab")].filter(Boolean).join(" · ")}
+                <ListItem
+                  key={p}
+                  title={
+                    <>
+                      {stemOf(p)}
+                      {tabs.includes(p) && <OpenMark />}
+                    </>
+                  }
+                  onClick={() => onOpen(p)}
+                >
+                  {parentOf(p)}
                 </ListItem>
               ))}
             </List>

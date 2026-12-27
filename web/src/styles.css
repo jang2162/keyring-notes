@@ -472,10 +472,8 @@ img[data-image="zoom"] { cursor: zoom-in; }
 .palette li.on { background: var(--ui-accent-soft); }
 .palette-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette-detail { color: var(--ui-muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
-/* 표시가 있으면 폴더만 줄인다 */
-.palette-detail.marked { display: flex; }
-.palette-folder { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.palette-mark { flex-shrink: 0; white-space: pre; }
+/* 강제 색 모드는 바탕색을 지운다 */
+@media (forced-colors: active) { .palette li.on { outline: 2px solid Highlight; outline-offset: -2px; } }
 .palette-hint { margin: 0; font-size: var(--fs-xs); }
 /* 번호 고르기 목록(Palette numbered): 찾기 칸 대신 제목, 목록이 포커스를 받고 고른 줄은 .on 으로 보인다 */
 .palette-title { margin: 0; padding: 4px 10px; font-weight: 600; }

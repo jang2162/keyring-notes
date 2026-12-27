@@ -76,6 +76,40 @@
   gap: 4px;
 }
 
+/* ── 탭에 열려 있는 노트의 줄(OpenMark.tsx): 빠른 열기, 홈 ── */
+li:has(.open-mark) {
+  position: relative;
+  isolation: isolate;
+}
+/* 바탕은 고른 줄과 마우스를 올린 줄보다 옅다. 위아래를 1px 비워 잇달아 있어도 줄마다 갈린다 */
+li:has(.open-mark)::before {
+  content: "";
+  position: absolute;
+  inset: 1px 0;
+  z-index: -1;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--ui-fg) 4%, transparent);
+}
+/* 고른 줄과 마우스를 올린 줄에는 띠만 남긴다. 터치는 뗀 뒤에도 :hover 가 남는다 */
+li.on:has(.open-mark)::before {
+  content: none;
+}
+@media (hover: hover) {
+  li:hover:has(.open-mark)::before {
+    content: none;
+  }
+}
+/* 띠는 바탕색이 아니라 테두리다. 강제 색 모드는 바탕색을 지운다 */
+li:has(.open-mark)::after {
+  content: "";
+  position: absolute;
+  inset: 5px auto 5px 2px;
+  z-index: 1;
+  border-left: 3px solid var(--ui-accent);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
 /* ── 토스트: 상태 줄·하단 바 위 ── */
 .app-toasts {
   bottom: var(--status-h);

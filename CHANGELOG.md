@@ -19,7 +19,7 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 ### Changed
 
 - Desktop app: renaming or moving a note is synced as a move, not as a delete and a new note. A shared note keeps its address.
-- Quick open (`Ctrl/Cmd+O`) lists the notes you opened most recently first. Open tabs no longer come first. They are marked **tab** instead.
+- Quick open (`Ctrl/Cmd+O`) lists the notes you opened most recently first. Open tabs no longer come first. They have a light background and a bar on the left instead, here and on the home screen.
 
 ### Fixed
 

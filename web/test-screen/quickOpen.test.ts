@@ -37,15 +37,21 @@ describe.each(Object.keys(ENGINES) as Engine[])("빠른 열기 (%s)", (engine) =
       await pick(page, "다 메모");
       await quickOpen(page);
       // 라는 다에게 탭을 내줬고 나는 아직 탭에 있다
-      expect(await row(page).allTextContents()).toEqual(["다 메모책방 · 탭", "라 메모책방", "나 메모책방 · 탭", "가 메모책방", `마 메모책방/${LONG}`]);
+      expect(await row(page).allTextContents()).toEqual([
+        "다 메모책방 열려 있음",
+        "라 메모책방",
+        "나 메모책방 열려 있음",
+        "가 메모책방",
+        `마 메모책방/${LONG}`,
+      ]);
       expect(await row(page).first().getAttribute("aria-selected")).toBe("true");
-      await page.keyboard.type("탭");
+      await page.keyboard.type("열려");
       await page.locator(".palette li.meta").waitFor();
       await page.keyboard.press("Escape");
       // 명령 창에는 표시가 없다
       await page.keyboard.press("ControlOrMeta+p");
       await row(page).first().waitFor();
-      expect(await page.locator(".palette-mark").count()).toBe(0);
+      expect(await page.locator(".open-mark").count()).toBe(0);
     } finally {
       await browser.close();
     }
@@ -67,29 +73,59 @@ describe.each(Object.keys(ENGINES) as Engine[])("빠른 열기 (%s)", (engine) =
       const after = await viewed(page);
       expect({ ...after, "책방/다 메모.md": 0 }).toEqual({ ...before, "책방/다 메모.md": 0 });
       await quickOpen(page);
-      expect((await row(page).allTextContents()).slice(0, 3)).toEqual(["다 메모책방 · 탭", "나 메모책방 · 탭", "가 메모책방 · 탭"]);
+      expect((await row(page).allTextContents()).slice(0, 3)).toEqual(["다 메모책방 열려 있음", "나 메모책방 열려 있음", "가 메모책방 열려 있음"]);
     } finally {
       await browser.close();
     }
   });
 
-  it("좁은 화면에서도 이름과 표시가 잘리지 않고 폴더가 줄어든다", async () => {
+  it("열린 노트의 띠는 고른 줄에도 강제 색 모드에도 남고, 옅은 바탕은 고른 줄에 겹치지 않는다", async () => {
     const browser = await ENGINES[engine].launch();
     try {
-      const page = await openVault(browser, url, { "책방.md": "", ...FILES }, { viewport: { width: 360, height: 780 } });
-      await openNote(page, url, `책방/${LONG}/마 메모.md`);
+      for (const forcedColors of engine === "chromium" ? (["none", "active"] as const) : (["none"] as const)) {
+        const page = await openVault(browser, url, { "책방.md": "", ...FILES }, { viewport: { width: 360, height: 780 }, forcedColors });
+        await openNote(page, url, `책방/${LONG}/마 메모.md`);
+        await quickOpen(page);
+        const look = () =>
+          row(page)
+            .first()
+            .evaluate((li) => {
+              const bar = getComputedStyle(li, "::after");
+              return { bar: `${bar.borderLeftStyle} ${bar.borderLeftWidth}`, tint: getComputedStyle(li, "::before").content !== "none" };
+            });
+        expect(await look()).toEqual({ bar: "solid 3px", tint: false });
+        await page.keyboard.press("ArrowDown");
+        await page.waitForFunction(() => document.querySelector(".palette li.on")?.previousElementSibling);
+        expect(await look()).toEqual({ bar: "solid 3px", tint: true });
+        // 열리지 않은 노트에는 없다
+        expect(await page.locator(".palette li.on .open-mark").count()).toBe(0);
+      }
+    } finally {
+      await browser.close();
+    }
+  });
+
+  it("열려 있어도 줄 높이가 같고, 고른 줄과 열림을 낭독기가 읽는다. 홈에서도 같다", async () => {
+    const browser = await ENGINES[engine].launch();
+    try {
+      const page = await openVault(browser, url, { "책방.md": "", ...FILES });
+      await openNote(page, url, "책방/나 메모.md");
       await quickOpen(page);
-      const fits = await row(page)
-        .first()
-        .evaluate((li) => {
-          const cut = (sel: string) => {
-            const el = li.querySelector(sel)!;
-            return el.scrollWidth > el.clientWidth;
-          };
-          const mark = li.querySelector(".palette-mark")!.getBoundingClientRect();
-          return { name: cut(".palette-label"), folder: cut(".palette-folder"), inside: mark.width > 0 && mark.right <= li.getBoundingClientRect().right };
-        });
-      expect(fits).toEqual({ name: false, folder: true, inside: true });
+      const heights = await row(page).evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+      expect(new Set(heights).size).toBe(1);
+      const selected = () => page.evaluate(() => document.getElementById(document.activeElement!.getAttribute("aria-activedescendant")!)!.textContent);
+      expect(await selected()).toBe("나 메모책방 열려 있음");
+      await page.keyboard.press("ArrowDown");
+      await page.waitForFunction(() => document.querySelectorAll(".palette [role=option]")[1]!.getAttribute("aria-selected") === "true");
+      expect(await selected()).toBe("가 메모책방");
+      await page.keyboard.press("Escape");
+      await page.locator(".palette").waitFor({ state: "detached" });
+      await page.keyboard.press("ControlOrMeta+p");
+      await row(page).first().waitFor();
+      await page.keyboard.type("홈");
+      await page.waitForFunction(() => document.querySelector(".palette li.on")?.textContent === "홈");
+      await page.keyboard.press("Enter");
+      await page.getByRole("button", { name: /나 메모.*열려 있음/ }).waitFor();
     } finally {
       await browser.close();
     }

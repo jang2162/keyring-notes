@@ -1,6 +1,7 @@
 import { TextInput } from "@develma/ui";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Modal } from "./Modal";
+import { OpenMark } from "./OpenMark";
 import { TitleMatcher } from "./titleMatch";
 import { t } from "./i18n";
 
@@ -10,8 +11,8 @@ export interface PaletteItem {
   label: string;
   /** 보조 설명(폴더, 단축키 등) */
   detail?: string;
-  /** 보조 설명 뒤의 짧은 표시(열려 있는 노트의 「탭」). 검색하지 않고, 좁아도 줄이지 않는다 */
-  mark?: string;
+  /** 탭에 열려 있는 노트(OpenMark.tsx) */
+  open?: boolean;
   /** 앞에 붙는 아이콘(문서 아이콘) */
   icon?: ReactNode;
   /** 이름 대신 보일 것(데일리 노트: 날짜 흐리게·제목 진하게). 검색은 label로 한다 */
@@ -100,16 +101,23 @@ export function Palette({
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKey}
           aria-label={placeholder}
+          // 포커스는 칸에 남으므로 고른 줄을 낭독기에 알린다
+          role="combobox"
+          aria-expanded
+          aria-autocomplete="list"
+          aria-controls="palette-list"
+          aria-activedescendant={shown[sel] ? `palette-opt-${sel}` : undefined}
         />
       )}
       <ul
         ref={listRef}
+        id="palette-list"
         role="listbox"
+        aria-label={placeholder}
         {...(numbered
           ? {
               tabIndex: 0,
               "data-autofocus": true,
-              "aria-label": placeholder,
               "aria-activedescendant": shown[sel] ? `palette-opt-${sel}` : undefined,
               onKeyDown: onKey,
             }
@@ -118,7 +126,7 @@ export function Palette({
         {shown.map((it, i) => (
           <li
             key={it.id}
-            id={numbered ? `palette-opt-${i}` : undefined}
+            id={`palette-opt-${i}`}
             data-i={i}
             role="option"
             aria-selected={i === sel}
@@ -134,14 +142,8 @@ export function Palette({
               {it.icon}
               {it.display ?? it.label}
             </span>
-            {it.mark ? (
-              <span className="palette-detail marked">
-                {it.detail && <span className="palette-folder">{it.detail}</span>}
-                <span className="palette-mark">{it.detail ? ` · ${it.mark}` : it.mark}</span>
-              </span>
-            ) : (
-              it.detail && <span className="palette-detail">{it.detail}</span>
-            )}
+            {it.detail && <span className="palette-detail">{it.detail}</span>}
+            {it.open && <OpenMark />}
           </li>
         ))}
         {shown.length === 0 && <li className="meta">{t("palette.none")}</li>}
