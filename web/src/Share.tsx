@@ -1,11 +1,14 @@
-import { Alert, Button, Checkbox, CopyField, Field, NativeSelect, PasswordInput, SettingsGroup, SettingsRow, Switch, Text } from "@develma/ui";
+import { Alert, Button, Checkbox, CopyField, Field, Heading, NativeSelect, PasswordInput, SettingsGroup, SettingsRow, Switch, Text } from "@develma/ui";
 import { useEffect, useId, useMemo, useState } from "react";
 import { ApiError, shares as api, type ShareInfo, type ShareNote, type SharePreview } from "./api";
+import { useApprovalCode } from "./approval";
+import { spaced } from "./ApprovePage";
+import { shareErrorText, type AppShares } from "./local/appShares";
 import { confirmDialog } from "./dialog";
 import { ErrorAlert } from "./forms";
 import { fmtBytes, fmtDate, t } from "./i18n";
 import { Modal } from "./Modal";
-import { dropShares, loadShares, urlOf } from "./shareList";
+import { dropShares, loadShares, shareOrigin, urlOf } from "./shareList";
 import { errorText, toast } from "./toast";
 
 const DAYS = [1, 7, 30] as const;
@@ -34,10 +37,14 @@ async function stopShare(s: ShareInfo): Promise<string | null> {
   return null;
 }
 
-export function ShareDialog({ path, title, onClose }: { path: string; title: string; onClose: () => void }) {
+/** app: 데스크톱 앱이면 준다. 먼저 동기화하고, 여는 일은 브라우저에서 허락을 받는다 */
+export function ShareDialog({ path, title, app = null, onClose }: { path: string; title: string; app?: AppShares | null; onClose: () => void }) {
+  const code = useApprovalCode(app?.approval ?? null);
   const [info, setInfo] = useState<SharePreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** 앱의 앞 요청이 남아 있다 */
+  const [blocked, setBlocked] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [withKids, setWithKids] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -63,7 +70,7 @@ export function ShareDialog({ path, title, onClose }: { path: string; title: str
     show(p.share);
   };
   useEffect(() => {
-    load().catch((e) => setError(errorText(e)));
+    (app?.upToDate(path) ?? Promise.resolve()).then(load).catch((e) => setError(errorText(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
 
@@ -92,15 +99,23 @@ export function ShareDialog({ path, title, onClose }: { path: string; title: str
   const run = async (work: () => Promise<ShareInfo>, done?: string) => {
     setBusy(true);
     setError(null);
+    setBlocked(false);
     try {
-      const saved = await work();
+      const saved = await (app
+        ? // 바깥에 보이는 것은 서버의 글이다
+          app.allowed(async () => {
+            await app.upToDate(path);
+            await app.matches([...out.map((n) => n.path), ...files.map((f) => f.path)]);
+          }, work)
+        : work());
       setInfo((i) => i && { ...i, share: saved });
       show(saved);
       const failed = (await Promise.allSettled([load(), loadShares()])).find((x) => x.status === "rejected");
       if (failed) setError(t("share.savedNotLoaded", { message: errorText(failed.reason) }));
       else if (done) toast(done);
     } catch (e) {
-      setError(errorText(e));
+      setError(shareErrorText(e));
+      setBlocked(e instanceof ApiError && e.key === "approval_waiting");
       // 앞서 보낸 것의 답만 받지 못했거나 다른 창에서 공유했다. 있는 공유를 보인다
       if (e instanceof ApiError && e.key === "share_exists") await load().catch(() => undefined);
     } finally {
@@ -133,41 +148,71 @@ export function ShareDialog({ path, title, onClose }: { path: string; title: str
     else onClose();
   };
   const address = share && urlOf(share);
-  const host = new URL(info?.base || location.origin).hostname;
+  const host = new URL(info?.base || shareOrigin()).hostname;
+
+  const close = () => {
+    void app?.approval.cancel();
+    onClose();
+  };
+  /** 브라우저에서 허용하기를 기다리는 중. 같은 창에서 내용만 바꿔, 돌아오면 입력하던 것이 그대로다 */
+  const waiting = app && code !== null ? { app, code } : null;
 
   return (
     <Modal
       title={t("share.title", { name: title })}
-      onClose={onClose}
+      onClose={close}
       size="md"
       className="share-dialog"
       footer={
-        info && (
+        waiting ? (
           <>
-            {share && (
-              <Button color="danger" className="share-stop" onClick={() => void stop()} disabled={busy}>
-                {t("share.stop")}
-              </Button>
-            )}
-            <Button color="neutral" onClick={onClose}>
-              {t("common.close")}
+            <Button color="neutral" onClick={() => void waiting.app.approval.cancel()}>
+              {t("common.cancel")}
             </Button>
-            {(!share || dirty) && (
-              <Button onClick={() => void save()} disabled={busy || missing}>
-                {share ? t("common.save") : t("share.start")}
-              </Button>
-            )}
+            <Button color="neutral" onClick={() => void waiting.app.approval.reopen()}>
+              {t("approve.reopen")}
+            </Button>
           </>
+        ) : (
+          info && (
+            <>
+              {share && (
+                <Button color="danger" className="share-stop" onClick={() => void stop()} disabled={busy}>
+                  {t("share.stop")}
+                </Button>
+              )}
+              <Button color="neutral" onClick={close}>
+                {t("common.close")}
+              </Button>
+              {(!share || dirty) && (
+                <Button onClick={() => void save()} disabled={busy || missing}>
+                  {share ? t("common.save") : t("share.start")}
+                </Button>
+              )}
+            </>
+          )
         )
       }
     >
-      {error && <ErrorAlert onClose={() => setError(null)}>{error}</ErrorAlert>}
+      {waiting && <WaitForBrowser code={waiting.code} />}
+      {error && !waiting && (
+        <ErrorAlert onClose={() => setError(null)}>
+          {error}
+          {blocked && app && (
+            <div className="share-blocked">
+              <Button size="sm" color="neutral" onClick={() => void app.approval.reopen()}>
+                {t("approve.openBrowser")}
+              </Button>
+            </div>
+          )}
+        </ErrorAlert>
+      )}
       {!info && !error && (
         <Text as="p" color="muted">
-          {t("common.loading")}
+          {t(app ? "share.syncing" : "common.loading")}
         </Text>
       )}
-      {info && (
+      {info && !waiting && (
         <>
           {share && address && (
             <Field label={t("share.address")}>
@@ -294,6 +339,21 @@ export function ShareDialog({ path, title, onClose }: { path: string; title: str
         </>
       )}
     </Modal>
+  );
+}
+
+function WaitForBrowser({ code }: { code: string }) {
+  return (
+    <div className="approve-wait" role="status">
+      <Heading level={3} size="title">
+        {t("approve.waiting")}
+      </Heading>
+      <Text as="p">{t("approve.waitingHint")}</Text>
+      <p className="approve-code">{spaced(code)}</p>
+      <Text as="p" color="muted" size="sm">
+        {t("approve.keeps")}
+      </Text>
+    </div>
   );
 }
 

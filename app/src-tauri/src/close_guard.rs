@@ -384,7 +384,7 @@ pub fn install(builder: Builder<Wry>) -> Builder<Wry> {
             crate::app_update::update_download,
             crate::app_update::update_install,
             crate::open_image::open_image,
-            crate::open_share::open_share,
+            crate::server_page::open_server_page,
             #[cfg(target_os = "macos")]
             crate::macos_menu::set_menu_labels,
             // Tauri 는 invoke_handler 를 하나만 받아 나중 것이 앞의 것을 덮는다 — 앱 명령은 이 목록 하나에(모바일은 lib.rs)

@@ -176,6 +176,16 @@ export class SyncController {
     }
   }
 
+  /**
+   * 이 기기와 서버가 마지막으로 같았던 때의 것이 아닌 경로. 동기화한 뒤에 부르면 보내지 못한 것과 그 사이 고친 것이 남는다.
+   * 새 창(passive)도 볼 수 있다 — 기준점은 원래 창이 디스크에 적는다
+   */
+  async unsynced(paths: readonly string[]): Promise<string[]> {
+    const base = (await this.engine()?.state())?.base ?? {};
+    const local = await this.vault.snapshot();
+    return paths.filter((p) => base[p] === undefined || local.get(p)?.hash !== base[p]);
+  }
+
   startAuto() {
     this.stopAuto();
     if (this.opts.passive || !this.status.settings?.auto) return;

@@ -2,10 +2,12 @@ import { UIProvider } from "@develma/ui";
 import { useCallback, useEffect, useState } from "react";
 import { Dialog, I18nProvider, Modal, ModalOverlay } from "react-aria-components";
 import { api, ApiError, appMode } from "./api";
+import { ApprovePage } from "./ApprovePage";
 import { ClipPage } from "./Ingest";
 import { Login } from "./Login";
 import { FirstFocus } from "./Modal";
 import { authMemo, isNetworkError, offline } from "./offline";
+import { isApproveAddress } from "./shareLink";
 import { Workspace } from "./Workspace";
 import { locale, t, useLang } from "./i18n";
 import { Toasts } from "./toast";
@@ -55,6 +57,9 @@ function ServerApp() {
   // 북마클릿이 연 클리퍼 창
   if (location.hash.startsWith("#/clip")) {
     return auth.ok ? <ClipPage /> : <Login passwordSet={auth.passwordSet} passkey={auth.passkey} onDone={checkAuth} />;
+  }
+  if (isApproveAddress(location.search)) {
+    return auth.ok ? <ApprovePage /> : <Login passwordSet={auth.passwordSet} passkey={auth.passkey} onDone={checkAuth} />;
   }
   // 세션이 끊겨도 작업 화면은 남겨 두어 저장하지 않은 내용을 잃지 않게 한다.
   return (

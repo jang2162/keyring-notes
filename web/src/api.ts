@@ -134,6 +134,11 @@ async function request<T>(method: string, url: string, body?: unknown, limit?: n
   return data as T;
 }
 
+export type Send = <T>(method: string, url: string, body?: unknown) => Promise<T>;
+/** 공유와 허락의 요청을 보내는 길. 기기 볼트로 도는 앱은 연결한 서버로 보낸다(local/appShares.ts) */
+let shareSend: Send = request;
+export const setShareBackend = (send: Send): void => void (shareSend = send);
+
 /** 목록 응답({ data, nextCursor })의 항목들 */
 const list = async <T>(method: string, url: string, body?: unknown): Promise<T[]> => (await request<{ data: T[] }>(method, url, body)).data;
 
@@ -485,15 +490,28 @@ export interface ShareInput {
   password?: string;
   days?: number | null;
 }
-/** 링크로 공유. 브라우저에 로그인한 사람만 쓴다 */
+/** 링크로 공유 */
 export const shares = {
-  list: () => list<ShareInfo>("GET", `${ORG_API}/shares`),
-  preview: (path: string) => request<SharePreview>("GET", `${ORG_API}/shares/preview?path=${encodeURIComponent(path)}`),
-  create: (b: ShareInput) => request<ShareInfo>("POST", `${ORG_API}/shares`, b),
-  save: (id: string, b: ShareInput) => request<ShareInfo>("PUT", `${ORG_API}/shares/${enc(id)}`, b),
-  pin: (id: string, b: ShareInput) => request<ShareInfo>("POST", `${ORG_API}/shares/${enc(id)}/pin`, b),
-  stop: (id: string) => request<{ ok: true }>("POST", `${ORG_API}/shares/${enc(id)}/stop`, {}),
-  stopAll: () => request<{ ok: true }>("POST", `${ORG_API}/shares/stop-all`, {}),
+  list: () => shareSend<{ data: ShareInfo[] }>("GET", `${ORG_API}/shares`).then((r) => r.data),
+  preview: (path: string) => shareSend<SharePreview>("GET", `${ORG_API}/shares/preview?path=${encodeURIComponent(path)}`),
+  create: (b: ShareInput) => shareSend<ShareInfo>("POST", `${ORG_API}/shares`, b),
+  save: (id: string, b: ShareInput) => shareSend<ShareInfo>("PUT", `${ORG_API}/shares/${enc(id)}`, b),
+  pin: (id: string, b: ShareInput) => shareSend<ShareInfo>("POST", `${ORG_API}/shares/${enc(id)}/pin`, b),
+  stop: (id: string) => shareSend<{ ok: true }>("POST", `${ORG_API}/shares/${enc(id)}/stop`, {}),
+  stopAll: () => shareSend<{ ok: true }>("POST", `${ORG_API}/shares/stop-all`, {}),
+};
+
+export interface WaitingApproval {
+  id: string;
+  /** 요청한 기기의 이름 */
+  device: string;
+  code: string;
+}
+/** 앱의 요청을 브라우저에서 정한다(ApprovePage). 앱이 요청하는 쪽은 approval.ts */
+export const approvals = {
+  waiting: () => list<WaitingApproval>("GET", `${ORG_API}/device-approvals`),
+  approve: (id: string) => request<{ ok: true }>("POST", `${ORG_API}/device-approvals/${enc(id)}/approve`, {}),
+  deny: (id: string) => request<{ ok: true }>("POST", `${ORG_API}/device-approvals/${enc(id)}/deny`, {}),
 };
 
 export const admin = {

@@ -3,6 +3,7 @@ import { LocalVault, type FileStore } from "@keyring-notes/core";
 import { setLocalBackend } from "../api";
 import { setImageOpener } from "../imageActions";
 import { desktopShareOpener, setShareOpener } from "../shareLink";
+import { AppShares } from "./appShares";
 import { openBrowserStore } from "./browserStore";
 import { createLocalApi } from "./localApi";
 import { defaultDeviceName, SyncController } from "./syncController";
@@ -23,6 +24,8 @@ export interface LocalContext {
   chooseFolder?: () => Promise<void>;
   /** 동기화가 쓰는 요청 함수(앱은 tauri-plugin-http) — 마켓의 서버 캐시 읽기도 같은 것을 쓴다 */
   fetchFn: typeof fetch;
+  /** 앱 안에서 하는 공유. 데스크톱 앱에만 있다 */
+  shares: AppShares | null;
 }
 
 /** 로컬 모드일 때만 채워진다. */
@@ -115,6 +118,14 @@ export async function startLocal(): Promise<LocalContext> {
   window.addEventListener("focus", () => void vault.rescan().catch(() => undefined));
   sync.startAuto();
   if (sync.get().settings?.auto) void sync.run();
-  localContext = { vault, sync, kind: app ? "app" : "browser", vaultDir, chooseFolder, fetchFn };
+  localContext = {
+    vault,
+    sync,
+    kind: app ? "app" : "browser",
+    vaultDir,
+    chooseFolder,
+    fetchFn,
+    shares: app && !isMobile() ? new AppShares(sync, fetchFn) : null,
+  };
   return localContext;
 }

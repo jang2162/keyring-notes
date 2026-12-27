@@ -83,8 +83,9 @@ import type { EditorHandle, LinkCandidate } from "./Editor";
 import { LintPanel, ReviewPanel } from "./Curation";
 import { TrashPanel } from "./Trash";
 import { ShareDialog } from "./Share";
+import { useApprovalCode } from "./approval";
 import { canOpenShare, openShare, takeShareNote } from "./shareLink";
-import { loadShares, sharesUnder, useShares } from "./shareList";
+import { forgetShares, loadShares, sharesUnder, useShares } from "./shareList";
 import { GraphView } from "./Graph";
 import { IngestDialog } from "./Ingest";
 import { invalidateWidgets } from "./Widget";
@@ -565,7 +566,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   const [pendingCount, setPendingCount] = useState(0);
   /** 공유 창을 연 노트 */
   const [shareFor, setShareFor] = useState<string | null>(takeShareNote);
-  const sharing = useShares().on;
+  const { on: sharing, old: shareOld } = useShares();
   const [graphOpen, setGraphOpen] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
   const [outboxCount, setOutboxCount] = useState(0);
@@ -655,15 +656,19 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   /** 브라우저 로컬 볼트의 첨부(blob URL)가 준비되면 올려 미리보기를 다시 그린다 */
   const [assetVersion, setAssetVersion] = useState(0);
   const syncStatus = useSyncStatus(localContext);
+  const approvalCode = useApprovalCode(localContext?.shares?.approval ?? null);
   const shareServer = local && canOpenShare() ? syncStatus?.settings?.server : undefined;
-  /** 공유 창을 연다. 기기 볼트에서는 연결한 서버의 공유 창을 브라우저로 연다. 공유할 수 없는 화면이면 null */
-  const shareNote: ((path: string) => void) | null = local
-    ? shareServer
-      ? (path) => void shareInBrowser(shareServer, path)
-      : null
-    : sharing
-      ? setShareFor
-      : null;
+  /** 데스크톱 앱에서 이 서버로 공유할 수 있다 */
+  const appShare = local && sharing && !!syncStatus?.settings && !!localContext?.shares;
+  /** 서버의 공유 창을 브라우저로 연다: 브라우저의 로컬 모드, 앱의 공유를 모르는 옛 서버 */
+  const shareByBrowser = !!shareServer && (!localContext?.shares || shareOld);
+  /** 공유 창을 연다. 공유할 수 없는 화면이면 null */
+  const shareNote: ((path: string) => void) | null =
+    appShare || (!local && sharing)
+      ? (path) => void flushRef.current([path]).finally(() => setShareFor(path))
+      : shareByBrowser
+        ? (path) => void shareInBrowser(shareServer, path)
+        : null;
   const canShare = (d: { virtual?: boolean; generated?: boolean }) => !d.virtual && !d.generated && online;
 
   // ── 워크스페이스: 볼트 루트 노드. 트리·빠른 열기·검색·태그·그래프·홈을 지금 워크스페이스로 좁힌다
@@ -972,6 +977,16 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     const timer = setInterval(refresh, 60_000);
     return () => clearInterval(timer);
   }, [vaultVersion]);
+
+  // 앱: 연결한 서버의 공유. 동기화할 때마다 다시 본다
+  const appServer = localContext?.shares ? syncStatus?.settings?.server : undefined;
+  useEffect(() => {
+    if (!local || !appServer) return forgetShares();
+    const refresh = () => void loadShares().catch(() => undefined);
+    refresh();
+    const timer = setInterval(refresh, 60_000);
+    return () => clearInterval(timer);
+  }, [appServer, syncStatus?.lastSync]);
 
   useEffect(() => {
     if (!doc?.path || doc.virtual) return setRefs(null);
@@ -1805,11 +1820,14 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
    * 묻는 동안과 닫기로 정한 뒤에는 자동 저장을 멈춘다 — 「저장하지 않고 닫기」를 고를 수 있으므로.
    * 닫기로 정했으면 아래 beforeunload 경고도 다시 묻지 않는다
    */
-  const guarded = closeGuarded({
-    desktop: canCloseWindow(),
-    dirtyDocs: dirtyPaths(docs).length,
-    unsavedFiles: unsavedFiles ? unsavedFiles.split("\0").length : 0,
-  });
+  const guarded =
+    closeGuarded({
+      desktop: canCloseWindow(),
+      dirtyDocs: dirtyPaths(docs).length,
+      unsavedFiles: unsavedFiles ? unsavedFiles.split("\0").length : 0,
+    }) ||
+    // 기다리는 허락의 요청을 거두고 닫는다. 비밀이 사라지면 아무도 거둘 수 없어 10분 동안 새 요청이 막힌다
+    approvalCode !== null;
   /** 저장 안 한 문서를 자동 저장 설정과 상관없이 모두 저장한다. 자동 저장이 저장하던 문서는 끝나기를 기다렸다가 다시 저장한다(창 닫기·PWA 새로 고침) */
   const saveAllDirty = async () => {
     for (const p of dirtyPaths(docsRef.current)) {
@@ -1838,7 +1856,10 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       },
       save: saveAllDirty,
       unsaved: (paths) => toast(t("window.saveFailed", { names: unsavedSummary(paths, stemOf).names }), { kind: "error" }),
-      close: destroyCurrentWindow,
+      close: async () => {
+        await Promise.race([localContext?.shares?.approval.cancel(), new Promise((r) => setTimeout(r, 1500))]);
+        await destroyCurrentWindow();
+      },
       hold: closeHold.current,
       dropPending: () => dropAutosaves(autosaveTimers.current, autosaveArmed.current),
       cancelled: () => void cancelQuit().catch(() => undefined),
@@ -3500,7 +3521,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           { id: "copy-link", group: g.doc, label: t("tree.copyLink"), run: () => void copyText(`[[${linkTo(doc.path)}]]`, "link") },
           ...(canPrint() && !doc.virtual ? [{ id: "print", group: g.doc, label: t("cmd.print"), run: printNote }] : []),
           ...(shareNote && canShare(doc)
-            ? [{ id: "share", group: g.doc, label: local ? t("share.menuBrowser") : t("share.menu"), run: () => shareNote(doc.path) }]
+            ? [{ id: "share", group: g.doc, label: shareByBrowser ? t("share.menuBrowser") : t("share.menu"), run: () => shareNote(doc.path) }]
             : []),
           { id: "export-zip", group: g.doc, label: t("tree.exportZip"), run: () => void exportZip(stripMd(doc.path)) },
           {
@@ -4397,7 +4418,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         { label: t("tree.copyLink"), icon: Link, run: () => void copyText(`[[${linkTo(doc.path)}]]`, "link") },
         { label: t("panel.history"), icon: History, run: () => toggleRight("history") },
         ...(shareNote
-          ? [{ label: local ? t("share.menuBrowser") : t("share.menu"), icon: Share2, disabled: !canShare(doc), run: () => shareNote(doc.path) }]
+          ? [{ label: shareByBrowser ? t("share.menuBrowser") : t("share.menu"), icon: Share2, disabled: !canShare(doc), run: () => shareNote(doc.path) }]
           : []),
         "-",
         ...(canPrint() ? [{ label: t("cmd.print"), icon: Printer, disabled: doc.virtual, run: printNote }] : []),
@@ -4629,7 +4650,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     rollback,
     setMode: (pane, m) => setLayout((l) => setPaneMode(l, pane, m)),
     setCursor: (pane, c) => setCursors((cs) => (cs[pane]?.line === c.line && cs[pane]?.col === c.col ? cs : { ...cs, [pane]: c })),
-    share: local ? null : shareNote,
+    share: shareByBrowser ? null : shareNote,
     setDocMenu: (at) => setDocMenu(docRef.current && { ...at, held: holdMenu(stripMd(docRef.current.path)) }),
     dailyStep,
     openDaily: (offset, w) => void openDaily(offset, w),
@@ -5034,7 +5055,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           />
         )}
 
-        {shareFor && <ShareDialog path={shareFor} title={stemOf(shareFor)} onClose={() => setShareFor(null)} />}
+        {shareFor && <ShareDialog path={shareFor} title={stemOf(shareFor)} app={localContext?.shares ?? null} onClose={() => setShareFor(null)} />}
         {settings && (
           <SettingsModal
             section={settings}

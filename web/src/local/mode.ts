@@ -67,8 +67,8 @@ export interface ModeEnv {
 export async function readMode(env: ModeEnv): Promise<{ local: boolean; remember: ModeChoice }> {
   if (env.tauri) return { local: true, remember: null };
   const params = new URLSearchParams(env.search);
-  // 공유 창은 서버에 로그인한 화면에만 있다. 이 창만 그렇게 열고 기억하지 않는다(shareLink.ts)
-  if (params.has("share")) return { local: false, remember: null };
+  // 공유 창과 앱의 요청을 허용하는 화면은 서버에 로그인한 화면에만 있다. 이 창만 그렇게 열고 기억하지 않는다(shareLink.ts)
+  if (params.has("share") || params.has("approve")) return { local: false, remember: null };
   const query = queryChoice(env.search);
   const remember = params.has("solo") ? null : query;
   const stored = storedChoice(env.stored);

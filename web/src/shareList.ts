@@ -1,4 +1,4 @@
-import { stripMd } from "@keyring-notes/core";
+import { noSuchRoute, stripMd } from "@keyring-notes/core";
 import { useSyncExternalStore } from "react";
 import { ApiError, shares as api, type ShareInfo } from "./api";
 import { t } from "./i18n";
@@ -7,9 +7,12 @@ import { t } from "./i18n";
 interface Known {
   /** 서버가 공유를 켜 두었는가. 받아 보기 전에는 모르므로 false */
   on: boolean;
+  /** 앱이 붙은 서버가 앱의 공유를 모른다. 브라우저에서 공유한다 */
+  old: boolean;
   list: ShareInfo[];
 }
-let known: Known = { on: false, list: [] };
+const NONE: Known = { on: false, old: false, list: [] };
+let known: Known = NONE;
 const subs = new Set<() => void>();
 const set = (next: Known) => {
   known = next;
@@ -19,20 +22,28 @@ const set = (next: Known) => {
 export async function loadShares(): Promise<ShareInfo[]> {
   try {
     const list = await api.list();
-    set({ on: true, list });
+    set({ on: true, old: false, list });
     return list;
   } catch (e) {
-    if (e instanceof ApiError && e.key === "share_off") set({ on: false, list: [] });
+    if (e instanceof ApiError && e.key === "share_off") set(NONE);
+    else if (e instanceof ApiError && (e.key === "share_person_only" || (e.status === 404 && noSuchRoute(e.status, { code: e.key }))))
+      set({ ...NONE, old: true });
     // 서버가 DB 에 닿지 못하는 동안에도 메뉴는 둔다. 공유 창이 까닭을 알린다
     else if (e instanceof ApiError && e.key === "share_unavailable") set({ ...known, on: true });
     throw e;
   }
 }
+/** 서버 연결이 끊겼거나 바뀌었다 */
+export const forgetShares = (): void => set(NONE);
 /** 중지한 것을 목록에서 바로 뺀다. 목록을 다시 받지 못해도 「공유 중」 으로 남지 않게 한다 */
 export const dropShares = (gone: (s: ShareInfo) => boolean): void => set({ ...known, list: known.list.filter((s) => !gone(s)) });
 
 /** 사람에게 줄 주소. 공유 창과 목록이 같은 것을 쓴다 — 사설 주소로 접속했어도 바깥에서 열리는 주소를 준다 */
-export const urlOf = (s: ShareInfo): string | null => s.url ?? (s.address && location.origin + s.address);
+export const urlOf = (s: ShareInfo): string | null => s.url ?? (s.address && shareOrigin() + s.address);
+let origin: string | null = null;
+/** 앱은 연결한 서버의 주소다. 정하지 않으면 이 화면의 주소 */
+export const setShareOrigin = (o: string | null): void => void (origin = o);
+export const shareOrigin = (): string => origin ?? location.origin;
 
 export const useShares = (): Known =>
   useSyncExternalStore(

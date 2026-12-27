@@ -121,7 +121,7 @@ pnpm build
 pnpm test:screen # 빌드한 화면을 Chromium 과 WebKit 으로 여는 시험. 먼저 빌드한다
 ```
 
-`test:db` 는 공유 화면을 Chromium, WebKit, Firefox 로도 연다. 없으면 `pnpm --filter @keyring-notes/server exec playwright-core install chromium webkit firefox` 로 받는다.
+`test:db` 는 공유 화면을 Chromium, WebKit, Firefox 로도 열고, 앱에서 공유하는 길은 빌드한 화면으로 본다(`web/dist` 가 있어야 하니 먼저 `pnpm build`). 브라우저가 없으면 `pnpm --filter @keyring-notes/server exec playwright-core install chromium webkit firefox` 로 받는다.
 
 각 패키지의 시험은 `packages/core/test`, `server/test`, `web/src/**/*.test.{ts,tsx}` 에 있다. 출력에서 실행된 시험 수가 0 이 아닌지 본다. server·web 시험은 core 를 `dist` 가 아니라 원본(`keyring-source` 조건)으로 읽으므로, core 를 고친 뒤 core 를 먼저 빌드하지 않아도 새 코드로 돈다.
 

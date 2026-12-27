@@ -82,6 +82,7 @@ import { Modal, useModalControl, useCompact } from "./Modal";
 import { ErrorAlert } from "./forms";
 import { LazyReorderList, loadReorderList } from "./LazyReorderList";
 import { resetDevice } from "./askFirst";
+import { useShares } from "./shareList";
 import { SERVER_SECTIONS, ServerSettings, type ServerSection } from "./Admin";
 import { SyncSettings } from "./Sync";
 import { localContext } from "./local/boot";
@@ -418,7 +419,11 @@ export function SettingsModal({
   useEffect(() => void loadReorderList().catch(() => {}), []);
   const [query, setQuery] = useState("");
   const mobile = isMobile();
-  const sections = SECTIONS.filter((s) => (s.local ? local : s.server ? !local : true) && !(s.mobileHidden && mobile));
+  // 앱에서도 공유한 노트를 모아 보고 중지한다
+  const appShares = useShares().on && !!localContext?.shares;
+  const sections = SECTIONS.filter(
+    (s) => (s.local ? local : s.server ? !local || (appShares && s.id === "server-shares") : true) && !(s.mobileHidden && mobile),
+  );
   const current = sections.some((s) => s.id === section) ? section : "general";
   const q = query.trim().toLowerCase();
   // 검색 중에는 맞는 묶음을 한 화면에: 줄(Row)로 된 묶음은 맞는 줄만, 낱말이 있는 묶음은 이름·낱말이 맞을 때
