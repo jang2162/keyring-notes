@@ -5,6 +5,7 @@ import path from "node:path";
 import { atLeast, covers, foldPath } from "./access.js";
 import type { ConfigStore } from "./config.js";
 import { serverText } from "./lang.js";
+import { errorText } from "./logText.js";
 import { normalizeVaultPath, PathError } from "./paths.js";
 import { agentLevel, checkOpLevels, opGuard } from "./scoped.js";
 import { cleanMessage, ForbiddenError, hashContent, NotFoundError, type FilePreview, type Op, type Vault } from "./vault.js";
@@ -138,7 +139,7 @@ export class ReviewQueue {
       try {
         fn(proposal);
       } catch (e) {
-        console.error(serverText("server.log.proposal_listener_failed"), e);
+        console.error(serverText("server.log.proposal_listener_failed"), errorText(e));
       }
     }
     return proposal;

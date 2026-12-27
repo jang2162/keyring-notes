@@ -110,7 +110,9 @@ export class GitHistory {
         (err, stdout, stderr) => {
           const code = err ? (typeof err.code === "number" ? err.code : 1) : 0;
           if (err && !opts.allowFail) {
-            reject(new Error(`git ${args[0]} failed: ${stderr || err.message}`));
+            // 명령줄에는 커밋 메시지가 있다
+            const why = err.message.startsWith("Command failed") ? `exit ${err.code ?? err.signal}` : err.message;
+            reject(new Error(`git ${args[0]} failed: ${stderr || why}`));
             return;
           }
           resolve({ stdout, code });

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { envLang, serverText } from "./lang.js";
+import { errorText } from "./logText.js";
 import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
 import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir } from "node:fs/promises";
 import path from "node:path";
@@ -959,7 +960,7 @@ export class Vault {
               detail,
             );
           } catch (err) {
-            console.error(serverText("server.log.change_listener_failed"), err);
+            console.error(serverText("server.log.change_listener_failed"), errorText(err));
           }
         }
         this.announce({ rev, paths: changed.map(([rel]) => rel) });
@@ -973,7 +974,7 @@ export class Vault {
               await replaceFile(this.root, s.abs, s.original);
             }
           } catch (restoreErr) {
-            console.error(serverText("server.log.batch_restore_failed"), restoreErr);
+            console.error(serverText("server.log.batch_restore_failed"), errorText(restoreErr));
           }
         }
         await this.git.unstage(changed.map(([rel]) => rel)).catch(() => undefined);

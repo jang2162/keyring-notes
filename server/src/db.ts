@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { serverText } from "./lang.js";
+import { errorLine } from "./logText.js";
 import { StartError } from "./startError.js";
 
 /**
@@ -68,7 +69,7 @@ const serviceMigrator = (applied: string[] = []): ServiceMigrator => ({
           await client.query("COMMIT");
         } catch (e) {
           await client.query("ROLLBACK").catch(() => undefined);
-          throw new MigrationError(`migration failed: ${SERVICE} ${name}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
+          throw new MigrationError(`migration failed: ${SERVICE} ${name}: ${errorLine(e)}`, { cause: e });
         }
         applied.push(`${SERVICE} ${name}`);
       }
@@ -85,9 +86,12 @@ async function using<T>(url: string, work: (db: DbHandle) => Promise<T>): Promis
   // 마이그레이션은 오래 걸릴 수 있어 질의에는 제한을 두지 않는다
   const db = createDb({ DATABASE_URL: url, DATABASE_POOL_MAX: 2 }, { onError: () => undefined, connectionTimeoutMs: 5000 });
   try {
-    await db.pool.query("SELECT 1").catch((e: Error & { code?: string }) => {
-      throw new StartError(serverText("server.db.unreachable", { message: e.message || (e.code ?? "") }));
-    });
+    try {
+      // 주소의 모양이 틀리면 거부가 아니라 바로 던진다
+      await db.pool.query("SELECT 1");
+    } catch (e) {
+      throw new StartError(serverText("server.db.unreachable", { message: errorLine(e) }));
+    }
     return await work(db);
   } finally {
     await db.close();

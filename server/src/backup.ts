@@ -10,6 +10,7 @@ import type { S3Client } from "./s3.js";
 import { EncryptionError, isSealedFile, type CryptoProvider } from "./s3crypto.js";
 import { PathError } from "./paths.js";
 import { serverText } from "./lang.js";
+import { errorText } from "./logText.js";
 import { NotFoundError, type Vault } from "./vault.js";
 import { APP_VERSION } from "./version.js";
 
@@ -309,7 +310,7 @@ export class BackupService {
       const manifest = await this.readManifest(file);
       const stage = await mkdtemp(path.join(os.tmpdir(), "keyring-restore-"));
       let around: BackupService["around"] = null;
-      const aside = (e: unknown) => console.error("sharing could not follow the restore:", e);
+      const aside = (e: unknown) => console.error("sharing could not follow the restore:", errorText(e));
       try {
         await tar.extract({
           file,

@@ -6,6 +6,7 @@ import path from "node:path";
 import { atLeast } from "../access.js";
 import { hashPassword, verifyPassword, type ConfigStore } from "../config.js";
 import type { VaultChange } from "../events.js";
+import { errorLine, errorText } from "../logText.js";
 import { LoginLimiter, PASSWORD_LIMIT } from "../loginLimit.js";
 import type { ScopedVault } from "../scoped.js";
 import { ConflictError, KeyedError, NotFoundError, type ChangeDetail, type Vault } from "../vault.js";
@@ -132,7 +133,7 @@ export class ShareService {
     if (this.stopped || this.restoring || performance.now() - this.failedAt < RETRY_MS) return Promise.reject(new KeyedError("share_unavailable"));
     this.loading ??= this.load()
       .catch((e) => {
-        console.error("shares are unavailable:", e instanceof Error ? e.message : e);
+        console.error("shares are unavailable:", errorLine(e));
         this.failedAt = performance.now();
         throw new KeyedError("share_unavailable");
       })
@@ -162,7 +163,7 @@ export class ShareService {
     }
     this.flushSoon();
     this.warm();
-    const sweep = () => void this.exclusive(() => this.sweep()).catch((e) => console.error("share cleanup failed", e));
+    const sweep = () => void this.exclusive(() => this.sweep()).catch((e) => console.error("share cleanup failed", errorText(e)));
     sweep();
     this.daily ??= setInterval(sweep, DAY_MS).unref();
   }
@@ -253,7 +254,7 @@ export class ShareService {
   }
   private flushSoon(): void {
     void this.flush().catch((e) => {
-      console.error("shares could not be saved, will retry:", e instanceof Error ? e.message : e);
+      console.error("shares could not be saved, will retry:", errorLine(e));
       if (this.stopped || this.retry) return;
       this.retry = setTimeout(() => {
         this.retry = null;
@@ -390,7 +391,7 @@ export class ShareService {
         for (let n = 0; !this.stopped; n++) if (!(await this.pages.page(id, (s) => (s.pinned ? undefined : notesOf(s)[n]))) && !this.hasNote(id, n)) break;
       }
     })()
-      .catch((e) => console.error("share render failed", e))
+      .catch((e) => console.error("share render failed", errorText(e)))
       .finally(() => (this.warming = null));
   }
 
@@ -567,7 +568,7 @@ export class ShareService {
           if (ended()) throw new NotFoundError("share_missing");
           if (built.read && this.touched(seq, built.read)) continue;
           await this.d.store.apply([built.share], []).catch((e) => {
-            console.error("share could not be saved:", e instanceof Error ? e.message : e);
+            console.error("share could not be saved:", errorLine(e));
             throw new KeyedError("share_unavailable");
           });
           if (ended()) {
@@ -722,7 +723,7 @@ export class ShareService {
       const s = id === null ? undefined : this.shares.get(id);
       return s && s.hash === hash && !this.d.files.closed.has(hash) && this.isOpen(s) ? s : null;
     } catch (e) {
-      if (!(e instanceof KeyedError)) console.error("share lookup failed:", e instanceof Error ? e.message : e);
+      if (!(e instanceof KeyedError)) console.error("share lookup failed:", errorLine(e));
       return null;
     }
   }

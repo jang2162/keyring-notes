@@ -12,6 +12,7 @@ import type { ServerEnv } from "./env.js";
 import { ChangeFeed } from "./events.js";
 import { Ingestor } from "./ingest.js";
 import { envLang, serverText } from "./lang.js";
+import { errorText } from "./logText.js";
 import { attachMarketReconcile, MarketCache } from "./marketCache.js";
 import { NoteIndex } from "./noteindex.js";
 import { ReviewQueue } from "./review.js";
@@ -160,7 +161,7 @@ export async function openOrg({ id, paths, s3: s3Config, env, log = console.log 
   if (shares) {
     review.sharing = shares;
     vault.onChange((changed, detail) => shares.onChange(changed, detail));
-    vault.onAnnounce((change) => void shares.onAnnounce(change).catch((e) => console.error(e)));
+    vault.onAnnounce((change) => void shares.onAnnounce(change).catch((e) => console.error(errorText(e))));
     backups.around = { before: () => shares.beforeRestore(), after: () => shares.afterRestore() };
     // DB 에 닿지 못해도 노트는 연다. 공유는 다음 요청에서 다시 읽는다
     await shares.ready().catch(() => undefined);

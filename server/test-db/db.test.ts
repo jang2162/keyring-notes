@@ -113,6 +113,25 @@ describe("서버", () => {
     expect(await hashes(data)).toEqual(before);
   });
 
+  it("DB 에 닿지 못한 까닭에 비밀번호와 주소를 남기지 않는다", async () => {
+    const urls = [
+      url.replace(/:[^:@/]+@/, ":s3cret-pw@"),
+      "postgres://app:s3cret-pw@127.0.0.1:1/x",
+      "postgres://app:s3cret-pw@db.keyring.invalid/x",
+      // `#` 을 바꿔 적지 않은 비밀번호. 주소로 읽히지 않는다
+      "postgres://app:s3cret-pw#1@127.0.0.1:1/x",
+    ];
+    const runs = urls.flatMap((DATABASE_URL) => [
+      start("index.ts", [], { KEYRING_DATA: data, DATABASE_URL }).done,
+      cli(["migrate"], { DATABASE_URL }),
+      cli(["grant-app-login", "x"], { DATABASE_URL }),
+    ]);
+    for (const r of await Promise.all(runs)) {
+      expect(r).toMatchObject({ code: 1, out: expect.stringMatching(/\w/) });
+      for (const word of ["s3cret-pw", "postgres://", "127.0.0.1", "keyring.invalid"]) expect(r.out).not.toContain(word);
+    }
+  });
+
   it("뜨지 못한 새 설치는 폴더를 만들지 않는다", async () => {
     expect((await start("index.ts", [], { KEYRING_DATA: data, DATABASE_URL: url }).done).code).toBe(1);
     expect(await readdir(data)).toEqual([]);
@@ -184,6 +203,16 @@ describe("서버", () => {
     expect((await readdir(data)).sort()).toEqual(["backups", "config", "packages", "vault"]);
     const log = execFileSync("git", ["--git-dir", path.join(data, "vault/.history"), "log", "--format=%s"], { encoding: "utf8" });
     expect(log.trim().split("\n").length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("강제로 끝난 서버의 잠금이 남지 않아 바로 다시 뜬다", async () => {
+    const env = { MIGRATE_ON_START: "true" };
+    const first = await up(url, env);
+    first.child.kill("SIGKILL");
+    await first.done;
+    const again = await up(url, env);
+    again.child.kill("SIGTERM");
+    expect((await again.done).code).toBe(0);
   });
 
   it("MIGRATE_ON_START 면 스스로 올리고, 새 설치는 orgs/ 아래에 만든다", async () => {

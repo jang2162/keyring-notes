@@ -1,6 +1,7 @@
 import { dailyLookup, LinkIndex, type DailyLookup, type VaultSettings } from "@keyring-notes/core";
 import { createHmac } from "node:crypto";
 import { parentPort } from "node:worker_threads";
+import { errorLine } from "../logText.js";
 import { renderShared, type ShareReport, type Target } from "./render.js";
 
 /**
@@ -121,6 +122,6 @@ parentPort?.on("message", (m: Request | { answer: number; text: string | null })
   }
   handle(m).then(
     (ok) => parentPort!.postMessage({ id: m.id, ok } satisfies Reply),
-    (e) => parentPort!.postMessage({ id: m.id, error: e instanceof Error ? e.message : String(e) } satisfies Reply),
+    (e) => parentPort!.postMessage({ id: m.id, error: errorLine(e) } satisfies Reply),
   );
 });

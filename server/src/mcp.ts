@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { LEVELS } from "./access.js";
+import { errorText } from "./logText.js";
 import type { Ingestor } from "./ingest.js";
 import type { ScopedVault } from "./scoped.js";
 import { errorMessage, SECTION_ACTIONS, translate, type DocEdit } from "@keyring-notes/core";
@@ -66,7 +67,7 @@ async function runIn(fn: () => Promise<unknown>, lang: AgentLang): Promise<ToolR
     } else if (e instanceof NotFoundError) code = "not_found";
     else if (e instanceof ForbiddenError) code = "forbidden";
     else if (e instanceof PathError) code = "bad_request";
-    else console.error(e);
+    else console.error(errorText(e));
     if (e instanceof KeyedError) extra = { ...extra, code: e.code };
     const message = code !== "error" ? errorMessage(e, lang) : translate(lang, "error.internal");
     return { content: [{ type: "text", text: JSON.stringify({ error: code, message, ...extra }) }], isError: true };

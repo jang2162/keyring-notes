@@ -6,6 +6,7 @@ import { ConfigStore } from "./config.js";
 import { grantAppLogin, migrate, migrationStatus } from "./db.js";
 import { loadDatabaseUrl, loadEnv, loadPaths } from "./env.js";
 import { serverLanguage, serverText, setServerLanguage } from "./lang.js";
+import { errorLine } from "./logText.js";
 import { orgPaths } from "./orgPaths.js";
 import { relocate } from "./relocate.js";
 
@@ -154,6 +155,6 @@ async function main(args: string[]) {
 const args = process.argv.slice(2);
 if (args[0] === "--") args.shift();
 main(args).catch((e) => {
-  console.error(serverText("cli.error", { message: e instanceof Error ? e.message : String(e) }));
+  console.error(serverText("cli.error", { message: errorLine(e) }));
   process.exitCode = 1;
 });

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { headings, KeyedError, parseFrontmatter } from "@keyring-notes/core";
 import { serverText } from "./lang.js";
+import { errorLine } from "./logText.js";
 import type { NoteIndex } from "./noteindex.js";
 import { PathError } from "./paths.js";
 import type { Vault } from "./vault.js";
@@ -172,7 +173,9 @@ export class SemanticIndex {
         this.lastError = null;
       } catch (e) {
         this.lastError = e instanceof Error ? e.message : String(e);
-        console.error(serverText("server.log.semantic_index_failed"), this.lastError);
+        // 거절한 서버의 답에는 보낸 노트의 글이 섞일 수 있다. 화면에만 보인다
+        const refused = e instanceof KeyedError && e.code === "embed_failed";
+        console.error(serverText("server.log.semantic_index_failed"), refused ? `HTTP ${e.params.status}` : errorLine(e));
       } finally {
         this.running = null;
         this.lastSync = new Date().toISOString();

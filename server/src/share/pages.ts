@@ -1,4 +1,5 @@
 import { foldPath, VAULT_SETTINGS_PATH, workspaceOf } from "@keyring-notes/core";
+import { errorText } from "../logText.js";
 import { NotFoundError, type Vault } from "../vault.js";
 import type { ShareFiles } from "./files.js";
 import { MAX_NOTE, type Renderer } from "./renderer.js";
@@ -126,7 +127,7 @@ export class SharePages {
           return missing ? null : r;
         },
         (error) => {
-          console.error("share render failed", error);
+          console.error("share render failed", errorText(error));
           e.names = null;
           return { html: null, files: [], embeds: [], refs: [], report: [] };
         },

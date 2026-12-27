@@ -7,6 +7,7 @@ import { ConfigStore } from "./config.js";
 import { assertDbReady, migrate, openProbe } from "./db.js";
 import { loadEnv, type ServerEnv } from "./env.js";
 import { serverText, setServerLanguage } from "./lang.js";
+import { errorText } from "./logText.js";
 import { openOrg, OrgRegistry, type OrgRuntime } from "./org.js";
 import { lockVault } from "./orgLock.js";
 import { orgPaths, orgS3 } from "./orgPaths.js";
@@ -24,7 +25,11 @@ type RootEnv = { Variables: { requestId: string } };
 export function createRoot(org: Pick<OrgRuntime, "app" | "readiness">, env: Pick<ServerEnv, "publicValues">, checks: ReadinessCheck[]): Hono<RootEnv> {
   checkRoutes(org.app, { allowReserved: LEGACY_AUTH });
   const root = new Hono<RootEnv>();
-  mountCore(root, { publicConfig: () => env.publicValues, readiness: [...checks, ...org.readiness] });
+  mountCore(root, {
+    publicConfig: () => env.publicValues,
+    readiness: [...checks, ...org.readiness],
+    logger: { error: ({ err, requestId }: { err: unknown; requestId: string }) => console.error(requestId, errorText(err)) },
+  });
   // 안쪽의 오류 본문이 응답 헤더와 같은 요청 ID 를 갖게 넘긴다
   root.all("*", (c) => org.app.fetch(c.req.raw, { ...(c.env as object), requestId: c.get("requestId") }));
   return root;
@@ -85,7 +90,7 @@ export async function main(): Promise<void> {
   try {
     await serve(loadEnv(process.env, (message) => console.warn(serverText("server.config.warning", { message }))));
   } catch (e) {
-    console.error(e instanceof StartError ? e.message : e);
+    console.error(e instanceof StartError ? e.message : errorText(e));
     process.exit(1);
   }
 }

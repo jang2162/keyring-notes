@@ -22,6 +22,7 @@ import { ScopedVault } from "./scoped.js";
 import { SyncManifest } from "./sync.js";
 import { ConflictError, ForbiddenError, KeyedError, NotFoundError, type Op, type Vault } from "./vault.js";
 import { serverText } from "./lang.js";
+import { errorText } from "./logText.js";
 import { llmsTxt } from "./llmsTxt.js";
 import { BROWSER_COOKIE, BROWSER_DAYS, issueBrowser, knownBrowser, LoginLimiter, PASSWORD_LIMIT, SETUP_LIMIT, TooManyAttemptsError } from "./loginLimit.js";
 import { APPROVAL_HEADER, DeviceApprovals } from "./approvals.js";
@@ -235,7 +236,7 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     if (err instanceof PasskeyError) return fail(c, 400, "passkey", err.code, keyed(err).params);
     if (err instanceof KeyedError) return fail(c, 400, "bad_request", err.code, keyed(err).params);
     if (err instanceof SyntaxError) return fail(c, 400, "bad_request", "bad_json");
-    console.error(err);
+    console.error(errorText(err));
     return fail(c, 500, "internal", "internal");
   });
 

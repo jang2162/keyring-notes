@@ -8,6 +8,7 @@ import type { ZipSource } from "@keyring-notes/core";
 import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { getCookie, setCookie } from "hono/cookie";
+import { errorText } from "../logText.js";
 import { TooManyAttemptsError } from "../loginLimit.js";
 import type { ApiEnv } from "../v1.js";
 import { goneHtml, noteHtml, passwordHtml, type Lang } from "./page.js";
@@ -71,7 +72,7 @@ export function mountShare(app: Hono<ApiEnv>, shares: ShareService | null, secur
     try {
       return await work(c);
     } catch (e) {
-      console.error("share page failed", e);
+      console.error("share page failed", errorText(e));
       return gone(c);
     }
   };

@@ -5,6 +5,7 @@ import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import type { Principal } from "./access.js";
 import { serverText } from "./lang.js";
+import { errorText } from "./logText.js";
 import { RateLimitedError } from "./loginLimit.js";
 import type { ScopedVault } from "./scoped.js";
 import { ConflictError, ForbiddenError, KeyedError, NotFoundError } from "./vault.js";
@@ -61,7 +62,7 @@ function problem(c: Context, err: unknown): Response {
   // 바깥 앱(serve.ts)이 정한 값과 같게 한다. 응답 헤더에도 그 값이 나간다
   const requestId = (c.env as { requestId?: string } | undefined)?.requestId ?? resolveRequestId(c.req.header("x-request-id"));
   const { status, body } = toProblemBody(toProblem(err), { requestId });
-  if (status >= 500) console.error(requestId, err);
+  if (status >= 500) console.error(requestId, errorText(err));
   if (err instanceof RateLimitedError) c.header("retry-after", String(err.retryAfter));
   return c.body(JSON.stringify(body), status as 400, { "content-type": "application/problem+json" });
 }
