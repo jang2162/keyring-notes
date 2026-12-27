@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ConflictError, LocalVault, MemoryStore, SyncEngine, type FileStore, type JournalEntry } from "../src/index.js";
 import { FakeServer } from "./fakeServer.js";
+import { FoldingStore } from "./foldingStore.js";
 
 /**
  * 동기화한 뒤에도 서버의 노트는 같은 노트다. 서버는 링크로 공유한 노트를 이동으로 따라가고, 지우면 닫는다.
@@ -90,12 +91,11 @@ class App implements FileStore {
   }
 }
 
-async function start(paths: string[]) {
+async function start(paths: string[], store = new MemoryStore()) {
   const server = new SharingServer();
   let n = 0;
   const text = (more = "") => `#n${n++} ${more}\n\n가운데\n\n끝\n`;
   for (const p of paths) await server.put(p, text());
-  const store = new MemoryStore();
   const open = async () => {
     const app = new App(store);
     const v = new LocalVault(app, { author: "맥" });
@@ -135,13 +135,14 @@ describe("앱이 갑자기 꺼져도 동기화가 이어진다", () => {
     const s = await start(["모임.md"]);
     await s.sync.run();
     s.server.share("모임.md");
-    // 옮긴 파일은 바뀌었는데 기록은 반만 남는다
+    // 0.18.0-preview.3 까지의 앱은 옛 파일을 먼저 지웠다. 옮긴 파일은 바뀌었는데 기록은 반만 남는다
     const appendMeta = s.app.appendMeta.bind(s.app);
     s.app.appendMeta = async (n, text) => {
       s.app.fuse = 0;
       return appendMeta(n, text);
     };
     await expect(s.v.moveNode("모임", "지난 모임")).rejects.toThrow();
+    await s.store.remove("모임.md");
     if (how === "잇달아 두 번") await s.store.appendMeta("journal.jsonl", `\n${torn}`);
     const { v, sync } = await s.open();
     await v.write("모임.md", s.text("비공개"), null);
@@ -154,8 +155,7 @@ describe("앱이 갑자기 꺼져도 동기화가 이어진다", () => {
     const s = await start(["모임.md"]);
     await s.sync.run();
     s.server.share("모임.md");
-    s.app.fuse = 1; // 옛 파일을 지운 뒤
-    await expect(s.v.moveNode("모임", "지난 모임")).rejects.toThrow();
+    await s.store.remove("모임.md"); // 0.18.0-preview.3 까지의 앱이 옛 파일만 지우고 꺼졌다
     const two = await s.open();
     two.app.fuse = 2; // 새 파일을 쓴 뒤, 기록을 쓰는 중
     await expect(two.v.write("모임.md", s.text("비공개"), null)).rejects.toThrow();
@@ -164,6 +164,34 @@ describe("앱이 갑자기 꺼져도 동기화가 이어진다", () => {
     await sync.run();
     expect([s.server.wrong, [...s.server.shares]]).toEqual([[], []]);
     await clean(sync);
+  });
+
+  it("옮기다 어디에서 꺼져도 노트가 남고, 동기화는 공유를 다른 노트로 잇거나 사본을 쌓지 않는다", async () => {
+    const seen = new Set<string>();
+    for (let fuse = 0; fuse < 6; fuse++) {
+      for (const after of ["그대로", "옛 자리를 지움", "옛 자리를 지우고 새로 만듦", "옛 자리를 고침"]) {
+        const s = await start(["모임.md"]);
+        await s.sync.run();
+        s.server.share("모임.md");
+        s.app.fuse = fuse;
+        await s.v.moveNode("모임", "지난 모임").catch(() => undefined);
+        const { v, sync } = await s.open();
+        const here = [...(await v.snapshot()).keys()].sort();
+        seen.add(here.join());
+        expect(here.length, `${fuse}`).toBeGreaterThan(0);
+        const old = here.includes("모임.md") ? await v.read("모임.md") : null;
+        if (old && after.startsWith("옛 자리를 지")) await v.remove("모임.md", old.hash);
+        if (old && after.endsWith("만듦")) await v.write("모임.md", s.text("비공개"), null);
+        if (old && after.endsWith("고침")) await v.write("모임.md", `${old.content}고침\n`, old.hash);
+        const want = [...(await v.snapshot()).keys()].sort();
+        const r = await sync.run();
+        expect([r.conflicts, r.errors, s.server.wrong], `${fuse} ${after}`).toEqual([[], [], []]);
+        // 지운 것은 돌아오지 않고, 남은 것은 서버에도 있다
+        expect([[...s.server.files.keys()].sort(), [...(await v.snapshot()).keys()].sort()], `${fuse} ${after}`).toEqual([want, want]);
+        await clean(sync);
+      }
+    }
+    expect([...seen].sort()).toEqual(["모임.md", "모임.md,지난 모임.md", "지난 모임.md"].sort());
   });
 
   it("기록의 가운데가 잇달아 깨졌으면 그 너머로 따라가지 않는다", async () => {
@@ -502,11 +530,12 @@ describe("서버의 노트는 언제나 같은 노트다", () => {
   });
 
   it("무작위로 옮기고, 만들고, 지우고, 고치고, 되돌리고, 끊겨도 공유에 다른 노트가 보이지 않는다", async () => {
-    // 더 많이 돌릴 때: KEYRING_SYNC_SEEDS=20000
+    // 더 많이 돌릴 때: KEYRING_SYNC_SEEDS=20000. 나눠 함께 돌릴 때: KEYRING_SYNC_FROM=5000 이면 5001 번부터
     const { env } = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process;
     const seeds = Number(env.KEYRING_SYNC_SEEDS ?? 400);
+    const from = Number(env.KEYRING_SYNC_FROM ?? 0);
     const total = { moved: 0, open: 0, rolled: 0, crashed: 0 };
-    for (let seed = 1; seed <= seeds; seed++) await play(seed, total);
+    for (let seed = from + 1; seed <= from + seeds; seed++) await play(seed, total);
     // 시험이 정말로 이동과 공유를 겪었는가
     expect(total.moved).toBeGreaterThan(seeds);
     expect(total.open).toBeGreaterThan(seeds);
@@ -518,6 +547,7 @@ describe("서버의 노트는 언제나 같은 노트다", () => {
 /** 자리가 몇 개뿐이라 같은 이름이 자주 겹친다 */
 const PLACES = ["a", "b", "c", "묶음", "묶음/a", "묶음/b"];
 const SPARE = [...PLACES, "d", "e", "묶음/c", "상자/a"];
+const FOLDED = [...SPARE, "A", "B", "D", "묶음/A", "상자/A"];
 async function play(seed: number, total: { moved: number; open: number; rolled: number; crashed: number }) {
   let x = seed * 2654435761;
   const rnd = (n: number) => {
@@ -525,7 +555,9 @@ async function play(seed: number, total: { moved: number; open: number; rolled: 
     return ((x ^ (x >>> 13)) >>> 0) % n;
   };
   const pick = <T>(list: readonly T[]) => list[rnd(list.length)]!;
-  const s = await start(["a.md", "b.md", "묶음.md", "묶음/a.md"]);
+  // 셋 가운데 하나는 대소문자를 가리지 않는 디스크다
+  const folding = seed % 3 === 0;
+  const s = await start(["a.md", "b.md", "묶음.md", "묶음/a.md"], folding ? new FoldingStore() : new MemoryStore());
   let { app, v, sync } = s;
   const log: string[] = [];
   const at = (p: string) => `${p}.md`;
@@ -543,7 +575,7 @@ async function play(seed: number, total: { moved: number; open: number; rolled: 
     const kind = rnd(12);
     if (kind < 4) {
       const all = await local();
-      const [from, to] = [all.length > 0 && rnd(3) ? pick(all).slice(0, -3) : pick(PLACES), pick(SPARE)];
+      const [from, to] = [all.length > 0 && rnd(3) ? pick(all).slice(0, -3) : pick(PLACES), pick(folding ? FOLDED : SPARE)];
       log.push(`옮김 ${from}→${to}`);
       await v.moveNode(from, to);
     } else if (kind < 6) {
@@ -584,7 +616,11 @@ async function play(seed: number, total: { moved: number; open: number; rolled: 
     app.fuse = rnd(within);
     app.cut = rnd(4) / 3;
     log.push(`${app.fuse} 번 쓴 뒤 꺼짐`);
+    const ids = () => [...new Set([...s.store.files].filter(([p]) => p.endsWith(".md")).map(([, d]) => idOf(new TextDecoder().decode(d.data))))];
+    const before = ids();
     await f();
+    // 옮기거나 고치다 꺼져도 디스크에서 사라지는 노트는 없다
+    if (log.at(-1)!.match(/^(옮김|고침)/)) for (const id of before) if (!ids().includes(id)) s.server.wrong.push(`${id} 이 사라졌다`);
     if (!app.dead) return void (app.fuse = Infinity);
     total.crashed++;
     ({ app, v, sync } = await s.open());
@@ -636,12 +672,21 @@ async function play(seed: number, total: { moved: number; open: number; rolled: 
   if (s.server.wrong.length === 0) {
     // 바뀌는 것이 없으면 세 번 안에 양쪽이 같아진다
     for (let i = 0; i < 3; i++) await run(9);
+    const kept = [...s.server.files.keys()].sort();
     const r = await sync.run();
+    // 가리지 않는 디스크는 서버의 `a` 와 `A` 를 함께 담지 못한다. 하나를 건너뛸 뿐이고, 어느 쪽도 지우거나 덮지 않는다
+    const crowded = folding && new Set(kept.map((p) => p.toLowerCase())).size < kept.length;
+    if (crowded)
+      expect([[r.pushed, r.conflicts, r.errors, r.deletedRemote].flat(), [...s.server.files.keys()].sort()], `seed ${seed}\n${log.join("\n")}`).toEqual([
+        [],
+        kept,
+      ]);
     const same = async () => Object.fromEntries((await Promise.all([...(await v.snapshot())].map(async ([p, f]) => [p, f.hash]))) as [string, string][]);
-    expect([[r.pushed, r.pulled, r.conflicts, r.errors, r.skipped].flat(), await same()], `seed ${seed}\n${log.join("\n")}`).toEqual([
-      [],
-      Object.fromEntries([...s.server.files].map(([p, f]) => [p, f.hash])),
-    ]);
+    if (!crowded)
+      expect([[r.pushed, r.pulled, r.conflicts, r.errors, r.skipped].flat(), await same()], `seed ${seed}\n${log.join("\n")}`).toEqual([
+        [],
+        Object.fromEntries([...s.server.files].map(([p, f]) => [p, f.hash])),
+      ]);
   }
   total.moved += s.server.moved.length;
   total.open += s.server.shares.size;

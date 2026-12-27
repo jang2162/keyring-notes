@@ -918,7 +918,11 @@ export class Vault {
       // 2) 적용: 실패하면 원래 바이트로 되돌린다.
       const written: [string, Slot][] = [];
       try {
-        for (const [rel, s] of changed) {
+        // 지우기는 모두 쓴 뒤다. 먼저 지우고 꺼지면 옮기던 노트가 사라진 것으로 커밋된다. 지울 파일의 자리에 폴더가 생기는 것만 먼저 지운다
+        const puts = changed.filter(([, s]) => s.hash !== null);
+        const gone = changed.filter(([, s]) => s.hash === null);
+        const inWay = gone.filter(([rel]) => puts.some(([p]) => p.startsWith(`${rel}/`)));
+        for (const [rel, s] of [...inWay, ...puts, ...gone.filter((g) => !inWay.includes(g))]) {
           written.push([rel, s]);
           if (s.bytes) {
             await mkdir(path.dirname(s.abs), { recursive: true });

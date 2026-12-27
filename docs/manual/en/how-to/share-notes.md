@@ -44,6 +44,7 @@ Photos can contain the location where they were taken. The window warns you when
 - **New sub-notes aren't shared.** This includes notes you move there. The window tells you how many there are, so you can add them.
 - **Agent changes wait for your approval.** This applies to shared notes that aren't pinned and to attachments they show. See [Review agent changes](review-agent-changes.md).
 - **Renaming or moving a note keeps the address**, in the browser and in the app. A sub-note that you move out from under the shared note is no longer shared. Renaming the file outside Keyring Notes, or in an app older than 0.18.0-preview.3, stops sharing.
+- **The desktop app can't tell when a file is swapped outside Keyring Notes.** If you put a different file at the path of a shared note, the app treats it as an edit, and the link shows the new file. If you move the note in the app and then put an identical copy back at the old path before the app syncs, the link can stay with the copy. Stop sharing first, or make the change in the app.
 - **Any device that syncs can change a note that isn't pinned.** A program on that computer that can read the app's files can do the same. Pin the note if its content must not change.
 - **Deleting a note stops sharing.** Restoring it doesn't reopen the link. Pinned content stays until you stop.
 - **Restoring a backup pauses sharing.** Check the content, open **Share**, and choose **Share again**. The address stays the same. Pinned content isn't affected.

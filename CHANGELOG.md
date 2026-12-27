@@ -25,6 +25,9 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 - Reloading with split panes no longer counts the restored notes as just opened, except the one in the address. This keeps the order of recent notes and of **Last opened** in the tree.
 - Desktop app: if the app quits unexpectedly while it is saving, sync keeps sending your changes the next time you open it. Deleted notes no longer come back, and edited notes no longer get needless conflict copies.
+- Desktop app: if the app quits while it is moving or renaming a note, the note is no longer lost. The new file is written before the old one is removed, so at worst you see both. If the move fails, for example because the disk is full, everything stays where it was.
+- Desktop app: on disks that ignore case, such as the macOS default, two server notes whose names differ only in case no longer overwrite each other. The app keeps one and skips the other.
+- Server: moves and batch writes also write the new files before removing the old ones.
 - Desktop app: if you change the update channel while an update is downloading, the version from the earlier channel is no longer installed. The app checks the new channel instead.
 
 ## [0.17.1] - 2026-12-27

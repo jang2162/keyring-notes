@@ -9,7 +9,7 @@ import { ConflictError, ForbiddenError, NotFoundError, PathError } from "./error
 import { fromUtf8, sha256Hex, utf8 } from "./hash.js";
 import { analyze, anchorExists, parseFrontmatter, resolveLink, setTaskState, sourceRefs } from "./markdown.js";
 import { assertUnlocked, lockedBy, noteLocked, sameLock, type LockStep } from "./noteLock.js";
-import { isMarkdown, normalizeFolder, normalizeVaultPath } from "./paths.js";
+import { foldPath, isMarkdown, normalizeFolder, normalizeVaultPath } from "./paths.js";
 import { hasAllTags, parseSearchQuery, searchHit } from "./search.js";
 import type { CommitInfo, DocMeta, LinkRow, SearchHit, TaskRow, TreeNode } from "./types.js";
 import { parseWidget, runWidget, type WidgetResult } from "./widget.js";
@@ -867,6 +867,13 @@ export class LocalVault {
    * "기존 내용" 기록으로 먼저 남겨 이력에서 되돌릴 수 있게 한다.
    * 이 기기에서 난 변경(local)이면 바뀐 노트마다 수정 시각(edited)을 같은 값으로 적는다 — 저장·이동·링크 고쳐 쓰기·
    * 할 일·되돌리기·되살리기가 모두 여기를 지난다. 동기화로 받은 것(sync)·앱 밖 변경(external)에는 적지 않는다.
+   *
+   * 옮긴 파일의 옛 자리는 모두 쓰고 기록까지 남긴 뒤에 지운다. 먼저 지우면 그 사이에 꺼졌을 때 노트가 사라지고, 다음 동기화가 서버에서도
+   * 지운다. 둘 다 남는 편이 낫다. 기록까지 가지 못하고 실패하면 쓴 것을 되돌린다.
+   *
+   * 새 자리는 쓰기 바로 앞에 비었는지 읽어 본다. 대소문자나 자모의 정규화를 가리지 않는 디스크에서는 이름이 달라도 같은 파일일 수 있고,
+   * 그대로 쓰면 다른 노트를 덮거나 방금 쓴 것을 옛 자리로 알고 지운다. 비어 있지 않으면 동기화로 받은 것은 건너뛰고, 나머지는 거부한다.
+   * 돌려주는 것은 건너뛴 경로다
    */
   private async apply(
     input: { path: string; content: string | null; from?: string }[],
@@ -874,7 +881,8 @@ export class LocalVault {
     message: string,
     source: ChangeSource,
     attachments?: string[],
-  ) {
+    movedFiles: { from: string; to: string }[] = [],
+  ): Promise<Set<string>> {
     const stamp = editedStamp(new Date());
     const changes = source === "local" ? input.map((c) => (c.content === null ? c : { ...c, content: stampEdited(c.path, c.content, stamp) })) : input;
     const files: JournalFile[] = [];
@@ -895,34 +903,75 @@ export class LocalVault {
       const oldest = known.length ? Math.min(...known) : Date.now() - 1;
       await this.record(this.author, this.text().commit.appBaseline, baseline, contents, Math.min(oldest, Date.now() - 1), undefined, true);
     }
-    for (const c of changes) {
-      const existed = this.files.has(c.path);
-      if (c.from) {
-        await this.store.remove(c.from);
-        this.files.delete(c.from);
+    const undo: { path: string; data: Uint8Array | null }[] = [];
+    const next = new Map<string, Entry | null>();
+    const skipped = new Set<string>();
+    const put = async (path: string, data: Uint8Array): Promise<{ size: number; mtime: number } | null> => {
+      const old = await this.store.read(path);
+      if (old !== null && !this.files.has(path)) {
+        if (source !== "sync") throw new ConflictError(await sha256Hex(old), "file_exists", { path });
+        skipped.add(path);
+        return null;
       }
-      if (c.content === null) {
+      undo.push({ path, data: old });
+      return this.store.write(path, data);
+    };
+    try {
+      for (const { from, to } of movedFiles) {
+        const data = await this.store.read(from);
+        if (data === null) throw new NotFoundError("file_missing", { path: from });
+        const st = (await put(to, data))!;
+        next.set(to, { path: to, size: st.size, mtime: st.mtime, md: false, hash: this.files.get(from)!.hash });
+      }
+      // 지우기가 먼저다. 가리지 않는 디스크에서 `A.md` 를 지우고 `a.md` 를 받는 것은 이 순서라야 된다
+      for (const c of changes) {
+        if (c.content !== null) continue;
+        undo.push({ path: c.path, data: await this.store.read(c.path) });
         await this.store.remove(c.path);
-        this.files.delete(c.path);
+        next.set(c.path, null);
         files.push({ status: "D", path: c.path, hash: null });
-        continue;
       }
-      const data = utf8(c.content);
-      const st = await this.store.write(c.path, data);
-      const entry: Entry = { path: c.path, size: st.size, mtime: st.mtime, md: true, hash: await sha256Hex(data) };
-      this.index(entry, c.content);
-      this.files.set(c.path, entry);
-      contents.set(entry.hash!, c.content);
-      files.push(c.from ? { status: "R", path: c.path, from: c.from, hash: entry.hash } : { status: existed ? "M" : "A", path: c.path, hash: entry.hash });
+      for (const c of changes) {
+        if (c.content === null) continue;
+        const data = utf8(c.content);
+        const st = await put(c.path, data);
+        if (!st) continue;
+        const entry: Entry = { path: c.path, size: st.size, mtime: st.mtime, md: true, hash: await sha256Hex(data) };
+        this.index(entry, c.content);
+        next.set(c.path, entry);
+        contents.set(entry.hash!, c.content);
+        const status = this.files.has(c.path) ? "M" : "A";
+        files.push(c.from ? { status: "R", path: c.path, from: c.from, hash: entry.hash } : { status, path: c.path, hash: entry.hash });
+      }
+      await this.record(author, message, files, contents, Date.now(), attachments);
+    } catch (e) {
+      for (const { path, data } of undo.reverse()) await (data === null ? this.store.remove(path) : this.store.write(path, data)).catch(() => undefined);
+      throw e;
+    }
+    for (const [p, entry] of next) {
+      if (entry) this.files.set(p, entry);
+      else this.files.delete(p);
+    }
+    const left = [...movedFiles.map((m) => m.from), ...changes.flatMap((c) => (c.from ? [c.from] : []))];
+    let failed: { error: unknown } | null = null;
+    for (const p of left) {
+      try {
+        await this.store.remove(p);
+        this.files.delete(p);
+      } catch (error) {
+        failed ??= { error };
+      }
     }
     const before = [...this.topicSet].join("\0");
     this.computeTopics(this.files.keys());
     // 새로 위키가 된 토픽에 남아 있던 index·log 파일은 자동 생성 문서로 바뀐다
     for (const p of this.files.keys()) if (this.isGenerated(p)) this.files.delete(p);
-    await this.record(author, message, files, contents, Date.now(), attachments);
-    const changed = changes.flatMap((c) => (c.from ? [c.from, c.path] : [c.path]));
+    const changed = [...left, ...next.keys()];
     if (before !== [...this.topicSet].join("\0")) changed.push(...[...this.topicSet].flatMap(generatedPaths));
     this.emit(changed, source);
+    // 새 자리에는 다 있고 옛 자리를 지우지 못했다. 둘 다 보인다
+    if (failed) throw failed.error;
+    return skipped;
   }
 
   write(input: string, content: string, baseHash: string | null, message?: string): Promise<LocalDoc> {
@@ -1163,22 +1212,10 @@ export class LocalVault {
       }
       if (dropRank !== null && contents.has(dropRank)) contents.set(dropRank, withoutRank(contents.get(dropRank)!));
       // 첨부는 바이트를 옮긴다(기록에는 남지 않는다)
-      const attachments: string[] = [];
-      for (const [from, to] of pairs) {
-        if (this.files.get(from)!.md) continue;
-        const data = await this.store.read(from);
-        if (data === null) throw new NotFoundError("file_missing", { path: from });
-        const st = await this.store.write(to, data);
-        await this.store.remove(from);
-        const old = this.files.get(from)!;
-        this.files.delete(from);
-        this.files.set(to, { path: to, size: st.size, mtime: st.mtime, md: false, hash: old.hash });
-        attachments.push(from, to);
-      }
+      const attachments = pairs.filter(([f]) => !this.files.get(f)!.md).map(([from, to]) => ({ from, to }));
       const md = pairs.filter(([f]) => contents.has(f)).map(([from, to]) => ({ path: to, content: contents.get(from)!, from }));
       const msg = message ?? (pairs.length === 1 ? this.text().commit.move(pairs[0][0], pairs[0][1]) : this.text().commit.batch(pairs.length));
-      if (md.length || changes.length) await this.apply([...md, ...changes], this.author, msg, "local");
-      this.emit(attachments, "local");
+      await this.apply([...md, ...changes], this.author, msg, "local", undefined, attachments);
       return { moved: pairs.map(([f, t]) => [f, t] as [string, string]), linksUpdated, linkCount, linksLeft };
     });
   }
@@ -1581,9 +1618,14 @@ export class LocalVault {
   applySync(changes: { path: string; data: Uint8Array | null; expect: string | null }[], message: string): Promise<string[]> {
     return this.exclusive(async () => {
       const applied: string[] = [];
-      await this.refreshFiles(changes.map((c) => normalizeVaultPath(c.path)));
+      // 지우기가 먼저다. 가리지 않는 디스크에서는 지울 `A.md` 가 새로 받을 `a.md` 로도 읽혀, 그 자리는 여기서 대 보지 않고 쓰기 직전에 본다
+      const gone = new Set(changes.filter((c) => c.data === null).map((c) => foldPath(normalizeVaultPath(c.path))));
+      const ordered = [...changes.filter((c) => c.data === null), ...changes.filter((c) => c.data !== null)];
+      await this.refreshFiles(
+        ordered.filter((c) => c.data === null || c.expect !== null || !gone.has(foldPath(normalizeVaultPath(c.path)))).map((c) => normalizeVaultPath(c.path)),
+      );
       const md: { path: string; content: string | null }[] = [];
-      for (const c of changes) {
+      for (const c of ordered) {
         const rel = normalizeVaultPath(c.path);
         if (this.isGenerated(rel)) continue;
         const cur = this.files.get(rel);
@@ -1599,17 +1641,18 @@ export class LocalVault {
           await this.store.remove(rel);
           this.files.delete(rel);
         } else {
+          if (!cur && (await this.store.read(rel)) !== null) continue;
           const st = await this.store.write(rel, c.data);
           this.files.set(rel, { path: rel, size: st.size, mtime: st.mtime, md: false, hash: await sha256Hex(c.data) });
         }
         applied.push(rel);
       }
-      if (md.length) await this.apply(md, SYNC_AUTHOR, message, "sync");
+      const skipped = md.length ? await this.apply(md, SYNC_AUTHOR, message, "sync") : new Set<string>();
       this.emit(
         applied.filter((p) => !isMarkdown(p)),
         "sync",
       );
-      return applied;
+      return applied.filter((p) => !skipped.has(p));
     });
   }
 
