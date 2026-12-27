@@ -40,6 +40,13 @@ describe("제목으로 거르기", () => {
     const items = [{ label: "b", detail: "plan" }, { label: "my plan" }, { label: "plan" }, { label: "p-l-a-n" }, { label: "other" }];
     expect(names(items, "plan")).toEqual(["plan", "my plan", "p-l-a-n", "b"]);
   });
+
+  // 빠른 열기는 최근에 연 순서로 넘긴다. 점수가 다르면 최근에 열었어도 뒤다
+  it("점수가 같으면 받은 차례를 지킨다", () => {
+    const items = ["지난 회의", "회의 나", "회의 가", "회의 다"].map((label) => ({ label }));
+    expect(names(items, "회의")).toEqual(["회의 나", "회의 가", "회의 다", "지난 회의"]);
+    expect(names(items, "ㅎㅇ")).toEqual(["회의 나", "회의 가", "회의 다", "지난 회의"]);
+  });
 });
 
 describe("[[ 제안", () => {

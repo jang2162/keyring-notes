@@ -10,6 +10,8 @@ export interface PaletteItem {
   label: string;
   /** 보조 설명(폴더, 단축키 등) */
   detail?: string;
+  /** 보조 설명 뒤의 짧은 표시(열려 있는 노트의 「탭」). 검색하지 않고, 좁아도 줄이지 않는다 */
+  mark?: string;
   /** 앞에 붙는 아이콘(문서 아이콘) */
   icon?: ReactNode;
   /** 이름 대신 보일 것(데일리 노트: 날짜 흐리게·제목 진하게). 검색은 label로 한다 */
@@ -132,7 +134,14 @@ export function Palette({
               {it.icon}
               {it.display ?? it.label}
             </span>
-            {it.detail && <span className="palette-detail">{it.detail}</span>}
+            {it.mark ? (
+              <span className="palette-detail marked">
+                {it.detail && <span className="palette-folder">{it.detail}</span>}
+                <span className="palette-mark">{it.detail ? ` · ${it.mark}` : it.mark}</span>
+              </span>
+            ) : (
+              it.detail && <span className="palette-detail">{it.detail}</span>
+            )}
           </li>
         ))}
         {shown.length === 0 && <li className="meta">{t("palette.none")}</li>}

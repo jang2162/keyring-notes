@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { isRecordOf, readStored } from "./stored";
 
 /**
- * 조회 기록: 노트 경로 → 이 기기에서 마지막으로 연 시각(ms). 트리의 「조회순」 정렬이 읽는다.
+ * 조회 기록: 노트 경로 → 이 기기에서 마지막으로 연 시각(ms). 트리의 「조회순」 정렬과 빠른 열기의 차례가 읽는다.
  * 이 기기(localStorage `keyring:viewed`)에만 둔다 — 볼트에 쓰면 노트를 열기만 해도 파일이 바뀌어 동기화·커밋이 생긴다.
  * 「최근 문서」(`keyring:recent`, 30개)와 따로 두고 개수를 자르지 않는다: 하위 노트가 많으면 30개로는 대부분이 기록 밖으로 밀린다.
  * 이 파일 밖에서 그 키를 읽고 쓰지 않는다.
@@ -57,6 +57,18 @@ export function viewedAt(notePath: string): number | undefined {
 export function viewedSnapshot(): (notePath: string) => number | undefined {
   const v = load();
   return (notePath) => v[notePath];
+}
+
+/** 최근에 연 노트가 먼저, 연 적이 없는 노트는 그 뒤에 받은 차례 그대로 */
+export function lastOpenedFirst(paths: readonly string[], viewedAt: (notePath: string) => number | undefined): string[] {
+  const opened: { path: string; at: number }[] = [];
+  const rest: string[] = [];
+  for (const path of paths) {
+    const at = viewedAt(path);
+    if (at === undefined) rest.push(path);
+    else opened.push({ path, at });
+  }
+  return [...opened.sort((a, b) => b.at - a.at).map((o) => o.path), ...rest];
 }
 
 export function markViewed(notePath: string, at: number = Date.now()): void {

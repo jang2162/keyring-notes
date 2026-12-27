@@ -4,8 +4,13 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ## [Unreleased]
 
+### Changed
+
+- Quick open (`Ctrl/Cmd+O`) lists the notes you opened most recently first. Open tabs no longer come first. They are marked **tab** instead.
+
 ### Fixed
 
+- Reloading with split panes no longer counts the restored notes as just opened, except the one in the address. This keeps the order of recent notes and of **Last opened** in the tree.
 - Desktop app: if you change the update channel while an update is downloading, the version from the earlier channel is no longer installed. The app checks the new channel instead.
 
 ## [0.17.1] - 2026-12-27

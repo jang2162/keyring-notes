@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { forgetViewed, markViewed, renameViewed, VIEWED_KEY, viewedAt, viewedSnapshot } from "./viewed";
+import { forgetViewed, lastOpenedFirst, markViewed, renameViewed, VIEWED_KEY, viewedAt, viewedSnapshot } from "./viewed";
 
 let store: Map<string, string>;
 beforeEach(() => {
@@ -23,6 +23,13 @@ describe("조회 기록(keyring:viewed)", () => {
     markViewed("W/a.md", 300);
     expect(viewedAt("W/a.md")).toBe(300);
     expect(JSON.parse(store.get(VIEWED_KEY)!)).toEqual({ "W/a.md": 300, "W/b.md": 200 });
+  });
+
+  it("최근에 연 것이 먼저, 연 적이 없는 것은 받은 차례 그대로 뒤에 온다", () => {
+    const at: Record<string, number> = { "W/다.md": 10, "W/라.md": 30, "W/지운 것.md": 40 };
+    const names = ["W/가.md", "W/나.md", "W/다.md", "W/라.md"];
+    expect(lastOpenedFirst(names, (p) => at[p])).toEqual(["W/라.md", "W/다.md", "W/가.md", "W/나.md"]);
+    expect(names).toEqual(["W/가.md", "W/나.md", "W/다.md", "W/라.md"]);
   });
 
   it("개수를 자르지 않는다(최근 문서의 30개와 다르다)", () => {

@@ -282,7 +282,7 @@ import { moreEntrySpecs, moreStatusLines, moreStatusOf, saveAttention, type More
 import { dropWorkspaceLayout, dropWorkspaceRefs, restoreWorkspaceRefs, workspaceAfterDelete, workspaceRefs } from "./workspaceDelete";
 import { addPin, dropWorkspacePins, movePins, pinExists, removePin, restoreWorkspacePins, shownPins, updatePins, usePins, type SavedPins } from "./pins";
 import { readPositions } from "./readPositions";
-import { forgetViewed, markViewed, renameViewed, viewedSnapshot } from "./viewed";
+import { forgetViewed, lastOpenedFirst, markViewed, renameViewed, useViewedVersion, viewedSnapshot } from "./viewed";
 import {
   childSortWrites,
   fillBlankNote,
@@ -1104,7 +1104,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     setRevisions((rs) => (Object.values(rs).some((r) => r?.path === path) ? Object.fromEntries(Object.entries(rs).filter(([, r]) => r?.path !== path)) : rs));
   /**
    * 문서를 (다시) 읽어 저장소에 넣는다. 그 문서를 보는 칸의 에디터를 새로 만들고 과거 판 보기를 닫는다.
-   * 서버가 받지 않은 글은 남긴다(openDocs.ts 의 reloadDoc). 초안을 버리기로 했으면 noteSync.ts 의 takeServer 를 쓴다
+   * 서버가 받지 않은 글은 남긴다(openDocs.ts 의 reloadDoc). 초안을 버리기로 했으면 noteSync.ts 의 takeServer 를 쓴다.
+   * 연 것으로 적지 않는다: 새로 고친 뒤 칸마다 되살린 노트가 한꺼번에 최근에 연 노트가 된다. 사람이 연 것이면 부르는 쪽이 적는다
    */
   const loadingRef = useRef(new Set<string>());
   const load = useCallback(async (path: string): Promise<boolean> => {
@@ -1120,7 +1121,6 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     if (!stale) flushSync(() => updateDocs((s) => reloadDoc(s, d)));
     if (stale || d.cachedOffline) void noteRefresh.current.refresh([path]);
     closeRevisions(d.path);
-    remember(d.path);
     return true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1669,7 +1669,12 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       setLayout((l) => openIn(l, l.focused, initial, { newTab: true, mode: l.root ? undefined : lastMode.current }));
       pushNav(initial);
       // 고른 워크스페이스와 다르면 open 처럼 그 노트의 워크스페이스로 바꾼다
-      void load(initial).then((ok) => ok && bootWs && setPrefs({ workspace: bootWs }));
+      const follow = trail.follow();
+      void load(initial).then((ok) => {
+        if (!ok) return;
+        remember(follow(initial));
+        if (bootWs) setPrefs({ workspace: bootWs });
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshTree, load]);
@@ -3640,27 +3645,33 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
 
-  // 빠른 전환: 지금 워크스페이스의 문서(열린 탭, 최근 문서가 먼저)
+  // 빠른 전환: 지금 워크스페이스의 문서(최근에 연 순서, 연 적이 없으면 이름순). 1만 개를 이름으로 줄 세우는 일은 노트를 열 때마다 하지 않는다
+  const notesByName = useMemo(
+    () =>
+      resolver.paths
+        .filter((p) => /\.md$/i.test(p) && !isWorkspaceNote(p) && !isVaultSettingsPath(p) && (!scope || inWorkspace(p, scope)))
+        .sort((a, b) => a.localeCompare(b, "ko")),
+    [resolver, scope],
+  );
+  const viewedVersion = useViewedVersion();
   const fileItems = useMemo<PaletteItem[]>(() => {
-    const docs = resolver.paths.filter((p) => /\.md$/i.test(p) && !isWorkspaceNote(p) && !isVaultSettingsPath(p) && (!scope || inWorkspace(p, scope)));
-    const order = (p: string) => (allTabs.includes(p) ? 0 : recent.includes(p) ? 1 + recent.indexOf(p) / 100 : 2);
-    return docs
-      .sort((a, b) => order(a) - order(b) || a.localeCompare(b, "ko"))
-      .map((p) => {
-        const d = dailyOfPath(p, daily);
-        const icon = iconOf(p);
-        return {
-          id: p,
-          // 데일리 노트는 읽기 좋은 날짜로도 찾을 수 있게
-          label: d ? dailySearchLabel(stemOf(p), d, { friendly: prefs.dailyFriendly, lang }) : stemOf(p),
-          display: d ? docLabel(p) : undefined,
-          icon: icon ? <DocIcon icon={icon} /> : undefined,
-          detail: p.includes("/") ? parentOf(p) : undefined,
-          run: (alt: boolean) => void open(p, { newTab: alt }),
-        };
-      });
+    const inTab = new Set(allTabs);
+    return lastOpenedFirst(notesByName, viewedSnapshot()).map((p) => {
+      const d = dailyOfPath(p, daily);
+      const icon = iconOf(p);
+      return {
+        id: p,
+        // 데일리 노트는 읽기 좋은 날짜로도 찾을 수 있게
+        label: d ? dailySearchLabel(stemOf(p), d, { friendly: prefs.dailyFriendly, lang }) : stemOf(p),
+        display: d ? docLabel(p) : undefined,
+        icon: icon ? <DocIcon icon={icon} /> : undefined,
+        detail: p.includes("/") ? parentOf(p) : undefined,
+        mark: inTab.has(p) ? t("home.inTab") : undefined,
+        run: (alt: boolean) => void open(p, { newTab: alt }),
+      };
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resolver, allTabs.join("\n"), recent, daily, iconMap, prefs.showIcons, prefs.dailyFriendly, scope, lang]);
+  }, [notesByName, viewedVersion, allTabs.join("\n"), daily, iconMap, prefs.showIcons, prefs.dailyFriendly, lang]);
 
   const commandItems: PaletteItem[] = commands
     .filter((c) => !c.hidden)

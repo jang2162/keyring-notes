@@ -38,7 +38,7 @@ On a touch screen, such as a phone or a tablet, a few things work differently. W
 
 ## Open notes quickly
 
-- `Ctrl/Cmd+O` opens a note by name. Partial matches work, and open tabs and recent notes come first. Korean names can be found by [initial consonants](find-notes.md#find-korean-names-by-initial-consonants). `Ctrl+Enter` opens the result in a new tab.
+- `Ctrl/Cmd+O` opens a note by name. Partial matches work. The note you opened last on this device comes first, and notes you never opened follow by name. Notes that are open in a tab say **tab** after the folder. Korean names can be found by [initial consonants](find-notes.md#find-korean-names-by-initial-consonants). `Ctrl+Enter` opens the result in a new tab.
 - `Ctrl/Cmd+P` opens the command palette, with every command and its shortcut.
 - With no note open, the home screen offers **New note** and **Quick open**, pinned notes and recent notes.
 
