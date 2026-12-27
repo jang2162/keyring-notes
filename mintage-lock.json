@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "server": "https://stamp.develma.com",
+  "project": "keyring-notes",
+  "files": {
+    "web/brand/favicon/apple-touch-icon.png": {
+      "outputId": "favicon/-/-/-",
+      "hash": "6050958c8ad3f44bf3b6f4080e9e2ec58649fcee690fe2bdb59bae51ea30dfc6",
+      "filesFingerprint": "12fd348bbd2a58097ac3d7b0269a44119c8ccba30180082629e3ef3b4a834636"
+    },
+    "web/brand/favicon/favicon-96x96.png": {
+      "outputId": "favicon/-/-/-",
+      "hash": "0b6e74d67b299078288cc4acb00d299a9317d1db6b61cc96a145f5caacb13948",
+      "filesFingerprint": "12fd348bbd2a58097ac3d7b0269a44119c8ccba30180082629e3ef3b4a834636"
+    },
+    "web/brand/favicon/favicon.html": {
+      "outputId": "favicon/-/-/-",
+      "hash": "da163c7f6d7313bd5969cc8fae7b45769a80cbb9b779af954ac247780a45164e",
+      "filesFingerprint": "12fd348bbd2a58097ac3d7b0269a44119c8ccba30180082629e3ef3b4a834636"
+    },
+    "web/brand/favicon/favicon.ico": {
+      "outputId": "favicon/-/-/-",
+      "hash": "5b69d7033de122631903b16ed7adfa7401615b2aaab0274ddca0436e41d69c65",
+      "filesFingerprint": "12fd348bbd2a58097ac3d7b0269a44119c8ccba30180082629e3ef3b4a834636"
+    },
+    "web/brand/favicon/favicon.svg": {
+      "outputId": "favicon/-/-/-",
+      "hash": "5e910f3bbd131797d0be5a2ad3a58bc491ff3f580b6d591c650b654ab49f0cad",
+      "filesFingerprint": "12fd348bbd2a58097ac3d7b0269a44119c8ccba30180082629e3ef3b4a834636"
+    },
+    "web/brand/favicon/site.webmanifest": {
+      "outputId": "favicon/-/-/-",
+      "hash": "91a78d4fe16316df93ec91b33a15c7ed84aab2b0de8a9959da40f108dfc2154e",
+      "filesFingerprint": "12fd348bbd2a58097ac3d7b0269a44119c8ccba30180082629e3ef3b4a834636"
+    },
+    "web/brand/favicon/web-app-manifest-192x192.png": {
+      "outputId": "favicon/-/-/-",
+      "hash": "703c6779b26ab19ca9e5ab92e14a6844d766131be6139d285bc571d37241896a",
+      "filesFingerprint": "12fd348bbd2a58097ac3d7b0269a44119c8ccba30180082629e3ef3b4a834636"
+    },
+    "web/brand/favicon/web-app-manifest-512x512.png": {
+      "outputId": "favicon/-/-/-",
+      "hash": "4f4e7f4253ae5bcab775a74e3aac308318e7b0b71258c2cc475fa89b03efdb65",
+      "filesFingerprint": "12fd348bbd2a58097ac3d7b0269a44119c8ccba30180082629e3ef3b4a834636"
+    }
+  }
+}

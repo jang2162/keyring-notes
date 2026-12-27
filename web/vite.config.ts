@@ -85,6 +85,17 @@ function emojiData(): Plugin {
   };
 }
 
+/** mintage 로 받은 묶음에서 favicon.ico 만 뿌리에 낸다. 나머지는 쓰지 않는다(docs/guides/development.md 「로고와 아이콘」) */
+function favicon(): Plugin {
+  return {
+    name: "keyring-favicon",
+    apply: "build",
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "favicon.ico", source: readFileSync(path.join(import.meta.dirname, "brand/favicon/favicon.ico")) });
+    },
+  };
+}
+
 /** keyring-widget iframe 묶음(/widget-frame/). dev 표시는 import.meta.env.DEV 와 같은 때(개발 서버·NODE_ENV=development 빌드)만 — 배포 빌드에는 없다 */
 const frames = widgetFrames([
   { name: "runtime", entry: "src/widgets/frame/runtimeEntry.ts" },
@@ -104,7 +115,7 @@ const frames = widgetFrames([
 
 export default defineConfig({
   // frames 를 licenseNotices 앞에 둔다 — 고지 수집(generateBundle)이 iframe 묶음의 모듈까지 본다
-  plugins: [react(), stampServiceWorker(), emojiData(), frames, licenseNotices({ extraModules: () => frames.modules() }), inlineWidgetBudget()],
+  plugins: [react(), favicon(), stampServiceWorker(), emojiData(), frames, licenseNotices({ extraModules: () => frames.modules() }), inlineWidgetBudget()],
   define: { __KEYRING_BUILD__: JSON.stringify(BUILD) },
   // 시험이 글로 읽는 CSS 만 처리를 켠다 — 끈 기본값에서는 ?raw 가 빈 글이다
   // 브라우저로 여는 시험(test-screen/)은 vitest.screen.config.ts 로 돈다

@@ -43,9 +43,10 @@ describe("아이콘 파일", () => {
   const used = [...links, ...manifest.icons.map((i) => i.src)];
 
   it("index.html 과 manifest 가 가리키는 아이콘이 모두 있고, 쓰지 않는 아이콘이 남아 있지 않다", () => {
-    expect(links).toEqual(["/favicon-32.png", "/favicon.svg", "/apple-touch-icon.png"]);
+    expect(links).toEqual(["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png"]);
     expect(manifest.icons.some((i) => i.purpose === "maskable")).toBe(true);
-    expect(files.filter((f) => /\.(png|svg)$/.test(f)).sort()).toEqual([...used].sort());
+    // favicon.ico 는 빌드가 brand/favicon 에서 낸다(test-screen/icons.test.ts)
+    expect(["/favicon.ico", ...files.filter((f) => /\.(png|svg)$/.test(f))].sort()).toEqual([...used].sort());
   });
 
   it("서비스 워커가 그 아이콘을 모두 미리 받는다", () => {

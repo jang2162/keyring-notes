@@ -29,6 +29,7 @@
     "@intellectronica/ruler": "^0.3.44",
     "guideline-manage": "^0.30.0",
     "lefthook": "2.2.1",
+    "mintage-stamp": "0.2.2",
     "oxfmt": "0.72.0",
     "oxlint": "1.87.0"
   },

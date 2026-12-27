@@ -1,0 +1,10 @@
+{
+  "server": "https://stamp.develma.com",
+  "project": "keyring-notes",
+  "sources": {
+    "favicon": "assets/logo/favicon.svg"
+  },
+  "outputs": {
+    "favicon": "web/brand/favicon/"
+  }
+}

@@ -4,6 +4,8 @@
   "ignorePatterns": [
     "guideline.json",
     "guideline-lock.json",
+    "mintage-lock.json",
+    "web/brand/favicon/**",
     ".mcp.json",
     "**/dist/**",
     "pnpm-lock.yaml",

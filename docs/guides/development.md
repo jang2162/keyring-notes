@@ -162,7 +162,7 @@ cargo test --locked
 
 ## 로고와 아이콘
 
-로고 원본은 `assets/logo/` 의 SVG 다. 웹(`web/public/` 의 아이콘), 앱(`app/src-tauri/icons/`), README(`docs/manual/images/logo.png`)의 아이콘은 모두 `pnpm --filter @keyring-notes/app icons`(`app/scripts/icons.mjs`)가 만드는 생성물이라 손으로 고치지 않는다. 원본이나 스크립트를 고쳤으면 다시 돌려 함께 커밋한다.
+로고 원본은 `assets/logo/` 의 SVG 다. 웹(`web/public/` 의 아이콘), 앱(`app/src-tauri/icons/`), README(`docs/manual/images/logo.png`)의 아이콘은 `favicon.ico` 하나를 빼고 모두 `pnpm --filter @keyring-notes/app icons`(`app/scripts/icons.mjs`)가 만드는 생성물이라 손으로 고치지 않는다. 원본이나 스크립트를 고쳤으면 다시 돌려 함께 커밋한다.
 
 | 원본 | 만드는 것 |
 | --- | --- |
@@ -170,7 +170,19 @@ cargo test --locked
 | `app-icon-macos.svg` | macOS `.icns`(둘레에 여백이 있다). 1x 16·32pt 칸은 넣지 않는다 — 있으면 macOS 27 이 아이콘을 줄여 회색 판에 얹는다 |
 | `app-icon-square.svg` | `apple-touch-icon.png`, iOS, 옛 Android 의 `ic_launcher.png`(모서리를 OS 가 깎는다) |
 | `app-icon-maskable.svg` | `icon-maskable-*.png`, Android 적응형 아이콘과 `ic_launcher_round.png`(원형으로 깎일 수 있어 마크가 안전 원 안에 든다) |
-| `favicon.svg` | 웹 파비콘, `.ico` 의 32px 이하 칸, `32x32.png`, `.icns` 의 레티나 16pt 칸(`app-icon-macos.svg` 와 같은 여백 안에) |
+| `favicon.svg` | 웹 `favicon.svg`·`favicon.ico`, 앱 `icon.ico` 의 32px 이하 칸, `32x32.png`, `.icns` 의 레티나 16pt 칸(`app-icon-macos.svg` 와 같은 여백 안에) |
+
+웹의 `favicon.ico` 는 mintage-stamp 서버(`mintage.json` 의 `server`)가 `assets/logo/favicon.svg` 로 만든 것이다. 그 원본을 고쳤으면 `icons` 와 함께 다시 받아 `web/brand/favicon/`, `mintage-lock.json` 을 같이 커밋한다. 토큰은 셸의 `MINTAGE_TOKEN` 으로 준다.
+
+```bash
+pnpm exec mintage sync     # 바뀐 원본을 올리고 다시 받는다
+pnpm exec mintage status   # 0 이면 최신이다
+```
+
+- **빌드, 훅, CI 는 그 서버를 부르지 않는다.** 커밋된 파일만 쓴다. `sync` 를 `build`, `prepare`, `Dockerfile` 에 넣지 않는다.
+- **묶음의 나머지는 내지 않는다.** 원본을 하나만 받아 그 안의 앱 아이콘도 작은 크기 전용 마크이고, `site.webmanifest` 의 이름은 `MyWebSite` 다. 낼 것은 `web/vite.config.ts` 의 `favicon` 이 정한다.
+- **앱 아이콘은 mintage 로 만들지 않는다.** `.icns` 와 Android 적응형 아이콘을 만들지 못하고, 웹의 큰 아이콘은 앱과 같은 원본에서 `icons` 가 함께 만든다.
+- 공유 화면(`/s/`)은 아이콘을 내지 않는다(`server/src/share/page.ts` 의 `data:,`).
 
 화면 안의 마크는 `web/src/Logo.tsx` 의 `LogoMark` 다. 이름이 글자로 옆에 있는 자리에 장식으로 쓴다. 아이콘을 더하거나 이름을 바꾸면 `web/index.html`, `web/public/manifest.webmanifest`, `web/public/sw.js` 의 `STATIC` 을 함께 고친다(`web/src/Logo.test.tsx` 가 본다).
 

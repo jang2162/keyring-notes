@@ -7,7 +7,7 @@ const CACHE = `keyring-shell-${BUILD}`;
 const STATIC = [
   "/manifest.webmanifest",
   "/favicon.svg",
-  "/favicon-32.png",
+  "/favicon.ico",
   "/apple-touch-icon.png",
   "/icon.svg",
   "/icon-192.png",

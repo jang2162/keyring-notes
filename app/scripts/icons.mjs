@@ -112,7 +112,6 @@ try {
     tauriIcon(src("app-icon"), "web", "-p", "192", "-p", "512"),
     tauriIcon(src("app-icon-square"), "web-square", "-p", "180"),
     tauriIcon(src("app-icon-maskable"), "web-maskable", "-p", "192", "-p", "512"),
-    tauriIcon(src("favicon"), "web-small", "-p", "32"),
     tauriIcon(src("app-icon"), "readme", "-p", "240"),
   ]);
 
@@ -138,7 +137,6 @@ try {
 
   await copyFile(src("favicon"), path.join(web, "favicon.svg"));
   await copyFile(src("app-icon"), path.join(web, "icon.svg"));
-  await copyFile(out("web-small/32x32.png"), path.join(web, "favicon-32.png"));
   for (const n of [192, 512]) {
     await copyFile(out(`web/${n}x${n}.png`), path.join(web, `icon-${n}.png`));
     await copyFile(out(`web-maskable/${n}x${n}.png`), path.join(web, `icon-maskable-${n}.png`));
