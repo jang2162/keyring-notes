@@ -268,6 +268,11 @@ describe.each(Object.keys(ENGINES) as Engine[])("이미지: %s", (engine) => {
       await actions(page)
         .last()
         .evaluate((el) => el.after(el.cloneNode(true)));
+    // 창은 커지며 열린다. 움직이는 동안에는 한 줄의 버튼도 높이가 소수점 아래에서 갈려 두 줄로 세진다
+    await page.evaluate(async () => {
+      const opening = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity);
+      await Promise.allSettled(opening.map((a) => a.finished));
+    });
     const got = await page.locator(".image-bar").evaluate((bar) => {
       const box = (e: Element) => e.getBoundingClientRect();
       const all = [...bar.querySelectorAll("button")];
