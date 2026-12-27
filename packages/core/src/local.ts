@@ -1,4 +1,5 @@
 import { propertyStats, type PropertyStat } from "./frontmatter.js";
+import { followNotes, type Trail, type TrailStart } from "./noteTrail.js";
 import { editedStamp, sameExceptEdited, stampEdited, withoutEdited } from "./edited.js";
 import { withoutRank } from "./childSort.js";
 import { mentionNames, unlinkedMentions, type Mention } from "./mentions.js";
@@ -89,6 +90,8 @@ export interface JournalEntry {
   files: JournalFile[];
   /** 이 기록과 함께 지운 첨부(노드 삭제). 첨부는 내용을 남기지 않으므로 휴지통은 「되살릴 수 없음」으로 센다 */
   attachments?: string[];
+  /** 기록이 없던 노트의 지금 내용을 처음 적은 것이다. 새로 만든 것이 아니다 */
+  baseline?: true;
 }
 
 export type ChangeSource = "local" | "sync" | "external";
@@ -148,6 +151,10 @@ function nodeNotesAbove(paths: string[]): Set<string> {
 export class LocalVault {
   private files = new Map<string, Entry>();
   private journal: JournalEntry[] = [];
+  /** 기록 파일의 글자 수. 다르면 같은 폴더를 연 다른 창이 덧붙인 것이다 */
+  private journalSize = 0;
+  /** 읽지 못한 마지막 줄의 자리(그 앞에 읽은 기록의 수). 없으면 0 */
+  private brokenAt = 0;
   /** 경로별 마지막 기록 해시(기록이 없으면 키 없음) */
   private lastHash = new Map<string, string | null>();
   private knownObjects = new Set<string>();
@@ -169,18 +176,29 @@ export class LocalVault {
   /** 기록을 읽고 볼트 전체를 색인한다. 앱이 꺼져 있는 동안 바뀐 파일은 "외부 변경"으로 기록한다. */
   async open(): Promise<void> {
     await this.exclusive(async () => {
-      const raw = (await this.store.readMeta(JOURNAL)) ?? "";
-      for (const line of raw.split("\n")) {
-        if (!line.trim()) continue;
-        try {
-          this.remember(JSON.parse(line) as JournalEntry);
-        } catch {
-          /* 깨진 줄(쓰다 끊긴 마지막 줄 등)은 건너뛴다 */
-        }
-      }
+      const { entries, size, brokenAt } = await this.readJournal();
+      for (const e of entries) this.remember(e);
+      this.journalSize = size;
+      this.brokenAt = brokenAt;
       await this.scan();
       this.opened = true;
     });
+  }
+
+  private async readJournal(): Promise<{ entries: JournalEntry[]; size: number; brokenAt: number }> {
+    const raw = (await this.store.readMeta(JOURNAL)) ?? "";
+    const entries: JournalEntry[] = [];
+    let brokenAt = 0;
+    for (const line of raw.split("\n")) {
+      if (!line.trim()) continue;
+      try {
+        entries.push(JSON.parse(line) as JournalEntry);
+      } catch {
+        // 깨진 줄(쓰다 끊긴 마지막 줄 등)은 건너뛰고 자리만 적는다. 맨 앞이면 1 — 0 은 없다는 뜻이다
+        brokenAt = entries.length + 1;
+      }
+    }
+    return { entries, size: raw.length, brokenAt };
   }
 
   /** 앱 밖(다른 편집기·파일 동기화 도구)에서 바뀐 파일을 다시 읽는다. 바뀐 경로를 돌려준다. */
@@ -227,7 +245,15 @@ export class LocalVault {
     this.knownObjects.add(hash);
   }
 
-  private async record(author: string, message: string, files: JournalFile[], contents: Map<string, string>, date = Date.now(), attachments?: string[]) {
+  private async record(
+    author: string,
+    message: string,
+    files: JournalFile[],
+    contents: Map<string, string>,
+    date = Date.now(),
+    attachments?: string[],
+    baseline = false,
+  ) {
     if (files.length === 0) return;
     for (const f of files) {
       if (!f.hash) continue;
@@ -236,8 +262,21 @@ export class LocalVault {
       const body = withoutEdited(content);
       if (body !== content) f.body = await sha256Hex(body);
     }
-    const e: JournalEntry = { id: newId(date), date: new Date(date).toISOString(), author, message, files, ...(attachments?.length ? { attachments } : {}) };
-    await this.store.appendMeta(JOURNAL, JSON.stringify(e) + "\n");
+    const e: JournalEntry = {
+      id: newId(date),
+      date: new Date(date).toISOString(),
+      author,
+      message,
+      files,
+      ...(attachments?.length ? { attachments } : {}),
+      ...(baseline ? { baseline } : {}),
+    };
+    await this.append(e);
+  }
+  private async append(e: JournalEntry) {
+    const line = JSON.stringify(e) + "\n";
+    await this.store.appendMeta(JOURNAL, line);
+    this.journalSize += line.length;
     this.remember(e);
   }
 
@@ -838,7 +877,7 @@ export class LocalVault {
       // 시각을 모르는 파일(-1)은 빼고 가장 오래된 파일 시각으로 남긴다
       const known = baseline.map((b) => this.files.get(b.path)!.mtime).filter((m) => m > 0);
       const oldest = known.length ? Math.min(...known) : Date.now() - 1;
-      await this.record(this.author, this.text().commit.appBaseline, baseline, contents, Math.min(oldest, Date.now() - 1));
+      await this.record(this.author, this.text().commit.appBaseline, baseline, contents, Math.min(oldest, Date.now() - 1), undefined, true);
     }
     for (const c of changes) {
       const existed = this.files.has(c.path);
@@ -1467,9 +1506,24 @@ export class LocalVault {
   // ── 동기화용 ──
 
   /** 동기화 대상 파일(자동 생성 문서 제외)의 현재 해시. 첨부는 이때 처음 해시한다. */
-  snapshot(): Promise<Map<string, { hash: string; md: boolean }>> {
+  async snapshot(): Promise<Map<string, { hash: string; md: boolean }>> {
+    return (await this.snapshotAt()).files;
+  }
+
+  /** snapshot 과, 그때까지의 마지막 기록. 뒤에 followNotes 로 이 자리부터 노트를 따라간다 */
+  snapshotAt(): Promise<{ files: Map<string, { hash: string; md: boolean }>; mark: string }> {
     return this.exclusive(async () => {
       await this.scan();
+      // 다른 창에서 한 이동은 이 창의 메모리에 없다. 이 창에는 지우고 만든 것으로만 보인다
+      const now = await this.readJournal();
+      if (now.size !== this.journalSize) {
+        this.journal = now.entries;
+        this.journalSize = now.size;
+        this.brokenAt = now.brokenAt;
+        for (const e of now.entries) for (const f of e.files) if (f.hash) this.knownObjects.add(f.hash);
+      }
+      // 기록이 비면 가리킬 자리가 없다
+      if (this.journal.length === 0) await this.append({ id: newId(Date.now()), date: new Date().toISOString(), author: SYNC_AUTHOR, message: "", files: [] });
       const out = new Map<string, { hash: string; md: boolean }>();
       for (const e of this.files.values()) {
         if (e.hash === null) {
@@ -1479,7 +1533,21 @@ export class LocalVault {
         }
         out.set(e.path, { hash: e.hash, md: e.md });
       }
-      return out;
+      return { files: out, mark: this.journal.at(-1)!.id };
+    });
+  }
+
+  /** 노트들이 until 까지 어디로 갔는가. 알 수 없는 것은 결과에 없다 */
+  follow(starts: readonly TrailStart[], until: string): Map<string, Trail> {
+    return followNotes(this.journal, this.brokenAt, starts, until);
+  }
+
+  /** after 때 path 에 있던 노트가 아직 거기 있으면 지금 내용. 옮겼거나 지웠으면(그 자리에 새 노트가 있어도) null */
+  readSame(path: string, after: string, hash: string): Promise<LocalDoc | null> {
+    return this.exclusive(async () => {
+      const at = this.follow([{ path, after, hash }], this.journal.at(-1)!.id).get(path)?.at;
+      const e = this.files.get(path);
+      return at === path && e?.md ? { path, content: e.content!, hash: e.hash! } : null;
     });
   }
 

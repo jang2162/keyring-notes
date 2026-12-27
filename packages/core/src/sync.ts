@@ -85,6 +85,14 @@ export interface SyncState {
   /** 경로 → 마지막으로 양쪽이 같았던 때의 해시(기준점) */
   base: Record<string, string>;
   lastSync: string | null;
+  /**
+   * 노트마다 「base 가 이 기기의 그 자리에 있던 노트의 것인 때」 를 변경 기록의 id 로 적는다(followNotes). marks 에 없는 것은
+   * 모두 mark 다. null 이면 모른다
+   */
+  mark?: string;
+  marks?: Record<string, string | null>;
+  /** mark 를 적은 때의 lastSync. 다르면 이것을 모르는 옛 버전이 그 뒤에 동기화한 것이라 mark 를 믿지 않는다 */
+  marked?: string;
 }
 
 const STATE = "sync.json";
@@ -169,7 +177,11 @@ function isNetworkFailure(e: unknown): boolean {
  * 어떤 경우에도 상대의 변경을 덮어쓰지 않는다.
  *
  * 이 기기에서 옮긴 노트는 먼저 이동으로 보낸다. 지우기와 만들기로 보내면 서버가 다른 노트로 알아 링크로 공유한 것이 닫힌다.
- * 앱이 적은 이동의 기록만 믿는다 — 내용이 같다고 이동으로 짐작하면, 지운 노트의 공유가 다른 노트로 이어질 수 있다.
+ * 앱이 적은 기록만 믿는다 — 내용이 같다고 이동으로 짐작하면, 지운 노트의 공유가 다른 노트로 이어질 수 있다.
+ *
+ * **서버의 한 노트는 언제나 이 기기의 같은 노트다.** 자리가 같다고 같은 노트로 보지 않는다. 마지막으로 같았던 때부터 기록을 따라가,
+ * 옮기거나 지운 뒤 같은 이름으로 새로 만든 것은 고친 것이 아니라 지우고 만든 것으로 보낸다. 고친 것으로 보내면 옛 노트를 공유한 링크에
+ * 새 노트가 보인다. 어디까지 같았는지 모르면 이동으로 보내지 않는다. 공유가 닫히는 편이 다른 노트가 보이는 것보다 낫다.
  */
 export class SyncEngine {
   private running: Promise<SyncReport> | null = null;
@@ -204,32 +216,6 @@ export class SyncEngine {
     return this.running;
   }
 
-  /** 이 기기에서 옮겼고 서버는 아직 모르는 노트 */
-  private moved(base: Record<string, string>, local: ReadonlyMap<string, { hash: string }>, server: ReadonlyMap<string, RemoteFile>): RemoteMove[] {
-    const steps = this.vault.entries().flatMap((e) => e.files.filter((f) => f.from !== undefined || f.status === "D"));
-    /** i 번째 이동에서 시작해 마지막으로 놓인 자리. 그 뒤에 지웠으면 null */
-    const endOf = (i: number): string | null => {
-      let at = steps[i]!.path;
-      for (const f of steps.slice(i + 1)) {
-        if (f.from === at) at = f.path;
-        else if (f.status === "D" && f.path === at) return null;
-      }
-      return at;
-    };
-    const out: RemoteMove[] = [];
-    const taken = new Set<string>();
-    for (let i = steps.length - 1; i >= 0; i--) {
-      const { from } = steps[i]!;
-      // 서버에서도 바뀐 것은 옮기지 않는다. 뒤의 비교가 고친 쪽을 살린다
-      if (from === undefined || taken.has(from) || !isMarkdown(from) || !base[from] || server.get(from)?.hash !== base[from]) continue;
-      const to = endOf(i);
-      if (to === null || to === from || taken.has(to) || !local.has(to) || server.has(to) || base[to]) continue;
-      taken.add(from).add(to);
-      out.push({ from, to, baseHash: base[from] });
-    }
-    return out.sort((a, b) => (a.from < b.from ? -1 : 1));
-  }
-
   private async runOnce(): Promise<SyncReport> {
     const report: SyncReport = {
       startedAt: new Date().toISOString(),
@@ -247,7 +233,27 @@ export class SyncEngine {
     const state = await this.state();
     const base = state.base;
     const manifest = await this.remote.manifest();
-    const local = await this.vault.snapshot();
+    const { files: local, mark } = await this.vault.snapshotAt();
+    const trusted = state.marked !== undefined && state.marked === state.lastSync;
+    /** 이 자리의 base 가 언제의 것인가 */
+    const since = (path: string): string | null => (trusted ? (state.marks?.[path] !== undefined ? state.marks[path] : (state.mark ?? null)) : null);
+    const changed = Object.keys(base).filter((p) => isMarkdown(p) && !isVaultSettingsPath(p) && local.get(p)?.hash !== base[p]);
+    const trails = this.vault.follow(
+      changed.map((path) => ({ path, after: since(path), hash: base[path]! })),
+      mark,
+    );
+    /** 이번에 양쪽이 같아진 자리. 기준점의 때가 mark 로 옮겨 온다 */
+    const fresh = new Set<string>();
+    const agree = (path: string, hash: string) => {
+      base[path] = hash;
+      fresh.add(path);
+    };
+    /** 이 기기에서 보낼 글. 목록을 만든 뒤 그 자리의 노트가 옮겨졌거나 바뀌었으면 보내지 않고 다음으로 미룬다 */
+    const mineAt = async (path: string, L: string): Promise<{ content: string; hash: string } | null> => {
+      const doc = await this.vault.readSame(path, mark, L);
+      if (!doc) report.skipped.push({ path, reason: "local-changed" });
+      return doc;
+    };
     const server = new Map(manifest.map((f) => [f.path, f]));
     const paths = [...new Set([...local.keys(), ...server.keys(), ...Object.keys(base)])].sort();
     const taken = (p: string) => local.has(p) || server.has(p);
@@ -277,7 +283,8 @@ export class SyncEngine {
     };
 
     const conflict = async (path: string, L: string, B: string | null) => {
-      const mine = await this.vault.read(path);
+      const mine = await mineAt(path, L);
+      if (!mine) return;
       const theirs = await this.remote.read(path);
       if (isVaultSettingsPath(path)) {
         // 합치는 사이 서버가 또 바뀌면(409) 이번에는 건너뛰고 다음 동기화에서 다시 합친다(충돌 사본은 만들지 않는다)
@@ -316,6 +323,21 @@ export class SyncEngine {
       report.conflicts.push({ path, copy });
     };
 
+    /** 이 기기에서 옮겼고, 서버에서는 그대로이고, 옮길 자리가 빈 노트 */
+    const toMove = (): RemoteMove[] => {
+      const out: RemoteMove[] = [];
+      const taken = new Set<string>();
+      for (const [from, { at: to }] of trails) {
+        const baseHash = base[from];
+        // 서버에서도 바뀐 것은 옮기지 않는다. 뒤의 비교가 고친 쪽을 살린다
+        if (to === null || to === from || stuck.has(from) || !baseHash || server.get(from)?.hash !== baseHash) continue;
+        if (taken.has(to) || !local.has(to) || server.has(to) || base[to]) continue;
+        taken.add(to);
+        out.push({ from, to, baseHash });
+      }
+      return out.sort((a, b) => (a.from < b.from ? -1 : 1));
+    };
+    const stuck = new Set<string>();
     /** 노트를 옮기고 기준점도 옮긴다. 못 옮긴 것은 하나씩 해 보고, 그래도 안 되면 지우기와 만들기로 보낸다 */
     const movedTo = new Set<string>();
     const sendMoves = async (moves: RemoteMove[]): Promise<void> => {
@@ -325,13 +347,15 @@ export class SyncEngine {
       } catch (e) {
         if (isNetworkFailure(e)) throw e;
         if (moves.length > 1) for (const m of moves) await sendMoves([m]);
+        else stuck.add(moves[0]!.from);
         return;
       }
       for (const { from, to, baseHash } of moves) {
         server.set(to, { ...server.get(from)!, path: to });
         server.delete(from);
-        base[to] = baseHash;
+        agree(to, baseHash);
         delete base[from];
+        trails.delete(from);
         movedTo.add(to);
         report.pushed.push(to);
         report.deletedRemote.push(from);
@@ -340,8 +364,9 @@ export class SyncEngine {
 
     try {
       if (this.remote.move) {
-        const moves = this.moved(base, local, server);
-        for (let i = 0; i < moves.length; i += MOVE_BATCH) await sendMoves(moves.slice(i, i + MOVE_BATCH));
+        // 옮긴 노트가 비운 자리로 다른 노트가 갈 수 있다. 더 옮길 것이 없을 때까지 한다
+        for (let moves = toMove(); moves.length > 0; moves = toMove())
+          for (let i = 0; i < moves.length; i += MOVE_BATCH) await sendMoves(moves.slice(i, i + MOVE_BATCH));
       }
       for (const path of paths) {
         const L = local.get(path)?.hash ?? null;
@@ -352,7 +377,7 @@ export class SyncEngine {
             if (S === null) delete base[path];
             else {
               if (base[path] !== S && isMarkdown(path)) agreed.push(path);
-              base[path] = S;
+              agree(path, S);
             }
             continue;
           }
@@ -409,7 +434,29 @@ export class SyncEngine {
           }
 
           if (!localChanged && serverChanged) {
-            pulls.push({ path, data: S === null ? null : utf8((await this.remote.read(path)).content), expect: L, base: S });
+            const theirs = S === null ? null : await this.remote.read(path);
+            pulls.push({ path, data: theirs && utf8(theirs.content), expect: L, base: theirs && theirs.hash });
+            continue;
+          }
+
+          // 서버의 노트는 이 기기에서 옮겼거나 지웠고, 그 자리에는 다른 노트가 있다
+          const trail = trails.get(path);
+          if (L !== null && S !== null && trail && trail.at !== path) {
+            const mine = await mineAt(path, L);
+            if (!mine) continue;
+            try {
+              if (serverChanged) throw new ConflictError(S);
+              await this.remote.remove(path, S);
+              delete base[path];
+              report.deletedRemote.push(path);
+              agree(path, (await this.remote.write(path, mine.content, null)).hash);
+              report.pushed.push(path);
+            } catch (e) {
+              if (!(e instanceof ConflictError)) throw e;
+              // 서버에서 고쳤으면 그것을 살리고 이 기기의 것은 사본으로 남긴다. 다른 노트이므로 합치지 않는다
+              if (e.currentHash !== null) await conflict(path, L, null);
+              else report.skipped.push({ path, reason: "local-changed" });
+            }
             continue;
           }
 
@@ -420,9 +467,9 @@ export class SyncEngine {
                 delete base[path];
                 report.deletedRemote.push(path);
               } else {
-                const doc = await this.vault.read(path);
-                const res = await this.remote.write(path, doc.content, B);
-                base[path] = res.hash;
+                const doc = await mineAt(path, L);
+                if (!doc) continue;
+                agree(path, (await this.remote.write(path, doc.content, B)).hash);
                 // 방금 옮긴 뒤 고친 것이면 이미 적었다
                 if (!movedTo.has(path)) report.pushed.push(path);
               }
@@ -432,12 +479,14 @@ export class SyncEngine {
               const now = e.currentHash;
               if (now === null) {
                 if (L !== null) {
-                  const doc = await this.vault.read(path);
-                  base[path] = (await this.remote.write(path, doc.content, null)).hash;
+                  const doc = await mineAt(path, L);
+                  if (!doc) continue;
+                  agree(path, (await this.remote.write(path, doc.content, null)).hash);
                   report.pushed.push(path);
                 } else delete base[path];
               } else if (L === null) {
-                pulls.push({ path, data: utf8((await this.remote.read(path)).content), expect: null, base: now });
+                const theirs = await this.remote.read(path);
+                pulls.push({ path, data: utf8(theirs.content), expect: null, base: theirs.hash });
               } else {
                 await conflict(path, L, B);
               }
@@ -448,11 +497,13 @@ export class SyncEngine {
           // 둘 다 바뀜
           if (L === null) {
             // 이 기기에서 지웠지만 서버에서 고쳤다 → 서버 것을 살린다
-            pulls.push({ path, data: utf8((await this.remote.read(path)).content), expect: null, base: S });
+            const theirs = await this.remote.read(path);
+            pulls.push({ path, data: utf8(theirs.content), expect: null, base: theirs.hash });
           } else if (S === null) {
             // 서버에서 지웠지만 이 기기에서 고쳤다 → 이 기기 것을 다시 올린다
-            const doc = await this.vault.read(path);
-            base[path] = (await this.remote.write(path, doc.content, null)).hash;
+            const doc = await mineAt(path, L);
+            if (!doc) continue;
+            agree(path, (await this.remote.write(path, doc.content, null)).hash);
             report.pushed.push(path);
           } else {
             await conflict(path, L, B);
@@ -489,12 +540,15 @@ export class SyncEngine {
             continue;
           }
           if (p.base === null) delete base[p.path];
-          else base[p.path] = p.base;
+          else agree(p.path, p.base);
           if (p.data === null) report.deletedLocal.push(p.path);
           else if (!p.merged && !report.conflicts.some((c) => c.copy === p.path)) report.pulled.push(p.path);
         }
       }
+      const marks: Record<string, string | null> = {};
+      for (const p of Object.keys(base)) if (isMarkdown(p) && !fresh.has(p)) marks[p] = since(p);
       state.lastSync = new Date().toISOString();
+      Object.assign(state, { mark, marks, marked: state.lastSync });
       await this.save(state);
     }
     report.finishedAt = new Date().toISOString();
