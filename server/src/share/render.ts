@@ -269,7 +269,11 @@ export async function renderShared(
 const SCHEME = /^[a-z][a-z0-9+.-]*:|^\/\//i;
 
 function linkOf(href: string, share: ShareContext): { href: string; external?: boolean } | null {
-  if (href.startsWith("#")) return { href };
+  if (href.startsWith("#")) {
+    // 각주와 목차는 우리가 만든 이름이다. 나머지는 노트에 적은 제목이다
+    const ours = /^#(?:fn(?:ref)?[\w:-]*|k-[\w-]{10})?$/.test(href);
+    return { href: ours ? href : anchorHref(share, safeDecode(href.slice(1))) };
+  }
   if (/^(?:https?|mailto|tel):/i.test(href)) return { href, external: true };
   if (SCHEME.test(href)) return null;
   const at = href.indexOf("#");

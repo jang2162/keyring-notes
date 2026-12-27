@@ -71,6 +71,21 @@ describe("복원과 되돌리기", () => {
     expect((await s.get(live.address)).status).toBe(200);
   });
 
+  it("공유 쪽이 실패해도 복원은 성공으로 끝나고, 앞뒤를 한 번씩만 부른다", async () => {
+    await s.share("작업실/독서 모임.md");
+    const backup = await s.ok("POST", "/api/admin/backups", {});
+    const calls: string[] = [];
+    s.org.backups.around = {
+      before: async () => void calls.push("before"),
+      after: async () => {
+        calls.push("after");
+        throw new Error("공유 쪽의 고장");
+      },
+    };
+    expect((await s.ok("POST", `/api/admin/backups/${backup.name}/restore`, {})).restoredHead).toBe(backup.head);
+    expect(calls).toEqual(["before", "after"]);
+  });
+
   it("DB 에 멈춤을 적지 못한 채 복원하고 꺼졌어도, 켤 때 이력이 이어지지 않는 것을 보고 멈춘다", async () => {
     const live = await s.share("작업실/독서 모임.md");
     const backup = await s.ok("POST", "/api/admin/backups", {});

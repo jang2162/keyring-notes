@@ -164,3 +164,49 @@ describe("내보내기 직전에 다시 본다", () => {
     expect((await s.get(file)).status).toBe(404);
   });
 });
+
+describe("저장하는 도중에 중지하면", () => {
+  /** 고정할 글을 읽는 중, 또는 DB 에 적기 직전 */
+  it.each([
+    ["읽는 중", "note", ROOT],
+    ["적기 직전", "store", ""],
+  ] as const)("%s에 중지: 기다리지 않고 바로 닫히고, 저장이 끝나도 되살아나지 않는다", async (_, what, at) => {
+    const a = await s.share(ROOT, KIDS);
+    expect(await text(a.address)).toContain("올해 워크숍");
+    const h = hold(what, at);
+    const saving = s.request("PUT", `/shares/${a.id}`, { path: ROOT, notes: KIDS, pinned: true, access: "link" });
+    await h.reached;
+    await s.ok("POST", `/shares/${a.id}/stop`, {});
+    expect((await s.get(a.address)).status).toBe(404);
+    h.release();
+    expect((await saving).status).toBe(404);
+    expect((await s.get(a.address)).status).toBe(404);
+    expect(await s.list()).toEqual([]);
+    expect(await db.query("SELECT 1 FROM public.shares")).toEqual([]);
+    await s.stop();
+    await s.start();
+    expect((await s.get(a.address)).status).toBe(404);
+  });
+
+  it("만드는 중에 모두 중지: 그것도 열리지 않는다", async () => {
+    const h = hold("store", "");
+    const saving = s.request("POST", "/shares", { path: ROOT, notes: [], pinned: false, access: "link" });
+    await h.reached;
+    await s.ok("POST", "/shares/stop-all", {});
+    h.release();
+    expect((await saving).status).toBe(404);
+    expect(await s.list()).toEqual([]);
+    expect(await db.query("SELECT 1 FROM public.shares")).toEqual([]);
+  });
+
+  it("저장하는 중에 노트를 지워도 되살아나지 않는다", async () => {
+    const a = await s.share("작업실/커피.md");
+    const h = hold("store", "");
+    const saving = s.request("PUT", `/shares/${a.id}`, { path: a.path, notes: [], pinned: false, access: "link", days: 7 });
+    await h.reached;
+    await s.remove("작업실/커피.md");
+    h.release();
+    expect((await saving).status).toBe(404);
+    expect((await s.get(a.address)).status).toBe(404);
+  });
+});

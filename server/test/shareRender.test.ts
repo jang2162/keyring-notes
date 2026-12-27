@@ -132,6 +132,13 @@ describe("renderShared", () => {
     expect([...html.matchAll(/href="#/g)]).toHaveLength(2);
   });
 
+  it("마크다운으로 적은 제목 링크와 목차, 각주도 그 자리로 간다", async () => {
+    const { html } = await render("[TOC]\n\n[가기](#둘째%20날) 글[^1]\n\n## 둘째 날\n\n[^1]: 각주\n");
+    const links = [...html.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]!);
+    expect(links.length).toBeGreaterThanOrEqual(4);
+    for (const id of links) expect(html).toContain(`id="${id}"`);
+  });
+
   it("첨부: 이미지는 보이고 나머지는 링크다. 크기 지정을 따른다", async () => {
     const { html, report } = await render("![[그림.png|120]] ![[표.csv]] ![설명](그림.png)");
     expect(html).toContain('<img src="/s/T/f/p" alt="그림" width="120" loading="lazy">');

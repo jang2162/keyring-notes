@@ -86,6 +86,8 @@ export class ShareService {
   /** 백업에서 복원하는 중 */
   private restoring = false;
   private restores = 0;
+  /** 모두 중지한 횟수. 아직 목록에 없는, 만드는 중인 공유까지 닫는다 */
+  private stops = 0;
   /** 고정한 내용이 지금 노트와 다른지 본 결과. 그 노트나 첨부가 바뀌면 버린다 */
   private diffs = new Map<string, boolean>();
   /** 저장하는 사이의 변경. 저장한 공유에 이어서 적용한다 */
@@ -551,6 +553,8 @@ export class ShareService {
         const head = await this.d.vault.git.head();
         if (head) await this.d.files.setSeen(head);
       }
+      const { stops } = this;
+      const ended = () => stops !== this.stops || (id !== undefined && !this.shares.has(id));
       for (let tries = 0; tries < 5; tries++) {
         if (this.restoring) break;
         const seq = this.d.vault.changeSeq;
@@ -558,11 +562,18 @@ export class ShareService {
         this.late = [];
         try {
           const built = await this.build(input, id ? this.get(id) : null, repin, password);
+          if (ended()) throw new NotFoundError("share_missing");
           if (built.read && this.touched(seq, built.read)) continue;
           await this.d.store.apply([built.share], []).catch((e) => {
             console.error("share could not be saved:", e instanceof Error ? e.message : e);
             throw new KeyedError("share_unavailable");
           });
+          if (ended()) {
+            // 적는 사이에 중지했거나 노트를 지웠다. 방금 적은 행을 다시 지운다
+            this.drop(built.share);
+            await this.flush().catch(() => this.flushSoon());
+            throw new NotFoundError("share_missing");
+          }
           this.pages.forget(built.share.id);
           this.shares.set(built.share.id, built.share);
           this.diffs.delete(built.share.id);
@@ -669,9 +680,16 @@ export class ShareService {
     return { items, links };
   }
 
-  /** 중지한다. 옛 주소는 다시 쓰지 않는다. DB 가 끊겨 있어도 닫힌다 */
-  stop = (id: string): Promise<void> => this.exclusive(() => this.ready().then(() => this.end([this.get(id)])));
-  stopAll = (): Promise<void> => this.exclusive(() => this.ready().then(() => this.end([...this.shares.values()])));
+  /**
+   * 중지한다. 옛 주소는 다시 쓰지 않는다. DB 가 끊겨 있어도 닫힌다. **저장의 줄에서 기다리지 않는다** — 큰 공유를 고정하는 동안에도 바로
+   * 닫히고, 하던 저장은 끝에서 닫힌 것을 보고 그만둔다(save)
+   */
+  stop = (id: string): Promise<void> => this.ready().then(() => this.end([this.get(id)]));
+  stopAll = (): Promise<void> =>
+    this.ready().then(() => {
+      this.stops++;
+      return this.end([...this.shares.values()]);
+    });
   private async end(shares: Share[]): Promise<void> {
     for (const s of shares) this.drop(s);
     for (const s of shares) await this.d.files.addClosed(s.hash);
