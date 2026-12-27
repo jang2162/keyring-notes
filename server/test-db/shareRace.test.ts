@@ -107,11 +107,13 @@ describe("그리는 도중에 목록이 바뀌면 옛 목록으로 그린 것이
 });
 
 describe("내보내기 직전에 다시 본다", () => {
+  let turn = 0;
   const during = async (work: (a: { id: string; path: string }) => Promise<unknown>, o: Record<string, unknown> = {}) => {
     const a = await s.share("작업실/독서 모임.md", [], o);
     const cookie = o.password ? (await s.enter(a.address, String(o.password))).headers.get("set-cookie")!.split(";")[0]! : "";
     const h = hold("note", "작업실/독서 모임.md");
-    await touch("작업실/독서 모임.md", "그리는 중의 글\n\n![[assets/해안.png]]\n");
+    // 부를 때마다 다른 글이어야 한다. 같은 글을 쓰면 바뀐 것이 없어, 미리 그려 둔 것이 바로 나가고 읽기가 오지 않는다
+    await touch("작업실/독서 모임.md", `그리는 중의 글 ${++turn}\n\n![[assets/해안.png]]\n`);
     const page = s.get(a.address, { cookie });
     await h.reached;
     await work(a);
