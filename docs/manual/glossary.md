@@ -35,6 +35,8 @@ English terms used in the manual and the Korean terms used in the Korean manual 
 | wiki topic | 위키 토픽 | A node with `SCHEMA.md`, maintained by agents |
 | structure check | 정리 점검 | The check for broken links, orphan pages and missing sources |
 | trash | 휴지통 | Deleted notes, listed from history so they can be restored |
+| share, shared address | 공유, 공유 주소 | Let people without an account read a note through a link, and that link |
+| pin (a shared note) | 현재 버전으로 고정 | Keep showing the content from the moment of sharing |
 | pin | 고정 | Keep a note at the top of the left panel and the home screen, on this device |
 | sort sub-notes | 하위 노트 정렬 | How a note orders the notes directly under it: name, last modified, last opened or custom |
 | custom order | 커스텀 순서 | The order of child notes set by hand, kept in each note's `rank` |
@@ -91,7 +93,7 @@ English terms used in the manual and the Korean terms used in the Korean manual 
 | This device & sync | 이 기기·동기화 |
 | About | 정보 |
 | Open source licenses | 오픈 소스 라이선스 |
-| Server status · Agents & permissions · Devices · Backup & restore · Automation · Updates · Security | 서버 상태 · 에이전트·권한 · 기기 · 백업·복원 · 자동화 · 업데이트 · 보안 |
+| Server status · Agents & permissions · Shared notes · Devices · Backup & restore · Automation · Updates · Security | 서버 상태 · 에이전트·권한 · 공유한 노트 · 기기 · 백업·복원 · 자동화 · 업데이트 · 보안 |
 | Display language · Vault language · Agent language · Server language | 화면 언어 · 볼트 언어 · 에이전트 언어 · 서버 언어 |
 | Import · Review · Structure check · Graph view | 가져오기 · 검토 · 정리 점검 · 그래프 뷰 |
 | admin console | 관리 콘솔 |

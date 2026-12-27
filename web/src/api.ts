@@ -488,9 +488,9 @@ export const shares = {
   list: () => list<ShareInfo>("GET", `${ORG_API}/shares`),
   preview: (path: string) => request<SharePreview>("GET", `${ORG_API}/shares/preview?path=${encodeURIComponent(path)}`),
   create: (b: ShareInput) => request<ShareInfo>("POST", `${ORG_API}/shares`, b),
-  save: (id: string, b: ShareInput) => request<ShareInfo>("PUT", `${ORG_API}/shares/${id}`, b),
-  pin: (id: string, b: ShareInput) => request<ShareInfo>("POST", `${ORG_API}/shares/${id}/pin`, b),
-  stop: (id: string) => request<{ ok: true }>("POST", `${ORG_API}/shares/${id}/stop`, {}),
+  save: (id: string, b: ShareInput) => request<ShareInfo>("PUT", `${ORG_API}/shares/${enc(id)}`, b),
+  pin: (id: string, b: ShareInput) => request<ShareInfo>("POST", `${ORG_API}/shares/${enc(id)}/pin`, b),
+  stop: (id: string) => request<{ ok: true }>("POST", `${ORG_API}/shares/${enc(id)}/stop`, {}),
   stopAll: () => request<{ ok: true }>("POST", `${ORG_API}/shares/stop-all`, {}),
 };
 

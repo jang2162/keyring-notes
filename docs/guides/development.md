@@ -34,8 +34,14 @@
 - **`DEPLOYMENT_MODE=cloud` 는 소유자가 운영자가 아닌 서버다**(`env.ts` 의 `cloud`). 소유자가 서버의 내부망이나 다른 조직에 닿는 길을 닫고 서버의 사정을 보이지 않는다. 관리 화면에 서버의 경로·주소·오류 글을 새로 내보내면 `admin.ts` 의 `cloud` 갈래에도 적는다. 로그인이 아직 소유자 한 명이라 여러 고객에게 열 수 없다.
 - 볼트 하나는 한 프로세스만 연다(`server/src/orgLock.ts`). 쓰기 순서를 지키는 것이 `Vault` 안의 큐뿐이다.
 - 환경 변수는 `server/src/env.ts` 의 스키마에 적고, 다른 파일은 `process.env` 를 읽지 않는다. 이름은 하나만 쓴다(`docs/guides/deploy-docker.md` 「환경 변수의 이름은 하나만 쓴다」).
-- **PostgreSQL 에는 core(`@sillplate/db`)의 것만 있다**(`server/src/db.ts`). 노트·이력·설정은 파일이다. 서버는 설정 → DB → 볼트 잠금 → 볼트 순서로 열고(`serve`), 앞의 것이 실패하면 볼트에 손대지 않는다. 돌고 있는 동안 DB 가 끊겨도 노트는 읽고 쓴다.
+- **PostgreSQL 에는 core(`@sillplate/db`)의 것과 공유의 목록만 있다**(`server/src/db.ts`, `server/migrations/`). 노트·이력·설정은 파일이다. 마이그레이션은 새 파일로만 더한다. 적용한 파일을 고치면 서버가 멈춘다. 조직의 데이터가 든 테이블에는 `org_id` 와 `core.enable_tenant_rls` 를 두고 `withTenant` 로만 읽고 쓴다. 서버는 설정 → DB → 볼트 잠금 → 볼트 순서로 열고(`serve`), 앞의 것이 실패하면 볼트에 손대지 않는다. 돌고 있는 동안 DB 가 끊겨도 노트는 읽고 쓴다.
 - **비밀번호와 설정 코드를 비교하는 자리는 `LoginLimiter.check` 를 지난다**(`server/src/loginLimit.ts`). 세는 방법과 칸을 나누는 기준은 그 파일의 머리말에 있다. 비교하는 자리를 새로 만들면 다른 자리의 한도를 채우지 않게 칸을 따로 준다.
+- **공유 화면(`/s/`)은 로그인하지 않은 사람이 여는 유일한 노트 화면이다**(`server/src/share/`). 원문을 내보내지 않고 서버가 정화한 HTML 만 내보낸다. 고칠 때 지킬 것은 아래와 같다.
+  - 열 수 없는 까닭(없음, 중지, 만료, 뺀 노트, 고장)은 모두 글자까지 같은 404 다. 새 갈래도 `gone` 으로 답한다.
+  - 공유하지 않은 노트와 없는 노트를 그리는 쪽(`render.ts`)이 가를 수 없어야 한다. 노트의 글에서 얻은 새 값을 HTML 에 넣으면 비공개 노트의 이름이 섞이는지 본다.
+  - 정화(`clean.ts`)는 허용 목록이다. 태그나 속성을 더하면 `server/test-db/shareBrowser.test.ts` 의 나쁜 노트에 그것을 쓰는 줄을 더한다.
+  - 그린 화면은 그것을 그린 `Share` 에 묶는다. 공유를 바꾸는 길을 더하면 객체를 새로 만들어 갈아 끼운다(`shareRace.test.ts`).
+  - 볼트에 쓰는 길을 더하면 `Vault.onChange` 의 `moves`·`gone` 이 맞는지 본다. 틀리면 옮긴 노트의 공유가 다른 노트를 내보낸다.
 - git 자식 프로세스에는 `gitEnv` 가 고른 환경 변수만 넘긴다. 서버의 비밀이 git 이 부르는 것까지 내려가지 않게 하려는 것이다.
 
 ## 개발 모드
@@ -114,6 +120,8 @@ pnpm typecheck
 pnpm build
 pnpm test:screen # 빌드한 화면을 Chromium 과 WebKit 으로 여는 시험. 먼저 빌드한다
 ```
+
+`test:db` 는 공유 화면을 Chromium, WebKit, Firefox 로도 연다. 없으면 `pnpm --filter @keyring-notes/server exec playwright-core install chromium webkit firefox` 로 받는다.
 
 각 패키지의 시험은 `packages/core/test`, `server/test`, `web/src/**/*.test.{ts,tsx}` 에 있다. 출력에서 실행된 시험 수가 0 이 아닌지 본다. server·web 시험은 core 를 `dist` 가 아니라 원본(`keyring-source` 조건)으로 읽으므로, core 를 고친 뒤 core 를 먼저 빌드하지 않아도 새 코드로 돈다.
 

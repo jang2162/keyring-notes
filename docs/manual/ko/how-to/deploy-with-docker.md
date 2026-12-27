@@ -87,6 +87,26 @@ networks:
 > [!WARNING]
 > `--no-interpolate` 없이 `docker compose config` 를 돌리면 S3 비밀 키와 암호화 키까지 `.env` 의 값이 모두 나옵니다. 그 출력을 다른 곳에 붙여 넣지 마세요.
 
+### 프록시에서 공유 링크 열기
+
+[공유한 노트](share-notes.md)는 앱에 로그인하지 않고 `/s/…` 에서 열립니다. 프록시가 따로 로그인(기본 인증, SSO)을 받으면 `/s/` 만 거기서 빼세요. 빼지 않으면 읽는 사람에게 프록시의 로그인이 나옵니다.
+
+- `/s/` 를 캐시하지 마세요. 서버는 `Cache-Control: private, no-store` 를 보냅니다.
+- `/s/` 아래의 주소는 비밀입니다. 다른 사람이 접근 로그를 읽을 수 있으면 로그에서 빼세요.
+- 이 서버에서 노트를 공유하지 않으려면 `KEYRING_SHARING=0` 으로 두세요.
+
+기본 인증을 쓰는 nginx 의 예:
+
+```nginx
+location /s/ {
+    auth_basic off;
+    access_log off;
+    proxy_pass http://keyring:8787;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto https;
+}
+```
+
 ### 구성 B: 이 컴퓨터나 VPN
 
 기본 포트 바인딩을 그대로 두세요. Tailscale 같은 VPN 이면 `.env` 에 다음을 적으세요.
@@ -150,6 +170,10 @@ git pull && docker compose up -d --build
 ```
 
 컨테이너가 다시 뜨는 동안 열린 웹 세션의 저장, 앱 동기화, 에이전트의 일괄 쓰기가 끊깁니다. 아무도 쓰지 않을 때 하세요.
+
+서버가 뜨기 전에 `migrate` 서비스가 데이터베이스를 올립니다. 쓰던 PostgreSQL 을 쓰면 `keyring migrate` 를 먼저 실행하세요. 마이그레이션이 남은 서버는 뜨지 않고 노트도 건드리지 않습니다.
+
+앞 버전으로 돌아가려면 그 태그를 체크아웃하고 `docker compose up -d --build` 를 실행하세요. 데이터베이스는 그대로 두면 됩니다. [공유한 노트](share-notes.md)를 모르는 0.17.1 이하로 돌아가면 공유한 링크가 모두 닫힙니다. 다시 올리면 열리지만, 그동안 지웠거나 에이전트가 고친 노트의 공유는 열리지 않습니다.
 
 사내 프록시처럼 TLS 를 다시 서명하는 곳에서 빌드할 때는 그 CA 인증서를 빌드 비밀로 넘기세요. 이미지에는 남지 않습니다.
 

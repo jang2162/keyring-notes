@@ -86,6 +86,26 @@ Then:
 > [!WARNING]
 > Without `--no-interpolate`, `docker compose config` prints every value from `.env`, including the S3 secret key and the encryption key. Do not paste that output anywhere.
 
+### Let shared links through the proxy
+
+[Shared notes](share-notes.md) open at `/s/…` without signing in to the app. If your proxy adds its own login (basic auth, SSO), exclude `/s/` from it, and nothing else. Without that, readers see the proxy's login.
+
+- Don't cache `/s/`. The server sends `Cache-Control: private, no-store`.
+- Addresses under `/s/` are secrets. Leave them out of the access log if others can read it.
+- If you don't want to share notes from this server, set `KEYRING_SHARING=0`.
+
+For nginx with basic auth:
+
+```nginx
+location /s/ {
+    auth_basic off;
+    access_log off;
+    proxy_pass http://keyring:8787;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto https;
+}
+```
+
 ### Setup B: this machine or a VPN
 
 Keep the default port binding. For a VPN such as Tailscale, set these in `.env`:
@@ -149,6 +169,10 @@ git pull && docker compose up -d --build
 ```
 
 While the container restarts, saves from open web sessions, app sync and agent batch writes are interrupted. Update when nobody is writing.
+
+The `migrate` service updates the database before the server starts. If you use your own PostgreSQL, run `keyring migrate` first. A server with pending migrations doesn't start and doesn't touch your notes.
+
+To go back to the previous version, check out its tag and run `docker compose up -d --build`. The database needs no change. Going back to 0.17.1 or earlier, which don't know about [shared notes](share-notes.md), closes all shared links. After you update again, they open, except for notes that were deleted, or changed by an agent, in the meantime.
 
 When you build behind a proxy that re-signs TLS, such as a corporate proxy, pass its CA certificate as a build secret. It is not kept in the image.
 

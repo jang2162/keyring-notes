@@ -10,6 +10,8 @@ Click **Review** on the rail (✔) and list folders under **Review targets**. Us
 
 From then on, changes that **agents** write under those folders are not applied right away. They queue up as proposals. Writes by people always apply immediately.
 
+Notes that you [share with a link](share-notes.md) are review targets while they are shared, unless they are pinned. So are the attachments they show.
+
 ## Approve or reject a proposal
 
 1. Open **Review** and pick a proposal.

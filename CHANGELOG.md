@@ -4,6 +4,18 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ## [Unreleased]
 
+### Added
+
+- Share a note with a link. People without an account can read it in a browser. Choose whether to pin the current version, which sub-notes to include, whether to ask for a password, and for how long. The window lists everything readers will see before you start. Settings → **Shared notes** lists what you share and stops it. [Share notes with a link](docs/manual/en/how-to/share-notes.md)
+- While a note is shared and not pinned, agent changes to it and to the attachments it shows wait for your approval.
+- Server: `KEYRING_SHARING=0` turns sharing off for the whole server.
+- Desktop app: **Share in browser** in the note menu opens the window on the connected server.
+
+### Upgrade notes
+
+- Server: this version adds the first tables of its own to PostgreSQL. With the bundled Compose file they are created when you update. With your own PostgreSQL, run `keyring migrate`.
+- If your reverse proxy asks for its own login, exclude `/s/` so that shared links open. [Details](docs/manual/en/how-to/deploy-with-docker.md#let-shared-links-through-the-proxy)
+
 ### Changed
 
 - Quick open (`Ctrl/Cmd+O`) lists the notes you opened most recently first. Open tabs no longer come first. They are marked **tab** instead.

@@ -33,6 +33,16 @@ Before anything changes, the restore checks the backup. It is refused, and nothi
 
 If you put a symbolic link in the vault yourself, backups that contain it are refused too. Replace the link with the real files and make a new backup. To get notes out of an older one, extract the `.tar.gz` file and run `git clone vault.bundle notes` on your computer.
 
+### Shared notes
+
+Backups don't include the list of [notes shared with a link](share-notes.md), their addresses, or pinned content. The list is in PostgreSQL. The rest is in the `shares/` folder next to the vault.
+
+- Restoring a backup pauses shares that aren't pinned until you share them again. Links you stopped stay closed.
+- On a new server restored from a note backup, nothing is shared. Sharing again creates new addresses.
+
+> [!WARNING]
+> If you roll back both PostgreSQL and the data folder to an old copy, links you stopped after that copy open again, because no record of the stop is left. Start the server with `KEYRING_SHARING=0`, then stop the shares you don't want: turn sharing on while only you can reach the server, and use **Stop all** in Settings → **Shared notes**.
+
 ## Move to another server
 
 1. Download a backup from the old server.
