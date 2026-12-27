@@ -222,7 +222,7 @@ describe("웹 화면(web/src/api.ts)", () => {
     const clean = (p: string) => p.replace(/\$\{(?:enc|q)\(\w+\)\}/g, "x").split(/[?$]/)[0];
     const calls = [
       ...source.matchAll(
-        /\b(request|list)(?:<(?:[^()"`]|\["\w+"\]|\([^)"`]*\))*?>)?\(\s*"(GET|POST|PUT|DELETE)",\s*`\$\{ORG_API\}\/((?:\$\{(?:enc|q)\(\w+\)\}|[^`?$])*)/g,
+        /\b(request|list|shareSend)(?:<(?:[^()"`]|\["\w+"\]|\([^)"`]*\))*?>)?\(\s*"(GET|POST|PUT|DELETE)",\s*`\$\{ORG_API\}\/((?:\$\{(?:enc|q)\(\w+\)\}|[^`?$])*)/g,
       ),
     ].map(([, how, method, p]) => ({ how, method, p: clean(p) }));
     const direct = [...source.matchAll(/(?:fetch\(|=> |versioned\(|url = )`\$\{ORG_API\}\/((?:\$\{(?:enc|q)\(\w+\)\}|[^`?$])*)/g)].map(([, p]) => clean(p));

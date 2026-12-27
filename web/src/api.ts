@@ -140,7 +140,7 @@ let shareSend: Send = request;
 export const setShareBackend = (send: Send): void => void (shareSend = send);
 
 /** 목록 응답({ data, nextCursor })의 항목들 */
-const list = async <T>(method: string, url: string, body?: unknown): Promise<T[]> => (await request<{ data: T[] }>(method, url, body)).data;
+const list = async <T>(method: string, url: string, body?: unknown, send: Send = request): Promise<T[]> => (await send<{ data: T[] }>(method, url, body)).data;
 
 const q = (path: string) => encodeURIComponent(path);
 
@@ -490,7 +490,7 @@ export interface ShareInput {
 }
 /** 링크로 공유 */
 export const shares = {
-  list: () => shareSend<{ data: ShareInfo[] }>("GET", `${ORG_API}/shares`).then((r) => r.data),
+  list: () => list<ShareInfo>("GET", `${ORG_API}/shares`, undefined, shareSend),
   preview: (path: string) => shareSend<SharePreview>("GET", `${ORG_API}/shares/preview?path=${encodeURIComponent(path)}`),
   create: (b: ShareInput) => shareSend<ShareInfo>("POST", `${ORG_API}/shares`, b),
   save: (id: string, b: ShareInput) => shareSend<ShareInfo>("PUT", `${ORG_API}/shares/${enc(id)}`, b),
