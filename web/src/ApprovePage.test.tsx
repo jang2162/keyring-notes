@@ -72,3 +72,33 @@ it("여럿이면 기기마다 따로 정하고, 없으면 없다고 하고, 끝�
   expect(el.textContent).toContain("요청이 끝났습니다");
   expect(el.textContent).toContain("기다리는 요청이 없습니다");
 });
+
+it("거둔 요청을 누른 뒤 같은 자리에 온 다른 요청은 다시 기다려야 허용할 수 있다", async () => {
+  await show();
+  await pass(1600);
+  gone = true;
+  waiting = [{ id: "b", device: "작업실 맥북", code: "999999" }];
+  await act(async () => button("허용").click());
+  expect(el.textContent).toContain("999 999");
+  expect(button("허용").disabled).toBe(true);
+  expect(document.activeElement?.tagName).toBe("DIV");
+  await act(async () => button("허용").click());
+  expect(posted).toEqual(["a/approve"]);
+  await pass(1400);
+  expect(button("허용").disabled).toBe(true);
+  await pass(200);
+  expect(button("허용").disabled).toBe(false);
+});
+
+it("여럿 가운데 하나를 정해 아래 것이 올라와도 다시 기다린다", async () => {
+  waiting.push({ id: "b", device: "거실 아이맥", code: "111222" });
+  await show();
+  await pass(1600);
+  await act(async () => button("허용").click());
+  expect(posted).toEqual(["a/approve"]);
+  expect(el.textContent).toContain("거실 아이맥");
+  expect(button("허용").disabled).toBe(true);
+  expect(document.activeElement?.tagName).toBe("DIV");
+  await pass(1600);
+  expect(button("허용").disabled).toBe(false);
+});
