@@ -23,12 +23,18 @@ export const SETUP_LIMIT = 100;
 /** 함께 기다리는 비교의 수(하나에 수십 ms) */
 export const MAX_WAITING = 20;
 
-export class TooManyAttemptsError extends KeyedError {
+/** 429 와 Retry-After 로 답한다 */
+export class RateLimitedError extends KeyedError {
   readonly retryAfter: number;
-  constructor(waitMs: number) {
+  constructor(waitMs: number, code: "too_many_attempts" | "too_many_requests" = "too_many_requests") {
     const seconds = Math.max(1, Math.ceil(waitMs / 1000));
-    super("too_many_attempts", { minutes: Math.ceil(seconds / 60) });
+    super(code, { minutes: Math.ceil(seconds / 60) });
     this.retryAfter = seconds;
+  }
+}
+export class TooManyAttemptsError extends RateLimitedError {
+  constructor(waitMs: number) {
+    super(waitMs, "too_many_attempts");
   }
 }
 

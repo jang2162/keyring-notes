@@ -5,6 +5,7 @@ import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import type { Principal } from "./access.js";
 import { serverText } from "./lang.js";
+import { RateLimitedError } from "./loginLimit.js";
 import type { ScopedVault } from "./scoped.js";
 import { ConflictError, ForbiddenError, KeyedError, NotFoundError } from "./vault.js";
 
@@ -52,6 +53,7 @@ export function toProblem(err: unknown): unknown {
   if (err instanceof ConflictError) return problems.conflict({ ...extra, extensions: { currentHash: err.currentHash } });
   if (err instanceof NotFoundError) return problems.notFound(extra);
   if (err instanceof ForbiddenError) return problems.permissionDenied(extra);
+  if (err instanceof RateLimitedError) return new HttpProblem({ status: 429, code: "rate_limited", title: "Too many requests", ...extra });
   return new HttpProblem({ status: 400, code: "bad_request", title: "Bad request", ...extra });
 }
 
@@ -60,6 +62,7 @@ function problem(c: Context, err: unknown): Response {
   const requestId = (c.env as { requestId?: string } | undefined)?.requestId ?? resolveRequestId(c.req.header("x-request-id"));
   const { status, body } = toProblemBody(toProblem(err), { requestId });
   if (status >= 500) console.error(requestId, err);
+  if (err instanceof RateLimitedError) c.header("retry-after", String(err.retryAfter));
   return c.body(JSON.stringify(body), status as 400, { "content-type": "application/problem+json" });
 }
 

@@ -224,7 +224,12 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | GET · PUT | `proposals/settings` | `{reviewPaths}` | 검토 대상 폴더(소유자) | `/api/review/settings` |
 | GET | `proposals` · `proposals/:id` | `?status=pending` | 제안 목록 / diff 포함 상세(소유자) | `/api/review` · `/api/review/:id` |
 | POST | `proposals/:id/approve` · `proposals/:id/reject` | `{reason?}` | 승인 / 거절(소유자). 승인할 때 에이전트의 지금 권한으로 다시 확인합니다 | `/api/review/:id/approve` · `/api/review/:id/reject` |
-| GET | `shares` | | [공유한 노트](how-to/share-notes.md) → `[{id, path, title, address, url, pinned, pinnedAt, access, expiresAt, expired, paused, notes, differs, added, exists, createdAt}]`. `address` 는 `/s/` 로 시작하고, `url` 은 전체 주소입니다(`PUBLIC_URL` 이 없으면 `null`). `shares` 주소는 모두 브라우저의 로그인만 받습니다. 에이전트와 기기의 토큰은 403 입니다 | |
+| POST | `device-approvals` | `{challenge}` | 앱이 사람의 허락을 요청합니다 → `{id, code, expiresAt}`. `challenge` 는 앱이 메모리에만 두는 비밀의 SHA-256(16진수)입니다. 기기 토큰만 받습니다. 기기마다 기다리는 요청은 하나고, 10분 뒤 끝납니다 | |
+| GET | `device-approvals/:id` | | 요청한 앱이 결과를 묻습니다 → `{state, expiresAt}`. `state` 는 `pending`, `approved`, `denied` 입니다. 기기 토큰만 받습니다 | |
+| POST | `device-approvals/:id/cancel` | `{secret}` | 기다리는 요청을 거둡니다. 기기 토큰만 받습니다 | |
+| GET | `device-approvals` | | 기다리는 요청 → `[{id, device, code, expiresAt}]`. 브라우저의 로그인만 받습니다 | |
+| POST | `device-approvals/:id/approve` · `device-approvals/:id/deny` | `{}` | 허용하거나 거부합니다. 브라우저의 로그인만 받습니다. 허용하면 앱이 `x-keyring-approval` 헤더에 비밀을 담아 12시간 동안 공유할 수 있습니다 | |
+| GET | `shares` | | [공유한 노트](how-to/share-notes.md) → `[{id, path, title, address, url, pinned, pinnedAt, access, expiresAt, expired, paused, notes, differs, added, exists, createdAt}]`. `address` 는 `/s/` 로 시작하고, `url` 은 전체 주소입니다(`PUBLIC_URL` 이 없으면 `null`). 에이전트의 토큰은 모든 `shares` 주소에서 403 입니다. 기기 토큰은 목록, 미리보기, 중지에 쓸 수 있고, 만들거나 바꾸거나 다시 고정하려면 허락(`device-approvals`)이 있어야 합니다 | |
 | GET | `shares/preview` | `?path=` | 이 노트를 공유하면 보이는 것: `notes[{path, title, depth, broken, files, links, hiddenLinks, hiddenEmbeds, external, widgets}]`, `agents`, `share` | |
 | POST | `shares` | `{path, notes, pinned, access, password?, days?}` | 노트 공유. `notes` 는 함께 공유할 하위 노트, `access` 는 `link` 나 `password`, `days` 는 `1`·`7`·`30`·`null`(중지할 때까지) | |
 | PUT | `shares/:id` | `POST shares` 와 같음 | 공유 변경. 멈춘 공유는 다시 열립니다. `password` 나 `days` 를 빼면 지금 값을 유지합니다. 노트를 더하지 않으면 고정한 내용은 그대로입니다 | |

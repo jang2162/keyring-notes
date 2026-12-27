@@ -1,3 +1,4 @@
+import type { DeviceApprovals } from "./approvals.js";
 import { createWriteStream } from "node:fs";
 import { envLang, serverText, setServerLanguage } from "./lang.js";
 import { mkdtemp, readdir, rm, stat, statfs } from "node:fs/promises";
@@ -58,6 +59,7 @@ export interface AdminDeps {
   passkeys?: PasskeyService;
   /** 비밀번호를 비교하는 횟수의 한도 */
   limiter: LoginLimiter;
+  approvals: DeviceApprovals;
 }
 
 const startedAt = new Date();
@@ -235,6 +237,7 @@ export function adminRoutes(deps: AdminDeps, routes: ApiRoutes) {
     const id = c.req.param("id")!;
     if (!config.get().devices.some((d) => d.id === id)) throw new NotFoundError("device_missing", { id });
     config.removeDevice(id);
+    deps.approvals.forget(id);
     return c.json({ ok: true });
   });
 

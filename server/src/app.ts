@@ -24,6 +24,7 @@ import { ConflictError, ForbiddenError, KeyedError, NotFoundError, type Op, type
 import { serverText } from "./lang.js";
 import { llmsTxt } from "./llmsTxt.js";
 import { BROWSER_COOKIE, BROWSER_DAYS, issueBrowser, knownBrowser, LoginLimiter, PASSWORD_LIMIT, SETUP_LIMIT, TooManyAttemptsError } from "./loginLimit.js";
+import { APPROVAL_HEADER, DeviceApprovals } from "./approvals.js";
 import { mountShare } from "./share/routes.js";
 import type { ShareInput, ShareService } from "./share/service.js";
 import { ApiRoutes, list, type ApiContext, type ApiEnv } from "./v1.js";
@@ -47,7 +48,7 @@ export interface AppOptions {
   wiki: Wiki;
   ingestor: Ingestor;
   /** 관리 콘솔(백업·업데이트·보안 설정). vault·index·wiki·config는 위와 같은 것을 쓴다. */
-  admin: Omit<AdminDeps, "vault" | "index" | "wiki" | "config" | "limiter">;
+  admin: Omit<AdminDeps, "vault" | "index" | "wiki" | "config" | "limiter" | "approvals">;
   /**
    * 위젯 플러그인 폴더(<이름>.js). 볼트 밖에 두며 API·에이전트로는 쓸 수 없다.
    * 플러그인은 브라우저에서 소유자 권한으로 돌아가므로 믿을 수 있는 코드만 넣는다.
@@ -167,6 +168,7 @@ function isHttps(c: Context): boolean {
 export function createApp({ vault, index, config, wiki, ingestor, admin, setupCode, review, semantic, pluginsDir, market, feed, shares = null }: AppOptions) {
   const app = new Hono<Env>();
   const limiter = new LoginLimiter();
+  const approvals = new DeviceApprovals(config);
   const passkeys = new PasskeyService(config, admin.publicUrl);
   const secureCookies = (c: Context) => isHttps(c) || (admin.publicUrl ?? "").startsWith("https:");
   const allowedHosts = admin.allowedHosts?.map((h) => h.toLowerCase());
@@ -859,13 +861,56 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     );
   });
 
-  // ── 링크로 공유: 브라우저에 로그인한 사람만. 에이전트와 앱(기기)의 토큰으로는 볼 수도 바꿀 수도 없다 ──
+  // ── 앱이 사람의 허락을 받기(approvals.ts). 만들고 묻는 것은 기기, 정하는 것은 브라우저에 로그인한 사람만 한다 ──
+  const approval = (method: "get" | "post", at: string, who: "device" | "person", run: (c: ApiContext, device: string) => Promise<Response> | Response) =>
+    routes.add(
+      method,
+      null,
+      {
+        to: `device-approvals${at}`,
+        guard: (p) => {
+          if (p.kind !== "owner" || (p.device !== undefined) !== (who === "device")) throw new ForbiddenError(`approval_${who}_only`);
+        },
+      },
+      (c) => run(c, (c.var.scoped.principal as { device?: string }).device ?? ""),
+    );
+  /** 다른 사이트가 대신 누르지 못하게 한다. 쿠키의 SameSite 와 JSON 만 받는 규칙에 더한 것이다 */
+  const fromHere = (c: ApiContext) => void passkeys.origin(c.req.header("origin"), new URL(c.req.url).host, c.req.header("x-forwarded-host"));
+  approval("post", "", "device", async (c, device) =>
+    c.json(approvals.request(device, ((await c.req.json()) as { challenge?: unknown } | null)?.challenge), 201),
+  );
+  approval("get", "/:id", "device", (c, device) => c.json(approvals.state(device, c.req.param("id")!)));
+  approval("post", "/:id/cancel", "device", async (c, device) => {
+    approvals.cancel(device, c.req.param("id")!, ((await c.req.json()) as { secret?: unknown } | null)?.secret);
+    return c.json({ ok: true });
+  });
+  approval("get", "", "person", (c) => list(c, "requests", approvals.waiting()));
+  for (const [at, allow] of [
+    ["approve", true],
+    ["deny", false],
+  ] as const)
+    approval("post", `/:id/${at}`, "person", (c) => {
+      fromHere(c);
+      approvals.decide(c.req.param("id")!, allow);
+      return c.json({ ok: true });
+    });
+
+  // ── 링크로 공유: 사람만 한다. 에이전트의 토큰으로는 볼 수도 바꿀 수도 없다 ──
   const person = (p: Principal) => {
-    if (p.kind !== "owner" || p.device) throw new ForbiddenError("share_person_only");
+    if (p.kind !== "owner") throw new ForbiddenError("share_person_only");
     if (!shares) throw new NotFoundError("share_off");
   };
-  const share = (method: "get" | "post" | "put", at: string, run: (s: ShareService, c: ApiContext) => Promise<Response>) =>
-    routes.add(method, null, { to: `shares${at}`, guard: person }, (c) => run(shares!, c));
+  /**
+   * opens: 바깥에 보이는 것을 만들거나 바꾸는 일. 앱(기기)은 토큰만으로 하지 못하고 사람의 허락이 있어야 한다.
+   * 닫는 일은 토큰만으로 된다. 모두 중지도 그렇다 — 하나씩 중지할 수 있으므로 따로 막아도 막히는 것이 없고, 급히 닫을 때 걸림돌이 된다
+   */
+  const share = (method: "get" | "post" | "put", at: string, run: (s: ShareService, c: ApiContext) => Promise<Response>, opens = false) =>
+    routes.add(method, null, { to: `shares${at}`, guard: person }, (c) => {
+      const p = c.var.scoped.principal;
+      if (opens && !(p.kind === "owner" && (p.device === undefined || approvals.allows(p.device, c.req.header(APPROVAL_HEADER)))))
+        throw new ForbiddenError("approval_required");
+      return run(shares!, c);
+    });
   const shareInput = async (c: ApiContext): Promise<ShareInput> => {
     const b = (await c.req.json()) as Record<string, unknown> | null;
     if (!Array.isArray(b?.notes)) throw new PathError("array_required", { field: "notes" });
@@ -878,13 +923,13 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
   const idOf = (c: ApiContext): string => c.req.param("id")!;
   share("get", "", async (s, c) => list(c, "shares", await s.list()));
   share("get", "/preview", async (s, c) => c.json(await s.preview(requirePath(c.req.query("path")))));
-  share("post", "", async (s, c) => c.json(await s.save(await shareInput(c)), 201));
+  share("post", "", async (s, c) => c.json(await s.save(await shareInput(c)), 201), true);
   share("post", "/stop-all", async (s, c) => (await s.stopAll(), c.json({ ok: true })));
-  share("put", "/:id", async (s, c) => c.json(await s.save(await shareInput(c), idOf(c))));
-  share("post", "/:id/pin", async (s, c) => c.json(await s.save({ ...(await shareInput(c)), pinned: true }, idOf(c), true)));
+  share("put", "/:id", async (s, c) => c.json(await s.save(await shareInput(c), idOf(c))), true);
+  share("post", "/:id/pin", async (s, c) => c.json(await s.save({ ...(await shareInput(c)), pinned: true }, idOf(c), true)), true);
   share("post", "/:id/stop", async (s, c) => (await s.stop(idOf(c)), c.json({ ok: true })));
 
-  api.route("/admin", adminRoutes({ vault, index, wiki, config, ...admin, passkeys, limiter }, routes));
+  api.route("/admin", adminRoutes({ vault, index, wiki, config, ...admin, passkeys, limiter, approvals }, routes));
 
   routes.mount(app);
   app.route("/api", api);

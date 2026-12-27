@@ -234,10 +234,9 @@ describe("비밀번호", () => {
 });
 
 describe("누가 할 수 있는가", () => {
-  it("브라우저에 로그인한 사람만 한다. 에이전트와 기기는 403, 로그인하지 않으면 401", async () => {
+  it("에이전트는 403, 로그인하지 않으면 401. 앱(기기)은 shareDevice.test.ts 가 본다", async () => {
     const a = await s.share(ROOT);
     const agent = s.agent();
-    const device = { authorization: `Bearer ${s.org.config.issueDeviceToken("mac").token}` };
     const input = { path: "작업실/커피.md", notes: [], pinned: false, access: "link" };
     for (const [method, at, body] of [
       ["GET", "/shares"],
@@ -249,8 +248,8 @@ describe("누가 할 수 있는가", () => {
       ["POST", "/shares/stop-all", {}],
     ] as const) {
       const codes = [];
-      for (const who of [agent, device, {}]) codes.push((await s.request(method, at, body, who as Record<string, string>)).status);
-      expect(codes, `${method} ${at}`).toEqual([403, 403, 401]);
+      for (const who of [agent, {}]) codes.push((await s.request(method, at, body, who as Record<string, string>)).status);
+      expect(codes, `${method} ${at}`).toEqual([403, 401]);
     }
     expect(await s.list()).toHaveLength(1);
     // 옛 주소는 만들지 않는다
