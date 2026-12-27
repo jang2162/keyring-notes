@@ -63,7 +63,6 @@ beforeEach(() => {
       note("W/a/c.md"),
     ],
     agents: 2,
-    devices: 1,
     base: "https://notes.example.com",
     share: null,
   };
@@ -110,8 +109,7 @@ const select = (value: string) =>
 
 it("공유하기 전에 나가는 것과 빠지는 것을 모두 보이고, 하위 노트는 고르기 전에 들지 않는다", async () => {
   await open();
-  for (const text of ["노트 1개, 첨부 1개", "바다.jpg", "촬영 위치 포함", "사진 1장에 촬영 위치", "비공개, b", "에이전트 2개", "동기화하는 앱에서"])
-    expect(all()).toContain(text);
+  for (const text of ["노트 1개, 첨부 1개", "바다.jpg", "촬영 위치 포함", "사진 1장에 촬영 위치", "비공개, b", "에이전트 2개"]) expect(all()).toContain(text);
   await press("공유 시작");
   expect(sent).toEqual([
     { method: "POST", path: "/api/v1/orgs/default/shares", body: { path: "W/a.md", notes: [], pinned: false, access: "link", days: null } },
@@ -154,7 +152,7 @@ it("멈춘 공유와 끝난 공유는 까닭을 알리고, 고정한 것이 다�
   await open();
   expect(all()).toContain("다시 고정하면 공유되는 내용");
   // 고정한 것은 앱에서 이름을 바꿔도, 에이전트가 고쳐도 달라지지 않는다
-  expect(all()).not.toMatch(/동기화하는 앱|에이전트 2개/);
+  expect(all()).not.toMatch(/에이전트 2개/);
   await press("현재 버전으로 다시 고정");
   expect(sent[1]).toMatchObject({ method: "POST", path: "/api/v1/orgs/default/shares/s1/pin" });
 });

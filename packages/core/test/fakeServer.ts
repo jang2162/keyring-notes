@@ -61,4 +61,19 @@ export class FakeServer implements RemoteVault {
     if (cur !== baseHash) throw new ConflictError(cur);
     this.files.delete(path);
   }
+  /** 받은 이동. 서버의 일괄 쓰기처럼 하나라도 어긋나면 아무것도 옮기지 않는다 */
+  moved: [string, string][] = [];
+  async move(moves: { from: string; to: string; baseHash: string }[]) {
+    this.check();
+    for (const m of moves) {
+      const cur = this.files.get(m.from)?.hash ?? null;
+      if (cur !== m.baseHash) throw new ConflictError(cur);
+      if (this.files.has(m.to)) throw new ConflictError(this.files.get(m.to)!.hash);
+    }
+    for (const { from, to } of moves) {
+      this.files.set(to, this.files.get(from)!);
+      this.files.delete(from);
+      this.moved.push([from, to]);
+    }
+  }
 }

@@ -333,7 +333,6 @@ export function ShareDialog({ path, title, app = null, onClose }: { path: string
             <p className="share-left">{t("share.leftAlways")}</p>
           </section>
 
-          {!pinned && info.devices > 0 && <Alert color="info">{t("share.appRename")}</Alert>}
           {!pinned && info.agents > 0 && <Alert color="info">{t("share.agents", { count: info.agents })}</Alert>}
           {privateHost(host) && <Alert color="warn">{t("share.privateHost", { host })}</Alert>}
         </>

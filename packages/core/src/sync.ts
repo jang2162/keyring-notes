@@ -38,7 +38,16 @@ export interface RemoteVault {
   removeRaw?(path: string, baseHash: string): Promise<void>;
   /** 첨부 내용 교체(baseHash가 맞을 때만, 아니면 ConflictError). 없으면 기기에서 바꾼 첨부는 보내지 않는다 */
   replaceRaw?(path: string, data: Uint8Array, baseHash: string): Promise<{ hash: string }>;
+  /** 노트를 옮긴다. 하나라도 baseHash 가 다르거나 자리가 찼으면 아무것도 옮기지 않고 던진다. 없으면 지우기와 만들기로 보낸다 */
+  move?(moves: RemoteMove[]): Promise<void>;
 }
+export interface RemoteMove {
+  from: string;
+  to: string;
+  baseHash: string;
+}
+/** 한 번에 옮기는 수. 서버의 일괄 쓰기 한도다 */
+const MOVE_BATCH = 500;
 
 export interface SyncReport {
   startedAt: string;
@@ -158,6 +167,9 @@ function isNetworkFailure(e: unknown): boolean {
  * 기기에서 지운 첨부(폴더 이동으로 옮긴 원래 자리 포함)는 서버가 기준점 그대로일 때만 서버에서도 지운다.
  * 기기에서 바꾼 첨부(교체·앱 밖 편집)는 서버가 기준점 그대로일 때만 같은 경로에 교체해 올리고, 서버도 바뀌었으면 보내지 않는다.
  * 어떤 경우에도 상대의 변경을 덮어쓰지 않는다.
+ *
+ * 이 기기에서 옮긴 노트는 먼저 이동으로 보낸다. 지우기와 만들기로 보내면 서버가 다른 노트로 알아 링크로 공유한 것이 닫힌다.
+ * 앱이 적은 이동의 기록만 믿는다 — 내용이 같다고 이동으로 짐작하면, 지운 노트의 공유가 다른 노트로 이어질 수 있다.
  */
 export class SyncEngine {
   private running: Promise<SyncReport> | null = null;
@@ -190,6 +202,32 @@ export class SyncEngine {
       this.running = null;
     });
     return this.running;
+  }
+
+  /** 이 기기에서 옮겼고 서버는 아직 모르는 노트 */
+  private moved(base: Record<string, string>, local: ReadonlyMap<string, { hash: string }>, server: ReadonlyMap<string, RemoteFile>): RemoteMove[] {
+    const steps = this.vault.entries().flatMap((e) => e.files.filter((f) => f.from !== undefined || f.status === "D"));
+    /** i 번째 이동에서 시작해 마지막으로 놓인 자리. 그 뒤에 지웠으면 null */
+    const endOf = (i: number): string | null => {
+      let at = steps[i]!.path;
+      for (const f of steps.slice(i + 1)) {
+        if (f.from === at) at = f.path;
+        else if (f.status === "D" && f.path === at) return null;
+      }
+      return at;
+    };
+    const out: RemoteMove[] = [];
+    const taken = new Set<string>();
+    for (let i = steps.length - 1; i >= 0; i--) {
+      const { from } = steps[i]!;
+      // 서버에서도 바뀐 것은 옮기지 않는다. 뒤의 비교가 고친 쪽을 살린다
+      if (from === undefined || taken.has(from) || !isMarkdown(from) || !base[from] || server.get(from)?.hash !== base[from]) continue;
+      const to = endOf(i);
+      if (to === null || to === from || taken.has(to) || !local.has(to) || server.has(to) || base[to]) continue;
+      taken.add(from).add(to);
+      out.push({ from, to, baseHash: base[from] });
+    }
+    return out.sort((a, b) => (a.from < b.from ? -1 : 1));
   }
 
   private async runOnce(): Promise<SyncReport> {
@@ -278,7 +316,33 @@ export class SyncEngine {
       report.conflicts.push({ path, copy });
     };
 
+    /** 노트를 옮기고 기준점도 옮긴다. 못 옮긴 것은 하나씩 해 보고, 그래도 안 되면 지우기와 만들기로 보낸다 */
+    const movedTo = new Set<string>();
+    const sendMoves = async (moves: RemoteMove[]): Promise<void> => {
+      if (moves.length === 0) return;
+      try {
+        await this.remote.move!(moves);
+      } catch (e) {
+        if (isNetworkFailure(e)) throw e;
+        if (moves.length > 1) for (const m of moves) await sendMoves([m]);
+        return;
+      }
+      for (const { from, to, baseHash } of moves) {
+        server.set(to, { ...server.get(from)!, path: to });
+        server.delete(from);
+        base[to] = baseHash;
+        delete base[from];
+        movedTo.add(to);
+        report.pushed.push(to);
+        report.deletedRemote.push(from);
+      }
+    };
+
     try {
+      if (this.remote.move) {
+        const moves = this.moved(base, local, server);
+        for (let i = 0; i < moves.length; i += MOVE_BATCH) await sendMoves(moves.slice(i, i + MOVE_BATCH));
+      }
       for (const path of paths) {
         const L = local.get(path)?.hash ?? null;
         const S = server.get(path)?.hash ?? null;
@@ -359,7 +423,8 @@ export class SyncEngine {
                 const doc = await this.vault.read(path);
                 const res = await this.remote.write(path, doc.content, B);
                 base[path] = res.hash;
-                report.pushed.push(path);
+                // 방금 옮긴 뒤 고친 것이면 이미 적었다
+                if (!movedTo.has(path)) report.pushed.push(path);
               }
             } catch (e) {
               if (!(e instanceof ConflictError)) throw e;
@@ -580,6 +645,12 @@ export class HttpRemote implements RemoteVault {
 
   removeRaw(path: string, baseHash: string): Promise<void> {
     return this.remove(path, baseHash);
+  }
+
+  async move(moves: RemoteMove[]): Promise<void> {
+    // 링크는 이 기기가 이미 고쳤다. 서버도 고치면 같은 노트를 양쪽이 바꾼 것이 된다
+    const operations = moves.map((m) => ({ op: "move", ...m }));
+    await this.req("POST", await this.at("files/batch", "batch"), { operations, updateLinks: false }, async () => undefined);
   }
 
   putRaw(path: string, data: Uint8Array): Promise<{ hash: string }> {

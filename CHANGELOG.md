@@ -9,7 +9,7 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 - Share a note with a link. People without an account can read it in a browser. Choose whether to pin the current version, which sub-notes to include, whether to ask for a password, and for how long. The window lists everything readers will see before you start. Settings → **Shared notes** lists what you share and stops it. [Share notes with a link](docs/manual/en/how-to/share-notes.md)
 - While a note is shared and not pinned, agent changes to it and to the attachments it shows wait for your approval.
 - Server: `KEYRING_SHARING=0` turns sharing off for the whole server.
-- Desktop app: **Share in browser** in the note menu opens the window on the connected server.
+- Desktop app: share a note from the app when it syncs with a server. Confirm once in your browser by checking that both show the same number. The app doesn't ask again until you quit it, for up to 12 hours. With a server older than 0.18.0-preview.3, the menu opens the window in your browser instead. [Share from the desktop app](docs/manual/en/how-to/share-notes.md#share-from-the-desktop-app)
 
 ### Upgrade notes
 
@@ -18,6 +18,7 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ### Changed
 
+- Desktop app: renaming or moving a note is synced as a move, not as a delete and a new note. A shared note keeps its address.
 - Quick open (`Ctrl/Cmd+O`) lists the notes you opened most recently first. Open tabs no longer come first. They are marked **tab** instead.
 
 ### Fixed

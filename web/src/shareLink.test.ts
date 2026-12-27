@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { canOpenShare, openShare, readShareAddress, setShareOpener, shareHref, takeShareNote } from "./shareLink";
+import { approveHref, canOpenShare, isApproveAddress, openShare, readShareAddress, setShareOpener, shareHref, takeShareNote } from "./shareLink";
 
 describe("공유 창을 여는 주소", () => {
   it("노트의 경로는 # 뒤에 있다(접근 로그에 남지 않는다)", () => {
@@ -17,6 +17,12 @@ describe("공유 창을 여는 주소", () => {
     expect(replaceState).toHaveBeenCalledWith(null, "", `/#/${encodeURIComponent("W/가 나.md")}`);
     expect(takeShareNote()).toBe("W/가 나.md");
     expect(takeShareNote()).toBeNull();
+  });
+
+  it("허용하는 화면의 주소에는 서버의 출처와 표시만 있다", () => {
+    expect(approveHref("https://notes.example.com/어떤/경로?x=1#y")).toBe("https://notes.example.com/?approve");
+    expect(isApproveAddress("?approve")).toBe(true);
+    expect(isApproveAddress("?share")).toBe(false);
   });
 
   it("보통 주소는 건드리지 않는다", () => {

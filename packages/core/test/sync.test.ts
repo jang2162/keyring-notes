@@ -316,6 +316,127 @@ describe("동기화", () => {
   });
 });
 
+describe("동기화: 기기에서 옮기거나 이름을 바꾼 노트", () => {
+  async function synced(notes: Record<string, string>) {
+    const server = new FakeServer();
+    for (const [p, text] of Object.entries(notes)) await server.put(p, text);
+    const { v } = await device();
+    const sync = new SyncEngine(v, server);
+    await sync.run();
+    return { server, v, sync };
+  }
+  const settled = async (sync: SyncEngine) => {
+    const r = await sync.run();
+    expect([r.pulled, r.pushed, r.deletedLocal, r.deletedRemote, r.conflicts, r.skipped, r.errors].flat()).toEqual([]);
+  };
+
+  it("하위까지 한 번에 이동으로 보내고, 옮긴 뒤 고친 것과 다른 노트의 링크도 이어서 보낸다", async () => {
+    const { server, v, sync } = await synced({ "W/모임.md": "글", "W/모임/준비물.md": "돗자리", "W/모임/표.png": "x", "W/목차.md": "[[모임]]" });
+    await v.moveNode("W/모임", "W/봄 모임");
+    await v.write("W/봄 모임.md", "고친 글", (await v.read("W/봄 모임.md")).hash);
+    const r = await sync.run();
+    expect(server.moved.sort()).toEqual([
+      ["W/모임.md", "W/봄 모임.md"],
+      ["W/모임/준비물.md", "W/봄 모임/준비물.md"],
+    ]);
+    expect(r.errors).toEqual([]);
+    expect([...server.files.keys()].sort()).toEqual(["W/목차.md", "W/봄 모임.md", "W/봄 모임/준비물.md", "W/봄 모임/표.png"]);
+    expect(body(server.text("W/봄 모임.md"))).toBe("고친 글");
+    expect(body(server.text("W/목차.md"))).toBe("[[봄 모임]]");
+    await settled(sync);
+  });
+
+  it("여러 번 옮긴 것은 마지막 자리로, 제자리로 돌아온 것은 보내지 않는다", async () => {
+    const { server, v, sync } = await synced({ "a.md": "a", "b.md": "b" });
+    await v.moveNode("a", "a2");
+    await v.moveNode("a2", "폴더/a3");
+    await v.moveNode("b", "b2");
+    await v.moveNode("b2", "b");
+    await sync.run();
+    expect(server.moved).toEqual([["a.md", "폴더/a3.md"]]);
+    await settled(sync);
+  });
+
+  it("옮긴 자리에 새로 만든 노트는 옮긴 노트와 섞이지 않는다", async () => {
+    const { server, v, sync } = await synced({ "모임.md": "앞의 글" });
+    await v.moveNode("모임", "지난 모임");
+    await v.write("모임.md", "새 노트", null);
+    const r = await sync.run();
+    expect(server.moved).toEqual([["모임.md", "지난 모임.md"]]);
+    expect(r.errors).toEqual([]);
+    expect(body(server.text("지난 모임.md"))).toBe("앞의 글");
+    expect(body(server.text("모임.md"))).toBe("새 노트");
+    // 같은 자리에서 다시 옮겨도 앞의 이동으로 잘못 잇지 않는다
+    await v.moveNode("모임", "이번 모임");
+    await sync.run();
+    expect(server.moved.at(-1)).toEqual(["모임.md", "이번 모임.md"]);
+    await settled(sync);
+  });
+
+  it("지우고 같은 내용으로 새로 만든 것은 이동이 아니다", async () => {
+    const { server, v, sync } = await synced({ "a.md": "같은 글" });
+    const { hash, content } = await v.read("a.md");
+    await v.write("b.md", content, null);
+    await v.remove("a.md", hash);
+    const r = await sync.run();
+    expect(server.moved).toEqual([]);
+    expect([r.pushed, r.deletedRemote]).toEqual([["b.md"], ["a.md"]]);
+  });
+
+  it("서버에서도 고쳤거나 옮길 자리가 찼으면 전처럼 어느 쪽도 잃지 않는다", async () => {
+    const { server, v, sync } = await synced({ "a.md": "a", "b.md": "b", "c.md": "c" });
+    await v.moveNode("a", "a2");
+    await v.moveNode("b", "b2");
+    await v.moveNode("c", "c2");
+    await server.put("a.md", "서버가 고침");
+    await server.put("b2.md", "서버의 b2");
+    const r = await sync.run();
+    expect(r.errors).toEqual([]);
+    expect(server.moved).toEqual([["c.md", "c2.md"]]);
+    const texts = [...server.files.values()].map((f) => body(f.content as string)).sort();
+    expect(texts).toEqual(["a", "b", "c", "서버가 고침", "서버의 b2"].sort());
+    await settled(sync);
+  });
+
+  it.each(["없음", "목록을 받은 뒤 바뀜"])("이동을 하지 못하면(%s) 지우기와 만들기로 보낸다", async (why) => {
+    const { server, v, sync } = await synced({ "a.md": "a", "b.md": "b" });
+    await v.moveNode("a", "a2");
+    await v.moveNode("b", "b2");
+    if (why === "없음") (server as { move?: unknown }).move = undefined;
+    else {
+      const { move } = server;
+      let first = true;
+      server.move = async (m) => {
+        if (first) await server.put("a.md", "그 사이 고침");
+        first = false;
+        return move.call(server, m);
+      };
+    }
+    const r = await sync.run();
+    expect(r.errors).toEqual([]);
+    expect(server.moved).toEqual(why === "없음" ? [] : [["b.md", "b2.md"]]);
+    const all = [...server.files].map(([p, f]) => `${p}: ${body(f.content as string)}`).sort();
+    expect(all).toEqual(why === "없음" ? ["a2.md: a", "b2.md: b"] : ["a.md: 그 사이 고침", "a2.md: a", "b2.md: b"]);
+    await settled(sync);
+  });
+
+  it("옮긴 뒤 연결이 끊겨도 다음에 이어진다", async () => {
+    const { server, v, sync } = await synced({ "a.md": "a", "b.md": "[[a]]" });
+    await v.moveNode("a", "a2");
+    const { write } = server;
+    server.write = async () => {
+      throw new TypeError("fetch failed");
+    };
+    await expect(sync.run()).rejects.toThrow();
+    server.write = write;
+    const r = await sync.run();
+    expect([r.errors, r.conflicts, r.deletedRemote, r.pulled].flat()).toEqual([]);
+    expect(server.moved).toEqual([["a.md", "a2.md"]]);
+    expect(body(server.text("b.md"))).toBe("[[a2]]");
+    await settled(sync);
+  });
+});
+
 describe("동기화와 마켓 잠금", () => {
   it("두 기기가 같은 패키지를 동시에 다른 판으로 올려도 세 곳의 항목이 같고 한쪽 항목 통째다", async () => {
     const H = (c: string) => c.repeat(64);
@@ -723,6 +844,11 @@ describe("서버의 버전이 다를 때", () => {
               ? server.putRaw(path, init.body as Uint8Array)
               : server.replaceRaw!(path, init.body as Uint8Array, searchParams.get("baseHash")!)),
           );
+        if (route === (fresh ? "files/batch" : "batch")) {
+          expect(body.updateLinks).toBe(false);
+          await server.move(body.operations);
+          return Response.json({});
+        }
         if (method === "GET") return Response.json(await server.read(path));
         if (method === "PUT") return Response.json(await server.write(body.path, body.content, body.baseHash));
         await server.remove(body.path, body.baseHash);
@@ -766,6 +892,12 @@ describe("서버의 버전이 다를 때", () => {
     expect(r.deletedRemote).toEqual(["지울 것.md"]);
     expect(r.conflicts).toHaveLength(1);
     expect(r.errors).toEqual([]);
+    await v.moveNode("기기", "옮긴 기기");
+    const { asked } = state;
+    state.asked = [];
+    expect((await sync.run()).errors).toEqual([]);
+    expect(server.moved).toEqual([["기기.md", "옮긴 기기.md"]]);
+    state.asked = asked;
     const wrong = state.asked.filter((a) => a.includes("/api/v1/") === old);
     // 옛 서버에는 동기화마다 한 번만 새 주소를 물어본다
     expect(wrong).toEqual(old ? Array(2).fill("GET /api/v1/orgs/default/sync-manifests/current") : []);

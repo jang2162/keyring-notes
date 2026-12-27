@@ -477,8 +477,6 @@ export interface SharePreview {
   notes: ShareNote[];
   /** 이 노트를 고칠 수 있는 에이전트의 수 */
   agents: number;
-  /** 연결한 앱의 수 */
-  devices: number;
   base: string | null;
   share: ShareInfo | null;
 }

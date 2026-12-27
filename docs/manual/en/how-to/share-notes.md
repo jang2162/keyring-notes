@@ -2,7 +2,7 @@
 
 This guide shows how to let people without an account read a note, and how to stop.
 
-It is for people who sign in to the server in a browser. A vault that isn't connected to a server can't share notes.
+You can share from a browser signed in to the server, or from the desktop app that syncs with it. A vault that isn't connected to a server can't share notes.
 
 ## Share a note
 
@@ -43,8 +43,8 @@ Photos can contain the location where they were taken. The window warns you when
 
 - **New sub-notes aren't shared.** This includes notes you move there. The window tells you how many there are, so you can add them.
 - **Agent changes wait for your approval.** This applies to shared notes that aren't pinned and to attachments they show. See [Review agent changes](review-agent-changes.md).
-- **Renaming or moving a note in the browser keeps the address.** A sub-note that you move out from under the shared note is no longer shared.
-- **Renaming or moving a note in a synced app stops sharing**, because sync sends it as a delete and a new note. Rename shared notes in the browser instead.
+- **Renaming or moving a note keeps the address**, in the browser and in the app. A sub-note that you move out from under the shared note is no longer shared. Renaming the file outside Keyring Notes, or in an app older than 0.18.0-preview.3, stops sharing.
+- **Any device that syncs can change a note that isn't pinned.** A program on that computer that can read the app's files can do the same. Pin the note if its content must not change.
 - **Deleting a note stops sharing.** Restoring it doesn't reopen the link. Pinned content stays until you stop.
 - **Restoring a backup pauses sharing.** Check the content, open **Share**, and choose **Share again**. The address stays the same. Pinned content isn't affected.
 
@@ -64,7 +64,19 @@ These limits are separate from the ones for signing in to the app.
 
 ## Share from the desktop app
 
-Choose **Share in browser** in the note's menu. The app syncs, then opens the window on your server in your default browser. Sign in there if asked.
+Choose **Share** in the note's menu. The app syncs first, so readers see what you see. If sync fails or your changes conflict with the server, the app says so and doesn't share.
+
+When you start sharing or change a share, the app asks you to confirm in your browser:
+
+1. Your default browser opens your server. Sign in if asked.
+2. Check that the browser and the app show the same number, then click **Allow**.
+3. The app continues with the options you chose.
+
+If you didn't request it, or the numbers differ, click **Deny**. The app doesn't ask again until you quit it, for up to 12 hours. A request ends after 10 minutes. Stopping doesn't need confirmation.
+
+If another request from the same device is already waiting, deny it in the browser first. This can happen when the app quits while it is waiting.
+
+The menu says **Share in browser** when the server is older than 0.18.0-preview.3. It opens the window on your server in your default browser.
 
 ## Turn sharing off for the whole server
 

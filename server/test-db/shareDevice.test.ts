@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { HttpRemote, LocalVault, MemoryStore, SyncEngine } from "@keyring-notes/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { APPROVAL_HOURS, POLL_LIMIT, REQUEST_LIMIT } from "../src/approvals.js";
 import { ConfigStore } from "../src/config.js";
@@ -338,4 +339,69 @@ it("다른 조직의 허가로는 열지 못한다", async () => {
   } finally {
     await other.cleanup();
   }
+});
+
+describe("앱에서 이름을 바꾸거나 옮긴 노트", () => {
+  const ROOT = "작업실/봄 워크숍.md";
+  const KID = "작업실/봄 워크숍/일정.md";
+  async function mac() {
+    const { token } = s.org.config.issueDeviceToken("맥");
+    const vault = new LocalVault(new MemoryStore(), { author: "맥" });
+    await vault.open();
+    const fetchFn = ((url: string, init?: RequestInit) => s.org.app.request(url.replace("https://notes.example", ""), init)) as typeof fetch;
+    const engine = new SyncEngine(vault, new HttpRemote("https://notes.example", token, fetchFn));
+    const sync = async () => {
+      const r = await engine.run();
+      expect([r.errors, r.conflicts, r.skipped].flat()).toEqual([]);
+      return r;
+    };
+    await sync();
+    return { vault, sync };
+  }
+
+  it("고정하지 않은 공유와 함께 공유한 하위 노트가 같은 주소로 이어지고, 고친 것도 보인다", async () => {
+    const a = await s.share(ROOT, [KID]);
+    const { vault, sync } = await mac();
+    await vault.moveNode("작업실/봄 워크숍", "작업실/여름 워크숍");
+    const kid = await vault.read("작업실/여름 워크숍/일정.md");
+    await vault.write(kid.path, "이제 9시에 모입니다.\n", kid.hash);
+    await sync();
+    expect(await s.list()).toMatchObject([
+      { id: a.id, path: "작업실/여름 워크숍.md", notes: ["작업실/여름 워크숍.md", "작업실/여름 워크숍/일정.md"], exists: true },
+    ]);
+    const pages = Object.values(await s.crawl(a.address)).join("\n");
+    expect(pages).toContain("여름 워크숍");
+    expect(pages).toContain("이제 9시에 모입니다");
+    await sync();
+    expect((await s.get(a.address)).status).toBe(200);
+  });
+
+  it("옮긴 자리에 만든 새 노트는 공유되지 않는다", async () => {
+    const a = await s.share(NOTE);
+    const { vault, sync } = await mac();
+    await vault.moveNode("작업실/커피", "작업실/차");
+    await vault.write(NOTE, "새로-만든-비공개-글\n", null);
+    await sync();
+    const page = await s.get(a.address);
+    expect(page.text).toContain("물 온도 92도");
+    expect(page.text).not.toContain("새로-만든-비공개-글");
+  });
+
+  it("앱에서 지운 노트의 공유는 전처럼 닫힌다", async () => {
+    const a = await s.share(NOTE);
+    const { vault, sync } = await mac();
+    const { hash, content } = await vault.read(NOTE);
+    await vault.write("작업실/커피 사본.md", content, null);
+    await vault.remove(NOTE, hash);
+    await sync();
+    expect((await s.get(a.address)).status).toBe(404);
+  });
+
+  it("공유한 노트의 아래에서 밖으로 옮긴 하위 노트는 빠진다", async () => {
+    const a = await s.share(ROOT, [KID]);
+    const { vault, sync } = await mac();
+    await vault.moveNode("작업실/봄 워크숍/일정", "작업실/일정");
+    await sync();
+    expect(await s.list()).toMatchObject([{ id: a.id, notes: [ROOT] }]);
+  });
 });

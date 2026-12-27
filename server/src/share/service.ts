@@ -465,7 +465,7 @@ export class ShareService {
       return policy && nodes.some((n) => atLeast(policy.level(n.path), "append"));
     }).length;
     const share = [...this.shares.values()].find((s) => s.root === input);
-    return { path: input, notes, agents, devices: config.get().devices.length, base: this.d.base, share: share ? await this.describe(share) : null };
+    return { path: input, notes, agents, base: this.d.base, share: share ? await this.describe(share) : null };
   }
 
   async describe(s: Share, tree?: VaultNode[]) {

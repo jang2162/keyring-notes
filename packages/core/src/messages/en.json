@@ -1530,7 +1530,6 @@
   "share.addressLost": "This server can't show the address again. Links you sent still open. For a new address, stop sharing and share again.",
   "share.agents": "{count} agents can edit these notes. While shared, their changes wait for your approval.",
   "share.agents#one": "{count} agent can edit these notes. While shared, its changes wait for your approval.",
-  "share.appRename": "Renaming or moving this note in a synced app stops sharing. Rename it in the browser instead.",
   "share.broken": "Too large to show",
   "share.children": "Include sub-notes",
   "share.childrenHint": "Sub-notes you create later aren't shared automatically.",
