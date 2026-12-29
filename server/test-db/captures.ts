@@ -1,5 +1,6 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
+import { saveWebCapture } from "capturebound/web";
 import { chromium, type Browser, type BrowserContextOptions, type Page } from "playwright-core";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { makeSite, shareDb, type Site } from "./shareHelpers.js";
@@ -177,6 +178,7 @@ async function snap(page: Page, key: string, profile: string) {
   const file = path.join(OUT, `${key}~${profile}.png`);
   await mkdir(path.dirname(file), { recursive: true });
   await page.screenshot({ path: file, animations: "disabled", caret: "hide" });
+  await saveWebCapture(page, file);
 }
 
 test("captures", async () => {
