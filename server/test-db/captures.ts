@@ -61,6 +61,11 @@ async function open(browser: Browser, s: Site, options: BrowserContextOptions, s
     if (url.origin !== ORIGIN) return route.abort();
     // 끝나지 않는 응답이다. 답하지 않고 두면 화면은 이어진 것으로 본다
     if (url.pathname === "/api/events") return;
+    // 트리와 노트가 함께 오면 앱이 노트를 한 번 더 읽어 편집기를 새로 만들고, 그 편집기가 열린 창의 포커스를 가져간다. 노트를 먼저 보인다
+    if (url.pathname.endsWith("/nodes/tree"))
+      await noteText(page)
+        .waitFor()
+        .catch(() => undefined);
     const res = await s.org.app.request(request.url(), {
       method: request.method(),
       headers: { ...request.headers(), ...(signedIn ? { cookie: s.cookie } : {}) },
@@ -83,12 +88,25 @@ async function open(browser: Browser, s: Site, options: BrowserContextOptions, s
       static override now = () => now;
     } as DateConstructor;
   }, NOW);
+  await page.addInitScript(() => {
+    const seen = globalThis as { dialogFocus?: number };
+    document.addEventListener(
+      "focusin",
+      (e) => {
+        if ((e.target as Element).getAttribute("role") === "dialog") seen.dialogFocus = (seen.dialogFocus ?? 0) + 1;
+      },
+      true,
+    );
+  });
   return page;
 }
 
+const noteText = (page: Page) => page.locator(".cm-content, .markdown-body").filter({ hasText: "공원 정문" }).filter({ visible: true }).first();
 async function openNote(page: Page) {
+  const tree = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith("/nodes/tree"));
   await page.goto(`/#/${encodeURIComponent(TRIP)}`);
-  await page.locator(".cm-content, .markdown-body").filter({ hasText: "공원 정문" }).filter({ visible: true }).first().waitFor();
+  await noteText(page).waitFor();
+  await tree;
 }
 async function openShare(page: Page) {
   await openNote(page);
@@ -122,11 +140,17 @@ const PUBLIC = (link: string, locked: string): Shot[] => [
   ["public/gone", async (page) => (await page.goto(`/s/${"A".repeat(32)}`), await heading(page))],
 ];
 
-/** 창이 보인다. `waitFor` 는 투명한 것도 보인다고 한다 */
-const shown = (page: Page) =>
-  expect
+/**
+ * 창이 보인다. `waitFor` 는 투명한 것도 보인다고 한다.
+ *
+ * React Aria 의 창은 뜨고 0.5초 뒤에 포커스를 놓았다 다시 잡는다. 그것까지 기다린다. 창이 뜨자마자 찍으면 휴대폰 크기에서 픽셀 하나의 색이 갈린다
+ */
+const shown = async (page: Page) => {
+  await expect
     .poll(() => page.getByRole("dialog").evaluate((d) => d.checkVisibility({ opacityProperty: true }) && d.getAnimations({ subtree: true }).length === 0))
     .toBe(true);
+  await page.waitForFunction(() => ((globalThis as { dialogFocus?: number }).dialogFocus ?? 0) >= 2);
+};
 
 /** 글꼴과 그림이 다 오고 움직임이 멎은 뒤에 찍는다. 긴 화면은 창을 그 길이로 늘린다 */
 async function snap(page: Page, key: string, profile: string) {
