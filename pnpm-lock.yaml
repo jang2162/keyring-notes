@@ -16,11 +16,11 @@ importers:
         specifier: ^0.3.44
         version: 0.3.44
       capturebound:
-        specifier: 0.3.1
-        version: 0.3.1
+        specifier: 0.6.1
+        version: 0.6.1
       capturebound-mcp:
-        specifier: 0.3.1
-        version: 0.3.1
+        specifier: 0.6.1
+        version: 0.6.1
       guideline-manage:
         specifier: ^0.30.0
         version: 0.30.0
@@ -2232,13 +2232,13 @@ packages:
   canvas-roundrect-polyfill@0.0.1:
     resolution: {integrity: sha512-yWq+R3U3jE+coOeEb3a3GgE2j/0MMiDKM/QpLb6h9ihf5fGY9UXtvK9o4vNqjWXoZz7/3EaSVU3IX53TvFFUOw==}
 
-  capturebound-mcp@0.3.1:
-    resolution: {integrity: sha512-xEZD36puB5Zg/2O5DbdQee6NcB7c01WR6SDbHGL0l3L056e4QThJcbxCqd8ImO1IYwltuEST0vYDVebIvw+jEw==}
+  capturebound-mcp@0.6.1:
+    resolution: {integrity: sha512-oCgOJel1OZH5nkQov+JoFTpPqke1Xs0/chBCD2Svbr7DT4N8phfafVXxmGpVyS2rCnnQGBRb8lup/+GTv2Ci3g==}
     engines: {node: '>=22.16.0'}
     hasBin: true
 
-  capturebound@0.3.1:
-    resolution: {integrity: sha512-iwME8+OxhSa1Cca80DSLutTq82Btnoajlynp2CwFHZc0QPIQnCGA5sn+2Q1iMm/9r0XkALw2vbmHjJhJ1iBhbg==}
+  capturebound@0.6.1:
+    resolution: {integrity: sha512-bFX3o5mh/xIYaz+wT9h5GZtotZ47rIgopQtJgMIQvbkJPMukHUQ1zizA+b48wtfxhTsW7UX8nlhUfyF4rCGMsg==}
     engines: {node: '>=22.16.0'}
     hasBin: true
 
@@ -5971,7 +5971,7 @@ snapshots:
 
   canvas-roundrect-polyfill@0.0.1: {}
 
-  capturebound-mcp@0.3.1:
+  capturebound-mcp@0.6.1:
     dependencies:
       '@modelcontextprotocol/sdk': 1.32.3(zod@4.6.7)
       zod: 4.6.7
@@ -5979,9 +5979,10 @@ snapshots:
       - '@cfworker/json-schema'
       - supports-color
 
-  capturebound@0.3.1:
+  capturebound@0.6.1:
     dependencies:
       commander: 15.1.0
+      yaml: 2.9.1
       zod: 4.6.7
 
   chai@6.3.0: {}
