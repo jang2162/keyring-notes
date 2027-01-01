@@ -1161,8 +1161,9 @@ h1.inline-title.static .doc-icon { font-size: var(--fs-title); width: auto; }
 .attachments-drop.empty { padding: 28px 8px; }
 .attachments-drop.over { border-color: var(--ui-accent); background: var(--ui-accent-soft); color: var(--ui-fg); }
 /* 동작 줄이기: 개별 규칙(위)에서 빠진 짧은 전이·애니메이션까지 한 번에 */
+/* 전환은 아주 짧게가 아니라 0 이다. 짧은 값을 모두에 주면 물려받은 visibility 가 겹마다 한 프레임씩 늦어, 막 보인 칸에 포커스가 가지 않는다 */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
 }
 /* ── 인쇄(Print.tsx, docs/guides/ui.md 「인쇄」) ──
    종이는 창 뒤에 투명하게 그려 두고(.print-stage) 인쇄할 때만 나머지를 숨긴다. display: none 으로 두면 그림·글꼴·iframe 이 그려지지 않는다.
