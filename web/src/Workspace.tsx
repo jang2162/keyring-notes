@@ -3394,7 +3394,6 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
 
   const toggleMode = () => setFocusedMode((m) => (m === "preview" ? "edit" : "preview"));
 
-  /** 워크스페이스 만들기·이름 바꾸기·순서(설정 → 워크스페이스) */
   /** 탭은 그대로 두고 활성 칸에서 보던 문서만 내린다 */
   const goHome = async () => {
     await flush();
@@ -3409,6 +3408,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     await createDoc(name);
   };
 
+  /** 워크스페이스 만들기·이름 바꾸기·순서(설정 → 워크스페이스) */
   const workspaceOps: WorkspaceOps = {
     names: wsNames,
     current: ws,
