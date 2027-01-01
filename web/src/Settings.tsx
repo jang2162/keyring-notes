@@ -148,6 +148,7 @@ const both = (key: string) => `${t(key)} ${translate("en", key)}`.toLowerCase();
 function Row({
   label,
   hint,
+  keywords,
   hintNode,
   children,
   query,
@@ -157,6 +158,8 @@ function Row({
 }: {
   label: string;
   hint?: string;
+  /** 이름과 설명에 없지만 사람이 찾는 말(메시지 키) */
+  keywords?: string;
   hintNode?: ReactNode;
   children: ReactNode;
   query: string;
@@ -167,7 +170,7 @@ function Row({
 }) {
   useLang();
   const q = query.trim().toLowerCase();
-  if (q && !`${both(label)} ${hint ? both(hint) : ""}`.includes(q)) return null;
+  if (q && !`${both(label)} ${hint ? both(hint) : ""} ${keywords ? both(keywords) : ""}`.includes(q)) return null;
   const local = synced ? isLocalOverride(synced) : false;
   return (
     <SettingsRow
@@ -298,6 +301,7 @@ function ThemeRows({ query }: { query: string }) {
     <>
       <Row
         label="settings.theme"
+        keywords="settings.themeKeywords"
         hintNode={
           notes.length > 0 && (
             <span className="theme-notes" role="status">
@@ -667,7 +671,7 @@ function SectionBody({
           <Row label="settings.live" hint="settings.liveHint" query={query} synced="live" sharedText={onOff(sharedPref("live"))}>
             <Toggle value={prefs.live} onChange={set("live")} />
           </Row>
-          <Row label="settings.font" query={query} synced="editorFont" sharedText={t(`font.${sharedPref("editorFont")}`)}>
+          <Row label="settings.font" keywords="settings.fontKeywords" query={query} synced="editorFont" sharedText={t(`font.${sharedPref("editorFont")}`)}>
             <Choice
               label={t("settings.font")}
               value={prefs.editorFont}
