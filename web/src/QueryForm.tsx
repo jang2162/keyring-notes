@@ -1,6 +1,6 @@
 import { Button, Checkbox, Field, NativeSelect, Segment, SegmentedControl, Text } from "@develma/ui";
 import { readWidgetForm, WIDGET_FORM_TYPES, withWidgetLimit, writeWidgetForm, type WidgetForm, type WidgetFormType } from "@keyring-notes/core";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, type ListWidgetResult } from "./api";
 import { ErrorAlert } from "./forms";
 import { t } from "./i18n";
@@ -56,6 +56,13 @@ export function QueryForm({
   const [show, setShow] = useState<string[] | null>(was ? (was.show ?? []) : null);
   const [found, setFound] = useState<Found | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 부품은 넘친 단추를 숨긴다. 휴대폰에서 말이 길어 다 들어가지 않으면 고르는 칸으로 보인다
+  const kinds = useRef<HTMLDivElement>(null);
+  const [fits, setFits] = useState(true);
+  useLayoutEffect(() => {
+    const row = kinds.current?.firstElementChild;
+    if (row && row.scrollWidth > row.clientWidth + 1) setFits(false);
+  }, []);
 
   useEffect(() => {
     let on = true;
@@ -109,17 +116,32 @@ export function QueryForm({
       title={t(source === null ? "queryForm.insertTitle" : "queryForm.editTitle")}
       onClose={onClose}
       head={
-        <SegmentedControl aria-label={t("queryForm.kind")} value={type} onChange={(v) => setType(v as WidgetFormType)}>
-          {WIDGET_FORM_TYPES.map((k) => (
-            <Segment key={k} value={k}>
-              {t(`insert.${k}`)}
-            </Segment>
-          ))}
-        </SegmentedControl>
+        fits && (
+          <div ref={kinds} style={{ display: "contents" }}>
+            <SegmentedControl aria-label={t("queryForm.kind")} value={type} onChange={(v) => setType(v as WidgetFormType)}>
+              {WIDGET_FORM_TYPES.map((k) => (
+                <Segment key={k} value={k}>
+                  {t(`insert.${k}`)}
+                </Segment>
+              ))}
+            </SegmentedControl>
+          </div>
+        )
       }
     >
       <div className="query-form">
         <div className="query-side">
+          {!fits && (
+            <Field label={t("queryForm.kind")}>
+              <NativeSelect value={type} onChange={(e) => setType(e.target.value as WidgetFormType)}>
+                {WIDGET_FORM_TYPES.map((k) => (
+                  <option key={k} value={k}>
+                    {t(`insert.${k}`)}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+          )}
           <Field label={t("queryForm.folder")} description={ready ? t("queryForm.notes", { count: ready.notes }) : undefined}>
             <NativeSelect value={from ?? ""} onChange={(e) => (setFrom(e.target.value || null), setGroup(null), setShow(null))}>
               {was && was.from === null && <option value="">{t("queryForm.asIs")}</option>}

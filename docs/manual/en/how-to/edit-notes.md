@@ -28,7 +28,7 @@ If the note at that path was replaced by a different note while you were typing,
 
 Otherwise, only when the same line was changed differently are you asked what to do. Autosave pauses until you choose. The same applies when saves made offline are sent after reconnecting.
 
-- **Compare and choose** shows each place that differs with both texts side by side. Choose **Server version**, **My changes** or **Both** in each place, then press **Save what I chose**. **Both** puts the server's text first. A property keeps one of the two. Places that only one side changed are already chosen, and you can change them.
+- **Compare and choose** shows each place that differs with both texts side by side. Choose **Server**, **Mine** or **Both** in each place, then press **Save what I chose**. **Both** puts the server's text first. A property keeps one of the two. Places that only one side changed are already chosen, and you can change them.
   - Nothing changes until you save. If the note changes again while you are choosing, nothing is overwritten and the window shows the new text.
   - After saving, `Ctrl/Cmd+Z` in the editor brings your text back.
 - **Save my changes as a copy** also keeps what you type while the copy is being saved.

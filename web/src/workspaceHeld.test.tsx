@@ -1033,7 +1033,7 @@ describe("충돌(Workspace.tsx)", () => {
     await clash();
     await press(button("Compare and choose", box));
     await pass(300);
-    await press(radio("My changes"));
+    await press(radio("Mine"));
     server.notes.set(NOTE, "또 바뀐 글\n");
     await press(button("Save what I chose"));
     await pass(300);
@@ -1046,7 +1046,7 @@ describe("충돌(Workspace.tsx)", () => {
     await clash();
     await press(button("Compare and choose", box));
     await pass(300);
-    await press(radio("Server version"));
+    await press(radio("Server"));
     await act(async () => void dialog()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     await pass(300);
     expect([dialog(), draft(), server.notes.get(NOTE)]).toEqual([null, "내 글\n", "서버 글\n"]);
