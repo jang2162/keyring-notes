@@ -31,3 +31,37 @@ it.each(Object.keys(ENGINES) as Engine[])("휴대폰에서 지난 버전을 고�
     await browser.close();
   }
 });
+
+it.each((Object.keys(ENGINES) as Engine[]).flatMap((e) => [390, 1100].map((width) => [e, width] as const)))(
+  "긴 영어에서도 지난 버전의 단추가 제 칸 안에 있고 글이 잘리지 않는다 (%s, %d)",
+  async (engine, width) => {
+    const browser = await ENGINES[engine].launch();
+    try {
+      const phone = width < 800 ? { hasTouch: true, isMobile: true } : {};
+      const page = await openVault(
+        browser,
+        url,
+        { "책방.md": "", "책방/가 메모.md": "처음 글\n" },
+        { viewport: { width, height: 800 }, locale: "en-US", ...phone },
+      );
+      await openNote(page, url, "책방/가 메모.md");
+      if (width < 800) await page.getByRole("radio", { name: "Edit", exact: true }).tap();
+      await page.locator(".cm-content").click();
+      await page.keyboard.type("고친 글");
+      await page.keyboard.press("ControlOrMeta+s");
+      await page.getByRole("button", { name: "Note menu", exact: true }).first().click();
+      await page.getByRole("menuitem", { name: "Version history" }).click();
+      await page.locator(".history-list li").first().click();
+      await page.getByRole("button", { name: "Restore this version" }).waitFor();
+      const out = await page.locator(".banner-actions").evaluate((row) => {
+        const right = row.closest(".split-pane")!.getBoundingClientRect().right;
+        return [...row.querySelectorAll("button, [role=radiogroup]")]
+          .filter((b) => b.getBoundingClientRect().right > right || b.scrollWidth > b.clientWidth + 1)
+          .map((b) => b.textContent);
+      });
+      expect(out).toEqual([]);
+    } finally {
+      await browser.close();
+    }
+  },
+);

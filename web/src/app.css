@@ -114,7 +114,11 @@ li:has(.open-mark)::after {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  max-width: calc(100vw - 68px);
+}
+/* 부품은 단추를 감싼 칸을 줄이지 않는다. 오른쪽 패널을 연 좁은 창에서는 띠가 칸보다 넓어져 패널 위로 나간다 */
+:has(> .banner-actions) {
+  flex-shrink: 1;
+  min-width: 0;
 }
 
 /* 집중 모드는 상태 줄도 숨긴다(styles.css 의 .shell.focus-mode). 부품이 display 를 정하므로 legacy 레이어에서는 진다.

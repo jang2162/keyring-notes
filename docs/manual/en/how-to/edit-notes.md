@@ -179,7 +179,7 @@ Template variables are listed in [Reference](../reference.md#template-variables)
 
 Open the **Version history** tab in the right panel and pick a version. You see how it differs from the note as it is now. Lines marked `-` are only in that version, and restoring brings them back. Lines marked `+` are only in the current note, and restoring removes them. Turn off **Changes** above the note to read that version instead.
 
-- **Changed in this version** compares it with the version right before it. If the note was renamed in that version, the earlier path is shown. The first version is shown as all added.
+- **In this version** compares it with the version right before it. If the note was renamed in that version, the earlier path is shown. The first version is shown as all added.
 - **Compare with now** compares it with the note as it is now, including text you have not saved yet.
 - If the two versions differ too much to compare in time, the whole old text is shown as removed and the whole new text as added. A message says so.
 - Autosave can merge the version you picked into a newer one. When that happens, pick a version from **Version history** again.

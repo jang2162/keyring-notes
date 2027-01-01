@@ -906,7 +906,7 @@
   "history.changes": "Changes",
   "history.compare": "Compare with",
   "history.compareNow": "Compare with now",
-  "history.compareOwn": "Changed in this version",
+  "history.compareOwn": "In this version",
   "history.created": "Created",
   "history.day": "{weekday}, {date}",
   "history.discardRollback": "Restore this version?\nUnsaved changes will be lost.",
