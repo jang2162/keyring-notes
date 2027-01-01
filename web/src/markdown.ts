@@ -222,10 +222,15 @@ md.core.ruler.before("tasks", "scroll_lines", (state: StateCore) => {
   for (const t of state.tokens) if (t.map && LINE_BLOCKS.has(t.type)) t.attrSet("data-lines", `${offset + t.map[0] + 1}-${offset + t.map[1] + 1}`);
 });
 
-// data-task-line은 문서 전체 기준 줄 번호(1부터)
+// data-task-line은 문서 전체 기준 줄 번호(1부터). 이름은 뒤에 오는 글이다 — 없으면 낭독기가 무엇을 체크하는지 모른다
 md.renderer.rules.task_box = (tokens, idx, _opts, env) => {
   const { checked, line } = tokens[idx].meta as unknown as TaskBox;
-  return `<input type="checkbox" class="task" data-task-line="${ctxOf(env).lineOffset + line + 1}"${checked ? " checked" : ""}> `;
+  const name = tokens
+    .slice(idx + 1)
+    .map((x) => (x.type === "text" || x.type === "code_inline" ? x.content : /^wiki/.test(x.type) ? tocLinkText(x) : x.type.endsWith("break") ? " " : ""))
+    .join("")
+    .trim();
+  return `<input type="checkbox" class="task" aria-label="${escapeHtml(name)}" data-task-line="${ctxOf(env).lineOffset + line + 1}"${checked ? " checked" : ""}> `;
 };
 
 // [TOC] 한 줄 → 그 노트의 제목 목차

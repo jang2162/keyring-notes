@@ -17,8 +17,8 @@ summary: "[[속성 링크]] 가 든 값"</pre><h1 data-heading="제목 하나" d
 <li data-block="item" data-line="36">겹친 것</li>
 </ul>
 </li>
-<li data-line="37" class="task-item"><input type="checkbox" class="task" data-task-line="37"> 할 일</li>
-<li data-block="done" data-line="38" class="task-item"><input type="checkbox" class="task" data-task-line="38" checked=""> 끝난 일</li>
+<li data-line="37" class="task-item"><input type="checkbox" class="task" aria-label="할 일" data-task-line="37"> 할 일</li>
+<li data-block="done" data-line="38" class="task-item"><input type="checkbox" class="task" aria-label="끝난 일" data-task-line="38" checked=""> 끝난 일</li>
 </ul>
 <ol>
 <li data-line="39">
@@ -36,7 +36,7 @@ summary: "[[속성 링크]] 가 든 값"</pre><h1 data-heading="제목 하나" d
 <div class="callout callout-blue" data-callout="note" data-line="47"><div class="callout-title">콜아웃 <strong>제목</strong></div><div class="callout-body">
 <p data-lines="47-49">본문 <a href="#" class="wikilink" data-wikilink="W/노트.md" data-resolved="1">노트</a></p>
 <ul>
-<li data-line="49" class="task-item"><input type="checkbox" class="task" data-task-line="49"> 안의 할 일</li>
+<li data-line="49" class="task-item"><input type="checkbox" class="task" aria-label="안의 할 일" data-task-line="49"> 안의 할 일</li>
 </ul>
 </div></div>
 <details class="callout callout-orange" data-callout="warning" open=""><summary class="callout-title">펴진 것</summary><div class="callout-body">
@@ -126,8 +126,8 @@ summary: "[[속성 링크]] 가 든 값"</pre><h1 data-heading="제목 하나" d
 <li data-block="item" data-line="76">겹친 것</li>
 </ul>
 </li>
-<li data-line="77" class="task-item"><input type="checkbox" class="task" data-task-line="77"> 할 일</li>
-<li data-block="done" data-line="78" class="task-item"><input type="checkbox" class="task" data-task-line="78" checked=""> 끝난 일</li>
+<li data-line="77" class="task-item"><input type="checkbox" class="task" aria-label="할 일" data-task-line="77"> 할 일</li>
+<li data-block="done" data-line="78" class="task-item"><input type="checkbox" class="task" aria-label="끝난 일" data-task-line="78" checked=""> 끝난 일</li>
 </ul>
 <ol>
 <li data-line="79">
@@ -145,7 +145,7 @@ summary: "[[속성 링크]] 가 든 값"</pre><h1 data-heading="제목 하나" d
 <div class="callout callout-blue" data-callout="note" data-line="87"><div class="callout-title">콜아웃 <strong>제목</strong></div><div class="callout-body">
 <p data-lines="87-89">본문 <a href="#" class="wikilink" data-wikilink="W/노트.md" data-resolved="1">노트</a></p>
 <ul>
-<li data-line="89" class="task-item"><input type="checkbox" class="task" data-task-line="89"> 안의 할 일</li>
+<li data-line="89" class="task-item"><input type="checkbox" class="task" aria-label="안의 할 일" data-task-line="89"> 안의 할 일</li>
 </ul>
 </div></div>
 <details class="callout callout-orange" data-callout="warning" open=""><summary class="callout-title">펴진 것</summary><div class="callout-body">

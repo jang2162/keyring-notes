@@ -518,6 +518,7 @@
   "doc.saveTabFirst": "The \"{name}\" tab has unsaved changes. Save that tab first.",
   "doc.unsavedNoMove": "Not moved because of unsaved changes. Save first.",
   "doc.view": "View",
+  "editor.task": "Task",
   "editor.uploading": "uploading attachment…",
   "embed.diagramError": "Diagram error: {message}",
   "embed.missingAnchor": "The heading or block it points to does not exist",

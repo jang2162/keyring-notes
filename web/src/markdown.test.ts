@@ -174,6 +174,13 @@ describe("renderMarkdown: 정화", () => {
   });
 });
 
+describe("할 일 체크박스의 이름", () => {
+  it("낭독기가 무엇을 체크하는지 읽게 그 줄의 글을 이름으로 준다", () => {
+    const boxes = dom('- [ ] 쌀 **두** 봉지\n- [x] [[w/page|안내문]] 보내기 `v1`\n- [ ] 꺾쇠 <b>"굵게"</b>\n').querySelectorAll("input.task");
+    expect([...boxes].map((b) => b.getAttribute("aria-label"))).toEqual(["쌀 두 봉지", "안내문 보내기 v1", '꺾쇠 "굵게"']);
+  });
+});
+
 describe("읽던 자리에 쓰는 줄 범위(data-lines)", () => {
   const ranges = (src: string) => {
     const el = document.createElement("div");

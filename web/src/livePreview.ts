@@ -104,6 +104,8 @@ class TaskWidget extends WidgetType {
     const box = document.createElement("input");
     box.type = "checkbox";
     box.className = "cm-lp-task";
+    // 줄의 글을 이름으로 주지 않는다. 치는 동안 이름이 바뀌면 상자를 새로 그려 한글 조합이 끊길 수 있다
+    box.setAttribute("aria-label", t("editor.task"));
     box.checked = this.done;
     box.disabled = this.readOnly;
     box.addEventListener("mousedown", (e) => {
