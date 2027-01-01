@@ -71,7 +71,8 @@ it.each(Object.keys(ENGINES) as Engine[])("영어 휴대폰에서 충돌의 세 
   }),
 );
 
-it("한국어 휴대폰에서는 종류가 단추 한 줄로 들어간다 (chromium)", async () => {
+// 한글의 폭은 글꼴마다 달라, 단추 줄이 들어가는지도 기기마다 다르다
+it("한국어 휴대폰에서도 종류를 모두 고를 수 있다. 단추 줄이 들어가면 단추로, 아니면 고르는 칸으로 (chromium)", async () => {
   const browser = await ENGINES.chromium.launch();
   try {
     const page = await openVault(browser, url, { "일.md": "", "일/메모.md": "첫 줄\n" }, { ...phone, locale: "ko-KR" });
@@ -79,8 +80,14 @@ it("한국어 휴대폰에서는 종류가 단추 한 줄로 들어간다 (chrom
     await page.getByRole("radio", { name: "편집", exact: true }).tap();
     await page.getByRole("button", { name: "삽입", exact: true }).tap();
     await page.getByRole("menuitem", { name: "칸반 보드" }).tap();
-    await page.getByRole("dialog").getByRole("radio", { name: "할 일" }).waitFor();
+    const dialog = page.getByRole("dialog");
+    const button = dialog.getByRole("radio", { name: "할 일" });
+    const field = dialog.getByLabel("종류").and(dialog.locator("select"));
+    await button.or(field).waitFor();
     expect(await clipped(page)).toEqual([]);
+    await ((await button.isVisible()) ? button.tap() : field.selectOption("tasks"));
+    await dialog.getByRole("button", { name: "삽입", exact: true }).tap();
+    await page.locator(".cm-lp-query .widget-empty").waitFor();
   } finally {
     await browser.close();
   }
