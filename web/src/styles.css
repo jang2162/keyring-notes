@@ -623,7 +623,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .panel-backdrop { position: fixed; inset: 0; z-index: 29; background: rgb(0 0 0 / 0.3); }
 /* 집중 모드(FocusMode.tsx): 노트와 얇은 윗줄만. 떼어 내지 않고 감추기만 해 나가면 패널의 스크롤·입력이 그대로다 */
 .shell.focus-mode { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "focus" "center"; }
-.shell.focus-mode > :is(.left-dock, .dock-resize, .right-panel, .statusbar, .bottom-bar, .nav-backdrop, .panel-backdrop), .shell.focus-mode :is(.tabbar, .doc-head) { display: none; }
+.shell.focus-mode > :is(.left-dock, .dock-resize, .right-panel, .bottom-bar, .nav-backdrop, .panel-backdrop), .shell.focus-mode :is(.tabbar, .doc-head) { display: none; }
 .focus-bar { grid-area: focus; display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); min-height: var(--top-h); padding: 0 var(--sp-2) 0 max(var(--sp-2), var(--lights-w)); }
 .focus-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; }
 /* 좁으면 이름만 줄인다 — 무슨 문제인지와 나가기 단추는 늘 보여야 한다 */

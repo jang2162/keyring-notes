@@ -109,6 +109,12 @@ li:has(.open-mark)::after {
   pointer-events: none;
 }
 
+/* 집중 모드는 상태 줄도 숨긴다(styles.css 의 .shell.focus-mode). 부품이 display 를 정하므로 legacy 레이어에서는 진다.
+   남으면 격자에 칸이 하나 더 생겨 글이 왼쪽으로 밀린다 */
+.shell.focus-mode > .statusbar {
+  display: none;
+}
+
 /* ── 토스트: 상태 줄·하단 바 위 ── */
 .app-toasts {
   bottom: var(--status-h);
