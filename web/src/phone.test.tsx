@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setLanguage } from "./i18n";
 import { SettingsModal } from "./Settings";
-import { Home } from "./Workspace";
+import { Home } from "./Home";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -38,7 +38,9 @@ const home = () =>
           pinned: [],
           tabs: [],
           hasWorkspace: true,
-          pendingCount: 0,
+          ready: true,
+          nodes: [],
+          proposals: [],
           local: true,
           keyOf: () => "Mod+n",
           dragWindow: false,

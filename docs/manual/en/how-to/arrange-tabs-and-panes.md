@@ -7,7 +7,7 @@ It is for everyone who works with several notes at once.
 ## The screen
 
 - **Top row**: the app name and the left panel button (`Ctrl/Cmd+Shift+E`) on the left, then the tabs. In the macOS app the window buttons sit at the start of this row, and you drag the row's empty space to move the window.
-- **Rail** on the left: Notes, Search, Tags, Files, Today's note, Graph, Import, Review and Structure check. At the bottom are Sync (app), Shortcuts, Settings and Log out (server). Settings → **General** can show names next to the icons.
+- **Rail** on the left: Home, Notes, Search, Tags, Files, Today's note, Graph, Import, Review and Structure check. At the bottom are Sync (app), Shortcuts, Settings and Log out (server). Settings → **General** can show names next to the icons.
 - **Left panel** next to the rail. At the top of the left panel are the workspace switcher and the tree buttons.
 - **Tabs and the note** in the middle, and the **right panel** with Outline, Links, Properties and History.
 - **Status bar** at the bottom: save state, offline, changes waiting to be sent, waiting reviews and character count.
@@ -21,7 +21,7 @@ Narrow screens are 800px wide or less, such as a phone. There a bar at the botto
 - **Notes** and **Search** open the left drawer in that view. Press the same button again to close the drawer.
 - **New note** creates a note next to the note you are reading. Press and hold it to open today's note. When daily notes are off in the workspace, holding it creates a new note, just like a short press.
 - **Tabs** shows how many tabs are open and opens the list of open tabs. It is unavailable while no note is open, and its count then has a dashed outline.
-- **More** opens a sheet at the bottom of the screen with the rest of the rail: Today's note, Tags, Files, Graph view, Import, Review, Structure check, Sync (app), Settings and Log out (server).
+- **More** opens a sheet at the bottom of the screen with the rest of the rail: Home, Today's note, Tags, Files, Graph view, Import, Review, Structure check, Sync (app), Settings and Log out (server).
 
 What the status bar would warn you about appears on **More**. A number counts changes waiting to be sent and waiting reviews. A dot means one of these: you are offline, a save failed or conflicts, sync failed, or a desktop app update is available. With autosave off, it also means a note has unsaved changes. The top of the **More** list says what it is. Some lines act when you press them, for example **Send 1 now** or **Unsaved**, which saves the note. The bar hides while the on-screen keyboard is open.
 
@@ -40,7 +40,8 @@ On a touch screen, such as a phone or a tablet, a few things work differently. W
 
 - `Ctrl/Cmd+O` opens a note by name. Partial matches work. The note you opened last on this device comes first, and notes you never opened follow by name. Notes that are open in a tab have a light background and a bar on the left, here and on the home screen. Korean names can be found by [initial consonants](find-notes.md#find-korean-names-by-initial-consonants). `Ctrl+Enter` opens the result in a new tab.
 - `Ctrl/Cmd+P` opens the command palette, with every command and its shortcut.
-- With no note open, the home screen offers **New note** and **Quick open**, pinned notes and recent notes.
+- **Home** on the rail shows the home screen and keeps your tabs. It lists the agent proposals waiting for your review, pinned notes, the notes you opened last on this device, and the notes changed last, by you or by an agent. Click a proposal to see its changes.
+- On a phone, **Tabs** also lists the notes you opened last.
 
 ## Tabs
 

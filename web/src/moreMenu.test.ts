@@ -69,11 +69,11 @@ describe("moreStatusLines", () => {
 
 describe("moreEntrySpecs", () => {
   it("서버 모드·데일리 켬: 레일과 같은 순서, 로그아웃이 끝", () => {
-    expect(ids(moreEntrySpecs(server))).toEqual(["daily", "tags", "attachments", "graph", "ingest", "review", "lint", "settings", "logout"]);
+    expect(ids(moreEntrySpecs(server))).toEqual(["home", "daily", "tags", "attachments", "graph", "ingest", "review", "lint", "settings", "logout"]);
   });
 
   it("로컬 모드·데일리 끔: 가져오기·검토·로그아웃 없음, 동기화가 설정 앞", () => {
-    expect(ids(moreEntrySpecs(local))).toEqual(["tags", "attachments", "graph", "lint", "sync", "settings"]);
+    expect(ids(moreEntrySpecs(local))).toEqual(["home", "tags", "attachments", "graph", "lint", "sync", "settings"]);
   });
 
   it("검토 대기 수·업데이트 점·동기화 오류 점과 서버 이름", () => {

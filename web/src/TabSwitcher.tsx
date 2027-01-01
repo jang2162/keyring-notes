@@ -5,6 +5,7 @@ import { FilePlus, X } from "lucide-react";
 import { DocIcon } from "./IconPicker";
 import { Modal } from "./Modal";
 import { t } from "./i18n";
+import { placeLabel } from "./pathLabel";
 import { stemOf } from "./Tree";
 
 /**
@@ -21,6 +22,7 @@ export function TabSwitcher({
   onCloseTab,
   onNew,
   canNew,
+  recent,
   onClose,
 }: {
   tabs: string[];
@@ -32,6 +34,8 @@ export function TabSwitcher({
   onCloseTab: (path: string) => void;
   onNew: () => void;
   canNew: boolean;
+  /** 최근에 열었지만 지금 탭에 없는 노트 */
+  recent: string[];
   onClose: () => void;
 }) {
   return (
@@ -58,10 +62,33 @@ export function TabSwitcher({
               </>
             }
           >
-            {tp.includes("/") ? tp.slice(0, tp.lastIndexOf("/")) : undefined}
+            {placeLabel(tp) || undefined}
           </ListItem>
         ))}
       </List>
+      {recent.length > 0 && (
+        <section>
+          <Text as="p" size="sm" color="muted">
+            {t("home.recent")}
+          </Text>
+          <List aria-label={t("home.recent")} flush>
+            {recent.map((p) => (
+              <ListItem
+                key={p}
+                onClick={() => onPick(p)}
+                title={
+                  <span className="tab-sheet-name">
+                    <DocIcon icon={icon(p)} />
+                    {label(p)}
+                  </span>
+                }
+              >
+                {placeLabel(p) || undefined}
+              </ListItem>
+            ))}
+          </List>
+        </section>
+      )}
     </Modal>
   );
 }

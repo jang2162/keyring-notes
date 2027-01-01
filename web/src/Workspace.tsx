@@ -1,21 +1,4 @@
-import {
-  Alert,
-  Button,
-  Code,
-  Heading,
-  Kbd,
-  List,
-  ListItem,
-  ResizeHandle,
-  SearchInput,
-  StatusBar,
-  StatusBarButton,
-  StatusBarItem,
-  Text,
-  ToggleButton,
-  Tooltip,
-} from "@develma/ui";
-import { Glyph } from "./Glyph";
+import { Alert, Button, Code, Heading, ResizeHandle, SearchInput, StatusBar, StatusBarButton, StatusBarItem, Text, ToggleButton, Tooltip } from "@develma/ui";
 import {
   useCallback,
   useEffect,
@@ -94,6 +77,7 @@ import {
 } from "./api";
 import type { EditorHandle, LinkCandidate } from "./Editor";
 import { HistoryList } from "./HistoryList";
+import { Home } from "./Home";
 import { LintPanel } from "./Lint";
 import { ReviewPanel } from "./Review";
 import { TrashPanel } from "./Trash";
@@ -112,7 +96,6 @@ import { CreatedNotes, dropFromNav, hasNodeChildren, isBlankNote, openAnywhere }
 import { LinkResolver } from "./markdown";
 import { anchorOf, type LinkAnchor } from "./anchorTarget";
 import { invalidateEmbeds } from "./enhance";
-import { OpenMark } from "./OpenMark";
 import { Palette, type PaletteItem } from "./Palette";
 import { dailyTarget } from "./dailyPick";
 import { dailyLabel, dailySearchLabel } from "./dailyLabel";
@@ -170,7 +153,6 @@ import { attachmentDeleteText, extOf, sameKind } from "./attachmentManage";
 import { chooseDialog, confirmDialog, promptDialog } from "./dialog";
 import { mentionTarget, References, UnlinkedMentions } from "./Links";
 import { LinkText } from "./LinkText";
-import { LogoMark } from "./Logo";
 import { DEFAULT_PREFS, setPrefs, usePrefs, type Prefs } from "./prefs";
 import { toastMoved } from "./movedNotice";
 import { keepCopy, rememberVersion } from "./appDataBackup";
@@ -343,7 +325,7 @@ import { onNewVersion } from "./pwaUpdate";
 import { tearOutAt } from "./tearOut";
 import { DockTitle } from "./DockTitle";
 import { FocusBar, focusStatus, otherSaveIssue, useFocusMode } from "./FocusMode";
-import { DRAG_REGION, DRAG_SELF } from "./windowChrome";
+import { DRAG_REGION } from "./windowChrome";
 import { switcherSpot } from "./topbar";
 import { isTouch } from "./touch";
 import { pathLabel } from "./pathLabel";
@@ -459,6 +441,7 @@ async function shareInBrowser(server: string, path: string): Promise<void> {
 
 /** 「더 보기」 항목의 아이콘(레일과 같은 것) */
 const MORE_ICONS: Record<MoreEntryId, LucideIcon> = {
+  home: House,
   daily: CalendarDays,
   tags: Tag,
   attachments: Paperclip,
@@ -3408,6 +3391,20 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   const toggleMode = () => setFocusedMode((m) => (m === "preview" ? "edit" : "preview"));
 
   /** 워크스페이스 만들기·이름 바꾸기·순서(설정 → 워크스페이스) */
+  /** 탭은 그대로 두고 활성 칸에서 보던 문서만 내린다 */
+  const goHome = async () => {
+    await flush();
+    setDrawer(null);
+    setLayout((l) => clearActive(l, l.focused));
+    closeSettings(false);
+  };
+
+  /** 워크스페이스를 만들고 그 안의 첫 노트에서 시작한다 */
+  const startFirst = async (name: string) => {
+    await workspaceOps.create(name);
+    await createDoc(name);
+  };
+
   const workspaceOps: WorkspaceOps = {
     names: wsNames,
     current: ws,
@@ -3499,13 +3496,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       id: "home",
       group: g.nav,
       label: t("cmd.home"),
-      run: () =>
-        void (async () => {
-          await flush();
-          // 탭은 그대로 두고 활성 칸에서 보던 문서만 내린다
-          setLayout((l) => clearActive(l, l.focused));
-          closeSettings(false);
-        })(),
+      run: () => void goHome(),
     },
     // 워크스페이스 N번째(전환 메뉴 순서 wsNames, 10번째부터는 키 없음)·모든 워크스페이스. macOS 는 Ctrl+숫자(Cmd+숫자는 N번째 탭),
     // Windows·Linux 는 Ctrl 이 Mod 라 N번째 탭(앱 Ctrl+숫자·웹 Alt+숫자)과 겹쳐 앱·웹 모두 Alt+Shift+숫자(docs/guides/ui.md 「단축키」)
@@ -3992,6 +3983,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   const rail = (
     <nav className={`rail${rl ? " with-labels" : ""}`} aria-label={t("rail.label")}>
       <div className="rail-top">
+        <IconButton icon={House} label={t("cmd.home")} side={railSide} showLabel={rl} onClick={() => void goHome()} />
         <IconButton
           icon={Files}
           label={t("rail.files")}
@@ -4703,21 +4695,26 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     openReview: (id) => setReviewOpen({ at: id }),
   };
 
+  const recentShown = recent.filter((p) => resolver.paths.includes(p) && inScope(p) && !isWorkspaceNote(p));
   const home = (
     <Home
       workspace={allWs ? null : ws}
       wsIcon={allWs ? null : wsIcon(ws)}
-      recent={recent.filter((p) => resolver.paths.includes(p) && inScope(p) && !isWorkspaceNote(p))}
+      recent={recentShown}
       pinned={pinnedShown}
       onOpenNode={(n) => void openNode(n)}
+      nodes={nodeTree}
       tabs={allTabs}
       onOpen={(p) => void open(p)}
       onNew={() => void createDoc()}
       onQuick={() => setPalette("files")}
-      onManage={() => openSettings("workspaces")}
+      onStart={startFirst}
+      onSync={() => openSettings("device")}
+      onFolder={localContext?.chooseFolder}
+      ready={treeLoaded}
       hasWorkspace={wsNames.length > 0}
-      pendingCount={pendingCount}
-      onReview={() => setReviewOpen({ at: null })}
+      proposals={proposals}
+      onReview={(id) => setReviewOpen({ at: id })}
       onTrash={() => setTrashOpen(true)}
       local={local}
       keyOf={keyOf}
@@ -4878,6 +4875,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   };
   const otherIssue = focusMode.on ? otherSaveIssue(docs, doc?.path ?? null) : null;
   const entryRun: Record<MoreEntryId, () => void> = {
+    home: () => void goHome(),
     daily: () => void openDaily(0),
     tags: () => showLeft("tags"),
     attachments: () => showLeft("attachments"),
@@ -4937,6 +4935,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
             onCloseTab={(tp) => void closeTab(tabSheet!, tp)}
             onNew={() => (setTabSheet(null), void createDoc())}
             canNew={!!ws || wsNames.length > 0}
+            recent={recentShown.filter((p) => !sheetPane.tabs.includes(p)).slice(0, 6)}
             onClose={() => setTabSheet(null)}
           />
         )}
@@ -5491,163 +5490,5 @@ function PanelTab({ icon: Icon, name, short = name, on, count = 0 }: { icon: Luc
       )}
       {count > 0 && <span className="seg-count">{count}</span>}
     </>
-  );
-}
-
-export function Home({
-  workspace,
-  wsIcon,
-  recent,
-  pinned,
-  onOpenNode,
-  tabs,
-  onOpen,
-  onNew,
-  onQuick,
-  onManage,
-  hasWorkspace,
-  pendingCount,
-  onReview,
-  onTrash,
-  local,
-  keyOf,
-  dragWindow,
-}: {
-  workspace: string | null;
-  wsIcon: string | null;
-  recent: string[];
-  /** 고정한 노드(노트 경로가 아니라 노드 경로) */
-  pinned: string[];
-  onOpenNode: (node: string) => void;
-  tabs: string[];
-  onOpen: (p: string) => void;
-  onNew: () => void;
-  onQuick: () => void;
-  onManage: () => void;
-  hasWorkspace: boolean;
-  pendingCount: number;
-  onReview: () => void;
-  onTrash: () => void;
-  local: boolean;
-  keyOf: (id: string) => string | undefined;
-  /** 좁은 화면에서는 탭 줄도 문서 머리도 없어 창을 끌 곳이 없다 — 홈의 빈 바탕을 끌게 한다 */
-  dragWindow: boolean;
-}) {
-  const k = (id: string) => (keyOf(id) && !isTouch() ? <Kbd size="sm">{formatCombo(keyOf(id))}</Kbd> : undefined);
-  return (
-    <div className="home" {...(dragWindow ? DRAG_SELF : {})}>
-      <div className="home-inner">
-        <Heading level={1} size="sm">
-          {workspace ? (
-            <>
-              {wsIcon ? (
-                <span className="doc-icon" aria-hidden>
-                  {wsIcon}
-                </span>
-              ) : (
-                <House size={22} aria-hidden />
-              )}{" "}
-              {workspace}
-            </>
-          ) : (
-            <>
-              <LogoMark size={24} /> Keyring Notes
-            </>
-          )}
-        </Heading>
-        {!hasWorkspace && (
-          <Alert
-            color="info"
-            className="home-empty"
-            action={
-              <Button size="sm" onClick={onManage}>
-                {t("ws.create")}
-              </Button>
-            }
-          >
-            {t("ws.firstHint")}
-          </Alert>
-        )}
-        {hasWorkspace && (
-          <div className="home-actions">
-            <Button endIcon={k("new")} onClick={onNew}>
-              {t("tree.newNote")}
-            </Button>
-            <Button color="neutral" endIcon={k("quick-open")} onClick={onQuick}>
-              {t("home.quick")}
-            </Button>
-          </div>
-        )}
-        {!local && pendingCount > 0 && (
-          <Alert
-            color="info"
-            icon={<Glyph of={ListChecks} />}
-            action={
-              <Button size="sm" color="neutral" onClick={onReview}>
-                {t("common.open")}
-              </Button>
-            }
-          >
-            {t("home.review", { count: pendingCount })}
-          </Alert>
-        )}
-        {pinned.length > 0 && (
-          <section>
-            <Heading level={2} size="title">
-              {t("home.pinned")}
-            </Heading>
-            <List flush>
-              {pinned.map((n) => (
-                <ListItem
-                  key={n}
-                  title={
-                    <>
-                      {stemOf(n)}
-                      {tabs.includes(`${n}.md`) && <OpenMark />}
-                    </>
-                  }
-                  onClick={() => onOpenNode(n)}
-                >
-                  {parentOf(n)}
-                </ListItem>
-              ))}
-            </List>
-          </section>
-        )}
-        {recent.length > 0 && (
-          <section>
-            <Heading level={2} size="title">
-              {t("home.recent")}
-            </Heading>
-            <List flush>
-              {recent.slice(0, 12).map((p) => (
-                <ListItem
-                  key={p}
-                  title={
-                    <>
-                      {stemOf(p)}
-                      {tabs.includes(p) && <OpenMark />}
-                    </>
-                  }
-                  onClick={() => onOpen(p)}
-                >
-                  {parentOf(p)}
-                </ListItem>
-              ))}
-            </List>
-          </section>
-        )}
-        {hasWorkspace && (
-          <Button color="neutral" buttonStyle="plain" className="home-trash" startIcon={<Glyph of={Trash2} />} onClick={onTrash}>
-            {t("tool.trash")}
-          </Button>
-        )}
-        {local && (
-          <Text as="p" color="muted">
-            {t("home.localHint")}
-          </Text>
-        )}
-      </div>
-    </div>
   );
 }

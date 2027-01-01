@@ -14,7 +14,7 @@ import { Modal, useCloseGuard, useCompact } from "./Modal";
 import { namesLabel, pathLabel } from "./pathLabel";
 import { errorText } from "./toast";
 
-const filesName = (files: { path: string }[]) =>
+export const filesName = (files: { path: string }[]) =>
   namesLabel(
     files.map((f) => f.path),
     (count) => t("review.more", { count }),
@@ -22,6 +22,9 @@ const filesName = (files: { path: string }[]) =>
 const isNote = (path: string) => /\.md$/i.test(path);
 const changeLabel = (path: string, change: "add" | "modify" | "delete") =>
   change === "add" ? t(isNote(path) ? "review.newNote" : "review.newFile") : t(`review.change.${change}`);
+/** 제안이 무엇을 하는가: 파일이 하나면 한 일, 여럿이면 수 */
+export const changeSummary = (files: ProposalSummary["files"]): string =>
+  files.length === 1 ? changeLabel(files[0]!.path, files[0]!.change) : t("review.fileCount", { count: files.length });
 const changeOf = (f: FilePreview) => (f.beforeHash === null ? "add" : f.afterHash === null ? "delete" : "modify");
 
 /** 메시지를 적지 않은 제안에 서버가 붙인 「변경 N건」 */
@@ -200,8 +203,7 @@ function Proposals({
           }
         >
           {done && `${t(p.status === "approved" ? "review.statusApproved" : "review.statusRejected")} · `}
-          {p.files.length === 1 ? changeLabel(p.files[0]!.path, p.files[0]!.change) : t("review.fileCount", { count: p.files.length })} · {p.agent} ·{" "}
-          <RelativeTime value={p.createdAt} />
+          {changeSummary(p.files)} · {p.agent} · <RelativeTime value={p.createdAt} />
         </ListItem>
       ))}
     </List>

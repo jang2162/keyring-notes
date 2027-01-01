@@ -60,7 +60,7 @@ export function moreStatusLines(i: MoreInput): MoreStatusSpec[] {
   return out;
 }
 
-export type MoreEntryId = "daily" | "tags" | "attachments" | "graph" | "ingest" | "review" | "lint" | "sync" | "settings" | "logout";
+export type MoreEntryId = "home" | "daily" | "tags" | "attachments" | "graph" | "ingest" | "review" | "lint" | "sync" | "settings" | "logout";
 export interface MoreEntrySpec {
   id: MoreEntryId;
   label: string;
@@ -70,7 +70,7 @@ export interface MoreEntrySpec {
 
 /** 「더 보기」 항목: 레일과 같은 조건·순서(파일·검색은 바에 있고, 단축키 화면은 모바일에서 숨긴다). 로그아웃이 끝 */
 export function moreEntrySpecs(i: MoreInput): MoreEntrySpec[] {
-  const out: MoreEntrySpec[] = [];
+  const out: MoreEntrySpec[] = [{ id: "home", label: t("cmd.home") }];
   if (i.dailyOn) out.push({ id: "daily", label: t("cmd.daily") });
   out.push({ id: "tags", label: t("rail.tags") }, { id: "attachments", label: t("rail.attachments") }, { id: "graph", label: t("tool.graph") });
   if (!i.local) out.push({ id: "ingest", label: t("tool.ingest") }, { id: "review", label: t("tool.review"), badge: i.pendingCount });

@@ -179,6 +179,16 @@ body:has(.image-bar) .app-toasts {
 .home-trash {
   align-self: flex-start;
 }
+.first-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.first-run > :first-child {
+  flex: 1 1 220px;
+  max-width: 320px;
+}
 .pdf-page-input {
   width: 56px;
 }

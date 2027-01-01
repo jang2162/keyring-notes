@@ -61,19 +61,18 @@ Your code is different. The log is in English unless `KEYRING_LANG` or `LANG` sa
 2. Enter the setup code, then a new password of 8 or more characters twice.
 3. Click **Set password**.
 
-You are logged in, and the home screen says **No workspaces yet.**
+You are logged in, and the home screen asks for a **Workspace name**.
 
 ## 4. Create a workspace
 
 Notes live inside workspaces, the top-level folders of the vault (for example `Work` and `Personal`).
 
-1. Click **New workspace** on the home screen. Settings opens at **Workspaces**.
-2. Click **+ New workspace**, type `Work` and press Enter.
-3. Press Esc to close Settings.
+1. Type `Work` in **Workspace name** on the home screen.
+2. Click **Create and write a note**.
 
 ## 5. Write your first note
 
-1. Click **New note** (or press `Alt+N`). A note named "Untitled" opens with the cursor in the title field.
+1. A note named "Untitled" is open with the cursor in the title field. For later notes, click **New note** or press `Alt+N`.
 2. Type `My first note` and press Enter. The note is renamed and the cursor moves to the body.
 3. Type some text. The status bar shows **Saved** about 1.5 seconds after you stop typing. (A phone has no status bar, but the note is saved the same way.)
 

@@ -1114,6 +1114,34 @@ describe("노트 위의 제안 알림(DocPane.tsx)", () => {
   });
 });
 
+describe("홈(Workspace.tsx)", () => {
+  const rail = (name: string) => box.querySelector<HTMLElement>(`.rail button[aria-label^="${name}"]`)!;
+  const press = (b: HTMLElement | null | undefined) => act(async () => b!.click());
+
+  it("왼쪽 메뉴의 홈을 누르면 저장하고 홈으로 간다. 탭은 그대로다", async () => {
+    await start();
+    await type("더 씀");
+    await press(rail("Home"));
+    await pass(500);
+    expect(server.notes.get(NOTE)).toBe("본문\n더 씀");
+    expect(tabs()).toEqual([NOTE]);
+    expect(box.querySelector(".home h1")!.textContent).toContain("W");
+    await press([...box.querySelectorAll<HTMLElement>(".home li button")].find((b) => b.textContent!.includes("a")));
+    await pass(500);
+    expect(tabs()).toEqual([`${NOTE}*`]);
+  });
+
+  it("처음 쓰는 사람은 이름을 정하면 첫 노트가 열린다(제목 칸의 포커스는 test-screen/home.test.ts)", async () => {
+    server.notes.delete(NOTE);
+    await startClosed();
+    await press([...box.querySelectorAll("button")].find((b) => b.textContent === "Create and write a note"));
+    await pass(1000);
+    expect(files()).toEqual([]);
+    expect([...server.notes.keys()].sort()).toEqual(["My notes.md", "My notes/Untitled.md", "keyring-settings.md"]);
+    expect(tabs()).toEqual(["My notes/Untitled.md*"]);
+  });
+});
+
 describe("탭 열기(Workspace.tsx)", () => {
   it("노트 목록을 받기 전에 바뀐 주소의 노트도 목록을 받은 뒤 연다", async () => {
     let release = () => {};
