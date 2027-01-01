@@ -1,5 +1,5 @@
 import type { UILabels } from "@develma/ui";
-import { t } from "./i18n";
+import { fmtDate, fmtDateTime, relative, t } from "./i18n";
 
 /** 낭독기가 건너뛰는 키의 그림과 그 이름의 메시지(`keyName.*`) */
 const KEY_NAMES = {
@@ -26,5 +26,13 @@ const KEY_NAMES = {
  */
 export const uiLabels = (): Partial<UILabels> => ({
   loading: t("common.loading"),
+  justNow: t("time.justNow"),
+  minutesAgo: (n) => relative(-n, "minute"),
+  hoursAgo: (n) => relative(-n, "hour"),
+  daysAgo: (n) => relative(-n, "day"),
+  timeOfDay: (d) => fmtDate(d, { hour: "numeric", minute: "2-digit" }),
+  monthDay: (d) => fmtDate(d, { month: "long", day: "numeric" }),
+  yearMonthDay: (d) => fmtDate(d, { dateStyle: "medium" }),
+  exactTime: (d) => fmtDateTime(d),
   keyNames: Object.fromEntries(Object.entries(KEY_NAMES).map(([key, name]) => [key, t(`keyName.${name}`)])),
 });

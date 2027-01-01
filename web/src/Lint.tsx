@@ -91,7 +91,7 @@ export function LintPanel({
             {groups.length > 0 && (
               <Accordion key={report.checkedAt} allowsMultipleExpanded defaultExpandedKeys={groups.filter(([, l]) => l.length <= 20).map(([k]) => k)}>
                 {groups.map(([k, issues]) => (
-                  <AccordionItem key={k} id={k} title={`${t(`lint.k.${k}`)} ${issues.length}`}>
+                  <AccordionItem key={k} id={k} title={t(`lint.k.${k}`)} count={issues.length}>
                     <ul className="lint-issues">
                       {issues.map((i, n) => (
                         <li key={n}>

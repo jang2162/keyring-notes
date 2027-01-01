@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Heading, Link, List, ListItem, Segment, SegmentedControl, Text, Textarea } from "@develma/ui";
+import { Alert, Badge, Button, Heading, Link, List, ListItem, RelativeTime, Segment, SegmentedControl, Text, Textarea } from "@develma/ui";
 import { VAULT_LANGS, vaultText } from "@keyring-notes/core";
 import { ArrowLeft } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,7 +13,6 @@ import { IMAGE_RE } from "./imageRef";
 import { Modal, useCloseGuard, useCompact } from "./Modal";
 import { namesLabel, pathLabel } from "./pathLabel";
 import { errorText } from "./toast";
-import { When } from "./When";
 
 const filesName = (files: { path: string }[]) =>
   namesLabel(
@@ -202,7 +201,7 @@ function Proposals({
         >
           {done && `${t(p.status === "approved" ? "review.statusApproved" : "review.statusRejected")} · `}
           {p.files.length === 1 ? changeLabel(p.files[0]!.path, p.files[0]!.change) : t("review.fileCount", { count: p.files.length })} · {p.agent} ·{" "}
-          <When at={p.createdAt} />
+          <RelativeTime value={p.createdAt} />
         </ListItem>
       ))}
     </List>
