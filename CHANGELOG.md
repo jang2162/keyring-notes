@@ -14,6 +14,12 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 - Server: the log no longer shows note paths or other stored values when the database refuses a write, or the database address when it cannot connect. Error codes, constraint names and stack traces are still there.
 - Server: `/favicon.ico` returned a web page instead of an icon.
+- Focus mode uses the full width of the window again. The status bar stayed visible and pushed the note to the left.
+- Phone: after you choose a past version, the panel closes so that you can see it. With **Changes** on, **Restore this version** no longer moves off the screen.
+- Phone: with reduced motion turned on, tapping **Search** puts the cursor in the search field.
+- Settings search finds the theme by "dark" or "light", the body font by "typeface", and the shortcuts by "keyboard".
+- Desktop app: the status bar shows the date of the last sync when it was not today. It showed only the time.
+- Screen readers read the name of each task checkbox, and read key names in the shortcut settings in the display language.
 
 ## [0.18.0] - 2026-12-27
 
