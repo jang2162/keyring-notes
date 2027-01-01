@@ -129,3 +129,18 @@ describe("마켓 언어 층", () => {
     expect(broken.language()).toBe("en");
   });
 });
+
+describe("timeAgo", () => {
+  const now = new Date(2026, 11, 31, 22, 40).getTime();
+  const ago = (ms: number) => now - ms;
+  it("한 시간이 넘으면 시각이고, 다른 날이면 날짜도 적는다", async () => {
+    const { setLanguage, timeAgo } = await load();
+    setLanguage("ko");
+    expect(timeAgo(ago(2000), now)).toBe("방금");
+    expect(timeAgo(ago(5 * 60_000), now)).toBe("5분 전");
+    expect(timeAgo(ago(3 * 3600_000), now)).toBe("오후 07:40");
+    expect(timeAgo(ago(3 * 86400_000), now)).toBe("12월 28일 오후 10:40");
+    setLanguage("en");
+    expect(timeAgo(ago(3 * 86400_000), now)).toMatch(/^Dec 28.*10:40/);
+  });
+});

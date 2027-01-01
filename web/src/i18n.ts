@@ -311,14 +311,15 @@ export function fmtTime(d: Date | string | number): string {
   return new Intl.DateTimeFormat(locale(), { hour: "2-digit", minute: "2-digit" }).format(new Date(d));
 }
 
-/** 방금·N초 전·N분 전, 한 시간이 넘으면 시각 */
+/** 방금·N초 전·N분 전, 한 시간이 넘으면 시각. 다른 날이면 날짜도 적는다 — 시각만으로는 며칠 전인지 모른다 */
 export function timeAgo(at: number, now = Date.now()): string {
   const s = Math.round((now - at) / 1000);
   if (s < 5) return t("time.justNow");
   const rtf = new Intl.RelativeTimeFormat(locale(), { numeric: "always", style: "short" });
   if (s < 60) return rtf.format(-s, "second");
   if (s < 3600) return rtf.format(-Math.floor(s / 60), "minute");
-  return fmtTime(at);
+  if (new Date(at).toDateString() === new Date(now).toDateString()) return fmtTime(at);
+  return fmtDate(at, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 /** 바이트 크기 */
