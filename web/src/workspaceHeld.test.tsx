@@ -57,6 +57,8 @@ function fakeServer(notes: Map<string, string>) {
     notes,
     hash: (_path: string, text: string) => h(text),
     moves: new Map<string, string>(),
+    /** 사람을 기다리는 제안 */
+    proposals: [] as object[],
     /** 받은 요청의 경로 */
     asked: [] as string[],
     /** 볼트를 바꾸는 요청(거절한 것도) */
@@ -87,6 +89,9 @@ function fakeServer(notes: Map<string, string>) {
         return json({ files: [] });
       }
       if (pathname === "/api/v1/orgs/default/shares") return json({ data: [], nextCursor: null });
+      if (pathname === "/api/v1/orgs/default/proposals") return json({ data: s.proposals, nextCursor: null });
+      if (pathname.startsWith("/api/v1/orgs/default/proposals/p"))
+        return json({ ...s.proposals.find((p) => pathname.endsWith((p as { id: string }).id)), preview: [], seen: [] });
       if (pathname === "/api/v1/orgs/default/nodes/tree") {
         const dir = (path: string): object => {
           const names = new Set([...notes.keys()].filter((p) => p.startsWith(`${path}/`)).map((p) => p.slice(path.length + 1).split("/")[0]));
@@ -162,6 +167,7 @@ beforeEach(async () => {
   for (const store of Object.values(db.stores)) store.clear();
   // 앞 시험의 탭이 되살아나지 않게
   localStorage.clear();
+  sessionStorage.clear();
   // jsdom 에 없다
   Element.prototype.scrollIntoView ??= () => undefined;
   vi.stubGlobal(
@@ -983,6 +989,128 @@ describe("아이콘과 폴더로 쓰기(Workspace.tsx)", () => {
     await pass(5000);
     expect(server.notes.get(NOTE)).toContain("folder: true");
     expect(server.notes.get(NOTE)).toContain("본문\n");
+  });
+});
+
+describe("충돌(Workspace.tsx)", () => {
+  const press = (b: HTMLElement | null | undefined) => act(async () => b!.click());
+  const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+  const button = (label: string, at: ParentNode = document) => [...at.querySelectorAll("button")].find((b) => b.textContent === label);
+  const radio = (label: string) => [...dialog()!.querySelectorAll<HTMLElement>('[role="radio"]')].find((b) => b.textContent === label);
+  const draft = () => view().state.doc.toString();
+  const clash = async () => {
+    await start();
+    await act(async () => view().dispatch({ changes: { from: 0, to: 2, insert: "내 글" } }));
+    await elsewhere(NOTE, "서버 글\n");
+    await pass(4000);
+    expect(conflictBanner(box)).not.toBeNull();
+  };
+  /** 새로 고친 것처럼 화면을 처음부터 다시 띄운다 */
+  const reload = async (meanwhile?: () => void) => {
+    await act(async () => void window.dispatchEvent(new Event("pagehide")));
+    await act(async () => root.unmount());
+    meanwhile?.();
+    root = createRoot(box);
+    await start();
+    await pass(1000);
+  };
+
+  it("비교해 고른 대로 저장하고 충돌이 풀린다. 되돌리기로 내 글로 갈 수 있다", async () => {
+    await clash();
+    await press(button("Compare and choose", box));
+    await pass(300);
+    await press(radio("Both"));
+    await press(button("Save what I chose"));
+    await pass(300);
+    expect(server.notes.get(NOTE)).toBe("서버 글\n내 글\n");
+    expect([dialog(), conflictBanner(box), draft()]).toEqual([null, null, "서버 글\n내 글\n"]);
+    expect(sessionStorage.length).toBe(0);
+    await act(async () => void undo(view()));
+    expect(draft()).toBe("내 글\n");
+  });
+
+  it("고르는 사이 서버의 글이 또 바뀌면 덮지 않고 새로 보인다", async () => {
+    await clash();
+    await press(button("Compare and choose", box));
+    await pass(300);
+    await press(radio("My changes"));
+    server.notes.set(NOTE, "또 바뀐 글\n");
+    await press(button("Save what I chose"));
+    await pass(300);
+    expect(server.notes.get(NOTE)).toBe("또 바뀐 글\n");
+    expect(dialog()!.textContent).toContain("또 바뀐 글");
+    expect(dialog()!.textContent).toContain("nothing was saved");
+  });
+
+  it("고르다 닫아도 내 글과 충돌이 그대로다", async () => {
+    await clash();
+    await press(button("Compare and choose", box));
+    await pass(300);
+    await press(radio("Server version"));
+    await act(async () => void dialog()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    await pass(300);
+    expect([dialog(), draft(), server.notes.get(NOTE)]).toEqual([null, "내 글\n", "서버 글\n"]);
+    expect(conflictBanner(box)).not.toBeNull();
+  });
+
+  it("새로 고쳐도 내 글이 충돌한 채로 돌아온다", async () => {
+    await clash();
+    await reload();
+    expect([draft(), server.notes.get(NOTE)]).toEqual(["내 글\n", "서버 글\n"]);
+    expect(conflictBanner(box)).not.toBeNull();
+  });
+
+  it("새로 고치는 사이 노트가 지워졌어도 내 글이 남는다", async () => {
+    await clash();
+    await reload(() => server.notes.delete(NOTE));
+    expect(draft()).toBe("내 글\n");
+    expect(conflictBanner(box)!.textContent).toContain("deleted elsewhere");
+    expect(button("Compare and choose", box)).toBeUndefined();
+  });
+
+  it("새로 고치는 사이 옮겨졌으면 옮겨진 자리에서 돌아온다", async () => {
+    await clash();
+    await reload(() => {
+      server.notes.delete(NOTE);
+      server.notes.set("W/c.md", "서버 글\n");
+      server.moves.set(NOTE, "W/c.md");
+    });
+    expect(tabs()).toEqual(["W/c.md*"]);
+    expect(draft()).toBe("내 글\n");
+    expect(conflictBanner(box)).not.toBeNull();
+  });
+});
+
+describe("노트 위의 제안 알림(DocPane.tsx)", () => {
+  const proposal = (id: string, path: string) => ({
+    id,
+    agent: "봇",
+    status: "pending",
+    message: "",
+    createdAt: "2026-01-01T00:00:00Z",
+    stale: false,
+    files: [{ path, change: "modify", binary: false }],
+  });
+  const banner = () => [...box.querySelectorAll<HTMLElement>(".doc-head ~ *")].find((e) => /proposed|proposals/.test(e.textContent!));
+
+  it("이 노트를 바꾸려는 제안이 있으면 알리고, 누르면 그 제안부터 연다", async () => {
+    server.notes.set("W/b.md", "둘\n");
+    server.proposals = [proposal("p2", "W/b.md"), proposal("p1", NOTE)];
+    await start();
+    expect(banner()!.textContent).toContain("봇 proposed a change to this note");
+    await act(async () => banner()!.querySelector("button")!.click());
+    await pass(100);
+    expect(document.querySelector(".review-list [aria-current]")!.textContent).toContain("a");
+  });
+
+  it("여럿이면 수를 적고, 없으면 띠가 없다", async () => {
+    server.proposals = [proposal("p2", NOTE), proposal("p1", NOTE)];
+    await start();
+    expect(banner()!.textContent).toContain("2 proposals change this note");
+    server.proposals = [];
+    await elsewhere("W/c.md", "새 노트\n");
+    await pass(5000);
+    expect(banner()).toBeUndefined();
   });
 });
 

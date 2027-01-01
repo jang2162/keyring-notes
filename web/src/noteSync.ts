@@ -22,7 +22,7 @@ export interface NoteSyncEnv {
   docs(): DocStore;
   update(change: (s: DocStore) => DocStore): void;
   /** 그 노트를 지금 판으로 열어 둔 에디터들 */
-  editors(path: string): Pick<EditorHandle, "syncContent" | "busy">[];
+  editors(path: string): Pick<EditorHandle, "syncContent" | "setContent" | "busy">[];
   /** 읽던 자리를 같은 글로 옮긴다 */
   remapPosition(path: string, before: string, after: string): void;
   /** 그 노트를 과거 버전으로 보는 칸이 있다 */
@@ -62,6 +62,14 @@ export interface NoteSyncEnv {
 interface Version {
   text: string;
   hash: string;
+}
+/** 충돌을 비교할 두 글 */
+export interface Compared {
+  server: string;
+  /** 서버의 글의 해시 */
+  hash: string;
+  mine: string;
+  base: string | null;
 }
 type Merged = Version | { conflict: string | null };
 type Sent = { kind: "sent" | "merged" } | { kind: "copied"; copy: string };
@@ -438,6 +446,61 @@ export class NoteSync {
     this.env.update((s) => setSave(setConflict(s, path, null), path, { kind: "idle" }));
     await this.dropUnsent(agreed).catch(() => undefined);
     return true;
+  }
+
+  /**
+   * 충돌을 비교할 두 글을 서버에서 새로 읽어 준다. base: 둘이 갈라진 글(모르면 null).
+   * 그사이 지워졌으면 null 이고, 지워진 충돌로 바꾼다. 읽지 못하면 던진다
+   */
+  async compare(path: string): Promise<Compared | null> {
+    const doc = await this.env.api.read(path, { fresh: true }).catch((e) => {
+      if (conflictHash(e) !== null) throw e;
+      this.env.update((s) => setSave(setConflict(s, path, { currentHash: null }), path, { kind: "conflict" }));
+      return null;
+    });
+    const d = this.doc(path);
+    if (!doc || !d) return null;
+    if (doc.cachedOffline) throw new TypeError("offline copy");
+    return { server: doc.content, hash: doc.hash, mine: d.draft, base: d.unsent ? d.unsent.base : d.hash ? d.saved : null };
+  }
+
+  /**
+   * 사람이 비교해 고른 글로 충돌을 정리한다. seen: 고를 때 보인 두 글(compare). 그사이 서버의 글이나 내 글이 달라졌으면 저장하지
+   * 않고 changed 다. 저장하지 못하면 던지고 아무것도 바꾸지 않는다.
+   * 자동 저장으로 묶지 않는다(coalesce). 묶으면 서버의 글이 든 버전을 고쳐 써, 고르지 않은 글이 버전 기록에서 사라진다
+   */
+  async resolve(path: string, text: string, seen: Pick<Compared, "hash" | "mine">): Promise<"saved" | "changed"> {
+    if (this.settling.has(path)) return "changed";
+    return this.settle(path, async () => {
+      const { env } = this;
+      const start = this.doc(path);
+      if (!start || start.draft !== seen.mine) return "changed";
+      const conflict = (currentHash: string | null) => env.update((s) => setSave(setConflict(s, path, { currentHash }), path, { kind: "conflict" }));
+      let hash: string;
+      try {
+        hash = (await env.api.write(path, text, seen.hash)).hash;
+      } catch (e) {
+        const current = conflictHash(e);
+        if (current === undefined) throw e;
+        conflict(current);
+        return "changed";
+      }
+      await this.received(start, { text, hash });
+      const now = this.doc(path);
+      if (!now) return "saved";
+      const draft = now.draft === seen.mine ? text : mergeNotes(seen.mine, now.draft, text);
+      if (draft === null) {
+        // 저장하는 사이 친 글이 고른 글과 겹친다. 두 글은 고를 때의 내 글에서 갈라졌다
+        this.patch(path, (d) => ({ ...d, saved: seen.mine, unsent: undefined }));
+        conflict(hash);
+        return "changed";
+      }
+      // 사람이 고른 글이라 ⌘Z 로 내 글로 돌아갈 수 있게 넣는다(put 은 남이 바꾼 글이라 되돌리기 기록에 남기지 않는다)
+      env.editors(path)[0]?.setContent(draft, { locked: true, ownStep: true });
+      for (const h of env.editors(path)) h.syncContent(draft);
+      env.update((s) => setSave(setConflict(syncDoc(s, path, { saved: text, hash, draft }), path, null), path, { kind: "saved", at: Date.now() }));
+      return "saved";
+    });
   }
 
   /**

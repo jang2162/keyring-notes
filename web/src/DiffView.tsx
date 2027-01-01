@@ -44,19 +44,24 @@ export function diffRows(before: string, after: string, budget = DIFF_BUDGET): {
 
 const KIND = { add: "added", del: "removed", ctx: "unchanged", fold: "gap" } as const;
 
+export type Diff = ReturnType<typeof diffRows>;
+
 /** 두 내용의 줄 단위 비교(변경 검토, 이력의 변경점). null 은 파일이 없던 것 */
 export function DiffView({ before, after }: { before: string | null; after: string | null }) {
-  const { rows, rough } = useMemo(() => {
-    const diff = diffRows(before ?? "", after ?? "");
-    return { rough: diff.rough, rows: diff.rows.map((r) => ({ kind: KIND[r.kind], text: r.text && <LinkText text={r.text} /> })) };
-  }, [before, after]);
+  const diff = useMemo(() => diffRows(before ?? "", after ?? ""), [before, after]);
+  return <DiffRows diff={diff} />;
+}
+
+/** 이미 견준 것을 그린다. 라벨은 낭독기가 더한 줄·지운 줄의 묶음 앞에서 읽는 말이다 */
+export function DiffRows({ diff, addedLabel, removedLabel }: { diff: Diff; addedLabel?: string; removedLabel?: string }) {
+  const rows = useMemo(() => diff.rows.map((r) => ({ kind: KIND[r.kind], text: r.text && <LinkText text={r.text} /> })), [diff]);
   return (
     <>
-      {rough && <p className="diff-note">{t("review.roughDiff")}</p>}
+      {diff.rough && <p className="diff-note">{t("review.roughDiff")}</p>}
       <UiDiffView
         rows={rows}
-        addedLabel={t("review.change.add")}
-        removedLabel={t("review.change.delete")}
+        addedLabel={addedLabel ?? t("review.change.add")}
+        removedLabel={removedLabel ?? t("review.change.delete")}
         unchangedLabel={t("review.change.same")}
         emptyLabel={t("history.noDiff")}
       />

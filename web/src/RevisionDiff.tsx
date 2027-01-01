@@ -3,7 +3,7 @@ import { ErrorAlert } from "./forms";
 import { KeyedError, withoutEdited } from "@keyring-notes/core";
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "./api";
-import { DiffView } from "./DiffView";
+import { DiffRows, diffRows, type Diff } from "./DiffView";
 import { t } from "./i18n";
 import { errorText } from "./toast";
 
@@ -43,7 +43,17 @@ export function RevisionDiff({
     };
   }, [key, path, rev, compare]);
 
-  if (compare === "now") return <Compared before={content} after={current} />;
+  if (compare === "now")
+    return (
+      <>
+        {content === null && (
+          <Text as="p" color="muted">
+            {t("history.absent")}
+          </Text>
+        )}
+        <Compared before={content} after={current} against="now" />
+      </>
+    );
   // 다른 버전으로 옮긴 직후에는 앞 버전의 응답이 남아 있다 — 섞어 견주지 않는다
   const now = loaded?.key === key ? loaded : null;
   if (!now)
@@ -62,7 +72,7 @@ export function RevisionDiff({
           {note}
         </Text>
       )}
-      <Compared before={previous.content} after={content} />
+      <Compared before={previous.content} after={content} against="own" />
     </>
   );
 }
@@ -71,17 +81,44 @@ export function RevisionDiff({
  * 앱이 저장할 때마다 적는 수정 시각(edited)은 빼고 견준다. 사람이 바꾼 것이 아니고, 편집 중인 초안에는 다시 읽을 때까지
  * 그 줄이 없어 지운 것으로 보인다
  */
-function Compared({ before, after }: { before: string | null; after: string | null }) {
-  const [a, b] = useMemo(() => [withoutEdited(before ?? ""), withoutEdited(after ?? "")], [before, after]);
-  if (a === b)
+function Compared({ before, after, against }: { before: string | null; after: string | null; against: RevisionCompare }) {
+  const diff = useMemo(() => {
+    const [a, b] = [withoutEdited(before ?? ""), withoutEdited(after ?? "")];
+    return a === b ? null : diffRows(a, b);
+  }, [before, after]);
+  if (!diff)
     return (
       <Text as="p" color="muted">
         {t("history.noDiff")}
       </Text>
     );
+  const now = against === "now";
   return (
     <div className="revision-diff">
-      <DiffView before={a} after={b} />
+      {!(now && before === null) && <Legend diff={diff} now={now} />}
+      <DiffRows diff={diff} {...(now ? { removedLabel: t("history.thenLabel"), addedLabel: t("history.nowLabel") } : {})} />
     </div>
+  );
+}
+
+/** − 와 + 가 어느 쪽 글인지. 현재와 비교할 때는 지운 줄이 그때 있던 글이라, 복원하면 어떻게 되는지까지 적는다 */
+function Legend({ diff, now }: { diff: Diff; now: boolean }) {
+  const count = (kind: "del" | "add") => diff.rows.filter((r) => r.kind === kind).length;
+  const [del, add] = [count("del"), count("add")];
+  return (
+    <ul className="diff-legend">
+      {del > 0 && (
+        <li className="del">
+          <span aria-hidden>− </span>
+          {t(now ? "history.onlyThen" : "history.removedLines", { count: del })}
+        </li>
+      )}
+      {add > 0 && (
+        <li className="add">
+          <span aria-hidden>+ </span>
+          {t(now ? "history.onlyNow" : "history.addedLines", { count: add })}
+        </li>
+      )}
+    </ul>
   );
 }

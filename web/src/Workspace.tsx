@@ -78,9 +78,24 @@ import {
   Share2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { api, ApiError, appMode, isOwnRev, onOwnWrite, review, type CommitInfo, type FileState, type SearchHit, type SourcesInfo, type TreeNode } from "./api";
+import {
+  api,
+  ApiError,
+  appMode,
+  isOwnRev,
+  onOwnWrite,
+  review,
+  type CommitInfo,
+  type FileState,
+  type ProposalSummary,
+  type SearchHit,
+  type SourcesInfo,
+  type TreeNode,
+} from "./api";
 import type { EditorHandle, LinkCandidate } from "./Editor";
-import { LintPanel, ReviewPanel } from "./Curation";
+import { HistoryList } from "./HistoryList";
+import { LintPanel } from "./Lint";
+import { ReviewPanel } from "./Review";
 import { TrashPanel } from "./Trash";
 import { ShareDialog } from "./Share";
 import { useApprovalCode } from "./approval";
@@ -193,7 +208,7 @@ import { DocIcon, IconLookup, IconPicker } from "./IconPicker";
 import { getFolds, moveFolds, onFoldsChange, resolveFolds } from "./folds";
 import { FileViewer } from "./Aside";
 import { ImageLayer } from "./images";
-import { fmtDateTime, fmtNumber, language, missingPack, t, timeAgo, useLang } from "./i18n";
+import { fmtNumber, language, missingPack, t, timeAgo, useLang } from "./i18n";
 import {
   createDataFile,
   dataFileStem,
@@ -214,6 +229,8 @@ import { AttachmentList } from "./Attachments";
 import { mirrorTargets } from "./mirror";
 import { followVault } from "./changeFeed";
 import { NoteRefresh } from "./noteRefresh";
+import { openConflictDrafts } from "./conflictDrafts";
+import { ConflictDialog } from "./ConflictDialog";
 import { NoteSync, type NoteSyncEnv } from "./noteSync";
 import { currentWorkspace, holdsWorkspace } from "./heldWorkspace";
 import { ASK_MS, holdFiles, holdNode, MoveTrail, type Held, type HeldFiles, type MenuHeld } from "./heldNode";
@@ -467,9 +484,13 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   const [docs, setDocs] = useState<DocStore>({});
   /** 늘 최신 저장소. 저장·이동처럼 await 사이에 읽는 곳이 낡은 값을 보지 않게 바꾸는 즉시 고친다 */
   const docsRef = useRef(docs);
+  const [conflictDrafts] = useState(openConflictDrafts);
   const updateDocs = (fn: (s: DocStore) => DocStore) => {
-    const next = fn(docsRef.current);
-    if (next === docsRef.current) return;
+    const before = docsRef.current;
+    const changed = fn(before);
+    if (changed === before) return;
+    const next = conflictDrafts.restore(before, changed);
+    conflictDrafts.follow(next);
     docsRef.current = next;
     setDocs(next);
   };
@@ -561,10 +582,15 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   const [filterTags, setFilterTags] = useState<{ tag: string; count: number }[]>([]);
   const [tags, setTags] = useState<{ tag: string; count: number }[]>([]);
   const [refs, setRefs] = useState<SourcesInfo | null>(null);
-  const [reviewOpen, setReviewOpen] = useState(false);
+  /** 변경 검토 창. at: 먼저 보일 제안 */
+  const [reviewOpen, setReviewOpen] = useState<{ at: string | null } | null>(null);
+  /** 충돌을 비교하는 창을 연 노트 */
+  const [comparing, setComparing] = useState<string | null>(null);
   const [lintOpen, setLintOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
-  const [pendingCount, setPendingCount] = useState(0);
+  /** 사람을 기다리는 제안(최신 먼저) */
+  const [proposals, setProposals] = useState<ProposalSummary[]>([]);
+  const pendingCount = proposals.length;
   /** 공유 창을 연 노트 */
   const [shareFor, setShareFor] = useState<string | null>(takeShareNote);
   const { on: sharing, old: shareOld } = useShares();
@@ -830,7 +856,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     );
     // 지금 보고 있는 노트·저장 안 한 탭(오프라인에서 만든 것 포함)·다른 곳에서 지워졌다고 알리는 중인 탭은 남긴다
     const shown = new Set(panesOf(curLayout()).map((p) => p.active));
-    const keep = (p: string) => shown.has(p) || (!!docsRef.current[p] && (isDirty(docsRef.current[p]) || !!docsRef.current[p].conflict));
+    const keep = (p: string) =>
+      shown.has(p) || conflictDrafts.waiting(p) || (!!docsRef.current[p] && (isDirty(docsRef.current[p]) || !!docsRef.current[p].conflict));
     const alive = (p: string) => files.has(p) || dirs.has(stripMd(p)) || keep(p);
     setAllLayouts((l) => removePaths(l, (p) => !alive(p)));
     readPositions().forget((p) => !alive(p));
@@ -964,13 +991,11 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
   // 검토 대기 수와 공유한 노트: 볼트가 바뀔 때와 1분마다
   useEffect(() => {
     if (local) return;
-    const loadCount = () =>
-      review
-        .list("pending")
-        .then((l) => setPendingCount(l.length))
-        .catch(() => undefined);
     const refresh = () => {
-      void loadCount();
+      void review.list("pending").then(
+        (l) => l && setProposals(l),
+        () => undefined,
+      );
       // 다른 창에서 공유하거나 중지한 것, 만료와 복원으로 닫힌 것을 따라간다
       void loadShares().catch(() => undefined);
     };
@@ -1137,12 +1162,16 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       if (e instanceof ApiError && e.status === 404) {
         const state = follow(path) === path ? await stateOf(path) : undefined;
         if (state?.movedTo && follow(path) === path) {
+          conflictDrafts.move(path, state.movedTo);
           await afterMoveRef.current(path, state.movedTo, null, null);
           void refreshTree();
         }
         if (follow(path) !== path) return again(follow(path));
         // 읽은 뒤에 다른 노트가 이 자리에 왔다. 빈 노드로 열면 있는 노트가 없는 것으로 보인다
         if (state?.hash) return again(path);
+        // 충돌한 채로 새로 고쳤는데 그사이 지워졌다. 남겨 둔 내 글로 연다
+        const kept = conflictDrafts.takeMissing(path);
+        if (kept) return { path, ...kept, generated: false };
       }
       // 노트 없는 노드(A/만 있음): 빈 노드로 연다. 내용을 쓰면 그때 A.md를 만든다
       if (e instanceof ApiError && e.status === 404 && /\.md$/i.test(path) && nodeExists(stripMd(path), resolverRef.current.paths)) {
@@ -1752,7 +1781,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     for (const p of panes) {
       const path = p.active;
       if (!path || docs[path] || loadingRef.current.has(path)) continue;
-      if (!resolver.paths.includes(path) && !nodeExists(stripMd(path), resolver.paths)) continue;
+      if (!resolver.paths.includes(path) && !nodeExists(stripMd(path), resolver.paths) && !conflictDrafts.waiting(path)) continue;
       void load(path);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1923,9 +1952,15 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       if (prefsRef.current.autosave) void flushDataFiles();
       e.preventDefault();
     };
+    const keep = () => conflictDrafts.flush();
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, []);
+    window.addEventListener("pagehide", keep);
+    return () => {
+      keep();
+      window.removeEventListener("beforeunload", warn);
+      window.removeEventListener("pagehide", keep);
+    };
+  }, [conflictDrafts]);
 
   useEffect(() => {
     if (!(rightOpen || drawer === "right") || rightTab !== "history" || !doc || doc.virtual) return;
@@ -2200,6 +2235,12 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     } catch (e) {
       toastError(e);
     }
+  };
+
+  /** 그 글이 버전 기록에 남아 있는가. 마지막 버전만 본다: 방금 읽은 글이면 거기 있다 */
+  const inHistory = async (path: string, text: string) => {
+    const last = (await api.history(path))[0];
+    return !!last && (await api.revision(path, last.rev)) === text;
   };
 
   /** 충돌 배너에서 저장 안 한 글을 버리기로 확인한 뒤 */
@@ -3662,7 +3703,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       ? [{ id: "sync", group: g.tool, label: t("tool.device"), run: () => openSettings("device") }]
       : [
           { id: "ingest", group: g.tool, label: t("tool.ingest"), run: () => setIngestOpen(true) },
-          { id: "review", group: g.tool, label: t("tool.review"), run: () => setReviewOpen(true) },
+          { id: "review", group: g.tool, label: t("tool.review"), run: () => setReviewOpen({ at: null }) },
           { id: "admin", group: g.tool, label: t("cmd.admin"), run: () => openSettings("server-status") },
         ]),
     { id: "settings", group: g.tool, label: t("settings.title"), keys: "Mod+,", run: () => openSettings() },
@@ -4004,7 +4045,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
             side={railSide}
             showLabel={rl}
             badge={pendingCount}
-            onClick={() => setReviewOpen(true)}
+            onClick={() => setReviewOpen({ at: null })}
           />
         )}
         <IconButton icon={BrushCleaning} label={t("tool.lint")} shortLabel={t("rail.lint")} side={railSide} showLabel={rl} onClick={() => setLintOpen(true)} />
@@ -4357,15 +4398,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
             )}
           </>
         )}
-        {rightTab === "history" && (
-          <List as="ol" size="sm" wrap className="history-list" emptyState={<Text color="muted">{t("history.none")}</Text>}>
-            {(doc.virtual ? [] : commits).map((c) => (
-              <ListItem key={c.rev} isCurrent={revision?.commit.rev === c.rev} title={c.message} onClick={() => showRevision(c)}>
-                {c.author} · {fmtDateTime(c.date)}
-              </ListItem>
-            ))}
-          </List>
-        )}
+        {rightTab === "history" && <HistoryList commits={doc.virtual ? [] : commits} current={revision?.commit.rev} onPick={(c) => void showRevision(c)} />}
       </div>
     </aside>
   );
@@ -4509,7 +4542,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         </StatusBarButton>
       )}
       {!local && pendingCount > 0 && (
-        <StatusBarButton onClick={() => setReviewOpen(true)}>{t("status.reviewWaiting", { count: pendingCount })}</StatusBarButton>
+        <StatusBarButton onClick={() => setReviewOpen({ at: null })}>{t("status.reviewWaiting", { count: pendingCount })}</StatusBarButton>
       )}
     </StatusBar>
   );
@@ -4650,6 +4683,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     rightOpen,
     setRevision: setPaneRevision,
     saveConflictCopy,
+    compareConflict: setComparing,
     lockOf,
     lockFixed: locks.fixed,
     setNodeLock: (node, on) => setNodeLock(holdMenu(node), on),
@@ -4663,6 +4697,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     openDaily: (offset, w) => void openDaily(offset, w),
     clearTitleFocus: () => setTitleFocus(null),
     setPendingAnchor,
+    proposalsOf: (path) => proposals.filter((p) => p.files.some((f) => f.path === path)),
+    openReview: (id) => setReviewOpen({ at: id }),
   };
 
   const home = (
@@ -4679,7 +4715,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       onManage={() => openSettings("workspaces")}
       hasWorkspace={wsNames.length > 0}
       pendingCount={pendingCount}
-      onReview={() => setReviewOpen(true)}
+      onReview={() => setReviewOpen({ at: null })}
       onTrash={() => setTrashOpen(true)}
       local={local}
       keyOf={keyOf}
@@ -4830,7 +4866,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     save: () => void saveWithDrawings(),
     outbox: () => void flushOutbox({ manual: true }),
     sync: () => openSettings("device"),
-    "review-waiting": () => setReviewOpen(true),
+    "review-waiting": () => setReviewOpen({ at: null }),
   };
   const moreStatus: MoreStatusLine[] = moreStatusLines(moreInput).map((l) => ({ ...l, run: statusRun[l.id] }));
   /** newTab: 이미 열린 칸이나 탭으로 가고, 지금 탭의 노트를 갈아 끼우지 않는다. 누른 단추는 사라지므로 포커스를 그 노트로 옮긴다 */
@@ -4845,7 +4881,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     attachments: () => showLeft("attachments"),
     graph: () => setGraphOpen(true),
     ingest: () => setIngestOpen(true),
-    review: () => setReviewOpen(true),
+    review: () => setReviewOpen({ at: null }),
     lint: () => setLintOpen(true),
     sync: () => openSettings("device"),
     settings: () => openSettings(),
@@ -5004,16 +5040,39 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
         )}
         {wsMenu && <Menu at={wsMenu} items={wsMenuItems} onClose={() => setWsMenu(null)} />}
 
+        {comparing && (
+          <ConflictDialog
+            path={comparing}
+            local={local}
+            load={() => noteSync.compare(comparing)}
+            isKept={(server) => inHistory(comparing, server)}
+            onResolve={async (text, seen) => {
+              const r = await noteSync.resolve(comparing, text, seen);
+              if (r === "saved") {
+                vaultChanged();
+                void refreshTree();
+              }
+              return r;
+            }}
+            onCopy={() => {
+              setComparing(null);
+              void saveConflictCopy(comparing);
+            }}
+            onClose={() => setComparing(null)}
+          />
+        )}
         {reviewOpen && (
           <ReviewPanel
-            onClose={() => setReviewOpen(false)}
+            at={reviewOpen.at}
+            version={vaultVersion}
+            onClose={() => setReviewOpen(null)}
             onChanged={() => {
               vaultChanged();
               void refreshTree();
               if (doc && doc.draft === doc.saved && !doc.virtual) void load(doc.path);
             }}
             onOpen={(p) => {
-              setReviewOpen(false);
+              setReviewOpen(null);
               void open(p);
             }}
           />

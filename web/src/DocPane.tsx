@@ -11,7 +11,7 @@ import { ChevronLeft, ChevronRight, Columns2, Ellipsis, Eye, ListTree, Lock, Pen
 import type { ChangeSet } from "@codemirror/state";
 import { dailyOfPath, friendlyDate, parseFrontmatter, stripMd, workspaceOf, type DailyLookup, type DailyNote } from "@keyring-notes/core";
 import { anchorElement, anchorLine, tocTarget, type LinkAnchor } from "./anchorTarget";
-import { api, type CommitInfo, type SourcesInfo } from "./api";
+import { api, type CommitInfo, type ProposalSummary, type SourcesInfo } from "./api";
 import { confirmDialog } from "./dialog";
 import { Editor, type EditorHandle, type LinkCandidate } from "./Editor";
 import { enhance } from "./enhance";
@@ -27,6 +27,7 @@ import { applyPreviewFolds, revealInPreview, togglePreviewFold } from "./preview
 import { selectPreviewBody, takesPreviewSelectAll } from "./previewSelect";
 import { previewFoldSource, previewPlan, usePreviewSource } from "./previewSource";
 import { RenderBoundary } from "./RenderBoundary";
+import { authorName } from "./HistoryList";
 import { RevisionDiff, type RevisionCompare } from "./RevisionDiff";
 import { safeDecode } from "@keyring-notes/markdown";
 import { shareOf, stateOf, useShares } from "./shareList";
@@ -132,6 +133,8 @@ export interface PaneContext {
   rightOpen: boolean;
   setRevision: (pane: string, r: RevisionView | null) => void;
   saveConflictCopy: (path: string) => Promise<void>;
+  /** 충돌한 두 글을 비교하는 창을 연다 */
+  compareConflict: (path: string) => void;
   /** 이 노트를 잠근 노트(맨 위 것). 안 잠겼으면 null */
   lockOf: (path: string) => string | null;
   /** 이 노드를 옮기거나 지울 수 없는가(잠겼거나 아래에 잠긴 노트가 있다) */
@@ -150,6 +153,9 @@ export interface PaneContext {
   openDaily: (offset?: number, w?: string) => void;
   clearTitleFocus: () => void;
   setPendingAnchor: (a: PendingAnchor | null) => void;
+  /** 이 노트를 바꾸려고 사람을 기다리는 제안 */
+  proposalsOf: (path: string) => ProposalSummary[];
+  openReview: (id: string) => void;
 }
 
 export interface DocPaneProps {
@@ -465,10 +471,11 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
   /** 접힌 상태가 바뀔 때 올린다(미리보기를 다시 맞춘다) */
   const [foldVersion, setFoldVersion] = useState(0);
   const [refs, setRefs] = useState<SourcesInfo | null>(null);
-  /** 과거 판의 변경점 보기(끔이면 null). 다른 판을 골라도 이어지고, 과거 판 보기를 닫으면 꺼진다 */
-  const [compare, setCompare] = useState<RevisionCompare | null>(null);
+  const waiting = ctx.proposalsOf(doc.path);
+  /** 과거 판의 변경점 보기(끔이면 null). 고르면 현재와 다른 것부터 보인다. 다른 판을 골라도 이어지고, 과거 판 보기를 닫으면 처음으로 돌아간다 */
+  const [compare, setCompare] = useState<RevisionCompare | null>("now");
   useEffect(() => {
-    if (!revision) setCompare(null);
+    if (!revision) setCompare("now");
   }, [revision]);
   const docRef = useRef(doc);
   docRef.current = doc;
@@ -793,6 +800,18 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
           {doc.draft !== doc.saved && ` ${t("lock.unsaved")}`}
         </Banner>
       )}
+      {!conflict && !revision && waiting.length > 0 && (
+        <Banner
+          color="info"
+          action={
+            <Button size="sm" color="neutral" onClick={() => ctx.openReview(waiting[0]!.id)}>
+              {t("doc.proposalOpen")}
+            </Button>
+          }
+        >
+          {waiting.length === 1 ? t("doc.proposal", { agent: waiting[0]!.agent }) : t("doc.proposals", { count: waiting.length })}
+        </Banner>
+      )}
       {conflict && (
         <Banner
           color="warn"
@@ -812,9 +831,18 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
                   {local ? t("doc.reloadLocal") : t("doc.reloadServer")}
                 </Button>
               )}
-              <Button size="sm" onClick={() => void ctx.saveConflictCopy(doc.path)}>
+              <Button
+                size="sm"
+                color={conflict.currentHash === null || conflict.movedTo ? undefined : "neutral"}
+                onClick={() => void ctx.saveConflictCopy(doc.path)}
+              >
                 {t("doc.saveCopy")}
               </Button>
+              {conflict.currentHash !== null && !conflict.movedTo && (
+                <Button size="sm" onClick={() => ctx.compareConflict(doc.path)}>
+                  {t("doc.compare")}
+                </Button>
+              )}
             </BannerActions>
           }
         >
@@ -834,7 +862,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
           closeLabel={t("common.close")}
           action={
             <BannerActions>
-              <ToggleButton size="sm" isSelected={!!compare} onChange={(on) => setCompare(on ? "own" : null)}>
+              <ToggleButton size="sm" isSelected={!!compare} onChange={(on) => setCompare(on ? "now" : null)}>
                 {t("history.changes")}
               </ToggleButton>
               {compare && (
@@ -851,7 +879,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
             </BannerActions>
           }
         >
-          {t("history.viewing", { rev: revision.commit.rev.slice(0, 7), author: revision.commit.author, date: fmtDateTime(revision.commit.date) })}
+          {t("history.viewing", { author: authorName(revision.commit.author), date: fmtDateTime(revision.commit.date) })}
         </Banner>
       )}
 

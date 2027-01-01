@@ -330,6 +330,10 @@ export interface FilePreview {
   beforeHash: string | null;
   afterHash: string | null;
   binary: boolean;
+  /** 첨부의 바이트 수. 오래된 서버는 주지 않는다 */
+  size?: { before: number | null; after: number | null };
+  /** 지금 읽을 수 없어 글을 뺐다 */
+  hidden?: boolean;
 }
 
 export interface ProposalSummary {
@@ -348,12 +352,17 @@ export interface ProposalSummary {
 
 export interface Proposal extends Omit<ProposalSummary, "stale" | "files"> {
   preview: FilePreview[];
+  /** 보인 변경의 표. 승인할 때 그대로 돌려보낸다. 오래된 서버는 주지 않는다 */
+  seen?: unknown;
+  /** 지금은 적용할 수 없는 이유 */
+  blocked?: { code: string; params?: Record<string, string | number> };
 }
 
 export const review = {
   list: (status?: string) => list<ProposalSummary>("GET", `${ORG_API}/proposals${status ? `?status=${status}` : ""}`),
   get: (id: string) => request<Proposal>("GET", `${ORG_API}/proposals/${enc(id)}`),
-  approve: (id: string) => request<ProposalSummary>("POST", `${ORG_API}/proposals/${enc(id)}/approve`, {}),
+  /** seen: 화면이 보인 변경(Proposal.seen). 그사이 달라졌으면 서버가 409 로 거절한다 */
+  approve: (id: string, seen?: unknown) => request<ProposalSummary>("POST", `${ORG_API}/proposals/${enc(id)}/approve`, seen === undefined ? {} : { seen }),
   reject: (id: string, reason: string) => request<ProposalSummary>("POST", `${ORG_API}/proposals/${enc(id)}/reject`, { reason }),
   settings: () => request<{ reviewPaths: string[] }>("GET", `${ORG_API}/proposals/settings`),
   saveSettings: (reviewPaths: string[]) => request<{ reviewPaths: string[] }>("PUT", `${ORG_API}/proposals/settings`, { reviewPaths }),

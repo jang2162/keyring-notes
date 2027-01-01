@@ -1010,6 +1010,101 @@ describe("충돌을 정리하기", () => {
     s.check();
   });
 
+  describe("비교하고 고르기", () => {
+    it("두 글과 둘이 갈라진 글을 준다", async () => {
+      const { s } = await conflicted();
+      expect(await s.sync.compare(A)).toEqual({ server: "글 에이전트", hash: h("글 에이전트"), mine: "글 내 글", base: "글" });
+    });
+
+    it("비교하려는데 지워졌으면 null 이고 지워졌다고 알린다", async () => {
+      const { w, s } = await conflicted();
+      w.notes.delete(A);
+      expect(await s.sync.compare(A)).toBeNull();
+      expect(s.docs[A].conflict).toEqual({ currentHash: null });
+      expect(s.text(A)).toBe("글 내 글");
+    });
+
+    it("고른 글을 저장하고 충돌이 걷힌다. 에디터를 새로 만들지 않아 되돌리기가 된다", async () => {
+      const { w, s } = await conflicted();
+      const seen = (await s.sync.compare(A))!;
+      const view = s.view(A);
+      expect(await s.sync.resolve(A, "글 에이전트\n글 내 글", seen)).toBe("saved");
+      expect(w.notes.get(A)).toBe("글 에이전트\n글 내 글");
+      expect(s.text(A)).toBe("글 에이전트\n글 내 글");
+      expect(s.docs[A]).toMatchObject({ conflict: null, save: { kind: "saved" } });
+      expect(isUnsaved(s.docs[A])).toBe(false);
+      expect(s.view(A)).toBe(view);
+      act(() => void undo(view));
+      expect(s.text(A)).toBe("글 내 글");
+      s.check();
+    });
+
+    it("고르는 사이 서버의 글이 또 바뀌었으면 덮지 않고, 내 글도 그대로다", async () => {
+      const { w, s } = await conflicted();
+      const seen = (await s.sync.compare(A))!;
+      w.notes.set(A, "또 바뀐 글");
+      expect(await s.sync.resolve(A, "고른 글", seen)).toBe("changed");
+      expect([w.notes.get(A), s.text(A), s.docs[A].conflict]).toEqual(["또 바뀐 글", "글 내 글", { currentHash: h("또 바뀐 글") }]);
+      // 저장하는 순간에 바뀌어도 같다
+      const again = (await s.sync.compare(A))!;
+      w.beforeWrite = () => void w.notes.set(A, "저장하는 순간");
+      expect(await s.sync.resolve(A, "고른 글", again)).toBe("changed");
+      expect([w.notes.get(A), s.text(A)]).toEqual(["저장하는 순간", "글 내 글"]);
+    });
+
+    it("고르는 사이 내 글이 달라졌으면 저장하지 않는다", async () => {
+      const { w, s } = await conflicted();
+      const seen = (await s.sync.compare(A))!;
+      s.type(A, " 더 침");
+      expect(await s.sync.resolve(A, "고른 글", seen)).toBe("changed");
+      expect([w.notes.get(A), s.text(A)]).toEqual(["글 에이전트", "글 내 글 더 침"]);
+    });
+
+    it("저장하는 사이 친 글은 합치고, 겹치면 충돌로 남겨 잃지 않는다", async () => {
+      const first = await conflicted();
+      const seen = (await first.s.sync.compare(A))!;
+      first.w.beforeWrite = () => first.s.type(A, "\n\n새 문단");
+      expect(await first.s.sync.resolve(A, "글 내 글", seen)).toBe("saved");
+      expect(first.s.text(A)).toBe("글 내 글\n\n새 문단");
+      expect(isDirty(first.s.docs[A])).toBe(true);
+      const { w, s } = await conflicted();
+      const other = (await s.sync.compare(A))!;
+      w.beforeWrite = () => s.type(A, " 더 침");
+      expect(await s.sync.resolve(A, "고른 글", other)).toBe("changed");
+      expect([w.notes.get(A), s.text(A), s.docs[A].conflict]).toEqual(["고른 글", "글 내 글 더 침", { currentHash: h("고른 글") }]);
+      expect(await s.sync.compare(A)).toMatchObject({ server: "고른 글", mine: "글 내 글 더 침", base: "글 내 글" });
+    });
+
+    it("저장하지 못하면 아무것도 바꾸지 않는다. 대기열에도 넣지 않는다", async () => {
+      const { w, s } = await conflicted();
+      const seen = (await s.sync.compare(A))!;
+      w.down.write = true;
+      await expect(s.sync.resolve(A, "고른 글", seen)).rejects.toThrow();
+      expect([s.text(A), s.docs[A].conflict, w.items()]).toEqual(["글 내 글", expect.anything(), []]);
+      w.down.write = false;
+      w.lock(A, true);
+      await expect(s.sync.resolve(A, "고른 글", (await s.sync.compare(A))!)).rejects.toMatchObject({ key: "locked" });
+      expect(s.text(A)).toBe("글 내 글");
+    });
+
+    it("대기열에서 온 충돌도 정리하면 다시 보내지 않는다", async () => {
+      const w = world({ [A]: "글" });
+      const s = await screen(w, [A]);
+      w.down.write = true;
+      s.type(A, " 대기");
+      await s.sync.save(A);
+      w.down.write = false;
+      w.notes.set(A, "글 에이전트");
+      s.type(A, " 더");
+      await s.sync.save(A);
+      const seen = (await s.sync.compare(A))!;
+      expect(seen.base).toBe("글");
+      expect(await s.sync.resolve(A, "고른 글", seen)).toBe("saved");
+      expect(w.items()).toEqual([]);
+      expect(w.notes.get(A)).toBe("고른 글");
+    });
+  });
+
   it("확인한 뒤에 친 글은 버리지 않는다", async () => {
     const { w, s } = await conflicted();
     w.notes.set(A, "글 에이전트");

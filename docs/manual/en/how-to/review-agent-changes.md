@@ -14,9 +14,13 @@ Notes that you [share with a link](share-notes.md) are review targets while they
 
 ## Approve or reject a proposal
 
-1. Open **Review** and pick a proposal.
-2. Read the diff. If the two versions differ too much to compare line by line, the whole old text is shown as removed and the whole new text as added.
+1. Open **Review**. Proposals are listed by note, and the changes of the one you pick are shown next to the list. You can also open a proposal from the note it changes: a notice above the note has **Review**.
+2. Read the changes. If the two versions differ too much to compare line by line, the whole old text is shown as removed and the whole new text as added.
 3. Click **Approve** to commit the change under the agent's name, with you as approver in the commit body. Or reject it, with a reason if you like. You can't approve a proposal after you reject it. If you locked the note after the proposal, unlock it before you approve.
+
+After you approve or reject, the next proposal is shown. **Approve** works after one second, so that a second click meant for the previous proposal does not approve one you have not read.
+
+You can approve only what you see. **Approve** is not available while the changes are loading, when they could not be read, or when the proposal can't be applied now. If the note or the proposal changed while you were reading, approval is refused and the new changes are shown. For an attachment without a preview, the app shows its name and size and asks once more.
 
 Permission and conflict checks run when the agent submits. If the note changed in the meantime, the proposal is marked as changed since, and approval is rejected as a conflict. A note whose `edited` time is all that changed, such as one moved away and back, doesn't count as changed.
 

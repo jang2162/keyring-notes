@@ -6,6 +6,7 @@ import { ApprovePage } from "./ApprovePage";
 import { ClipPage } from "./Ingest";
 import { Login } from "./Login";
 import { FirstFocus } from "./Modal";
+import { ConflictDrafts } from "./conflictDrafts";
 import { authMemo, isNetworkError, offline } from "./offline";
 import { isApproveAddress } from "./shareLink";
 import { Workspace } from "./Workspace";
@@ -75,6 +76,7 @@ function ServerApp() {
             });
             authMemo.set(false);
             void offline.clear().catch(() => undefined);
+            new ConflictDrafts().clear();
             setAuth((a) => ({ ...a, wasIn: false }));
             void checkAuth();
           }}

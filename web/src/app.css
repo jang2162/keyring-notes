@@ -335,3 +335,153 @@ body:has(.image-bar) .app-toasts {
     margin-left: max(0px, calc(var(--lights-w) - 8px));
   }
 }
+
+/* ── 변경 검토(Review.tsx): 왼쪽에서 고르고 오른쪽에서 달라진 것을 본다 ── */
+.review-split {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  gap: 0 20px;
+  align-items: start;
+}
+.review-split > .review-list {
+  border-right: 1px solid var(--ui-border);
+  padding-right: 12px;
+  min-height: 60vh;
+  align-content: start;
+}
+.review-split:focus,
+.review-detail:focus {
+  outline: none;
+}
+/* 긴 변경을 읽는 동안 무엇을 정하는지와 버튼이 늘 보인다 */
+.review-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--ui-popover);
+  padding-bottom: 8px;
+}
+.review-who {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.review-actions {
+  display: flex;
+  gap: 8px;
+}
+.review-approve {
+  display: flex;
+}
+/* 잠긴 동안에도 누른 것을 알아야 다시 센다(armed.ts). disabled 를 주면 누른 것이 오지 않는다 */
+.review-approve > [aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+.review-file {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.review-file img {
+  max-width: 100%;
+  max-height: 240px;
+}
+.when {
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .review-head > button:first-child {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+  /* 엄지가 닿는 아래에 둔다. 거절과 승인은 폭이 같다 */
+  .review-actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 5;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    background: var(--ui-popover);
+    border-top: 1px solid var(--ui-border);
+  }
+  .review-approve > * {
+    flex: 1;
+  }
+  .review-body {
+    padding-bottom: 80px;
+  }
+}
+
+/* ── 버전 기록(HistoryList.tsx) ── */
+.history-day {
+  padding: 10px 8px 2px;
+}
+.history-days > section:first-child > .history-day {
+  padding-top: 0;
+}
+/* 어느 쪽 글인지의 설명(RevisionDiff.tsx). 색은 아래 변경 내용의 줄과 같다 */
+.diff-legend {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-md);
+}
+.diff-legend > .del {
+  color: var(--ui-danger-text);
+}
+.diff-legend > .add {
+  color: var(--ui-success-text);
+}
+
+/* ── 충돌 비교(ConflictDialog.tsx) ── */
+.conflict-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.conflict-parts pre {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.conflict-same {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 11px;
+  color: var(--ui-muted);
+}
+.conflict-spot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.conflict-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+.conflict-two > div {
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  padding: 8px 10px;
+}
+.conflict-two > div.on {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+}
+@media (max-width: 640px) {
+  .conflict-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

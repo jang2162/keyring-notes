@@ -130,6 +130,20 @@ describe("마켓 언어 층", () => {
   });
 });
 
+describe("ago", () => {
+  const now = new Date(2027, 0, 2, 0, 9).getTime();
+  const at = (ms: number) => now - ms;
+  it("하루 안은 지난 만큼, 어제, 그 앞은 날짜. 자정을 막 넘겼어도 한 시간이 안 됐으면 분이다", async () => {
+    const { setLanguage, ago } = await load();
+    setLanguage("ko");
+    expect([18 * 60_000, 2 * 3_600_000, 30 * 3_600_000].map((ms) => ago(at(ms), now))).toEqual(["18분 전", "어제", "2026년 12월 31일"]);
+    expect(ago(now, now + 5 * 3_600_000)).toBe("5시간 전");
+    expect(ago(now, now + 9 * 86_400_000)).toBe("1월 2일");
+    setLanguage("en");
+    expect(ago(at(2 * 3_600_000), now)).toBe("yesterday");
+  });
+});
+
 describe("timeAgo", () => {
   const now = new Date(2026, 11, 31, 22, 40).getTime();
   const ago = (ms: number) => now - ms;

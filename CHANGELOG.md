@@ -4,8 +4,16 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ## [Unreleased]
 
+### Added
+
+- **Compare and choose** for a note changed in two places at once. Each place that differs shows both texts side by side, and you keep the server version, your changes or both. [When a note changes elsewhere](docs/manual/en/how-to/edit-notes.md#when-someone-else-changed-the-note)
+- A note that an agent's proposal would change shows a notice with a button that opens the proposal.
+
 ### Changed
 
+- **Review** lists proposals by note and shows the changes right away. After you approve or reject one, the next one is shown. **Approve** works after one second, and only for the changes on the screen. If they changed in the meantime, approval is refused and the new changes are shown.
+- Choosing a past version shows how it differs from the current note, and what restoring would bring back and remove. Turn off **Changes** to read the version itself. The version list is grouped by day.
+- Your text in a note with an unresolved conflict survives a page reload.
 - Server: `/ready` reports the app's own migrations under `migrations`. The separate `app_migrations` entry is gone. The status codes are the same.
 - Server: `keyring grant-app-login` says what to do when the login does not exist.
 - Korean: the description of the update channel setting uses the same word for the current version as the rest of the app.

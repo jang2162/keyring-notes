@@ -322,6 +322,18 @@ export function timeAgo(at: number, now = Date.now()): string {
   return fmtDate(at, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+/** 목록에 적을 지난 때: 하루 안이면 얼마나 지났는지, 어제, 그 앞은 날짜(해가 다르면 해도) */
+export function ago(at: number, now = Date.now()): string {
+  const day = (ms: number) => new Date(ms).toDateString();
+  const hours = Math.floor((now - at) / 3_600_000);
+  if (hours < 1 || day(at) === day(now)) {
+    return hours < 1 ? timeAgo(at, now) : new Intl.RelativeTimeFormat(locale(), { numeric: "always", style: "short" }).format(-hours, "hour");
+  }
+  if (day(at) === day(now - 86_400_000)) return new Intl.RelativeTimeFormat(locale(), { numeric: "auto" }).format(-1, "day");
+  const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
+  return fmtDate(at, { month: sameYear ? "long" : "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
 /** 바이트 크기 */
 export function fmtBytes(n: number): string {
   const units = ["B", "KB", "MB", "GB", "TB"];

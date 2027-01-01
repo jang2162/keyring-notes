@@ -57,6 +57,34 @@ describe("이력의 변경점", () => {
     expect(ask).not.toHaveBeenCalled();
   });
 
+  const legend = () => [...host.querySelectorAll(".diff-legend li")].map((e) => e.textContent);
+
+  it("현재와 비교하면 어느 줄이 그때 것이고 복원하면 어떻게 되는지 글로 적는다", async () => {
+    setLanguage("ko");
+    await show({ content: "하나\n옛 줄\n셋\n", current: "하나\n새 줄\n또 새 줄\n셋\n", compare: "now" });
+    expect(legend()).toEqual(["− 이 버전에만 있는 줄 1개. 복원하면 다시 생깁니다.", "+ 현재에만 있는 줄 2개. 복원하면 없어집니다."]);
+    // 낭독기도 더한 줄·지운 줄이 아니라 어느 쪽 글인지 읽는다
+    expect([host.querySelector("del")!.firstElementChild!.textContent, host.querySelector("ins")!.firstElementChild!.textContent]).toEqual([
+      "이 버전에만 있음",
+      "현재에만 있음",
+    ]);
+    await show({ content: "하나\n", current: "하나\n둘\n", compare: "now" });
+    expect(legend()).toEqual(["+ 현재에만 있는 줄 1개. 복원하면 없어집니다."]);
+  });
+
+  it("그때 노트가 없었으면 복원 이야기를 하지 않는다", async () => {
+    setLanguage("ko");
+    await show({ content: null, current: "하나\n", compare: "now" });
+    expect([legend(), notes()]).toEqual([[], ["이 버전에서는 노트가 없었습니다."]]);
+  });
+
+  it("이전 버전과 비교하면 그 버전이 바꾼 줄 수를 적는다", async () => {
+    setLanguage("ko");
+    ask.mockResolvedValue({ path: "W/a.md", content: "하나\n둘\n" });
+    await show({ content: "하나\n셋\n넷\n" });
+    expect(legend()).toEqual(["− 이 버전에서 삭제한 줄 1개", "+ 이 버전에서 추가한 줄 2개"]);
+  });
+
   it("다른 버전으로 옮긴 직후에는 앞서 받은 응답과 섞어 견주지 않는다", async () => {
     ask.mockResolvedValueOnce({ path: "W/a.md", content: "하나" });
     await show({ content: "하나\n둘" });

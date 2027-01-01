@@ -26,7 +26,15 @@ If you have unsaved text, Keyring Notes merges when you save. It merges your cha
 
 If the note at that path was replaced by a different note while you were typing, your text is not merged into it. You choose what to do, as with a conflict.
 
-Otherwise, only when the same line was changed differently are you asked to **Save my changes as a copy** or **Load server version**. Autosave pauses until you choose. **Save my changes as a copy** also keeps what you type while the copy is being saved. **Load server version** asks first, then discards your unsaved text in that note. The same applies when saves made offline are sent after reconnecting.
+Otherwise, only when the same line was changed differently are you asked what to do. Autosave pauses until you choose. The same applies when saves made offline are sent after reconnecting.
+
+- **Compare and choose** shows each place that differs with both texts side by side. Choose **Server version**, **My changes** or **Both** in each place, then press **Save what I chose**. **Both** puts the server's text first. A property keeps one of the two. Places that only one side changed are already chosen, and you can change them.
+  - Nothing changes until you save. If the note changes again while you are choosing, nothing is overwritten and the window shows the new text.
+  - After saving, `Ctrl/Cmd+Z` in the editor brings your text back.
+- **Save my changes as a copy** also keeps what you type while the copy is being saved.
+- **Load server version** asks first, then discards your unsaved text in that note.
+
+If you reload the page before you choose, your text comes back in the same tab. Closing the tab discards it.
 
 ## Live Preview
 
@@ -169,7 +177,7 @@ Template variables are listed in [Reference](../reference.md#template-variables)
 
 ## See what changed in a past version
 
-Open the **Version history** tab in the right panel and pick a version to read it. Then press **Changes** above the note to see which lines were added and removed.
+Open the **Version history** tab in the right panel and pick a version. You see how it differs from the note as it is now. Lines marked `-` are only in that version, and restoring brings them back. Lines marked `+` are only in the current note, and restoring removes them. Turn off **Changes** above the note to read that version instead.
 
 - **Changed in this version** compares it with the version right before it. If the note was renamed in that version, the earlier path is shown. The first version is shown as all added.
 - **Compare with now** compares it with the note as it is now, including text you have not saved yet.

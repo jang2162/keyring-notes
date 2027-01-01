@@ -151,6 +151,7 @@ beforeEach(async () => {
   for (const store of Object.values(db.stores)) store.clear();
   // 앞 시험의 탭이 되살아나지 않게
   localStorage.clear();
+  sessionStorage.clear();
   vi.stubGlobal(
     "EventSource",
     class {
