@@ -6,7 +6,14 @@ It is for people who let AI agents read or write their notes.
 
 ## Issue a token
 
-In the browser, go to Settings → **Agents & permissions** and create an agent. The token and an MCP config example are shown once.
+In the browser, go to Settings → **Agents & permissions** and click **New agent**.
+
+1. Type a name. The agent's changes carry it in the version history.
+2. Choose a folder and what the agent may do there. Add more folders if you need them. The agent can't see folders you don't choose.
+3. Decide for each folder whether its changes wait for your approval. [Review agent changes](review-agent-changes.md) explains what happens then.
+4. Click **Create**. The token and an MCP config example are shown once.
+
+Approval is set for the folder, not for one agent. So it is on at first when no other agent can write there. When another agent can already write in that folder, above it or below it, approval starts off and the window names that agent. If you turn it on, that agent's changes wait for approval too.
 
 Or use the CLI:
 
@@ -18,7 +25,9 @@ With Docker, run `docker compose exec keyring keyring agent add wiki-work`. The 
 
 ## Grant permissions
 
-A new agent sees nothing. Grant a level per folder or note:
+To change what an agent may do, click **Edit permissions** on its card. There you can also hide a folder inside one the agent can see, and let the agent issue tokens.
+
+An agent created with the CLI sees nothing at first. Grant a level per folder or note:
 
 ```bash
 pnpm keyring agent grant wiki-work Work/raw append

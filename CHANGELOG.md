@@ -9,6 +9,7 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 - **Home** on the rail, one click away from any note. Your tabs stay open. On a phone it is at the top of **More**.
 - The home screen lists the proposals waiting for your review and the notes changed last, by you or by an agent. A new device no longer starts with an almost empty screen.
 - The first time you open Keyring Notes, name a workspace on the home screen and start writing. Settings is no longer needed for that. In the desktop app you can also connect to a server or open another folder there.
+- **New agent** sets the name, the folders, what the agent may do in each, and whether its changes wait for your approval, all in one window. Folders are chosen from a list. Approval starts on, except in folders where another agent can already write: there it starts off and the window names that agent. [Issue a token](docs/manual/en/how-to/connect-agents.md#issue-a-token)
 - **Compare and choose** for a note changed in two places at once. Each place that differs shows both texts side by side, and you keep the server version, your changes or both. [When a note changes elsewhere](docs/manual/en/how-to/edit-notes.md#when-someone-else-changed-the-note)
 - A note that an agent's proposal would change shows a notice with a button that opens the proposal.
 
@@ -16,6 +17,7 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 - **Review** lists proposals by note and shows the changes right away. After you approve or reject one, the next one is shown. **Approve** works after one second, and only for the changes on the screen. If they changed in the meantime, approval is refused and the new changes are shown.
 - Choosing a past version shows how it differs from the current note, and what restoring would bring back and remove. Turn off **Changes** to read the version itself. The version list is grouped by day.
+- **Agents & permissions** lists each agent's permissions on one line. Click **Edit permissions** to change them.
 - Home shows the last 8 notes you opened instead of 12, each with the time. On a phone, **Tabs** also lists them.
 - Your text in a note with an unresolved conflict survives a page reload.
 - Right panel: the selected tab shows its name. Backlinks show the folder on the line below the name.

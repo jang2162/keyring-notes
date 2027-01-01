@@ -348,6 +348,49 @@ body:has(.image-bar) .app-toasts {
 .agent-card {
   margin: 10px 0;
 }
+.agent-new {
+  margin: 10px 0;
+}
+.agent-sum {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 260px;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* ── 새 에이전트(NewAgent.tsx) ── */
+.agent-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.agent-rows-name {
+  font-weight: 600;
+}
+.agent-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  padding: 10px;
+}
+.agent-row-top {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+.agent-row-top > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .agent-sum {
+    flex-basis: 100%;
+  }
+}
 .pack-report {
   margin: 8px 0;
 }

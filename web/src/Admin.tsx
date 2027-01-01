@@ -9,7 +9,6 @@ import {
   Code,
   CodeBlock,
   Column,
-  CopyField,
   DescriptionItem,
   DescriptionList,
   Field,
@@ -21,6 +20,7 @@ import {
   List,
   ListItem,
   NativeSelect,
+  RelativeTime,
   Row,
   SettingsGroup,
   SettingsRow,
@@ -32,7 +32,8 @@ import {
   Text,
   TextInput,
 } from "@develma/ui";
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { Activity, Archive, Bot, Download, MonitorSmartphone, Shield, Workflow, X, Share2 } from "lucide-react";
 import {
   admin,
@@ -52,6 +53,9 @@ import {
   type WebhookInfo,
 } from "./api";
 import { agentGroups, issuedNames, unconfirmedRemoved } from "./agentGroups";
+import { levelLabel, ruleSummary } from "./agentLevels";
+import { NewAgent } from "./NewAgent";
+import { Copyable, TokenNotice } from "./Token";
 import { fmtBytes, fmtDate, fmtDateTime, fmtNumber, t } from "./i18n";
 import { chooseDialog, confirmDialog } from "./dialog";
 import { ErrorAlert, NoteAlert, Password } from "./forms";
@@ -60,23 +64,6 @@ import { useCloseGuard } from "./Modal";
 import { errorText } from "./toast";
 
 const LEVELS: Level[] = ["hidden", "read", "append", "write", "delete", "issue"];
-
-function levelLabel(l: Level): string {
-  switch (l) {
-    case "hidden":
-      return t("admin.agents.level.hidden");
-    case "read":
-      return t("admin.agents.level.read");
-    case "append":
-      return t("admin.agents.level.append");
-    case "write":
-      return t("admin.agents.level.write");
-    case "delete":
-      return t("admin.agents.level.delete");
-    case "issue":
-      return t("admin.agents.level.issue");
-  }
-}
 
 function kindLabel(k: BackupInfo["kind"]): string {
   switch (k) {
@@ -287,27 +274,6 @@ function StatCard({ label, value, sub }: { label: string; value: string; sub?: s
   );
 }
 
-function TokenNotice({ name, token, onClose }: { name: string; token: string; onClose: () => void }) {
-  const url = `${location.origin}/mcp`;
-  const snippet = JSON.stringify({ mcpServers: { keyring: { type: "http", url, headers: { Authorization: `Bearer ${token}` } } } }, null, 2);
-  return (
-    <Alert color="warn" onClose={onClose} closeLabel={t("common.close")}>
-      <div className="admin-stack">
-        <div>
-          {t("admin.token.intro", { name })} <strong>{t("admin.token.onlyNow")}</strong> {t("admin.token.pasteNow")}
-        </div>
-        <Copyable value={token} label={t("admin.token.copy")} />
-        <div>{t("admin.token.example")}</div>
-        <Copyable value={snippet} rows={snippet.split("\n").length} label={t("admin.token.copyConfig")} />
-      </div>
-    </Alert>
-  );
-}
-
-function Copyable({ value, label, rows }: { value: string; label: string; rows?: number }) {
-  return <CopyField value={value} rows={rows} aria-label={label} copyLabel={label} copiedLabel={t("common.copied")} failedLabel={t("common.copyFailed")} />;
-}
-
 /** 데스크톱·모바일 앱 기기. 앱에서 서버 주소와 비밀번호로 연결하면 여기에 생긴다. */
 function DevicesView() {
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
@@ -375,6 +341,7 @@ function AgentsView({ folders }: { folders: string[] }) {
   const [agents, setAgents] = useState<AgentInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [token, setToken] = useState<{ name: string; token: string } | null>(null);
+  const [making, setMaking] = useState(false);
   // 토큰은 지금만 볼 수 있다: 모르고 닫지 않게
   useCloseGuard(token ? { kind: "confirm", reason: t("admin.agents.tokenGuard", { name: token.name }) } : null);
   const load = useCallback(
@@ -391,18 +358,6 @@ function AgentsView({ folders }: { folders: string[] }) {
 
   const groups = useMemo(() => agentGroups(agents), [agents]);
 
-  const create = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const input = e.currentTarget.elements.namedItem("name") as HTMLInputElement;
-    try {
-      setToken(await admin.createAgent(input.value.trim()));
-      input.value = "";
-      await load();
-    } catch (err) {
-      setError(errorText(err));
-    }
-  };
-
   return (
     <div>
       <Text as="p" color="muted">
@@ -410,18 +365,10 @@ function AgentsView({ folders }: { folders: string[] }) {
       </Text>
       {error && <ErrorAlert onClose={() => setError(null)}>{error}</ErrorAlert>}
       {token && <TokenNotice {...token} onClose={() => setToken(null)} />}
-      <form className="inline-form" onSubmit={create}>
-        <TextInput
-          name="name"
-          aria-label={t("admin.agents.namePlaceholder")}
-          placeholder={t("admin.agents.namePlaceholder")}
-          pattern="[a-z0-9][a-z0-9_\-]{0,63}"
-          required
-        />
-        <Button color="neutral" type="submit">
-          {t("common.create")}
-        </Button>
-      </form>
+      <div className="agent-new">
+        <Button onClick={() => setMaking(true)}>{t("admin.agents.new")}</Button>
+      </div>
+      {making && <NewAgent folders={folders} onClose={() => setMaking(false)} onCreated={() => void load()} />}
       <datalist id="folder-list">
         <option value="/" />
         {folders.map((f) => (
@@ -467,6 +414,13 @@ function AgentCard({
   const initial = useMemo(() => Object.entries(agent.rules).map(([path, level]) => ({ path, level })), [agent.rules]);
   const [rows, setRows] = useState(initial);
   const [saved, setSaved] = useState(true);
+  const [editing, setEditing] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+  /** 누르던 버튼이 접히며 사라진다. 카드의 버튼으로 포커스를 돌린다 */
+  const fold = () => {
+    flushSync(() => setEditing(false));
+    editButton.current?.focus();
+  };
   useCloseGuard(saved ? null : { kind: "confirm", reason: t("admin.agents.unsaved", { name: agent.name }) });
   useEffect(() => {
     setRows(initial);
@@ -485,11 +439,38 @@ function AgentCard({
       await admin.setRules(agent.name, rules);
       setSaved(true);
       onChanged();
+      fold();
     } catch (e) {
       onError(errorText(e));
     }
   };
 
+  if (!editing)
+    return (
+      <Card className="agent-card">
+        <CardBody>
+          <div className="agent-head">
+            <div className="agent-sum">
+              <strong>{agent.name}</strong>
+              <Text color="muted">{ruleSummary(agent.rules)}</Text>
+              <Text size="sm" color="muted">
+                {agent.issuedBy && `${t("admin.agents.issuedBy", { name: agent.issuedBy })} · `}
+                {agent.lastUsed ? (
+                  <>
+                    {t("admin.agents.lastUsed")} <RelativeTime value={agent.lastUsed} />
+                  </>
+                ) : (
+                  t("admin.agents.notUsed")
+                )}
+              </Text>
+            </div>
+            <Button ref={editButton} color="neutral" aria-label={`${t("admin.agents.edit")}: ${agent.name}`} onClick={() => setEditing(true)}>
+              {t("admin.agents.edit")}
+            </Button>
+          </div>
+        </CardBody>
+      </Card>
+    );
   return (
     <Card className="agent-card">
       <CardBody>
@@ -599,8 +580,18 @@ function AgentCard({
           >
             {t("admin.agents.addRule")}
           </Button>
+          <Button
+            color="neutral"
+            onClick={() => {
+              setRows(initial);
+              setSaved(true);
+              fold();
+            }}
+          >
+            {saved ? t("common.close") : t("common.cancel")}
+          </Button>
           <Button disabled={saved} onClick={save}>
-            {saved ? t("admin.agents.saved") : t("common.save")}
+            {t("common.save")}
           </Button>
         </div>
       </CardBody>
