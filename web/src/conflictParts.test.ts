@@ -42,6 +42,14 @@ describe("충돌한 두 글을 자리마다 나눈다", () => {
     expect(all("가\n나", "가\n내 글\n", "가\n원래\n", "mine")).toBe("가\n내 글");
   });
 
+  it("줄바꿈의 글자만 다른 줄은 같은 줄이고, 서버의 줄바꿈을 따른다", () => {
+    expect(picks("가\r\n나\r\n", "가\r\n나")).toEqual([]);
+    expect(picks("가\r\n나\r\n", "가\n나\n")).toEqual([]);
+    expect(picks("가\n나\n", "가\r\n나\r\n")).toEqual([]);
+    expect(picks("가\r\n서버\r\n", "가\n내 글\n", "가\r\n원래\r\n")).toEqual([{ kind: "pick", server: "서버\r\n", mine: "내 글\r\n", both: true }]);
+    expect(all("---\r\na: 1\r\n---\r\n서버\r\n", "---\na: 2\n---\n내 글", null, "mine")).toBe("---\r\na: 2\r\n---\r\n내 글\r\n");
+  });
+
   it("파일 끝의 빈 줄도 고른 대로 남는다", () => {
     const [server, mine, base] = ["가\n\n\n", "가\n", "가\n\n"];
     expect(all(server, mine, base, "server")).toBe(server);

@@ -196,11 +196,15 @@ describe("승인은 사람이 본 변경에 묶인다", () => {
     const id = await append("에이전트 줄\n");
     const open = await review.open(id, () => false);
     expect(open.preview).toEqual([expect.objectContaining({ path: LOG, before: null, after: null, hidden: true })]);
+    // 에이전트가 쓴 글은 연산에도 들어 있다
+    expect(JSON.stringify(open)).not.toContain("에이전트 줄");
     await review.approve(id, "me", open.seen);
     expect(await body(LOG)).toContain("에이전트 줄");
     const late = (await agent.write(LOG, "통째로\n", (await owner.read(LOG)).hash)).pending!.proposal;
     await write(LOG, "사람\n");
-    expect((await review.open(late, () => false)).preview[0]).toMatchObject({ before: null, after: null, hidden: true });
+    const blocked = await review.open(late, () => false);
+    expect(blocked.preview[0]).toMatchObject({ before: null, after: null, hidden: true });
+    expect(JSON.stringify(blocked)).not.toMatch(/통째로|사람/);
   });
 
   it("처리한 제안은 그때의 변경을 그대로 준다", async () => {

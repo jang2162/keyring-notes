@@ -22,6 +22,14 @@ const BUDGET = 500;
 
 const linesOf = (text: string): string[] => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
 const endsLine = (text: string) => text.endsWith("\n");
+/** 글의 줄바꿈을 서버의 글에 맞춘다. 편집기는 `\n` 으로 적어, 서버가 `\r\n` 이면 눈에 같은 줄이 모두 다른 줄이 된다. 섞인 글이면 그대로 둔다 */
+function likeBreaks(server: string, text: string): string {
+  const crlf = server.match(/\r\n/g)?.length ?? 0;
+  const all = server.match(/\n/g)?.length ?? 0;
+  if (all === 0 || (crlf !== 0 && crlf !== all)) return text;
+  const unix = text.replaceAll("\r\n", "\n");
+  return crlf ? unix.replaceAll("\n", "\r\n") : unix;
+}
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /**
@@ -30,7 +38,11 @@ const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, 
  */
 export function conflictParts(server: string, mine: string, base: string | null): { parts: Part[]; compose: (picks: Record<number, Side>) => string } {
   const locked = textLocked(server);
-  const [b, m, s] = alignEdited(base ?? server, mine, server).map((x) => setLocked(x, false)) as [string, string, string];
+  const [b, m, s] = alignEdited(likeBreaks(server, base ?? server), likeBreaks(server, mine), server).map((x) => setLocked(x, false)) as [
+    string,
+    string,
+    string,
+  ];
   const [from, here, there] = [split(b), split(m), split(s)];
   const was = base === null ? null : from;
   const fields = fieldParts(was && was.yaml, there.yaml, here.yaml);
@@ -135,7 +147,8 @@ function hunks(base: string[], to: string[], side: Hunk["side"]): Hunk[] | null 
 
 function bodyParts(base: string | null, server: string, mine: string): Part[] {
   // 맨 끝의 줄바꿈 하나는 편집기마다 다르다. 서버의 끝에 맞춘다
-  const like = (text: string) => (!text || !server || endsLine(text) === endsLine(server) ? text : endsLine(text) ? text.replace(/\r?\n$/, "") : `${text}\n`);
+  const end = server.endsWith("\r\n") ? "\r\n" : "\n";
+  const like = (text: string) => (!text || !server || endsLine(text) === endsLine(server) ? text : endsLine(text) ? text.replace(/\r?\n$/, "") : text + end);
   const s = linesOf(server);
   const m = linesOf(like(mine));
   // 기준을 모르면 서버의 글에서 내가 바꾼 것으로 본다. 누가 고쳤는지는 모르므로 미리 고르지 않는다

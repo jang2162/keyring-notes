@@ -55,8 +55,8 @@ export interface SeenFile {
   after: string | null;
 }
 
-/** 검토하는 사람에게 주는 제안 */
-export interface OpenProposal extends Omit<Proposal, "preview"> {
+/** 검토하는 사람에게 주는 제안. 연산(ops)은 주지 않는다. 읽을 수 없어 preview 에서 뺀 글이 거기 그대로 있다 */
+export interface OpenProposal extends Omit<Proposal, "preview" | "ops"> {
   /** 기다리는 제안이면 지금 노트 위에서 다시 계산한 것. hidden: 보는 사람이 읽을 수 없어 글을 뺐다 */
   preview: (FilePreview & { hidden?: boolean })[];
   seen: SeenFile[];
@@ -349,15 +349,16 @@ export class ReviewQueue {
    */
   async open(id: string, canRead: (rel: string) => boolean): Promise<OpenProposal> {
     const p = await this.get(id);
+    const { ops: _, ...rest } = p;
     const shown = (preview: FilePreview[]) => preview.map((f) => (canRead(f.path) ? f : { ...f, before: null, after: null, hidden: true }));
-    if (p.status !== "pending") return { ...p, preview: shown(p.preview), seen: [] };
+    if (p.status !== "pending") return { ...rest, preview: shown(p.preview), seen: [] };
     try {
       const { ops, opts } = await this.plan(p, true);
       const { preview = [] } = await this.vault.batch(ops, { name: p.agent, email: p.agentEmail }, { ...opts, dryRun: true });
-      return { ...p, preview: shown(preview), seen: seenOf(preview) };
+      return { ...rest, preview: shown(preview), seen: seenOf(preview) };
     } catch (e) {
       if (!(e instanceof KeyedError)) throw e;
-      return { ...p, preview: shown(p.preview), seen: [], blocked: { code: e.code, params: e.params } };
+      return { ...rest, preview: shown(p.preview), seen: [], blocked: { code: e.code, params: e.params } };
     }
   }
 

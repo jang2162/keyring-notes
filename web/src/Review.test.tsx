@@ -166,6 +166,16 @@ describe("변경 검토", () => {
       expect(approved()).toEqual([]);
     });
 
+    it("잠긴 동안 눌렀다가 밖에서 뗐으면, 풀린 뒤 낭독기의 클릭(누름이 오지 않는다)은 헛되지 않는다", async () => {
+      await show();
+      await pass(500);
+      await act(async () => void button("승인")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1 })));
+      await act(async () => void document.body.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, pointerId: 1 })));
+      await pass(1500);
+      await click(button("승인"));
+      expect(approved()).toHaveLength(1);
+    });
+
     it("거절은 잠그지 않는다", async () => {
       await show();
       await click(button("거절"));

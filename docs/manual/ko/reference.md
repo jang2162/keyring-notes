@@ -223,7 +223,7 @@ MCP 엔드포인트는 `http://<서버>/mcp` 이고 Streamable HTTP(무상태, J
 | POST | `ingestions/file` | `?topic=&name=` 파일 바이트, 헤더 `x-keyring-upload: 1` | 올린 파일 수집 | `/api/ingest/file` |
 | GET · PUT | `proposals/settings` | `{reviewPaths}` | 검토 대상 폴더(소유자) | `/api/review/settings` |
 | GET | `proposals` · `proposals/:id` | `?status=pending` | 제안 목록 / 상세(소유자). 기다리는 제안의 상세는 현재 노트를 기준으로 다시 계산한 변경(`preview`)과 그 표(`seen`)입니다. 지금 적용할 수 없으면 이유(`blocked`)와 제안할 때의 변경을 돌려줍니다 | `/api/review` · `/api/review/:id` |
-| POST | `proposals/:id/approve` · `proposals/:id/reject` | `{seen?}` · `{reason?}` | 승인 / 거절(소유자). 승인할 때 에이전트의 지금 권한으로 다시 확인합니다. 상세에서 받은 `seen` 을 보내면 그사이 노트나 바뀔 파일이 달라졌을 때 409 `proposal_changed` 이고 아무것도 쓰지 않습니다 | `/api/review/:id/approve` · `/api/review/:id/reject` |
+| POST | `proposals/:id/approve` · `proposals/:id/reject` | `{seen?}` · `{reason?}` | 승인 / 거절(소유자). 승인할 때 에이전트의 지금 권한으로 다시 확인합니다. 상세에서 받은 `seen` 을 보내면 그사이 노트나 바뀔 파일이 달라졌을 때 409 `proposal_changed` 이고 아무것도 쓰지 않습니다. 보내는 것을 권합니다. 보내지 않으면 제안을 읽은 뒤에 바뀐 노트에도 덧붙이기와 링크 고치기가 들어갈 수 있습니다 | `/api/review/:id/approve` · `/api/review/:id/reject` |
 | POST | `device-approvals` | `{challenge}` | 앱이 사람의 허락을 요청합니다 → `{id, code, expiresAt}`. `challenge` 는 앱이 메모리에만 두는 비밀의 SHA-256(16진수)입니다. 기기 토큰만 받습니다. 기기마다 기다리는 요청은 하나고, 10분 뒤 끝납니다 | |
 | GET | `device-approvals/:id` | | 요청한 앱이 결과를 묻습니다 → `{state, expiresAt}`. `state` 는 `pending`, `approved`, `denied` 입니다. 기기 토큰만 받습니다 | |
 | POST | `device-approvals/:id/cancel` | `{secret}` | 기다리는 요청을 거둡니다. 기기 토큰만 받습니다 | |
