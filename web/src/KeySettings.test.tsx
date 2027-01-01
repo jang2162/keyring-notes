@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { UIProvider } from "@develma/ui";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setLanguage } from "./i18n";
 import { DEFAULT_PREFS, getPrefs, setPrefs } from "./prefs";
 import { KeySettings } from "./Settings";
 import { isMac, keyCapture, type Command } from "./shortcuts";
+import { uiLabels } from "./uiLabels";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -58,5 +60,22 @@ describe("단축키 바꾸기", () => {
     start("검색");
     press("Tab", { ctrlKey: true, shiftKey: true });
     expect(getPrefs().keys.find).toBe(isMac ? "Ctrl+Shift+Tab" : "Mod+Shift+Tab");
+  });
+
+  it("영어 화면에서는 낭독기가 읽는 키 이름도 영어다", () => {
+    setLanguage("en");
+    const symbols = "`\\[],=-.';/".split("").map((key) => command(key, `Run ${key}`, `Mod+${key}`));
+    const arrows = ["Left", "Right", "Up", "Down"].map((side) => command(side, `Go ${side}`, `Mod+Arrow${side}`));
+    act(() =>
+      root.render(
+        <UIProvider labels={uiLabels()} toastRegion={false}>
+          <KeySettings commands={[...symbols, ...arrows]} query="" />
+        </UIProvider>,
+      ),
+    );
+    const names = [...host.querySelectorAll("td button")].map((b) => `${b.getAttribute("aria-label")} ${b.textContent}`);
+    expect(names).toHaveLength(15);
+    expect(names.filter((n) => /[가-힣]/.test(n))).toEqual([]);
+    expect(names.join("\n")).toContain("Comma");
   });
 });

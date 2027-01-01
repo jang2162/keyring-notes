@@ -12,6 +12,7 @@ import { Workspace } from "./Workspace";
 import { locale, t, useLang } from "./i18n";
 import { Toasts } from "./toast";
 import { TooltipLayer } from "./Tooltip";
+import { uiLabels } from "./uiLabels";
 import { UpdateChecker } from "./update";
 
 export function App() {
@@ -20,7 +21,7 @@ export function App() {
   // 데스크톱·모바일 앱(또는 브라우저 ?local): 기기 볼트라 로그인이 없다
   return (
     <I18nProvider locale={locale()}>
-      <UIProvider toastRegion={false}>
+      <UIProvider toastRegion={false} labels={uiLabels()}>
         {appMode.local ? <Workspace onLogout={() => undefined} /> : <ServerApp />}
         {appMode.local && <UpdateChecker />}
         <Toasts />
