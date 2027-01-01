@@ -1733,12 +1733,14 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshTree, load]);
 
-  // 새 창(`?solo`): 트리를 받은 뒤 그 노트 하나를 연다
-  const soloPath = useRef(SOLO ? pathFromLocation() : null);
+  // 트리를 받은 뒤에 열 노트: 새 창(`?solo`)의 노트, 트리를 받기 전에 바뀐 주소의 노트. 트리가 없으면 어느 워크스페이스의 탭인지 모른다
+  const openAfterTree = useRef(SOLO ? pathFromLocation() : null);
+  const treeLoadedRef = useRef(treeLoaded);
+  treeLoadedRef.current = treeLoaded;
   useEffect(() => {
-    if (!treeLoaded || !soloPath.current) return;
-    const path = soloPath.current;
-    soloPath.current = null;
+    if (!treeLoaded || !openAfterTree.current) return;
+    const path = openAfterTree.current;
+    openAfterTree.current = null;
     void open(path);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [treeLoaded]);
@@ -1809,7 +1811,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       }
       setSettings(next);
       const p = pathFromLocation();
-      if (p && p !== docRef.current?.path) void openRef.current(p);
+      if (!p || p === docRef.current?.path) return;
+      if (treeLoadedRef.current) void openRef.current(p);
+      else openAfterTree.current = p;
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);

@@ -18,6 +18,7 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 - Phone: after you choose a past version, the panel closes so that you can see it. With **Changes** on, **Restore this version** no longer moves off the screen.
 - Phone: with reduced motion turned on, tapping **Search** puts the cursor in the search field.
 - Settings search finds the theme by "dark" or "light", the body font by "typeface", and the shortcuts by "keyboard".
+- A note address you enter while the app is still loading the note list now opens the note. The address was dropped.
 - Desktop app: the status bar shows the date of the last sync when it was not today. It showed only the time.
 - Screen readers read the name of each task checkbox, and read key names in the shortcut settings in the display language.
 

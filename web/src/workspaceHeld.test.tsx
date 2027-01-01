@@ -987,6 +987,22 @@ describe("아이콘과 폴더로 쓰기(Workspace.tsx)", () => {
 });
 
 describe("탭 열기(Workspace.tsx)", () => {
+  it("노트 목록을 받기 전에 바뀐 주소의 노트도 목록을 받은 뒤 연다", async () => {
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    server.before = (_, path) => (path === "/api/v1/orgs/default/nodes/tree" ? held : undefined);
+    location.hash = "";
+    await start();
+    location.hash = `#/${encodeURIComponent(NOTE)}`;
+    await act(async () => void window.dispatchEvent(new HashChangeEvent("hashchange")));
+    await pass(300);
+    expect(row("a")).toBeNull();
+    await act(async () => release());
+    await pass(500);
+    expect(tabs()).toEqual([`${NOTE}*`]);
+    expect(decodeURIComponent(location.hash)).toBe(`#/${NOTE}`);
+  });
+
   it("먼저 누른 노트의 응답이 늦게 와도 나중에 누른 노트를 밀어내지 않는다", async () => {
     for (const n of ["b", "c"]) server.notes.set(`W/${n}.md`, `${n} 의 글\n`);
     await start();
