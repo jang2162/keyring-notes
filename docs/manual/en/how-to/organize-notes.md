@@ -27,7 +27,7 @@ Manage workspaces in Settings → **Workspaces**: create, rename, set icons and 
 
 ## Create a note
 
-Press `Alt+N` (`Ctrl/Cmd+N` in the desktop app), click ＋ on the tab bar, or choose **New child note** in the tree menu. An "Untitled" note is created under the current note, with the cursor in the title field.
+Press `Alt+N` (`Ctrl/Cmd+N` in the desktop app), click ＋ on the tab bar, or choose **New child note** in the tree menu. An "Untitled" note opens with the cursor in the title field. **New child note** creates it under the note you chose the menu on. The other two create it next to the current note, in the same folder.
 
 If you close a new note without giving it a title, text or properties, it is deleted. This applies to its last open tab, or to switching that tab to another note. A title you typed and then canceled with Esc does not count. Daily notes, notes made from a template and notes that already existed are kept. A deleted new note can be restored from the trash.
 
