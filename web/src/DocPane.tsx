@@ -80,10 +80,10 @@ export function docMeta(draft: string): { fm: Record<string, unknown> | null; pr
   };
 }
 
-/** Workspace 가 칸마다 똑같이 넘기는 값·동작 묶음 */
 /** 띠의 단추 여럿. 부품은 한 줄로만 늘어놓아 휴대폰에서는 뒤의 단추가 화면 밖으로 나간다. 좁으면 여러 줄로 접는다 */
 const BannerActions = ({ children }: { children: ReactNode }) => <div className="banner-actions">{children}</div>;
 
+/** Workspace 가 칸마다 똑같이 넘기는 값·동작 묶음 */
 export interface PaneContext {
   prefs: Prefs;
   lang: string;
