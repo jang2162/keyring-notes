@@ -81,6 +81,9 @@ export function docMeta(draft: string): { fm: Record<string, unknown> | null; pr
 }
 
 /** Workspace 가 칸마다 똑같이 넘기는 값·동작 묶음 */
+/** 띠의 단추 여럿. 부품은 한 줄로만 늘어놓아 휴대폰에서는 뒤의 단추가 화면 밖으로 나간다. 좁으면 여러 줄로 접는다 */
+const BannerActions = ({ children }: { children: ReactNode }) => <div className="banner-actions">{children}</div>;
+
 export interface PaneContext {
   prefs: Prefs;
   lang: string;
@@ -774,7 +777,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
         <Banner
           icon={<Glyph of={Lock} />}
           action={
-            <>
+            <BannerActions>
               {doc.draft !== doc.saved && !conflict && lockNote.includes("/") && (
                 <Button size="sm" color="neutral" onClick={() => void ctx.saveConflictCopy(doc.path)}>
                   {t("doc.saveCopy")}
@@ -783,7 +786,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
               <Button size="sm" color="neutral" onClick={() => void ctx.setNodeLock(stripMd(lockNote), false)}>
                 {lockNote === doc.path ? t("lock.off") : t("lock.offName", { name: stemOf(lockNote) })}
               </Button>
-            </>
+            </BannerActions>
           }
         >
           {lockNote === doc.path ? t("lock.bySelf") : t("lock.byAbove", { name: stemOf(lockNote) })}
@@ -795,7 +798,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
           color="warn"
           live="assertive"
           action={
-            <>
+            <BannerActions>
               {conflict.currentHash !== null && (
                 <Button
                   size="sm"
@@ -812,7 +815,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
               <Button size="sm" onClick={() => void ctx.saveConflictCopy(doc.path)}>
                 {t("doc.saveCopy")}
               </Button>
-            </>
+            </BannerActions>
           }
         >
           {conflict.movedTo
@@ -830,7 +833,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
           onClose={() => ctx.setRevision(pane, null)}
           closeLabel={t("common.close")}
           action={
-            <>
+            <BannerActions>
               <ToggleButton size="sm" isSelected={!!compare} onChange={(on) => setCompare(on ? "own" : null)}>
                 {t("history.changes")}
               </ToggleButton>
@@ -845,7 +848,7 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
                   {t("history.rollbackThis")}
                 </Button>
               )}
-            </>
+            </BannerActions>
           }
         >
           {t("history.viewing", { rev: revision.commit.rev.slice(0, 7), author: revision.commit.author, date: fmtDateTime(revision.commit.date) })}

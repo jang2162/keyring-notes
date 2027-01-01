@@ -7,7 +7,7 @@ let server: PreviewServer;
 beforeAll(async () => void ({ url, server } = await serve()));
 afterAll(() => server?.close());
 
-it.each(Object.keys(ENGINES) as Engine[])("휴대폰에서 지난 버전을 고르면 서랍이 비켜 그 버전이 보인다 (%s)", async (engine) => {
+it.each(Object.keys(ENGINES) as Engine[])("휴대폰에서 지난 버전을 고르면 서랍이 비키고, 비교와 복원의 단추가 화면 안에 있다 (%s)", async (engine) => {
   const browser = await ENGINES[engine].launch();
   try {
     const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
@@ -22,7 +22,12 @@ it.each(Object.keys(ENGINES) as Engine[])("휴대폰에서 지난 버전을 고�
     await page.locator(".history-list li").first().tap();
     await page.getByRole("button", { name: "이 버전으로 복원" }).waitFor();
     expect(await page.locator(".right-panel").isVisible()).toBe(false);
-    await page.getByRole("button", { name: "이 버전으로 복원" }).tap();
+    // 비교할 대상을 고르는 단추가 더 나와도 화면 밖으로 밀리지 않는다
+    await page.getByRole("button", { name: "변경 내용" }).tap();
+    await page.getByRole("radio", { name: "현재와 비교" }).waitFor();
+    const box = (await page.getByRole("button", { name: "이 버전으로 복원" }).boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   } finally {
     await browser.close();
   }

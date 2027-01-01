@@ -109,6 +109,14 @@ li:has(.open-mark)::after {
   pointer-events: none;
 }
 
+/* 노트 위 띠의 단추들(DocPane.tsx 의 BannerActions). 띠의 단추 자리는 줄지 않으므로 접힐 폭을 준다: 화면에서 띠의 여백과 아이콘을 뺀 것 */
+.banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: calc(100vw - 68px);
+}
+
 /* 집중 모드는 상태 줄도 숨긴다(styles.css 의 .shell.focus-mode). 부품이 display 를 정하므로 legacy 레이어에서는 진다.
    남으면 격자에 칸이 하나 더 생겨 글이 왼쪽으로 밀린다 */
 .shell.focus-mode > .statusbar {
