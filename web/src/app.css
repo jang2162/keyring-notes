@@ -57,7 +57,6 @@
 .modal-sheet {
   height: auto;
   max-height: 85dvh;
-  padding-bottom: env(safe-area-inset-bottom);
 }
 /* 좌표로 여는 상자(IconPicker.tsx)의 자리 */
 .menu-anchor {
