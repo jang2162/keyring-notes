@@ -3210,6 +3210,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     try {
       const content = await api.revision(doc.path, commit.rev);
       setRevision({ path: follow(doc.path), commit, content });
+      // 좁은 화면의 서랍은 고른 버전을 덮는다
+      if (narrow()) setDrawer(null);
     } catch (e) {
       toastError(e);
     }
