@@ -114,7 +114,7 @@ describe("충돌한 두 글을 자리마다 나눈다", () => {
       for (let i = rnd(3); i >= 0; i--) l.splice(rnd(l.length + 1), rnd(2), ...(rnd(2) ? [`새${rnd(3)}`] : []));
       return l.join("\n");
     };
-    const end = (s: string, like: string) => (s && like && /\n$/.test(s) !== /\n$/.test(like) ? (/\n$/.test(s) ? s.slice(0, -1) : `${s}\n`) : s);
+    const end = (s: string, like: string) => (s && like && s.endsWith("\n") !== like.endsWith("\n") ? (s.endsWith("\n") ? s.slice(0, -1) : `${s}\n`) : s);
     for (let i = 0; i < 3000; i++) {
       const base = text();
       const [server, mine] = [edit(base), edit(base)];
@@ -127,7 +127,7 @@ describe("충돌한 두 글을 자리마다 나눈다", () => {
       const m = given === null ? null : merge3(end(given, server), end(mine, server), server);
       if (m?.ok && auto.every(Boolean)) expect(c.compose(Object.fromEntries(auto.map((a, n) => [n, a as Side])))).toBe(m.text);
       const both = all(server, mine, given, "both").split(/\n/);
-      for (const line of [...server.split("\n"), ...mine.split("\n")]) if (/^새/.test(line)) expect(both).toContain(line);
+      for (const line of [...server.split("\n"), ...mine.split("\n")]) if (line.startsWith("새")) expect(both).toContain(line);
     }
   });
 

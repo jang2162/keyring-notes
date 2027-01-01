@@ -6,7 +6,7 @@ import { classHighlighter } from "@lezer/highlight";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorSelection, EditorState, type ChangeSet, type StateEffect, type TransactionSpec } from "@codemirror/state";
 import { drawSelection, EditorView, highlightActiveLine, keymap, ViewPlugin, type ViewUpdate } from "@codemirror/view";
-import { useEffect, useRef, type MutableRefObject } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { headingSizes, headingStyle, insertLink, wikilinkSource, wrapSelection } from "./editorCommands";
 import { findLanguage } from "@keyring-notes/markdown/code";
 import { activeCell, isComposing } from "./cellEditor";
@@ -15,6 +15,8 @@ import { findBar, findKeymap } from "./findBar";
 import { bidiLinks } from "./bidiLinks";
 import { bodyStart, codeFont, frontmatterFold, livePreview } from "./livePreview";
 import type { LiveRenderContext } from "./liveBlocks";
+import { LiveQueries, type QueryActions } from "./widgets/LiveQueries";
+import { QueryHosts, queryHosts, rewriteQuery } from "./widgets/liveQuery";
 import { drawnRanges, overlaps } from "./drawnBlocks";
 import { paragraphFocus } from "./paragraphFocus";
 import { typewriter } from "./typewriter";
@@ -106,6 +108,8 @@ export interface EditorHandle {
   writeWidget(line: number, state: unknown, version: number, drawn?: string): boolean;
   /** 위젯 넣기: 블록 글(펜스 포함)을 자기 줄로 넣고 커서를 블록 다음 줄에 둔다(Live Preview 가 곧바로 위젯으로 그리게) */
   insertWidget(text: string): void;
+  /** 노트를 모아 보이는 블록(```widget) 하나의 글을 바꾼다. drawn 은 고치기 시작할 때의 글이고, 그사이 바뀌었으면 바꾸지 않고 false */
+  rewriteQuery(line: number, drawn: string, next: string): boolean;
   startWidgetEdit(line: number, draft: unknown, stateFrom: number, entryKey: string): void;
   setWidgetDraft(change: WidgetDraftChange): void;
   endWidgetEdit(): void;
@@ -175,6 +179,8 @@ interface Props {
   renderContext?: () => LiveRenderContext | null;
   /** 만들어질 때 포커스를 가져갈지(기본 true). 두 칸이면 활성 칸의 것만 — 아니면 나중에 만든 칸이 활성 칸을 빼앗는다 */
   autoFocus?: boolean;
+  /** 노트를 모아 보이는 블록(```widget)을 그려 보일 때. 없으면 글로 보인다. shown: 편집기가 보이는 동안만 그린다 */
+  queries?: { shown: boolean; open: (path: string) => void; changed: (path: string) => void; edit: (source: string, line: number) => void };
 }
 
 /** 그 위치를 덮는 접힌 범위를 편다(검색 결과·제목 링크로 갈 때) */
@@ -227,6 +233,7 @@ export function Editor({
   onShowProps,
   foldKey,
   renderContext,
+  queries,
   autoFocus = true,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -248,6 +255,17 @@ export function Editor({
   const ctxRef = useRef(renderContext);
   ctxRef.current = renderContext;
   const getCtx = () => ctxRef.current?.() ?? null;
+  const [hosts] = useState(() => new QueryHosts());
+  const queriesRef = useRef(queries);
+  queriesRef.current = queries;
+  const [queryActions] = useState<QueryActions>(() => ({
+    open: (path) => queriesRef.current?.open(path),
+    changed: (path) => queriesRef.current?.changed(path),
+    edit: (source, el) => {
+      const view = viewRef.current;
+      if (view) queriesRef.current?.edit(source, view.state.doc.lineAt(view.posAtDOM(el)).number);
+    },
+  }));
   const foldKeyRef = useRef(foldKey);
   foldKeyRef.current = foldKey;
   const autoFocusRef = useRef(autoFocus);
@@ -340,6 +358,7 @@ export function Editor({
           codeFont(),
           bidiLinks,
           liveSlot.current.of(liveRef.current ? livePreview(getCtx, tableOpts) : syntaxHighlighting(headingSizes)),
+          queriesRef.current ? queryHosts.of(hosts) : [],
           writingSlot.current.of(writingRef.current()),
           // liveSlot 밖: Live Preview 를 끈 칸·미리보기만 보는 칸에서도 미리보기 위젯이 이 필드로 수정 중 초안을 둔다
           widgetEditField,
@@ -433,6 +452,13 @@ export function Editor({
           const spec = insertWidgetBlock(view.state, text);
           if (spec) view.dispatch(spec);
           view.focus();
+        },
+        rewriteQuery(lineNo, drawn, next) {
+          const spec = rewriteQuery(view.state, lineNo, drawn, next);
+          if (!spec) return false;
+          view.dispatch(spec);
+          view.focus();
+          return true;
         },
         writeWidget(lineNo, state, version, drawn) {
           const spec = previewWidgetWrite(view.state, lineNo, state, version, drawn);
@@ -665,5 +691,10 @@ export function Editor({
     viewRef.current?.dispatch({ effects: liveSlot.current.reconfigure(live ? livePreview(getCtx, tableOpts) : syntaxHighlighting(headingSizes)) });
   }, [live]);
 
-  return <div className={`editor${live ? " live" : ""}${showLines ? " lines" : ""}`} ref={host} />;
+  return (
+    <>
+      <div className={`editor${live ? " live" : ""}${showLines ? " lines" : ""}`} ref={host} />
+      {queries?.shown && <LiveQueries hosts={hosts} actions={queryActions} />}
+    </>
+  );
 }

@@ -11,6 +11,7 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 - The first time you open Keyring Notes, name a workspace on the home screen and start writing. Settings is no longer needed for that. In the desktop app you can also connect to a server or open another folder there.
 - **New agent** sets the name, the folders, what the agent may do in each, and whether its changes wait for your approval, all in one window. Folders are chosen from a list. Approval starts on, except in folders where another agent can already write: there it starts off and the window names that agent. [Issue a token](docs/manual/en/how-to/connect-agents.md#issue-a-token)
 - **Compare and choose** for a note changed in two places at once. Each place that differs shows both texts side by side, and you keep the server version, your changes or both. [When a note changes elsewhere](docs/manual/en/how-to/edit-notes.md#when-someone-else-changed-the-note)
+- **Insert** above the note adds a kanban board, table, cards, list or tasks at the cursor. Choose the folder and the column property from lists and see a preview with your notes. Nothing has to be typed from memory. D-day counters, drawings and templates are in the same menu. [Add a widget](docs/manual/en/how-to/use-widgets.md#add-a-widget)
 - A note that an agent's proposal would change shows a notice with a button that opens the proposal.
 
 ### Changed
@@ -24,6 +25,7 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 - The list of places to move a note to shows the name first and the folder on the right. You can still search by the whole path.
 - **Structure check** shows its results first and **Unused attachments** below them.
 - **Stop sharing** is on the other side of the window from **Close**.
+- Kanban boards, tables and other `widget` blocks are drawn while you edit, not only in the preview. You can move cards there. **Edit** changes the board in a window and **Source** shows its text.
 - Kanban boards fill the width of the note.
 - Phone: menus no longer show keyboard shortcuts, the column picker on kanban cards is easier to tap, and agent permission rules show the whole path.
 - Server: `/ready` reports the app's own migrations under `migrations`. The separate `app_migrations` entry is gone. The status codes are the same.

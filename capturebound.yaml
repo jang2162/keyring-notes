@@ -4,6 +4,10 @@ screens:
   - { key: note, name: 노트, route: "/#/:path" }
   - { key: share, name: 공유 창, route: "/#/:path" }
   - { key: settings, name: 설정, route: "/#/:settings/general" }
+  - { key: home, name: 홈, route: "/#/" }
+  - { key: review, name: 변경 검토, route: "/#/" }
+  - { key: agent-new, name: 새 에이전트, route: "/#/:settings/server-agents" }
+  - { key: insert, name: 보드와 표 삽입, route: "/#/:path" }
   - { key: public/note, name: 공유 화면, route: "/s/:token" }
   - { key: public/password, name: 공유 화면의 비밀번호, route: "/s/:token" }
   - { key: public/gone, name: 열 수 없는 링크, route: "/s/:token" }

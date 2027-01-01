@@ -577,3 +577,52 @@ body:has(.image-bar) .app-toasts {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ── 노트를 모아 보이는 블록을 고르는 창(QueryForm.tsx) ── */
+.query-form {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.query-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.query-show {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.query-preview {
+  min-width: 0;
+  min-height: 55vh;
+  border-left: 1px solid var(--ui-border);
+  padding-left: 20px;
+}
+/* 창의 절 사이 간격(section + section)은 보드의 칸에 걸리지 않게 */
+.modal-body .query-preview section + section {
+  margin-block: 0;
+}
+/* 편집기 안에 그린 보드(LiveQueries.tsx). 넓은 보드가 편집기를 밀어 넓히지 않고 제 안에서 옆으로 밀린다 */
+.cm-lp-query {
+  width: 0;
+  min-width: 100%;
+}
+.query-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 4px;
+}
+@media (max-width: 640px) {
+  .query-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .query-preview {
+    min-height: 0;
+    border-left: 0;
+    padding-left: 0;
+  }
+}

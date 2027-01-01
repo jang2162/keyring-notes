@@ -27,7 +27,7 @@ describe("버전 목록", () => {
     host.remove();
     vi.useRealTimers();
   });
-  const show = (commits: CommitInfo[], onPick = (_: CommitInfo) => undefined as void) =>
+  const show = (commits: CommitInfo[], onPick: (c: CommitInfo) => void = () => undefined) =>
     act(() => root.render(<HistoryList commits={commits} current="b" onPick={onPick} />));
   const days = () =>
     [...host.querySelectorAll("section")].map((s) => [s.querySelector("p")!.textContent, [...s.querySelectorAll("li")].map((li) => li.textContent)]);

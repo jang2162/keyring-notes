@@ -1,4 +1,5 @@
 import { widgetBlockOfNode } from "./widgets/blockEdit";
+import { QUERY_LANG, queryHosts } from "./widgets/liveQuery";
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState, TransactionSpec } from "@codemirror/state";
 
@@ -86,9 +87,12 @@ export function syntaxMarks(state: EditorState, from: number, to: number, active
     const lang = info ? (state.sliceDoc(info.from, info.to).trim().split(/\s+/)[0] ?? "") : "";
     // Mermaid·위젯 블록은 liveBlocks 가 그린 것으로 바꾼다(인용·목록 안 펜스는 위젯이 아니라 코드 상자 그대로)
     if (lang === "mermaid" || widgetBlockOfNode(state, node)) return;
+    const query = state.facet(queryHosts) && widgetBlockOfNode(state, node, QUERY_LANG);
     const close = marks.length > 1 ? marks[marks.length - 1] : null;
     const head = lineOf(open.from);
     const tail = close ? lineOf(close.from) : lineOf(node.to);
+    // 보드로 그린 블록이다. 커서가 안에 있으면 글로 보이므로 코드 줄로 꾸민다
+    if (query && ![...active].some((n) => n >= head && n <= tail)) return;
     for (let i = head + 1; i <= (close ? tail - 1 : tail); i++) out.push({ kind: "codeLine", line: i });
     for (let i = head; i <= tail; i++) if (active.has(i)) return;
     // 목록·인용 안에서는 CodeText 가 줄마다 따로 생기고(사이에 들여쓰기·QuoteMark) 빈 줄에는 없을 수 있어 코드 줄마다 겹친 글을 모은다

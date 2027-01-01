@@ -6,7 +6,12 @@ It is for people who track projects, tasks or reading lists in their notes.
 
 ## Add a widget
 
-Write a fenced code block with the language `widget` and YAML inside. Other editors show it as a plain code block.
+1. In edit mode, place the cursor where the widget should go.
+2. Click **Insert** above the note and choose a kanban board, table, cards, list or tasks. **Insert widget** in the command palette shows the same list.
+3. Choose the folder with the notes. For a board, also choose the property for the columns. The preview shows the result with your notes.
+4. Click **Insert**.
+
+The widget is a fenced code block with the language `widget` and YAML inside. You can also write it yourself. Other editors show it as a plain code block.
 
 ````markdown
 ```widget
@@ -23,6 +28,15 @@ This board shows every note under `Work/Projects` as a card, in a column for its
 <img src="../../images/projects-kanban-board.png" width="700" alt="A Projects note in preview mode showing a kanban widget with todo, doing and done columns of project cards">
 
 Every option is listed in [Reference](../reference.md#widget-syntax).
+
+## Change a widget
+
+The widget is drawn while you edit, too. Its buttons are above it.
+
+- **Edit** opens the same window as **Insert**. Conditions, the sort order and comments that the window does not show stay as they are. One `Mod+Z` undoes the change. Charts and plugins have no **Edit** button.
+- **Source** shows the YAML. Move the cursor out of the block to draw the widget again.
+
+A block inside a list or a quote, or without a closing fence, stays a code block in the editor.
 
 ## Choose a widget type
 

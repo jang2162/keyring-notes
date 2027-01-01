@@ -6,10 +6,39 @@
 import { Banner, Button, Segment, SegmentedControl, ToggleButton } from "@develma/ui";
 import { Glyph } from "./Glyph";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type MutableRefObject, type ReactNode, type RefObject } from "react";
-import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, Columns2, Ellipsis, Eye, ListTree, Lock, Pencil, Share2, SlidersHorizontal, SmilePlus } from "lucide-react";
+import { createPortal, flushSync } from "react-dom";
+import {
+  ChevronLeft,
+  ChevronRight,
+  CirclePlus,
+  Columns2,
+  Ellipsis,
+  Eye,
+  LayoutGrid,
+  List as ListIcon,
+  ListTodo,
+  ListTree,
+  Lock,
+  Pencil,
+  Share2,
+  SlidersHorizontal,
+  SmilePlus,
+  SquareKanban,
+  Table2,
+  type LucideIcon,
+} from "lucide-react";
 import type { ChangeSet } from "@codemirror/state";
-import { dailyOfPath, friendlyDate, parseFrontmatter, stripMd, workspaceOf, type DailyLookup, type DailyNote } from "@keyring-notes/core";
+import {
+  dailyOfPath,
+  friendlyDate,
+  parseFrontmatter,
+  stripMd,
+  WIDGET_FORM_TYPES,
+  workspaceOf,
+  type DailyLookup,
+  type DailyNote,
+  type WidgetFormType,
+} from "@keyring-notes/core";
 import { anchorElement, anchorLine, tocTarget, type LinkAnchor } from "./anchorTarget";
 import { api, type CommitInfo, type ProposalSummary, type SourcesInfo } from "./api";
 import { confirmDialog } from "./dialog";
@@ -34,10 +63,13 @@ import { shareOf, stateOf, useShares } from "./shareList";
 import { formatCombo } from "./shortcuts";
 import { tipProps } from "./Tooltip";
 import { crumbNodes } from "./topbar";
-import { invalidNameReason, stemOf } from "./Tree";
-import { IconButton, Segmented } from "./ui";
+import { toast } from "./toast";
+import { invalidNameReason, parentOf, stemOf } from "./Tree";
+import { IconButton, Menu, Segmented, type MenuEntry } from "./ui";
 import { useReadPosition } from "./useReadPosition";
+import { QueryForm } from "./QueryForm";
 import { Widget } from "./Widget";
+import { QUERY_LANG } from "./widgets/liveQuery";
 import { withoutWorkspaceBacklinks } from "./workspaceNote";
 import { isAppField } from "./childSortUi";
 import { editorAutoFocus } from "./editorFocus";
@@ -61,11 +93,15 @@ export interface PendingAnchor extends LinkAnchor {
   text?: string;
 }
 
+const QUERY_ICONS: Record<WidgetFormType, LucideIcon> = { kanban: SquareKanban, table: Table2, cards: LayoutGrid, query: ListIcon, tasks: ListTodo };
+
 /** 미리보기가 안 보이는 칸의 렌더 결과(위젯 자리도 없다) */
 const NO_PREVIEW: Rendered = { html: "", widgets: [], keyringWidgets: [] };
 
 /** 칸이 밖(링크 따라가기·개요, 탭 닫기 전 제목 확정)에 내주는 동작 */
 export interface PaneHandle extends TitleHandle {
+  /** 노트를 모아 보이는 블록을 골라 넣는 창을 연다. 편집할 수 없으면 아무것도 하지 않는다 */
+  insertQuery: (kind: WidgetFormType) => void;
   scrollToAnchor(anchor: LinkAnchor): void;
   /** 원본 줄로 간다(검색 결과). text 가 있으면 편집기에서 그 글을 고른다 */
   goToLine(line: number, text?: string): void;
@@ -156,6 +192,10 @@ export interface PaneContext {
   /** 이 노트를 바꾸려고 사람을 기다리는 제안 */
   proposalsOf: (path: string) => ProposalSummary[];
   openReview: (id: string) => void;
+  /** 「넣기」 에서 노트를 모아 보이는 블록 아래에 둘 것 */
+  insertMore: () => MenuEntry[];
+  /** 그 블록이 노트를 모을 수 있는 폴더 */
+  queryFolders: () => string[];
 }
 
 export interface DocPaneProps {
@@ -583,7 +623,23 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
     el.classList.add("anchor-flash");
     setTimeout(() => el!.classList.remove("anchor-flash"), 1600);
   };
+  /** 「넣기」 메뉴와 고르는 창. source 가 null 이면 새로 넣는 것이다 */
+  const [insertAt, setInsertAt] = useState<{ x: number; y: number; alignEnd: boolean } | null>(null);
+  const [query, setQuery] = useState<{ kind: WidgetFormType; source: string | null; line: number; docKey: string } | null>(null);
+  const canInsert = shownMode !== "preview" && !doc.generated && !revision && lockNote === null;
+  const insertQuery = (kind: WidgetFormType) => canInsert && setQuery({ kind, source: null, line: 0, docKey: docKeyOf(doc) });
+  const queryDone = (text: string) => {
+    const q = query!;
+    // 창이 떠 있는 동안은 바깥이 막혀(inert) 있어 편집기에 포커스를 둘 수 없다
+    flushSync(() => setQuery(null));
+    const h = handle.current;
+    if (q.source === null) {
+      if (h?.docKey === q.docKey) h.insertWidget(`\`\`\`${QUERY_LANG}\n${text}\n\`\`\``);
+    } else if (h?.docKey !== q.docKey || !h.rewriteQuery(q.line, q.source, text)) toast(t("queryForm.changed"), { kind: "warn" });
+  };
+
   paneApi.current = {
+    insertQuery,
     scrollToAnchor,
     goToLine,
     titlePending: () => titleHandle.current?.titlePending() ?? null,
@@ -750,6 +806,17 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
               },
             ]}
           />
+          {canInsert && (
+            <IconButton
+              icon={CirclePlus}
+              label={t("insert.button")}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setInsertAt({ x: r.right, y: r.bottom + 4, alignEnd: true });
+              }}
+              size={16}
+            />
+          )}
           <IconButton
             icon={SlidersHorizontal}
             label={propCount ? t("doc.propsCount", { count: propCount }) : t("doc.props")}
@@ -942,6 +1009,12 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
                   ctx.setCursor(pane, { line, col });
                 }}
                 onBlur={() => ctx.onEditorBlur(pane, doc.path)}
+                queries={{
+                  shown: shownMode !== "preview",
+                  open: (p) => void ctx.open(p),
+                  changed: ctx.onWidgetChanged,
+                  edit: (source, line) => setQuery({ kind: "kanban", source, line, docKey: docKeyOf(doc) }),
+                }}
               />
             </div>
           </div>
@@ -993,6 +1066,28 @@ export function DocPane({ pane, entry, mode, focused, revision, handle, paneApi,
         </div>
         {extra}
       </div>
+      {insertAt && (
+        <Menu
+          at={insertAt}
+          label={t("insert.button")}
+          items={[
+            ...WIDGET_FORM_TYPES.map((kind) => ({ label: t(`insert.${kind}`), icon: QUERY_ICONS[kind], run: () => insertQuery(kind) })),
+            "-",
+            ...ctx.insertMore(),
+          ]}
+          onClose={() => setInsertAt(null)}
+        />
+      )}
+      {query && (
+        <QueryForm
+          kind={query.kind}
+          source={query.source}
+          folders={ctx.queryFolders()}
+          here={parentOf(stripMd(doc.path)) || stripMd(doc.path)}
+          onClose={() => setQuery(null)}
+          onDone={queryDone}
+        />
+      )}
     </>
   );
 }

@@ -27,10 +27,10 @@ export interface WidgetBlockRange {
  * 위젯 블록은 문서 최상위(Document 바로 아래)이고 닫힌 펜스만이다 — 인용·목록 안 줄은 접두가 붙어 있어 본문을 통째로 다시 쓸 수 없다.
  * 표 편집기의 topTables 와 같은 범위.
  */
-export function widgetBlockOfNode(state: EditorState, node: SyntaxNode): WidgetBlockRange | null {
+export function widgetBlockOfNode(state: EditorState, node: SyntaxNode, lang = KEYRING_WIDGET_LANG): WidgetBlockRange | null {
   if (node.name !== "FencedCode" || node.parent?.name !== "Document") return null;
   const info = node.getChild("CodeInfo");
-  if (!info || state.sliceDoc(info.from, info.to).split(/\s/, 1)[0] !== KEYRING_WIDGET_LANG) return null;
+  if (!info || state.sliceDoc(info.from, info.to).split(/\s/, 1)[0] !== lang) return null;
   if (node.getChildren("CodeMark").length < 2) return null;
   const doc = state.doc;
   const fm = frontmatterEnd(state);
@@ -43,14 +43,14 @@ export function widgetBlockOfNode(state: EditorState, node: SyntaxNode): WidgetB
   return { from: open.from, to: close.to, bodyFrom, bodyTo, body: state.sliceDoc(bodyFrom, bodyTo), line: open.number };
 }
 
-/** 문서 최상위·닫힌 ```keyring-widget 펜스(정보 문자열 첫 낱말이 keyring-widget) */
-export function widgetBlocks(state: EditorState): WidgetBlockRange[] {
+/** 문서 최상위·닫힌 위젯 펜스(정보 문자열 첫 낱말이 lang) */
+export function widgetBlocks(state: EditorState, lang = KEYRING_WIDGET_LANG): WidgetBlockRange[] {
   const out: WidgetBlockRange[] = [];
   const c = syntaxTree(state).cursor();
   if (!c.firstChild()) return out;
   do {
     if (c.name !== "FencedCode") continue;
-    const b = widgetBlockOfNode(state, c.node);
+    const b = widgetBlockOfNode(state, c.node, lang);
     if (b) out.push(b);
   } while (c.nextSibling());
   return out;
@@ -60,7 +60,7 @@ export function widgetBlocks(state: EditorState): WidgetBlockRange[] {
  * 그 자리 노드만 본다 — 큰 문서에서 펜스마다 전체를 훑지 않게.
  * 줄 처음이 아니라 첫 공백 아닌 글자(펜스 시작 문자)에서 resolve 한다: 1~3칸 들여쓴 최상위 펜스는 줄 처음에서 Document 만 나온다.
  */
-export function widgetBlockAt(state: EditorState, from: number): WidgetBlockRange | null {
+export function widgetBlockAt(state: EditorState, from: number, lang = KEYRING_WIDGET_LANG): WidgetBlockRange | null {
   if (from < 0 || from > state.doc.length) return null;
   const line = state.doc.lineAt(from);
   const pos = line.from + (line.text.length - line.text.trimStart().length);
@@ -68,7 +68,7 @@ export function widgetBlockAt(state: EditorState, from: number): WidgetBlockRang
   for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1); n; n = n.parent) {
     if (n.name !== "FencedCode") continue;
     if (n.from < line.from) return null;
-    return widgetBlockOfNode(state, n);
+    return widgetBlockOfNode(state, n, lang);
   }
   return null;
 }

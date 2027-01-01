@@ -11,6 +11,21 @@ const cache = new Map<string, Promise<WidgetResult>>();
 let epoch = 0;
 const subscribers = new Set<() => void>();
 
+/** 마지막으로 받은 결과. 편집기의 보드는 커서가 드나들 때마다 새로 그려지므로, 다시 읽는 동안 이것을 보인다 */
+const shown = new Map<string, WidgetResult>();
+const SHOWN_MAX = 50;
+function keep(source: string, result: WidgetResult) {
+  shown.delete(source);
+  shown.set(source, result);
+  if (shown.size > SHOWN_MAX) shown.delete(shown.keys().next().value!);
+}
+
+/** 작업 화면이 닫힐 때(로그아웃). 받아 둔 노트의 값을 남기지 않는다 */
+export function forgetWidgets() {
+  cache.clear();
+  shown.clear();
+}
+
 /** 볼트 내용이 바뀌었을 때(저장·이동·삭제·체크) 모든 위젯을 다시 불러오게 한다. */
 export function invalidateWidgets() {
   cache.clear();
@@ -60,7 +75,8 @@ const shownValue = (v: unknown): ReactNode =>
       ))
     : formatValue(v) && <LinkText text={formatValue(v)} />;
 
-const groupKey = (v: unknown) => formatValue(v) || t("widget.noValue");
+/** 칸과 묶음의 이름 */
+export const groupKey = (v: unknown) => formatValue(v) || t("widget.noValue");
 
 interface Props {
   source: string;
@@ -71,7 +87,7 @@ interface Props {
 
 export function Widget({ source, onOpen, onChanged }: Props) {
   const [, setTick] = useState(0);
-  const [state, setState] = useState<{ result?: WidgetResult; error?: string }>({});
+  const [state, setState] = useState<{ result?: WidgetResult; error?: string }>(() => ({ result: shown.get(source) }));
   const [editError, setEditError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -84,7 +100,12 @@ export function Widget({ source, onOpen, onChanged }: Props) {
   useEffect(() => {
     let alive = true;
     load(source)
-      .then((result) => alive && setState({ result }))
+      .then((result) => {
+        if (!alive) return;
+        keep(source, result);
+        // 저장할 때마다 다시 읽는다. 같은 결과면 다시 그리지 않는다
+        setState((s) => (s.result && !s.error && JSON.stringify(s.result) === JSON.stringify(result) ? s : { result }));
+      })
       .catch((e) => alive && setState({ error: errorText(e) }));
     return () => {
       alive = false;

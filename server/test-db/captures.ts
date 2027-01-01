@@ -43,6 +43,14 @@ const NOTES: Record<string, string> = {
   "모임/봄 소풍/지난 소풍.md": "작년에는 호수 쪽으로 갔습니다.\n",
   "모임/독서 모임.md": "이번 달 책은 아직 정하지 않았습니다.\n",
   "살림/장보기.md": "- [ ] 쌀\n- [ ] 달걀\n",
+  "모임/맡은 일/장소 예약.md": "---\n상태: 할 일\n맡은 사람: 하늘\n---\n",
+  "모임/맡은 일/간식 고르기.md": "---\n상태: 진행 중\n맡은 사람: 바다\n---\n",
+  "모임/맡은 일/안내 글 쓰기.md": "---\n상태: 완료\n맡은 사람: 하늘\n---\n",
+};
+/** 에이전트가 쓴 것. 모두 사람의 검토를 기다린다 */
+const PROPOSED: Record<string, string> = {
+  "모임/독서 모임.md": "이번 달 책은 『바닷가의 정원』입니다.\n\n넷째 주 금요일 저녁 7시에 모입니다.\n",
+  "모임/봄 소풍/준비물.md": "- [ ] 돗자리 둘\n- [ ] 보온병\n- [ ] 쓰레기봉투\n",
 };
 /** 무작위인 공유 주소 대신 보일 글. 길이가 같다 */
 const SHOWN = "example-address-not-a-real-link0";
@@ -63,7 +71,7 @@ async function open(browser: Browser, s: Site, options: BrowserContextOptions, s
     // 끝나지 않는 응답이다. 답하지 않고 두면 화면은 이어진 것으로 본다
     if (url.pathname === "/api/events") return;
     // 트리와 노트가 함께 오면 앱이 노트를 한 번 더 읽어 편집기를 새로 만들고, 그 편집기가 열린 창의 포커스를 가져간다. 노트를 먼저 보인다
-    if (url.pathname.endsWith("/nodes/tree"))
+    if (url.pathname.endsWith("/nodes/tree") && page.url().includes(encodeURIComponent(TRIP)))
       await noteText(page)
         .waitFor()
         .catch(() => undefined);
@@ -133,6 +141,53 @@ const SIGNED_IN: Shot[] = [
     },
   ],
 ];
+const dialog = (page: Page) => page.getByRole("dialog").last();
+/** 검토를 기다리는 제안과 에이전트가 있는 화면 */
+const WITH_AGENT: Shot[] = [
+  ["home", async (page) => (await page.goto("/"), await page.getByText("최근에 바뀐 노트").waitFor())],
+  [
+    "review",
+    async (page) => {
+      await page.goto("/");
+      await page
+        .getByRole("button", { name: /moim-bot/ })
+        .first()
+        .click();
+      // 「승인」 은 1초 뒤에 켜진다
+      await expect.poll(() => dialog(page).getByRole("button", { name: "승인", exact: true }).isEnabled(), { timeout: 10_000 }).toBe(true);
+      await shown(page);
+    },
+  ],
+  [
+    "agent-new",
+    async (page) => {
+      await page.goto("/#/:settings/server-agents");
+      await page.getByRole("button", { name: "새 에이전트", exact: true }).click();
+      await dialog(page).getByRole("textbox").first().fill("helper");
+      // 다른 에이전트가 이미 쓰는 폴더다. 승인이 꺼지고 까닭이 보인다
+      await dialog(page).locator("select").first().selectOption("살림");
+      // 넓은 화면은 단추로, 휴대폰은 고르는 칸으로 정한다
+      const level = dialog(page).getByRole("radio", { name: "쓰기", exact: true });
+      await ((await level.count()) > 0 ? level.click() : dialog(page).locator("select").nth(1).selectOption("write"));
+      await dialog(page).getByText("moim-bot").waitFor();
+      await still(page);
+    },
+  ],
+  [
+    "insert",
+    async (page) => {
+      await openNote(page);
+      // 휴대폰은 읽기 화면으로 연다
+      const insert = page.getByRole("button", { name: "삽입", exact: true });
+      if (!(await insert.isVisible())) await page.keyboard.press("ControlOrMeta+e");
+      await insert.click();
+      await page.getByRole("menuitem", { name: "칸반 보드", exact: true }).press("Enter");
+      await dialog(page).locator("select").first().selectOption("모임/맡은 일");
+      await dialog(page).getByText("간식 고르기").waitFor();
+      await still(page);
+    },
+  ],
+];
 const heading = (page: Page) => page.getByRole("heading", { level: 1 }).waitFor();
 const PUBLIC = (link: string, locked: string): Shot[] => [
   ["login", async (page) => (await page.goto("/"), await page.locator("input[type=password]").waitFor())],
@@ -147,11 +202,12 @@ const PUBLIC = (link: string, locked: string): Shot[] => [
  * React Aria 의 창은 뜨고 0.5초 뒤에 포커스를 놓았다 다시 잡는다. 그것까지 기다린다. 창이 뜨자마자 찍으면 휴대폰 크기에서 픽셀 하나의 색이 갈린다
  */
 const shown = async (page: Page) => {
-  await expect
-    .poll(() => page.getByRole("dialog").evaluate((d) => d.checkVisibility({ opacityProperty: true }) && d.getAnimations({ subtree: true }).length === 0))
-    .toBe(true);
+  await still(page);
   await page.waitForFunction(() => ((globalThis as { dialogFocus?: number }).dialogFocus ?? 0) >= 2);
 };
+/** 창 안의 것을 이미 고른 뒤에는 창이 포커스를 다시 잡지 않는다. 보이는지만 기다린다 */
+const still = (page: Page) =>
+  expect.poll(() => dialog(page).evaluate((d) => d.checkVisibility({ opacityProperty: true }) && d.getAnimations({ subtree: true }).length === 0)).toBe(true);
 
 /** 글꼴과 그림이 다 오고 움직임이 멎은 뒤에 찍는다. 긴 화면은 창을 그 길이로 늘린다 */
 async function snap(page: Page, key: string, profile: string) {
@@ -210,6 +266,17 @@ test("captures", async () => {
     );
   // 공유하기 전의 화면부터 찍는다
   await take(SIGNED_IN, true, []);
+  const { token } = await s.ok("POST", "/agents", { name: "moim-bot" });
+  await s.ok("PUT", "/agents/moim-bot/rules", { rules: { 모임: "write", 살림: "write" } });
+  await s.ok("PUT", "/proposals/settings", { reviewPaths: ["모임"] });
+  // 시각이 같으면 보이는 차례가 찍을 때마다 바뀐다
+  for (const [i, [p, content]] of Object.entries(PROPOSED).entries()) {
+    vi.setSystemTime(NOW - (40 - i * 20) * 60_000);
+    await s.write(p, content, { authorization: `Bearer ${token}` });
+  }
+  vi.setSystemTime(NOW);
+  expect((await s.ok("GET", "/proposals?status=pending")).data).toHaveLength(2);
+  await take(WITH_AGENT, true, []);
   const link: string = (await s.share(TRIP, ["모임/봄 소풍/비 오는 날.md"], { days: 7 })).address;
   const locked: string = (await s.share("모임/독서 모임.md", [], { access: "password", password: "지어낸-비밀번호-1" })).address;
   await take(

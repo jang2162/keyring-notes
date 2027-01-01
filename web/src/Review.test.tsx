@@ -61,7 +61,7 @@ beforeEach(() => {
       all.find((p) => p.id === id)!.status = "rejected";
       return json({});
     }
-    if (/settings$/.test(pathname)) return json({ reviewPaths: [] });
+    if (pathname.endsWith("settings")) return json({ reviewPaths: [] });
     const one = /proposals\/([^/]+)$/.exec(pathname);
     if (one) return (await detail(one[1]!)) ?? json(all.find((p) => p.id === one[1]));
     return json({
@@ -186,7 +186,7 @@ describe("변경 검토", () => {
 
   describe("변경이 다 보이지 않으면 승인할 수 없다", () => {
     it("받는 중이면", async () => {
-      let give = (_: Response) => {};
+      let give: (r: Response) => void = () => {};
       detail = () => new Promise<Response>((r) => (give = r));
       await show();
       await pass(3000);

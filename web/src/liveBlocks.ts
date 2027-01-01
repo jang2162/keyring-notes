@@ -17,6 +17,7 @@ import { changesLinks, inlineAnswers, LinkAnswers, noteDrawn } from "./liveLinks
 import { movesNote } from "./notePath";
 import { inlineImageUrl, isCommentBlock } from "./liveImage";
 import { widgetBlockAt, widgetBlockOfNode, widgetEditField } from "./widgets/blockEdit";
+import { QUERY_LANG, QueryBlockWidget, queryHosts } from "./widgets/liveQuery";
 import { KeyringBlockWidget } from "./widgets/liveWidget";
 
 /**
@@ -287,7 +288,7 @@ function visitNode(state: EditorState, c: Cursor, out: TreeScan, top: boolean) {
   if (name === "FencedCode") {
     out.code.push({ from: c.from, to: c.to });
     const info = /^\s*(`{3,}|~{3,})\s*([\w-]*)/.exec(doc.lineAt(c.from).text)?.[2];
-    kind = info === "mermaid" ? "mermaid" : widgetBlockOfNode(state, c.node) ? "keyring-widget" : null;
+    kind = info === "mermaid" ? "mermaid" : widgetBlockOfNode(state, c.node) ? "keyring-widget" : widgetBlockOfNode(state, c.node, QUERY_LANG) ? "query" : null;
   } else if (name === "HTMLBlock") {
     out.code.push({ from: c.from, to: c.to });
     // 붙여넣기 업로드 자리 표시(<!-- uploading… -->)가 주석 블록이다 — 그리면 업로드 중인 줄이 사라져 보인다
@@ -619,20 +620,24 @@ export function shouldDrawBlock(lines: [number, number], active: Set<number>, ed
 function buildBlocks(state: EditorState, { blocks, toc }: BlockScan, getCtx: GetCtx, tocNow: (view: EditorView) => readonly LiveHeading[]): DecorationSet {
   const active = activeLines(state);
   const edit = state.field(widgetEditField, false);
+  const hosts = state.facet(queryHosts);
   const ranges: Range<Decoration>[] = [];
   for (const b of blocks) {
     const a = state.doc.lineAt(b.from).number;
     const z = state.doc.lineAt(b.to).number;
     const editing = b.kind === "keyring-widget" && !!edit && !edit.gone && edit.from === b.from;
     if (!shouldDrawBlock([a, z], active, editing)) continue;
+    if (b.kind === "query" && !hosts) continue;
     const widget =
       b.kind === "comment"
         ? new HiddenBlock(z - a + 1)
         : b.kind === "keyring-widget"
           ? new KeyringBlockWidget(widgetBlockAt(state, b.from)?.body ?? "", b.from, () => getCtx()?.docPath ?? "", state.readOnly)
-          : b.kind === "toc"
-            ? new TocWidget(state.sliceDoc(b.from, b.to), toc, getCtx, tocNow)
-            : new BlockWidget(state.sliceDoc(b.from, b.to), b.kind, b.from, getCtx, getCtx()?.docPath ?? "");
+          : b.kind === "query"
+            ? new QueryBlockWidget(widgetBlockAt(state, b.from, QUERY_LANG)?.body ?? "", state.readOnly, hosts!)
+            : b.kind === "toc"
+              ? new TocWidget(state.sliceDoc(b.from, b.to), toc, getCtx, tocNow)
+              : new BlockWidget(state.sliceDoc(b.from, b.to), b.kind, b.from, getCtx, getCtx()?.docPath ?? "");
     ranges.push(Decoration.replace({ widget, block: true }).range(b.from, b.to));
   }
   return Decoration.set(ranges, true);

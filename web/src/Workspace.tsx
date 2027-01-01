@@ -87,7 +87,7 @@ import { canOpenShare, openShare, takeShareNote } from "./shareLink";
 import { forgetShares, loadShares, sharesUnder, useShares } from "./shareList";
 import { GraphView } from "./Graph";
 import { IngestDialog } from "./Ingest";
-import { invalidateWidgets } from "./Widget";
+import { forgetWidgets, invalidateWidgets } from "./Widget";
 import { notePathOfHash, replaceSettingsSection, settingsBack, settingsCloseTarget, SETTINGS_HASH } from "./settingsNav";
 import { isNetworkError, offline, outboxFailure, rejectionsToClear, searchFailedOffline } from "./offline";
 import { copyBeside, LOCK_BLOCKED_COMMANDS, locksOf } from "./lockUi";
@@ -144,6 +144,7 @@ import {
   type DailyNote,
   type PropertyStat,
   type VaultNode,
+  WIDGET_FORM_TYPES,
 } from "@keyring-notes/core";
 import { Properties } from "./Properties";
 import { PdfViewer } from "./PdfViewer";
@@ -942,6 +943,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       })
       .catch(toastError);
   }, [askTree]);
+
+  useEffect(() => forgetWidgets, []);
 
   const vaultChanged = useCallback(() => {
     invalidateWidgets();
@@ -3272,7 +3275,8 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     setVaultVersion((v) => v + 1);
     const d = docsRef.current[path]?.doc;
     if (d) {
-      if (d.draft === d.saved) void load(path);
+      // 편집기의 보드에서 이 노트의 카드를 옮길 수도 있다. 편집기를 새로 만들면 커서와 실행 취소 기록이 사라진다
+      if (d.draft === d.saved) void noteRefresh.current.refresh([path]);
       else toast(t("doc.changedByWidget"), { kind: "warn", duration: 0 });
     }
   };
@@ -4621,6 +4625,13 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     </nav>
   );
 
+  /** 넣을 수 있는 위젯. 커서 자리에 넣는다 */
+  const insertable = () =>
+    widgetPaletteItems(
+      language(),
+      (text) => editorHandle.current?.insertWidget(text),
+      (def) => void insertDataFileWidget(def),
+    );
   /** 칸마다 똑같이 넘기는 값·동작 */
   const paneCtx: PaneContext = {
     prefs,
@@ -4693,6 +4704,15 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
     setPendingAnchor,
     proposalsOf: (path) => proposals.filter((p) => p.files.some((f) => f.path === path)),
     openReview: (id) => setReviewOpen({ at: id }),
+    insertMore: () => [
+      ...insertable().map((w) => ({ label: w.label, run: () => w.run() })),
+      "-",
+      { label: t("insert.template"), run: () => setPalette("templates") },
+    ],
+    queryFolders: () =>
+      flattenNodes(nodeTree)
+        .filter((n) => n.children.length > 0 && inScope(`${n.path}.md`))
+        .map((n) => n.path),
   };
 
   const recentShown = recent.filter((p) => resolver.paths.includes(p) && inScope(p) && !isWorkspaceNote(p));
@@ -5305,11 +5325,14 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
                             }))
                           : palette === "widgets"
                             ? // insertText(…, { ownLine }) 는 커서를 닫는 펜스 줄 끝에 두어 막 넣은 블록이 원문으로 보이므로 쓰지 않는다
-                              widgetPaletteItems(
-                                language(),
-                                (text) => editorHandle.current?.insertWidget(text),
-                                (def) => void insertDataFileWidget(def),
-                              )
+                              [
+                                ...WIDGET_FORM_TYPES.map((kind) => ({
+                                  id: `query:${kind}`,
+                                  label: t(`insert.${kind}`),
+                                  run: () => paneRefs.current.get(curLayout().focused)?.api.current?.insertQuery(kind),
+                                })),
+                                ...insertable(),
+                              ]
                             : templatePaths.map((p) => ({
                                 id: p,
                                 label: stemOf(p),
