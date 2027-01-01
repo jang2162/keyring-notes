@@ -22,9 +22,8 @@ it.each(Object.keys(ENGINES) as Engine[])("휴대폰에서 지난 버전을 고�
     await page.locator(".history-list li").first().tap();
     await page.getByRole("button", { name: "이 버전으로 복원" }).waitFor();
     expect(await page.locator(".right-panel").isVisible()).toBe(false);
-    // 비교할 대상을 고르는 단추가 더 나와도 화면 밖으로 밀리지 않는다
-    await page.getByRole("button", { name: "변경 내용" }).tap();
-    await page.getByRole("radio", { name: "현재와 비교" }).waitFor();
+    // 처음부터 현재와 견준 것이 보인다. 비교할 대상을 고르는 단추가 함께 있어도 화면 밖으로 밀리지 않는다
+    await page.getByRole("radio", { name: "현재와 비교", checked: true }).waitFor();
     const box = (await page.getByRole("button", { name: "이 버전으로 복원" }).boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(390);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
