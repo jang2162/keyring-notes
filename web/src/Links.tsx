@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api, type MentionsInfo, type SourcesInfo } from "./api";
 import { LinkResolver } from "./markdown";
 import { blockText, linkMentions, pdfAnnotations, section, type Mention } from "@keyring-notes/core";
+import { placeLabel } from "./pathLabel";
 import { t } from "./i18n";
 import { LinkText } from "./LinkText";
 import { errorText } from "./toast";
@@ -171,6 +172,12 @@ export function UnlinkedMentions({
   );
 }
 
+/** 이름 아래에 그 노트가 든 폴더만 적는다. 이름과 `.md` 는 위의 링크와 겹친다 */
+function Place({ path }: { path: string }) {
+  const place = placeLabel(path);
+  return place ? <span className="meta link-place">{place}</span> : null;
+}
+
 /** 미리보기 아래: 출처(프런트매터 sources), 이 문서를 출처로 인용한 문서, 본문 백링크. */
 export function References({ refs, onOpen }: { refs: SourcesInfo; onOpen: (p: string, anchor?: string) => void }) {
   const link = (p: string, label: string, anchor?: string) => (
@@ -198,7 +205,7 @@ export function References({ refs, onOpen }: { refs: SourcesInfo; onOpen: (p: st
                 ) : (
                   <span className="broken">{s.target}</span>
                 )}{" "}
-                <span className="meta">{s.path ?? t("links.sourceMissing")}</span>
+                {s.path ? <Place path={s.path} /> : <span className="meta">{t("links.sourceMissing")}</span>}
                 {s.path && s.anchor && <SourceQuote path={s.path} anchor={s.anchor} />}
               </li>
             ))}
@@ -211,7 +218,7 @@ export function References({ refs, onOpen }: { refs: SourcesInfo; onOpen: (p: st
           <ul>
             {refs.citedBy.map((b) => (
               <li key={b.path}>
-                {link(b.path, b.title)} <span className="meta">{b.path}</span>
+                {link(b.path, b.title)} <Place path={b.path} />
               </li>
             ))}
           </ul>
@@ -222,7 +229,7 @@ export function References({ refs, onOpen }: { refs: SourcesInfo; onOpen: (p: st
         <ul>
           {refs.linkedBy.map((b) => (
             <li key={b.path}>
-              {link(b.path, b.title)} <span className="meta">{b.path}</span>
+              {link(b.path, b.title)} <Place path={b.path} />
             </li>
           ))}
         </ul>

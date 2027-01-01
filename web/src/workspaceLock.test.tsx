@@ -509,7 +509,7 @@ describe("메뉴나 창을 연 사이에 잠기거나 옮겨진 노트", () => {
     await act(async () => announce("change", { revs: ["r"], paths: [path] }));
     await pass(1000);
     expect(box.textContent).toMatch(/This note is locked|Locked by the note above/);
-    const target = [...document.querySelectorAll<HTMLElement>(".palette li")].find((e) => e.textContent!.startsWith("W/b"))!;
+    const target = [...document.querySelectorAll<HTMLElement>(".palette li")].find((e) => e.textContent === "bW")!;
     await act(async () => void target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })));
     await pass(500);
     expect(server.changes).toEqual([]);

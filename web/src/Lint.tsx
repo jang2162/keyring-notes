@@ -76,8 +76,12 @@ export function LintPanel({
       }
     >
       <div className="admin-body">
-        <UnusedAttachments folder={folder} unsaved={unsaved} onOpen={onOpen} onChanged={onChanged} />
         {error && <ErrorAlert>{error}</ErrorAlert>}
+        {!report && !error && (
+          <Text as="p" color="muted">
+            {t("lint.running")}
+          </Text>
+        )}
         {report && (
           <>
             <Text as="p" color="muted">
@@ -110,6 +114,7 @@ export function LintPanel({
             )}
           </>
         )}
+        <UnusedAttachments folder={folder} unsaved={unsaved} onOpen={onOpen} onChanged={onChanged} />
       </div>
     </Modal>
   );

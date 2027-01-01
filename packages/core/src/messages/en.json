@@ -1247,6 +1247,7 @@
   "pane.resize": "Resize panes",
   "panel.close": "Collapse right panel",
   "panel.history": "Version history",
+  "panel.historyTab": "History",
   "panel.label": "Note info",
   "panel.leftWidth": "Left panel width",
   "panel.links": "Links",

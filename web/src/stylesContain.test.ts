@@ -112,6 +112,9 @@ describe("큰 창과 macOS 신호등", () => {
 });
 
 describe("터치 화면", () => {
+  it("칸반의 칸을 고르는 입력은 누르기 쉽게 32px 이다", () => {
+    expect(on(".kanban-move").map((r) => r.decls["min-height"])).toContain("32px");
+  });
   const touch = rules(stylesCss).filter((r) => r.at.some((a) => a.includes("pointer: coarse")));
   const on = (sel: string) => touch.filter((r) => r.selector.includes(sel));
   it("앱이 직접 그리는 입력칸은 16px 이다 — iOS 는 더 작은 칸을 누르면 화면을 확대한다", () => {

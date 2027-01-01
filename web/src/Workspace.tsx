@@ -346,6 +346,7 @@ import { FocusBar, focusStatus, otherSaveIssue, useFocusMode } from "./FocusMode
 import { DRAG_REGION, DRAG_SELF } from "./windowChrome";
 import { switcherSpot } from "./topbar";
 import { isTouch } from "./touch";
+import { pathLabel } from "./pathLabel";
 import { backStack, pushOverlay } from "./backStack";
 import { bootOpen, isWorkspaceNote, withoutWorkspaceBacklinks } from "./workspaceNote";
 import { useAvailableUpdate } from "./update";
@@ -3788,7 +3789,7 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
 
   const commandItems: PaletteItem[] = commands
     .filter((c) => !c.hidden)
-    .map((c) => ({ id: c.id, label: c.label, detail: formatCombo(commandKey(c, prefs.keys)) || undefined, run: () => c.run() }));
+    .map((c) => ({ id: c.id, label: c.label, detail: (!isTouch() && formatCombo(commandKey(c, prefs.keys))) || undefined, run: () => c.run() }));
 
   /** 옮길 곳: 노드(워크스페이스 안의 노드와 워크스페이스 자체). 자기 자신·하위·지금 상위는 뺀다 */
   const moveItems: PaletteItem[] = useMemo(() => {
@@ -3810,6 +3811,9 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
       .map((f) => ({
         id: f,
         label: f,
+        // 앞이 모두 같은 경로로 시작해 이름을 먼저 적는다. 찾기는 전체 경로로 한다
+        display: stemOf(f),
+        detail: pathLabel(parentOf(f)) || undefined,
         run: () => void move(f),
       }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -4291,30 +4295,28 @@ export function Workspace({ onLogout }: { onLogout: () => void | Promise<void> }
           label={t("panel.label")}
           value={rightTab}
           onChange={(v) => setPrefs({ rightTab: v })}
-          // 좁은 패널에서 글자가 줄바꿈되지 않게 아이콘(+ 개수)만 두고, 이름·설명·단축키는 툴팁으로
+          // 보고 있는 것만 이름을 적는다. 나머지는 아이콘(+ 개수)이고 이름·설명·단축키는 툴팁으로
           options={[
-            { value: "outline", label: <TableOfContents size={15} aria-label={t("panel.outline")} />, title: withKey(t("panel.outline"), "outline") },
+            {
+              value: "outline",
+              label: <PanelTab icon={TableOfContents} name={t("panel.outline")} on={rightTab === "outline"} />,
+              title: withKey(t("panel.outline"), "outline"),
+            },
             {
               value: "links",
-              label: (
-                <>
-                  <Link2 size={15} aria-label={t("panel.links")} />
-                  {linkCount > 0 && <span className="seg-count">{linkCount}</span>}
-                </>
-              ),
+              label: <PanelTab icon={Link2} name={t("panel.links")} on={rightTab === "links"} count={linkCount} />,
               title: `${linkCount ? t("panel.linksCount", { count: linkCount }) : t("panel.links")} · ${t("panel.linksTip")}`,
             },
             {
               value: "props",
-              label: (
-                <>
-                  <SlidersHorizontal size={15} aria-label={t("panel.props")} />
-                  {propCount > 0 && <span className="seg-count">{propCount}</span>}
-                </>
-              ),
+              label: <PanelTab icon={SlidersHorizontal} name={t("panel.props")} on={rightTab === "props"} count={propCount} />,
               title: `${propCount ? t("panel.propsCount", { count: propCount }) : t("panel.props")} · ${t("panel.propsTip")}`,
             },
-            { value: "history", label: <History size={15} aria-label={t("panel.history")} />, title: withKey(t("panel.history"), "history") },
+            {
+              value: "history",
+              label: <PanelTab icon={History} name={t("panel.history")} short={t("panel.historyTab")} on={rightTab === "history"} />,
+              title: withKey(t("panel.history"), "history"),
+            },
           ]}
         />
         <IconButton
@@ -5474,6 +5476,21 @@ function SplitHandleBar({
       onPointerUp={end}
       onPointerCancel={end}
     />
+  );
+}
+
+/** 오른쪽 패널의 탭. 고른 것은 이름을 글로 적고, 나머지는 아이콘이 이름을 갖는다. short: 긴 이름 대신 적을 글 */
+function PanelTab({ icon: Icon, name, short = name, on, count = 0 }: { icon: LucideIcon; name: string; short?: string; on: boolean; count?: number }) {
+  return (
+    <>
+      <Icon size={15} aria-label={name} />
+      {on && (
+        <span className="seg-name" aria-hidden>
+          {short}
+        </span>
+      )}
+      {count > 0 && <span className="seg-count">{count}</span>}
+    </>
   );
 }
 

@@ -1209,6 +1209,7 @@
   "pane.resize": "칸 크기 조절",
   "panel.close": "오른쪽 패널 접기",
   "panel.history": "버전 기록",
+  "panel.historyTab": "버전 기록",
   "panel.label": "노트 정보",
   "panel.leftWidth": "왼쪽 패널 너비",
   "panel.links": "연결",

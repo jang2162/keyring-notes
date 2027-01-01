@@ -15,6 +15,7 @@ import type { LucideIcon } from "lucide-react";
 import { t } from "./i18n";
 import { formatCombo } from "./shortcuts";
 import { tipProps } from "./Tooltip";
+import { isTouch } from "./touch";
 import { pushOverlay } from "./backStack";
 
 /**
@@ -184,7 +185,8 @@ export function Menu({
       id={id}
       textValue={it.label}
       icon={it.lead ? <span className="menu-lead">{it.lead}</span> : it.icon ? <Glyph of={it.icon} /> : blank(it)}
-      shortcut={it.keys && formatCombo(it.keys)}
+      // 휴대폰에는 누를 키가 없다
+      shortcut={it.keys && !isTouch() ? formatCombo(it.keys) : undefined}
       color={it.danger ? "danger" : undefined}
       isDisabled={it.disabled}
       onAction={() => run(it)}

@@ -4,6 +4,7 @@ import { Modal } from "./Modal";
 import { OpenMark } from "./OpenMark";
 import { TitleMatcher } from "./titleMatch";
 import { t } from "./i18n";
+import { isTouch } from "./touch";
 
 /** 빠른 전환(문서)·명령 팔레트 공용 항목 */
 export interface PaletteItem {
@@ -148,7 +149,7 @@ export function Palette({
         ))}
         {shown.length === 0 && <li className="meta">{t("palette.none")}</li>}
       </ul>
-      {hint && <p className="meta palette-hint">{hint}</p>}
+      {hint && !isTouch() && <p className="meta palette-hint">{hint}</p>}
     </Modal>
   );
 }

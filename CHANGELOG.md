@@ -14,6 +14,12 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 - **Review** lists proposals by note and shows the changes right away. After you approve or reject one, the next one is shown. **Approve** works after one second, and only for the changes on the screen. If they changed in the meantime, approval is refused and the new changes are shown.
 - Choosing a past version shows how it differs from the current note, and what restoring would bring back and remove. Turn off **Changes** to read the version itself. The version list is grouped by day.
 - Your text in a note with an unresolved conflict survives a page reload.
+- Right panel: the selected tab shows its name. Backlinks show the folder on the line below the name.
+- The list of places to move a note to shows the name first and the folder on the right. You can still search by the whole path.
+- **Structure check** shows its results first and **Unused attachments** below them.
+- **Stop sharing** is on the other side of the window from **Close**.
+- Kanban boards fill the width of the note.
+- Phone: menus no longer show keyboard shortcuts, the column picker on kanban cards is easier to tap, and agent permission rules show the whole path.
 - Server: `/ready` reports the app's own migrations under `migrations`. The separate `app_migrations` entry is gone. The status codes are the same.
 - Server: `keyring grant-app-login` says what to do when the login does not exist.
 - Korean: the description of the update channel setting uses the same word for the current version as the rest of the app.

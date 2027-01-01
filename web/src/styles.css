@@ -178,6 +178,7 @@ button:disabled { color: var(--ui-muted); cursor: default; }
 .backlinks h4 { margin: 0 0 6px; font-size: var(--fs-md); color: var(--ui-muted); font-weight: 600; }
 .backlinks ul { margin: 0; padding-left: 18px; }
 .backlinks a { color: var(--ui-accent-text); }
+.link-place { display: block; margin-bottom: 4px; }
 .meta { color: var(--ui-muted); font-size: var(--fs-sm); }
 /* ── 위젯 ── */
 .widget { border: 1px solid var(--ui-border); border-radius: var(--radius-md); padding: 10px 12px; margin: 12px 0; font-size: var(--fs-base); position: relative; }
@@ -268,7 +269,7 @@ button:disabled { color: var(--ui-muted); cursor: default; }
 .lint-issues { margin: 0; padding-left: 18px; font-size: var(--fs-md); }
 .unused-head, .unused-bar, .unused-row { display: flex; align-items: center; gap: 10px; }
 .unused-head > :first-child { flex: 1; }
-.unused { display: flex; flex-direction: column; gap: 8px; padding-bottom: 16px; }
+.unused { display: flex; flex-direction: column; gap: 8px; padding-block: 16px; }
 .unused-bar { position: sticky; top: -16px; z-index: 1; flex-wrap: wrap; padding: 8px 0; background: var(--ui-bg); border-bottom: 1px solid var(--ui-border); }
 .unused-found { flex: 1; }
 .unused-bar label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
@@ -494,10 +495,14 @@ img[data-image="zoom"] { cursor: zoom-in; }
 .widget-card-title { font-weight: 600; font-size: var(--fs-base); }
 .widget-card-summary { color: var(--ui-muted); font-size: var(--fs-sm); }
 .widget-kanban { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; align-items: flex-start; }
-.kanban-lane { flex: 0 0 220px; background: var(--ui-sunken); border-radius: var(--radius-md); padding: 6px; display: flex; flex-direction: column; gap: 6px; min-height: 60px; }
+.kanban-lane { flex: 1 0 220px; background: var(--ui-sunken); border-radius: var(--radius-md); padding: 6px; display: flex; flex-direction: column; gap: 6px; min-height: 60px; }
 .kanban-lane.over { outline: 2px dashed var(--ui-accent); }
 .kanban-lane h5 { margin: 2px 4px; font-size: var(--fs-md); }
 .kanban-move { font-size: var(--fs-xs); border: 1px solid var(--ui-border); border-radius: var(--radius-sm); background: var(--ui-bg); color: var(--ui-muted); align-self: flex-start; }
+@media (pointer: coarse) {
+  .kanban-move { min-height: 32px; padding: 0 6px; }
+  .widget-card-title { padding: 4px 0; }
+}
 .backlinks .source-quote { margin: 4px 0 6px; padding: 4px 10px; border-left: 3px solid var(--ui-border); color: var(--ui-muted); font-size: var(--fs-md); white-space: pre-wrap; }
 .backlinks .source-quote.broken { color: var(--co-red); border-left-color: var(--co-red); }
 /* 연결되지 않은 언급 */
