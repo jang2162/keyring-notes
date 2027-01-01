@@ -849,10 +849,12 @@ export function createApp({ vault, index, config, wiki, ingestor, admin, setupCo
     const status = c.req.query("status");
     return list(c, "proposals", await q.list(status === "pending" || status === "approved" || status === "rejected" ? { status } : {}));
   });
-  routes.add("get", "/review/:id", "proposals/:id", async (c) => c.json(await ownerOnly(c).get(c.req.param("id")!)));
+  routes.add("get", "/review/:id", "proposals/:id", async (c) => c.json(await ownerOnly(c).open(c.req.param("id")!, (rel) => c.var.scoped.canRead(rel))));
   routes.add("post", "/review/:id/approve", "proposals/:id/approve", async (c) => {
     const q = ownerOnly(c);
-    return c.json(await q.summarize(await q.approve(c.req.param("id")!, c.var.scoped.principal.name)));
+    // seen: 화면이 보인 변경. 보내지 않는 옛 앱은 연산의 baseHash 로만 견준다(ReviewQueue.approve)
+    const body = await c.req.json().catch(() => ({}));
+    return c.json(await q.summarize(await q.approve(c.req.param("id")!, c.var.scoped.principal.name, body?.seen)));
   });
   routes.add("post", "/review/:id/reject", "proposals/:id/reject", async (c) => {
     const q = ownerOnly(c);

@@ -107,6 +107,43 @@ describe("새 주소 모두", () => {
   });
 });
 
+describe("변경 검토", () => {
+  const LOG = "검토/기록.md";
+  const propose = async (content: string) => (await got(call("POST", `${V1}/files/append`, { path: LOG, content }, agent))).pending.proposal as string;
+  const text = async () => (await got(call("GET", `${V1}/files/content?path=${encodeURIComponent(LOG)}`))).content as string;
+  beforeAll(async () => {
+    await call("PUT", `${V1}/proposals/settings`, { reviewPaths: ["검토"] });
+    await call("PUT", `${V1}/files/content`, { path: LOG, content: "첫 줄\n", baseHash: null });
+  });
+  afterAll(() => call("PUT", `${V1}/proposals/settings`, { reviewPaths: [] }));
+
+  it("본 변경과 다르면 409 이고, 다시 받아 보낸 것은 승인된다", async () => {
+    const [a, b] = [await propose("하나\n"), await propose("둘\n")];
+    const [openA, openB] = [await got(call("GET", `${V1}/proposals/${a}`)), await got(call("GET", `${V1}/proposals/${b}`))];
+    expect((await call("POST", `${V1}/proposals/${a}/approve`, { seen: openA.seen })).status).toBe(200);
+    const late = await call("POST", `${V1}/proposals/${b}/approve`, { seen: openB.seen });
+    expect([late.status, (await got(late)).reason]).toEqual([409, "proposal_changed"]);
+    const again = await got(call("GET", `${V1}/proposals/${b}`));
+    expect(again.preview[0].before).toContain("하나");
+    expect((await call("POST", `${V1}/proposals/${b}/approve`, { seen: again.seen })).status).toBe(200);
+    expect(await text()).toMatch(/하나\n+둘\n/);
+  });
+
+  it("seen 을 보내지 않는 앱의 승인은 전과 같다(옛 주소도)", async () => {
+    const [a, b] = [await propose("셋\n"), await propose("넷\n")];
+    expect((await call("POST", `/api/review/${a}/approve`, {})).status).toBe(200);
+    expect((await call("POST", `${V1}/proposals/${b}/approve`, {})).status).toBe(200);
+    expect(await text()).toMatch(/셋\n+넷\n/);
+  });
+
+  it("모양이 틀린 seen 은 400 이고 승인하지 않는다", async () => {
+    const id = await propose("다섯\n");
+    const res = await call("POST", `${V1}/proposals/${id}/approve`, { seen: "all" });
+    expect([res.status, (await got(res)).reason]).toEqual([400, "proposal_seen_invalid"]);
+    expect(await text()).not.toContain("다섯");
+  });
+});
+
 describe("응답의 모양", () => {
   it("목록은 { data, nextCursor } 이고, 옛 주소와 내용이 같다", async () => {
     const pairs = [

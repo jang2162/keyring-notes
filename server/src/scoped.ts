@@ -215,7 +215,7 @@ export class ScopedVault {
     return { daily: this.vault.daily(), from };
   }
 
-  private canRead(relPath: string): boolean {
+  canRead(relPath: string): boolean {
     return atLeast(this.level(relPath), "read");
   }
 

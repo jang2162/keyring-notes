@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { editedStamp, isTextAttachment, stampedOnly } from "@keyring-notes/core";
+import { asShown, editedStamp, isTextAttachment, KeyedError, stampedOnly } from "@keyring-notes/core";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { atLeast, covers, foldPath } from "./access.js";
@@ -8,7 +8,7 @@ import { serverText } from "./lang.js";
 import { errorText } from "./logText.js";
 import { normalizeVaultPath, PathError } from "./paths.js";
 import { agentLevel, checkOpLevels, opGuard } from "./scoped.js";
-import { cleanMessage, ForbiddenError, hashContent, NotFoundError, type FilePreview, type Op, type Vault } from "./vault.js";
+import { cleanMessage, ConflictError, ForbiddenError, hashContent, NotFoundError, type FilePreview, type Op, type Vault } from "./vault.js";
 
 /**
  * 변경 검토 대기열(W5). 검토 대상 경로에 에이전트가 쓰면 바로 커밋하지 않고 제안으로 쌓아 두었다가,
@@ -45,6 +45,25 @@ export interface ProposalSummary extends Omit<Proposal, "ops" | "preview"> {
   stale: boolean;
 }
 
+/**
+ * 화면에 보인 파일 하나. before·after 는 그 글의 표(seenOf)이고, 없던 파일과 없어질 파일은 null 이다.
+ * 승인할 때 그대로 돌려보내면, 쓰기 직전에 다시 계산한 것과 파일의 목록까지 같을 때만 쓴다
+ */
+export interface SeenFile {
+  path: string;
+  before: string | null;
+  after: string | null;
+}
+
+/** 검토하는 사람에게 주는 제안 */
+export interface OpenProposal extends Omit<Proposal, "preview"> {
+  /** 기다리는 제안이면 지금 노트 위에서 다시 계산한 것. hidden: 보는 사람이 읽을 수 없어 글을 뺐다 */
+  preview: (FilePreview & { hidden?: boolean })[];
+  seen: SeenFile[];
+  /** 지금은 적용할 수 없는 이유. preview 는 제안한 때의 것이다 */
+  blocked?: { code: string; params: KeyedError["params"] };
+}
+
 const ID_RE = /^[0-9a-f]{16}$/;
 const KEEP_DECIDED_DAYS = 30;
 
@@ -59,6 +78,25 @@ export function underReview(rel: string, reviewPaths: string[]): boolean {
   const target = foldPath(rel);
   return reviewPaths.some((p) => covers(foldPath(p.replace(/^\/+|\/+$/g, "")), target));
 }
+
+/** 본 글의 표. 수정 시각만 다른 글은 같은 표다(asShown) */
+const seenOf = (files: FilePreview[]): SeenFile[] => {
+  const mark = (path: string, text: string | null, hash: string | null) => (text === null ? hash : hashContent(asShown(path, text)));
+  return files.map((f) => ({ path: f.path, before: mark(f.path, f.before, f.beforeHash), after: mark(f.path, f.after, f.afterHash) }));
+};
+
+/** 화면이 돌려보낸 것을 읽는다. 모양이 틀리면 통과시키지 않는다 */
+function readSeen(input: unknown): SeenFile[] {
+  const text = (v: unknown) => v === null || typeof v === "string";
+  const ok = Array.isArray(input) && input.every((f) => f && typeof f.path === "string" && text(f.before) && text(f.after));
+  if (!ok) throw new PathError("proposal_seen_invalid");
+  return input as SeenFile[];
+}
+
+const sameSeen = (a: SeenFile[], b: SeenFile[]): boolean => {
+  const lines = (l: SeenFile[]) => l.map((f) => JSON.stringify([f.path, f.before, f.after])).sort();
+  return JSON.stringify(lines(a)) === JSON.stringify(lines(b));
+};
 
 /** 시각만 새로 적힌 노트에 대한 연산의 baseHash 를 지금 해시로. 앞 연산이 옮긴 노트는 새 경로로 따라간다 */
 function rebased(ops: Op[], stamped: Map<string, { before: string; now: string }>): Op[] {
@@ -261,14 +299,23 @@ export class ReviewQueue {
     return T.proposal(files);
   }
 
+  /** 한 제안을 처리하는 일은 차례로 한다. 둘이 함께 승인하면 덧붙이기가 두 번 들어가고, 승인과 거절이 겹치면 둘 다 된다 */
+  private turns = new Map<string, Promise<unknown>>();
+  private async inTurn<T>(id: string, run: () => Promise<T>): Promise<T> {
+    const work = (this.turns.get(id) ?? Promise.resolve()).catch(() => undefined).then(run);
+    this.turns.set(id, work);
+    try {
+      return await work;
+    } finally {
+      if (this.turns.get(id) === work) this.turns.delete(id);
+    }
+  }
+
   /**
-   * 승인: 저장해 둔 연산을 그대로(같은 baseHash로) 적용한다. 그 사이 문서가 바뀌었으면 충돌로 거부된다.
-   * 권한은 승인 시점의 설정으로 다시 판정한다(하위 토큰이면 발급자의 지금 규칙에 깎인 정책) — 제안 뒤에 줄었으면 거부되고
-   * 제안은 pending 으로 남아 소유자가 거절할 수 있다. 제안 뒤에 잠긴 노트도 같다(승인해도 에이전트의 쓰기다)
+   * 저장해 둔 연산을 지금 적용할 때 쓸 것. 권한은 지금의 설정으로 다시 판정한다(하위 토큰이면 발급자의 지금 규칙에 깎인 정책).
+   * seen: 사람이 지금 다시 계산한 변경을 보고 정한다. 그러면 그사이 생긴 노트의 링크도 고친다. 아니면 제안 때 보인 노트로 제한한다
    */
-  async approve(id: string, approver: string): Promise<Proposal> {
-    const p = await this.get(id);
-    if (p.status !== "pending") throw new PathError("proposal_done", { status: p.status });
+  private async plan(p: Proposal, seen: boolean) {
     const policy = this.config.policyOf(p.agent);
     if (!policy) throw new ForbiddenError("proposal_agent_missing", { name: p.agent });
     const level = (rel: string) => agentLevel(policy, rel);
@@ -278,48 +325,89 @@ export class ReviewQueue {
         ops.push({
           op: "put",
           path: op.path,
-          data: new Uint8Array(await readFile(path.join(this.dir, id, op.dataFile))),
+          data: new Uint8Array(await readFile(path.join(this.dir, p.id, op.dataFile))),
           ...(op.baseHash === undefined ? {} : { baseHash: op.baseHash }),
         });
       else ops.push(op);
     }
     checkOpLevels(ops, level);
     const stamped = await this.unchanged(p);
-    // 링크 갱신은 승인 시점의 내용으로 다시 계산하되, 제안 때와 같은 범위(그 에이전트가 볼 수 있는 경로, 미리보기에 보인 문서)로만
+    // 링크 갱신은 지금의 내용으로 다시 계산하되, 그 에이전트가 볼 수 있는 경로로만
     const links = p.links?.enabled
-      ? { enabled: true, fullPaths: true, only: new Set(p.links.paths), canSee: (rel: string) => atLeast(level(rel), "read") }
+      ? { enabled: true, fullPaths: true, canSee: (rel: string) => atLeast(level(rel), "read"), ...(seen ? {} : { only: new Set(p.links.paths) }) }
       : { enabled: false };
-    const res = await this.vault.batch(
-      stamped?.size ? rebased(ops, stamped) : ops,
-      { name: p.agent, email: p.agentEmail },
+    return {
+      ops: stamped?.size ? rebased(ops, stamped) : ops,
       // 승인해 적용하는 것도 에이전트의 쓰기다 — 승인한 때의 시각을 적는다
-      {
-        message: `${p.message}\n\n${this.vault.text().commit.approved(approver, p.id)}`,
-        guard: opGuard(level),
-        links,
-        edited: editedStamp(new Date()),
-        lock: "agent",
-      },
-    );
-    p.status = "approved";
-    p.decidedAt = new Date().toISOString();
-    p.decidedBy = approver;
-    p.rev = res.rev;
-    await this.save(p);
-    await this.dropBlobs(p);
-    return p;
+      opts: { guard: opGuard(level), links, edited: editedStamp(new Date()), lock: "agent" as const },
+    };
+  }
+
+  /**
+   * 사람이 검토할 제안. 기다리는 것이면 지금 노트 위에서 다시 계산한 변경을 준다: 승인하면 들어갈 바로 그 글이다.
+   * 지금은 적용할 수 없으면 이유(blocked)와 제안한 때의 변경을 준다. canRead: 보는 사람이 지금 읽을 수 있는 경로
+   */
+  async open(id: string, canRead: (rel: string) => boolean): Promise<OpenProposal> {
+    const p = await this.get(id);
+    const shown = (preview: FilePreview[]) => preview.map((f) => (canRead(f.path) ? f : { ...f, before: null, after: null, hidden: true }));
+    if (p.status !== "pending") return { ...p, preview: shown(p.preview), seen: [] };
+    try {
+      const { ops, opts } = await this.plan(p, true);
+      const { preview = [] } = await this.vault.batch(ops, { name: p.agent, email: p.agentEmail }, { ...opts, dryRun: true });
+      return { ...p, preview: shown(preview), seen: seenOf(preview) };
+    } catch (e) {
+      if (!(e instanceof KeyedError)) throw e;
+      return { ...p, preview: shown(p.preview), seen: [], blocked: { code: e.code, params: e.params } };
+    }
+  }
+
+  /**
+   * 승인: 저장해 둔 연산을 적용한다. 그 사이 문서가 바뀌었으면 충돌로 거부되고 제안은 pending 으로 남는다. 제안 뒤에 권한이 줄었거나
+   * 노트가 잠긴 것도 같다(승인해도 에이전트의 쓰기다). 소유자가 거절할 수 있다.
+   * seen: 화면이 보인 변경(open 이 준 것). 쓰기 직전에 다시 계산한 것과 파일 하나라도 다르면 쓰지 않는다. 보내지 않는 옛 화면은 연산의
+   * baseHash 로만 견준다
+   */
+  async approve(id: string, approver: string, seen?: unknown): Promise<Proposal> {
+    const shown = seen === undefined ? null : readSeen(seen);
+    return this.inTurn(id, async () => {
+      const p = await this.get(id);
+      if (p.status !== "pending") throw new PathError("proposal_done", { status: p.status });
+      const { ops, opts } = await this.plan(p, shown !== null);
+      const res = await this.vault.batch(
+        ops,
+        { name: p.agent, email: p.agentEmail },
+        {
+          ...opts,
+          message: `${p.message}\n\n${this.vault.text().commit.approved(approver, p.id)}`,
+          check: shown
+            ? (changes) => {
+                if (!sameSeen(seenOf(changes), shown)) throw new ConflictError(null, "proposal_changed");
+              }
+            : undefined,
+        },
+      );
+      p.status = "approved";
+      p.decidedAt = new Date().toISOString();
+      p.decidedBy = approver;
+      p.rev = res.rev;
+      await this.save(p);
+      await this.dropBlobs(p);
+      return p;
+    });
   }
 
   async reject(id: string, decider: string, reason?: string): Promise<Proposal> {
-    const p = await this.get(id);
-    if (p.status !== "pending") throw new PathError("proposal_done", { status: p.status });
-    p.status = "rejected";
-    p.decidedAt = new Date().toISOString();
-    p.decidedBy = decider;
-    if (reason?.trim()) p.reason = reason.trim().slice(0, 1000);
-    await this.save(p);
-    await this.dropBlobs(p);
-    return p;
+    return this.inTurn(id, async () => {
+      const p = await this.get(id);
+      if (p.status !== "pending") throw new PathError("proposal_done", { status: p.status });
+      p.status = "rejected";
+      p.decidedAt = new Date().toISOString();
+      p.decidedBy = decider;
+      if (reason?.trim()) p.reason = reason.trim().slice(0, 1000);
+      await this.save(p);
+      await this.dropBlobs(p);
+      return p;
+    });
   }
 
   private async dropBlobs(p: Proposal) {

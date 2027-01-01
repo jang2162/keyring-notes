@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignEdited, EDITED_FIELD, editedOf, editedStamp, merge3, parseFrontmatter, stampedOnly, stampEdited, withoutEdited } from "../src/index.js";
+import { alignEdited, asShown, EDITED_FIELD, editedOf, editedStamp, merge3, parseFrontmatter, stampedOnly, stampEdited, withoutEdited } from "../src/index.js";
 
 const T = "2026-10-30T09:12:33Z";
 
@@ -179,5 +179,32 @@ describe("stampedOnly: 시각만 새로 적힌 것인가", () => {
 
   it("노트가 아니면 글자까지 같아야 한다", () => {
     expect(stampedOnly("a.txt", was, note(`edited: ${LATER}\n`))).toBe(false);
+  });
+});
+
+describe("asShown: 사람이 본 글이 그대로인지 견줄 글", () => {
+  const LATER = "2027-01-01T00:00:00Z";
+  const note = (edited: string, rest = "title: 금리\n", body = "본문\n") => `---\n${rest}${edited}---\n${body}`;
+  const was = note(`edited: ${T}\n`);
+  const same = (a: string, b: string) => asShown("W/a.md", a) === asShown("W/a.md", b);
+
+  it.each([
+    ["값만 늦어졌다", was, note(`edited: ${LATER}\n`), true],
+    ["값만 옛것으로 돌아갔다", note(`edited: ${LATER}\n`), was, true],
+    ["없던 노트에 생겼다", note(""), was, true],
+    ["프런트매터가 없던 노트에 생겼다", "본문\n", `---\nedited: ${T}\n---\n본문\n`, true],
+    ["CRLF", was.replaceAll("\n", "\r\n"), note(`edited: ${LATER}\n`).replaceAll("\n", "\r\n"), true],
+    ["본문이 바뀌었다", was, note(`edited: ${LATER}\n`, undefined, "글\n"), false],
+    ["본문 끝의 빈 줄이 바뀌었다", was, note(`edited: ${LATER}\n`, undefined, "본문\n\n"), false],
+    ["다른 속성이 바뀌었다", was, note(`edited: ${LATER}\n`, "title: 환율\n"), false],
+    ["시각이 아닌 값이 됐다", was, note("edited: 어제\n"), false],
+    ["날짜만 적혔다", was, note("edited: 2027-01-01\n"), false],
+    ["프런트매터가 깨졌다", was, note(`edited: ${LATER}\n`, "title: [금리\n"), false],
+  ])("%s → %#", (_, a, b, want) => {
+    expect(same(a, b)).toBe(want);
+  });
+
+  it("노트가 아닌 파일의 글은 그대로 견준다", () => {
+    expect(asShown("W/a.svg", was)).toBe(was);
   });
 });

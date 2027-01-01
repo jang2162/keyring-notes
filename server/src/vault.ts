@@ -107,6 +107,8 @@ export interface FilePreview {
   beforeHash: string | null;
   afterHash: string | null;
   binary: boolean;
+  /** 첨부의 바이트 수. 글은 before·after 로 안다 */
+  size?: { before: number | null; after: number | null };
 }
 
 /**
@@ -661,6 +663,8 @@ export class Vault {
       edited?: string;
       lock?: LockRole;
       nodes?: string[];
+      /** 쓰기 직전에(잠금 안에서) 이 묶음이 바꿀 것을 모두 보고 정한다. 던지면 아무것도 쓰지 않는다 */
+      check?: (changes: FilePreview[]) => void;
     } = {},
   ): Promise<BatchResult> {
     if (ops.length === 0) throw new PathError("ops_empty");
@@ -899,9 +903,8 @@ export class Vault {
         return before !== s.hash;
       });
       const files: BatchFile[] = changed.map(([p, s]) => ({ path: p, hash: s.hash, ...(s.changed ? { changed: s.changed } : {}) }));
-      if (opts.dryRun) {
-        // 검사만 하고 디스크는 그대로 둔다(변경 검토 대기열용)
-        const preview = changed.map(([rel, s]) => {
+      const preview = () =>
+        changed.map(([rel, s]): FilePreview => {
           const binary = s.bytes !== undefined || !isMarkdown(rel);
           return {
             path: rel,
@@ -910,10 +913,12 @@ export class Vault {
             beforeHash: s.original === null ? null : hashContent(s.original),
             afterHash: s.hash,
             binary,
+            ...(binary ? { size: { before: s.original?.length ?? null, after: s.hash === null ? null : (s.bytes?.length ?? null) } } : {}),
           };
         });
-        return { rev: null, files, preview, linksUpdated, linkCount, linksLeft };
-      }
+      opts.check?.(preview());
+      // 검사만 하고 디스크는 그대로 둔다(변경 검토 대기열용)
+      if (opts.dryRun) return { rev: null, files, preview: preview(), linksUpdated, linkCount, linksLeft };
       if (changed.length === 0) return { rev: null, files, linksUpdated, linkCount, linksLeft };
 
       // 2) 적용: 실패하면 원래 바이트로 되돌린다.

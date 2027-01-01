@@ -221,8 +221,8 @@ The addresses in this table are under `/api/v1/orgs/default/`. For example, `fil
 | POST | `ingestions` | `{kind: url\|html\|text, topic, ...}` | Collect a source | `/api/ingest` |
 | POST | `ingestions/file` | `?topic=&name=` file bytes, header `x-keyring-upload: 1` | Collect an uploaded file | `/api/ingest/file` |
 | GET · PUT | `proposals/settings` | `{reviewPaths}` | Review target folders (owner) | `/api/review/settings` |
-| GET | `proposals` · `proposals/:id` | `?status=pending` | Proposal list / details with diff (owner) | `/api/review` · `/api/review/:id` |
-| POST | `proposals/:id/approve` · `proposals/:id/reject` | `{reason?}` | Approve / reject (owner). Approval checks the agent's current permission again | `/api/review/:id/approve` · `/api/review/:id/reject` |
+| GET | `proposals` · `proposals/:id` | `?status=pending` | Proposal list / details (owner). For a waiting proposal, the details hold the changes recalculated against the current notes (`preview`) and their marks (`seen`). If it can't be applied now, they hold the reason (`blocked`) and the changes as proposed | `/api/review` · `/api/review/:id` |
+| POST | `proposals/:id/approve` · `proposals/:id/reject` | `{seen?}` · `{reason?}` | Approve / reject (owner). Approval checks the agent's current permission again. If you send the `seen` from the details and the notes or the set of changed files differ by then, the answer is 409 `proposal_changed` and nothing is written | `/api/review/:id/approve` · `/api/review/:id/reject` |
 | POST | `device-approvals` | `{challenge}` | An app asks a person for approval → `{id, code, expiresAt}`. `challenge` is the SHA-256 (hex) of a secret the app keeps in memory only. Device tokens only. A device has one waiting request at a time, and it ends after 10 minutes | |
 | GET | `device-approvals/:id` | | The app checks its request → `{state, expiresAt}`. `state` is `pending`, `approved` or `denied`. Device tokens only | |
 | POST | `device-approvals/:id/cancel` | `{secret}` | Withdraw a waiting request. Device tokens only | |

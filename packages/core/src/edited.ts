@@ -113,6 +113,17 @@ export function stampedOnly(path: string, before: string, now: string): boolean 
   return was === null || was <= Date.parse(stamp);
 }
 
+const NO_TIME = "1970-01-01T00:00:00Z";
+
+/**
+ * 사람이 본 글이 그대로인지 볼 때 견줄 글. 쓰기 계층이 적는 수정 시각만 다르면 같은 글이 된다(시각이 아직 없던 노트에 적은 것도).
+ * 변경 검토가 화면에 보인 것과 쓸 것을 이것으로 견준다. 사람이 edited 를 다른 모양으로 적었으면 그 글자도 본 글이다
+ */
+export function asShown(path: string, content: string): string {
+  const stamp = parseFrontmatter(content).data?.[EDITED_FIELD];
+  return stamp === undefined || (typeof stamp === "string" && STAMP.test(stamp)) ? stampEdited(path, content, NO_TIME) : content;
+}
+
 /**
  * 3방향 병합 전에 세 판의 edited 를 셋 중 가장 늦은 값으로 맞춘다. 양쪽이 각자 시각 줄을 바꾸면 같은 줄을 다르게 고친
  * 것이 되어 다른 문단을 고친 동시 편집까지 충돌 사본이 되기 때문이다. 이미 그 값인 판은 글자 그대로 둔다.
