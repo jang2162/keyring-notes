@@ -4,6 +4,14 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ## [Unreleased]
 
+## [0.19.0] - 2027-01-02
+
+### Upgrade notes
+
+- The server and the desktop app can be updated in any order. The desktop app works with a 0.18.0 server.
+- If you run a server, we recommend updating it: approval applies only to the changes shown on the screen. No settings change from 0.18.0, and there is no database migration.
+- If your monitoring reads `app_migrations` from `/ready`, read `migrations` instead. The status codes are the same.
+
 ### Added
 
 - **Home** on the rail, one click away from any note. Your tabs stay open. On a phone it is at the top of **More**.
@@ -16,7 +24,7 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 
 ### Changed
 
-- **Review** lists proposals by note and shows the changes right away. After you approve or reject one, the next one is shown. **Approve** works after one second, and only for the changes on the screen. If they changed in the meantime, approval is refused and the new changes are shown.
+- **Review** lists proposals by note and shows the changes right away. After you approve or reject one, the next one is shown. **Approve** works after one second, and only for the changes shown on the screen.
 - Choosing a past version shows how it differs from the current note, and what restoring would bring back and remove. Turn off **Changes** to read the version itself. The version list is grouped by day.
 - **Agents & permissions** lists each agent's permissions on one line. Click **Edit permissions** to change them.
 - Home shows the last 8 notes you opened instead of 12, each with the time. On a phone, **Tabs** also lists them.
@@ -31,6 +39,7 @@ All notable user-facing changes to Keyring Notes are listed here. The server and
 - Server: `/ready` reports the app's own migrations under `migrations`. The separate `app_migrations` entry is gone. The status codes are the same.
 - Server: `keyring grant-app-login` says what to do when the login does not exist.
 - Korean: the description of the update channel setting uses the same word for the current version as the rest of the app.
+- If you made a language pack: 138 messages are new and three (`admin.agents.namePlaceholder`, `admin.agents.saved`, `ws.firstHint`) were removed. Until you translate the new ones they show in the pack's base language, then in English. In Settings → **Language**, use **Download missing keys only**, translate the file and import it into the pack.
 
 ### Fixed
 
@@ -548,7 +557,8 @@ First tagged release.
 - Notes and folders form one tree of nodes, grouped into workspaces.
 - English and Korean interface.
 
-[Unreleased]: https://github.com/jang2162/keyring-notes/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/jang2162/keyring-notes/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/jang2162/keyring-notes/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/jang2162/keyring-notes/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/jang2162/keyring-notes/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/jang2162/keyring-notes/compare/v0.16.0...v0.17.0

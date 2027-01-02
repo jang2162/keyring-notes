@@ -1,4 +1,4 @@
-<!-- source: docs/manual/en/how-to/share-notes.md @ v0.18.0 -->
+<!-- source: docs/manual/en/how-to/share-notes.md @ v0.19.0 -->
 # 링크로 노트 공유하기
 
 계정이 없는 사람이 노트를 읽게 하고, 그만두는 방법입니다.
